@@ -4,7 +4,7 @@ The tariff is a property of WHEN the stay happened, not only how long it lasted,
 so these tests are written against wall-clock entry and exit times.
 """
 
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 import pytest
 
@@ -120,3 +120,41 @@ def test_car_is_free_by_policy_not_by_accident(car):
 def test_negative_duration_is_not_a_refund(moto):
     """Clock skew between two nodes must never produce a negative fee."""
     assert compute_fee(at(time(12, 0)), at(time(11, 0)), moto).fee == 0
+
+
+def test_mixed_awareness_is_rejected_not_guessed(moto):
+    """A naive timestamp cannot be placed on a clock, and the tariff is decided by
+    time of day. Guessing UTC would produce a plausible wrong fee silently."""
+    naive = datetime.combine(DAY, time(8, 0))
+    with pytest.raises(ValueError, match="entry_ts"):
+        compute_fee(naive, at(time(23, 0)), moto)
+    with pytest.raises(ValueError, match="exit_ts"):
+        compute_fee(at(time(8, 0)), naive, moto)
+
+
+def test_differing_offsets_agree_on_the_tier(moto):
+    """Same two instants, expressed in two zones, must bill identically."""
+    ict = timezone(timedelta(hours=7))
+    entry_utc = at(time(8, 0))
+    exit_utc = at(time(23, 0))
+    assert (
+        compute_fee(entry_utc, exit_utc, moto).fee
+        == compute_fee(entry_utc.astimezone(ict), exit_utc.astimezone(ict), moto).fee
+    )
+
+
+def test_differing_offsets_agree_when_only_one_rendering_crosses_local_midnight(moto):
+    """The instant crosses midnight in UTC but a -08:00 rendering of the same
+    instant falls on a single local calendar day. The tariff must key off the
+    same UTC boundary either way, not off whichever offset a caller happened to
+    serialise the timestamp with - this is the mirror image of the ICT case
+    above, where the local rendering crosses midnight and UTC does not.
+    """
+    pst = timezone(timedelta(hours=-8))
+    entry_utc = at(time(23, 30))
+    exit_utc = at(time(0, 30), date(2026, 9, 11))
+    assert compute_fee(entry_utc, exit_utc, moto).fee == 50_000
+    assert (
+        compute_fee(entry_utc.astimezone(pst), exit_utc.astimezone(pst), moto).fee
+        == 50_000
+    )

@@ -252,7 +252,13 @@ async def fee_quote(
     policy = await get_active_policy(session, vehicle_class)
     if policy is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No active fee policy")
-    result = compute_fee(entry_ts, exit_ts, policy)
+    try:
+        result = compute_fee(entry_ts, exit_ts, policy)
+    except ValueError as exc:
+        # A naive or mixed-awareness entry_ts/exit_ts: a client error, not a
+        # server error - reject it the same way FastAPI itself would reject an
+        # unparsable query parameter, rather than letting it surface as a 500.
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     return FeeQuote(
         duration_s=max(0, int((exit_ts - entry_ts).total_seconds())),
         fee=result.fee,

@@ -12,7 +12,7 @@ tests/test_fee.py are the whole specification.
 
 import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sp_schemas import FeeMode, NightBasis
 
@@ -42,6 +42,22 @@ def compute_fee(entry_ts: datetime, exit_ts: datetime, policy: FeePolicy) -> Fee
 
     BLOCK mode delegates to the original duration-based rules.
     """
+    # Normalise both instants to UTC before any comparison or `.date()` call.
+    # This has to happen here, once, rather than being left to callers:
+    #   - A naive value cannot be placed on a clock at all. Guessing it means
+    #     UTC (or local time) would silently produce a plausible but wrong
+    #     tariff, so it is rejected instead - loudly, and by name.
+    #   - Two aware values with the same instant but different UTC offsets
+    #     compare correctly as instants, but `.date()` taken in each value's
+    #     own offset can disagree about which calendar day it falls on. A stay
+    #     that crosses local midnight in one offset but not the other would
+    #     then be misclassified as same-day or overnight depending only on how
+    #     the caller happened to serialise the timestamp, not on when the stay
+    #     actually happened. Anchoring both instants to UTC first makes the
+    #     tariff depend only on the instant, as it should.
+    entry_ts = _require_aware(entry_ts, "entry_ts").astimezone(timezone.utc)
+    exit_ts = _require_aware(exit_ts, "exit_ts").astimezone(timezone.utc)
+
     if exit_ts <= entry_ts:
         return FeeResult(0, policy.currency, "exit not after entry, no charge")
 
@@ -73,6 +89,18 @@ def compute_fee(entry_ts: datetime, exit_ts: datetime, policy: FeePolicy) -> Fee
             )
 
     return FeeResult(fee, policy.currency, "; ".join(parts))
+
+
+def _require_aware(ts: datetime, name: str) -> datetime:
+    """Reject a naive datetime rather than guess what timezone it means.
+
+    `ts.tzinfo is not None` alone is not sufficient - a fixed-offset tzinfo
+    that returns None from utcoffset() is possible in principle - so use the
+    same check datetime.timezone itself relies on.
+    """
+    if ts.tzinfo is None or ts.tzinfo.utcoffset(ts) is None:
+        raise ValueError(f"{name} is a naive datetime (no timezone); pass a timezone-aware value")
+    return ts
 
 
 def _is_night(entry_ts: datetime, exit_ts: datetime, policy: FeePolicy) -> bool:
