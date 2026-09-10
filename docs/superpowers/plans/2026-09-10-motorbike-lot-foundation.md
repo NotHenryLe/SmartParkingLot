@@ -1798,10 +1798,12 @@ defined in Task 2/3/4 and imported by the same names in Tasks 3–6.
 site. `SlotSpec`/`ZoneSpec` field names match between `lot_geometry.py` and its test.
 `load_nodes()`/`NodeSpec.id` are used identically in Tasks 5 and 6.
 
-**One risk to watch.** Task 3 changes `get_active_policy` to read
-`ps.vehicle_class`, a column Task 4 adds. Executed in order this is fine — the
-attribute exists on the model from Task 3 Step 4 onward and simply reads `None`
-until the migration runs. **Do not reorder Tasks 3 and 4.**
+**One risk to watch.** Task 3 changes `finalise` to read `ps.vehicle_class`, but
+Task 3 only adds columns to `FeePolicy` — `ParkingSession.vehicle_class` is added
+by **Task 4**. So between the two commits `finalise()` would raise
+`AttributeError` if it ran. No test exercises it, and Task 4 closes the window
+immediately, but the intermediate commit is genuinely incoherent. **Do not reorder
+Tasks 3 and 4, and do not stop between them.**
 
 ---
 
