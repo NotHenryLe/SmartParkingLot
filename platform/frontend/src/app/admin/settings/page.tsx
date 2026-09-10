@@ -63,10 +63,21 @@ function FeeSection({ editable }: { editable: boolean }) {
 
   const quote = useQuery({
     queryKey: ["fee-quote", preview],
-    queryFn: () =>
-      api.get<{ fee: number; currency: string; breakdown: string }>(
-        `/api/v1/settings/fee_quote${qs({ duration_s: preview })}`,
-      ),
+    queryFn: () => {
+      // The tariff depends on time of day, not only duration, so the preview
+      // needs two instants. There is no date/time picker (later work) - the
+      // slider still drives a single duration, applied to a fixed 08:00 start
+      // so dragging it sweeps the stay across the night rate and curfew tiers.
+      const entry = new Date();
+      entry.setHours(8, 0, 0, 0);
+      const exit = new Date(entry.getTime() + preview * 1000);
+      return api.get<{ fee: number; currency: string; breakdown: string }>(
+        `/api/v1/settings/fee_quote${qs({
+          entry_ts: entry.toISOString(),
+          exit_ts: exit.toISOString(),
+        })}`,
+      );
+    },
   });
 
   const current = draft ?? active;
@@ -153,11 +164,16 @@ function FeeSection({ editable }: { editable: boolean }) {
             value={preview}
             onChange={(e) => setPreview(Number(e.target.value))}
           >
-            {[600, 900, 1800, 3600, 5400, 7200, 14400, 28800, 86400, 172800].map((s) => (
-              <option key={s} value={s}>
-                {fmtDuration(s)}
-              </option>
-            ))}
+            {/* From an 08:00 start, this range sweeps through every tier: day
+                rate, the 18:00 night rate, the 21:00 curfew overtime, and
+                (24 h+) the overnight flat rate for crossing midnight. */}
+            {[600, 1800, 3600, 7200, 14400, 28800, 36000, 39600, 43200, 46800, 50400, 54000, 86400, 172800].map(
+              (s) => (
+                <option key={s} value={s}>
+                  {fmtDuration(s)}
+                </option>
+              ),
+            )}
           </select>
         </Field>
         <div className="text-sm">

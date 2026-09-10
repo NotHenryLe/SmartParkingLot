@@ -58,6 +58,21 @@ class CardStatus(StrEnum):
     LOST = "lost"
 
 
+class FeeMode(StrEnum):
+    """FLAT charges per visit; BLOCK is the original per-hour model, retained."""
+
+    FLAT = "flat"
+    BLOCK = "block"
+
+
+class NightBasis(StrEnum):
+    """Which moment decides whether the night rate applies."""
+
+    ENTRY = "entry"
+    EXIT = "exit"
+    OVERLAP = "overlap"
+
+
 class VehicleClass(StrEnum):
     """Doc 02 section 4.1 as amended 2026-09-09.
 

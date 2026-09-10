@@ -5,7 +5,7 @@ emitted /openapi.json (and therefore frontend/src/types/api.d.ts) is generated
 from exactly these definitions. There is no second description of the API.
 """
 
-from datetime import datetime
+from datetime import datetime, time
 from typing import Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,13 +16,16 @@ from .enums import (
     BarrierState,
     CardStatus,
     ColorName,
+    FeeMode,
     LinkConfidence,
+    NightBasis,
     NodeKind,
     PrimarySource,
     SessionStatus,
     SlotState,
     Source,
     UserRole,
+    VehicleClass,
     VehicleType,
 )
 from .mqtt import BoardSlot, BoardZone, HexColor, Ratio, SlotCode
@@ -475,6 +478,18 @@ class ThresholdSweepPoint(APIModel):
 class FeePolicyOut(APIModel):
     id: int
     name: str
+    #: Wall-clock tariff (spec 2026-09-09 section 5). Optional with defaults: a
+    #: row from before the fields existed must still validate.
+    vehicle_class: VehicleClass | None = None
+    mode: FeeMode = FeeMode.BLOCK
+    flat_fee: int = 0
+    night_flat_fee: int | None = None
+    night_from: time | None = None
+    night_basis: NightBasis = NightBasis.OVERLAP
+    curfew_at: time | None = None
+    overtime_block_minutes: int = 60
+    overtime_block_fee: int = 0
+    overnight_fee: int | None = None
     free_minutes: int
     first_block_minutes: int
     first_block_fee: int

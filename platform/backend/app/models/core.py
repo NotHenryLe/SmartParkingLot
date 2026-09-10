@@ -1,6 +1,6 @@
 """Relational tables - doc 06 section 4.1."""
 
-from datetime import datetime
+from datetime import datetime, time
 
 import sqlalchemy as sa
 from sp_schemas.enums import (
@@ -9,13 +9,16 @@ from sp_schemas.enums import (
     BarrierState,
     CardStatus,
     ColorName,
+    FeeMode,
     LinkConfidence,
+    NightBasis,
     NodeKind,
     PrimarySource,
     SessionStatus,
     SlotState,
     Source,
     UserRole,
+    VehicleClass,
     VehicleType,
 )
 from sqlmodel import Field, SQLModel
@@ -215,6 +218,24 @@ class FeePolicy(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     name: str = Field(sa_column=sa.Column(sa.String(64), nullable=False))
+    vehicle_class: VehicleClass | None = Field(
+        default=None, sa_column=sa.Column(enum_column(VehicleClass), index=True)
+    )
+    mode: FeeMode = Field(
+        default=FeeMode.BLOCK,
+        sa_column=sa.Column(enum_column(FeeMode), nullable=False, server_default=FeeMode.BLOCK.value),
+    )
+    flat_fee: int = Field(default=0, sa_column=sa.Column(sa.Integer, nullable=False, server_default="0"))
+    night_flat_fee: int | None = Field(default=None, sa_column=sa.Column(sa.Integer))
+    night_from: time | None = Field(default=None, sa_column=sa.Column(sa.Time))
+    night_basis: NightBasis = Field(
+        default=NightBasis.OVERLAP,
+        sa_column=sa.Column(enum_column(NightBasis), nullable=False, server_default=NightBasis.OVERLAP.value),
+    )
+    curfew_at: time | None = Field(default=None, sa_column=sa.Column(sa.Time))
+    overtime_block_minutes: int = Field(default=60, sa_column=sa.Column(sa.Integer, nullable=False, server_default="60"))
+    overtime_block_fee: int = Field(default=0, sa_column=sa.Column(sa.Integer, nullable=False, server_default="0"))
+    overnight_fee: int | None = Field(default=None, sa_column=sa.Column(sa.Integer))
     free_minutes: int = Field(default=15, sa_column=sa.Column(sa.Integer, nullable=False, server_default="15"))
     first_block_minutes: int = Field(default=60, sa_column=sa.Column(sa.Integer, nullable=False, server_default="60"))
     first_block_fee: int = Field(default=10000, sa_column=sa.Column(sa.Integer, nullable=False, server_default="10000"))

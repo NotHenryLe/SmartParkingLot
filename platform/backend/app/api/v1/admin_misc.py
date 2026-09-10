@@ -7,6 +7,7 @@ splitting them into four files would add navigation without adding structure.
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
+from sp_schemas import VehicleClass
 from sp_schemas.api import (
     AlertOut,
     AuditOut,
@@ -28,6 +29,7 @@ from ...config import settings as app_settings
 from ...core.security import hash_password
 from ...models import Alert, AuditLog, FeePolicy, User
 from ...services.fee import compute_fee
+from ...services.session_engine import get_active_policy
 from ..deps import CurrentUser, DbSession, RequireAdmin, RequireOperator, audit
 
 router = APIRouter(prefix="/api/v1", tags=["admin"])
@@ -239,23 +241,20 @@ async def patch_fee_policy(
 
 @router.get("/settings/fee_quote", response_model=FeeQuote)
 async def fee_quote(
-    session: DbSession, user: CurrentUser, duration_s: int = Query(ge=0)
+    session: DbSession,
+    user: CurrentUser,
+    entry_ts: datetime = Query(description="Stay start, ISO 8601 with timezone"),
+    exit_ts: datetime = Query(description="Stay end, ISO 8601 with timezone"),
+    vehicle_class: VehicleClass | None = Query(default=None),
 ) -> FeeQuote:
-    """What the active policy would charge for a given stay.
-
-    Exists so the settings editor can show the effect of a change before it is
-    applied to real drivers.
-    """
-    policy = (
-        await session.execute(
-            select(FeePolicy).where(FeePolicy.is_active.is_(True)).order_by(FeePolicy.id).limit(1)
-        )
-    ).scalars().first()
+    """What the active policy would charge. The tariff depends on time of day, so
+    a duration alone is no longer enough to answer this."""
+    policy = await get_active_policy(session, vehicle_class)
     if policy is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No active fee policy")
-    result = compute_fee(duration_s, policy)
+    result = compute_fee(entry_ts, exit_ts, policy)
     return FeeQuote(
-        duration_s=duration_s,
+        duration_s=max(0, int((exit_ts - entry_ts).total_seconds())),
         fee=result.fee,
         currency=result.currency,
         policy_id=policy.id,

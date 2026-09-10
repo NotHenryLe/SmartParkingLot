@@ -1,14 +1,20 @@
-"""Fee calculation - OD-4.
+"""Fee calculation - OD-4, doc 06 rule 9, spec 2026-09-09 section 5.
 
-A pure function of (duration, policy). No database, no clock, no I/O, so the
-table-driven tests in tests/test_fee.py are the whole specification.
+FLAT mode is a pure function of (entry_ts, exit_ts, policy): the tariff is a
+property of WHEN the stay happened - "overlaps 18:00", "past the 21:00 curfew" -
+not only of how long it lasted, so a duration alone cannot express it. BLOCK
+mode is the original duration-based model, kept as _compute_block and reached
+only through FeeMode.BLOCK.
 
-The policy is block-based, which expresses a flat hourly rate as the special
-case first_block_minutes == additional_block_minutes == 60 with equal fees.
+No database, no real clock, no I/O, so the table-driven tests in
+tests/test_fee.py are the whole specification.
 """
 
 import math
 from dataclasses import dataclass
+from datetime import datetime
+
+from sp_schemas import FeeMode, NightBasis
 
 from ..models import FeePolicy
 
@@ -22,7 +28,68 @@ class FeeResult:
     breakdown: str
 
 
-def compute_fee(duration_s: int, policy: FeePolicy) -> FeeResult:
+def compute_fee(entry_ts: datetime, exit_ts: datetime, policy: FeePolicy) -> FeeResult:
+    """Charge for a stay between two wall-clock instants.
+
+    FLAT mode, in order:
+      1. Crossing midnight replaces everything with overnight_fee. Vehicles are
+         not to be left overnight, so this is a violation priced flat rather than
+         an unbounded per-hour accrual - at 10 000/h a bike forgotten for a week
+         computes to 5 813 000, and that number would reach the revenue report.
+      2. Base is night_flat_fee if the stay meets night_basis, else flat_fee.
+      3. Each started overtime_block_minutes after curfew_at adds
+         overtime_block_fee, accrued only within the entry day.
+
+    BLOCK mode delegates to the original duration-based rules.
+    """
+    if exit_ts <= entry_ts:
+        return FeeResult(0, policy.currency, "exit not after entry, no charge")
+
+    if policy.mode is FeeMode.BLOCK:
+        return _compute_block(int((exit_ts - entry_ts).total_seconds()), policy)
+
+    if entry_ts.date() != exit_ts.date():
+        fee = policy.overnight_fee if policy.overnight_fee is not None else policy.flat_fee
+        return FeeResult(fee, policy.currency, "crossed midnight: overnight flat rate")
+
+    parts = []
+    fee = policy.flat_fee
+    if policy.night_flat_fee is not None and policy.night_from is not None:
+        if _is_night(entry_ts, exit_ts, policy):
+            fee = policy.night_flat_fee
+            parts.append(f"night rate from {policy.night_from:%H:%M} = {fee}")
+    if not parts:
+        parts.append(f"base {fee}")
+
+    if policy.curfew_at is not None and policy.overtime_block_fee:
+        curfew = datetime.combine(entry_ts.date(), policy.curfew_at, tzinfo=entry_ts.tzinfo)
+        if exit_ts > curfew:
+            over_min = (exit_ts - max(curfew, entry_ts)).total_seconds() / 60
+            blocks = math.ceil(over_min / policy.overtime_block_minutes)
+            fee += blocks * policy.overtime_block_fee
+            parts.append(
+                f"{blocks} x {policy.overtime_block_minutes} min past "
+                f"{policy.curfew_at:%H:%M} = {blocks * policy.overtime_block_fee}"
+            )
+
+    return FeeResult(fee, policy.currency, "; ".join(parts))
+
+
+def _is_night(entry_ts: datetime, exit_ts: datetime, policy: FeePolicy) -> bool:
+    night_start = datetime.combine(entry_ts.date(), policy.night_from, tzinfo=entry_ts.tzinfo)
+    if policy.night_basis is NightBasis.ENTRY:
+        return entry_ts >= night_start
+    if policy.night_basis is NightBasis.EXIT:
+        return exit_ts > night_start
+    # OVERLAP: the stay intersects [night_start, end of day]. Because the
+    # crossing-midnight case returns earlier, the stay is within one day here,
+    # so "intersects [18:00, end of day]" reduces exactly to `exit_ts >
+    # night_start`. This comment records why the simpler expression is correct,
+    # so nobody "fixes" it back into an interval test.
+    return exit_ts > night_start
+
+
+def _compute_block(duration_s: int, policy: FeePolicy) -> FeeResult:
     """Charge for a stay of duration_s seconds under policy.
 
     Rules, in order:

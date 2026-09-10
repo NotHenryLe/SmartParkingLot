@@ -4,6 +4,80 @@
  */
 
 export interface paths {
+    "/api/public/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Availability
+         * @description Counts and slot states. Never a plate, a card or a session id.
+         *
+         *     UNKNOWN slots are reported separately and are not folded into free - the
+         *     board must not invite a driver into a space the system cannot see.
+         */
+        get: operations["get_availability_api_public_availability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Alerts */
+        get: operations["list_alerts_api_v1_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/{alert_id}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge Alert */
+        post: operations["acknowledge_alert_api_v1_alerts__alert_id__ack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Audit */
+        get: operations["list_audit_api_v1_audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -15,23 +89,6 @@ export interface paths {
         put?: never;
         /** Login */
         post: operations["login_api_v1_auth_login_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/auth/refresh": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Refresh */
-        post: operations["refresh_api_v1_auth_refresh_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -79,7 +136,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/public/availability": {
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh */
+        post: operations["refresh_api_v1_auth_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Cards */
+        get: operations["list_cards_api_v1_cards_get"];
+        put?: never;
+        /** Create Card */
+        post: operations["create_card_api_v1_cards_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cards/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Card
+         * @description Block, unblock or mark a card lost.
+         *
+         *     A blocked card is refused at entry by the session engine, so this is the
+         *     control that actually takes a lost card out of circulation (FR-2.3).
+         */
+        patch: operations["patch_card_api_v1_cards__uid__patch"];
+        trace?: never;
+    };
+    "/api/v1/evaluation/coverage": {
         parameters: {
             query?: never;
             header?: never;
@@ -87,15 +202,278 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Availability
-         * @description Counts and slot states. Never a plate, a card or a session id.
+         * Coverage
+         * @description How much evidence the study currently has.
          *
-         *     UNKNOWN slots are reported separately and are not folded into free - the
-         *     board must not invite a driver into a space the system cannot see.
+         *     FR-10.2 asks for at least 1 000 observations per source; this endpoint is how
+         *     the report author knows whether that bar has been cleared yet.
          */
-        get: operations["get_availability_api_public_availability_get"];
+        get: operations["coverage_api_v1_evaluation_coverage_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluation/disagreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Disagreements
+         * @description Every window where the two sources contradicted each other (FR-10.7).
+         *
+         *     Includes the ground truth at that moment when one exists, which is what turns
+         *     a disagreement from a curiosity into a categorised failure mode - the rubbish
+         *     bin in an empty slot that the camera calls free and the sonar calls occupied
+         *     (doc 01 section 7) is exactly what shows up here.
+         */
+        get: operations["disagreements_api_v1_evaluation_disagreements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluation/ground_truth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Ground Truth
+         * @description An operator asserting what is really in a slot (FR-10.1).
+         *
+         *     Written to slot_events with source='ground_truth', so it lands in the same
+         *     table as the sensor opinions it will be compared against and never touches
+         *     slot_state - an annotation is evidence about the sensors, not a substitute
+         *     for them.
+         */
+        post: operations["post_ground_truth_api_v1_evaluation_ground_truth_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluation/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metrics
+         * @description Accuracy, precision, recall, F1 and the confusion matrix per source
+         *     (FR-10.2), overall and split day/night, plus latency (FR-10.3).
+         *
+         *     Simulated rows are excluded by default, which is what makes the Phase 6 DoD
+         *     hold: this endpoint returns the same numbers whether or not the simulator is
+         *     running. include_sim=true opts in deliberately, and applies to the ground
+         *     truth as well as to the sensors - scoring real hardware against a
+         *     simulation's assertions would be worse than either alone.
+         */
+        get: operations["metrics_api_v1_evaluation_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluation/threshold_sweep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Threshold Sweep
+         * @description Accuracy of the camera solution as a function of T_occupied.
+         *
+         *     Runs entirely on stored fill_ratio values - because the ratio was persisted
+         *     on every event rather than only the thresholded verdict, the whole sweep
+         *     needs no re-inference and no stored video (doc 06 section 7.8).
+         */
+        get: operations["threshold_sweep_api_v1_evaluation_threshold_sweep_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/export/sensor_readings.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Sensor Readings */
+        get: operations["export_sensor_readings_api_v1_export_sensor_readings_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/export/sessions.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Sessions */
+        get: operations["export_sessions_api_v1_export_sessions_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/export/slot_events.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Slot Events
+         * @description The comparison dataset. Exporting without a source filter is the point:
+         *     both sources come out side by side, which is what makes the study
+         *     reproducible from a fresh clone plus a DB dump (FR-10.8).
+         */
+        get: operations["export_slot_events_api_v1_export_slot_events_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Gates */
+        get: operations["list_gates_api_v1_gates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gates/{gate_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Gate */
+        post: operations["close_gate_api_v1_gates__gate_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gates/{gate_id}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open Gate */
+        post: operations["open_gate_api_v1_gates__gate_id__open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Nodes
+         * @description Offline nodes first - they are the ones needing attention (doc 06 s7.6).
+         */
+        get: operations["list_nodes_api_v1_nodes_get"];
+        put?: never;
+        /** Create Node */
+        post: operations["create_node_api_v1_nodes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nodes/{node_id}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Node Health */
+        get: operations["node_health_api_v1_nodes__node_id__health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nodes/{node_id}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restart Node */
+        post: operations["restart_node_api_v1_nodes__node_id__restart_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -162,6 +540,358 @@ export interface paths {
          *     tidied up (doc 06 section 7.3).
          */
         patch: operations["patch_session_api_v1_sessions__session_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/settings/fee_policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Fee Policies */
+        get: operations["list_fee_policies_api_v1_settings_fee_policy_get"];
+        put?: never;
+        /** Create Fee Policy */
+        post: operations["create_fee_policy_api_v1_settings_fee_policy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/fee_policy/{policy_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Fee Policy */
+        patch: operations["patch_fee_policy_api_v1_settings_fee_policy__policy_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/settings/fee_quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fee Quote
+         * @description What the active policy would charge. The tariff depends on time of day, so
+         *     a duration alone is no longer enough to answer this.
+         */
+        get: operations["fee_quote_api_v1_settings_fee_quote_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Retention
+         * @description The retention policies configured on the hypertables (FR-7.9, NFR-9).
+         */
+        get: operations["get_retention_api_v1_settings_retention_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/thresholds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thresholds
+         * @description The values the platform is running with.
+         *
+         *     Read-only here: these are process settings loaded from the environment, and
+         *     a change that survives a restart has to be made in .env, not in a form that
+         *     silently diverges from it.
+         */
+        get: operations["get_thresholds_api_v1_settings_thresholds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Version */
+        get: operations["version_api_v1_settings_version_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Slots */
+        get: operations["list_slots_api_v1_slots_get"];
+        put?: never;
+        /**
+         * Create Slot
+         * @description Adding slot 11 is this call plus a polygon - never a code change (NFR-10).
+         */
+        post: operations["create_slot_api_v1_slots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/slots/{slot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Slot */
+        delete: operations["delete_slot_api_v1_slots__slot_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Patch Slot
+         * @description Save calibration. Publishes the zone config so the node reloads polygons
+         *     without restarting (FR-5.2).
+         */
+        patch: operations["patch_slot_api_v1_slots__slot_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/slots/{slot_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Slot History
+         * @description Both sources, side by side, unmerged.
+         *
+         *     This endpoint is what the comparison study reads. Filtering by source is
+         *     offered but never applied by default: the whole value of slot_events is that
+         *     both opinions are still there.
+         */
+        get: operations["slot_history_api_v1_slots__slot_id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/distribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Distribution */
+        get: operations["distribution_api_v1_stats_distribution_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/dwell": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dwell */
+        get: operations["dwell_api_v1_stats_dwell_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Heatmap
+         * @description Peak-hour heatmap: day-of-week by hour-of-day, cell = mean occupancy.
+         *
+         *     Bucketed in Asia/Ho_Chi_Minh, not UTC - a heatmap of local driving habits
+         *     read in UTC is shifted by seven hours and says nothing true.
+         */
+        get: operations["heatmap_api_v1_stats_heatmap_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/occupancy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Occupancy */
+        get: operations["occupancy_api_v1_stats_occupancy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summary
+         * @description The KPI row's non-slot numbers: how many cars are inside right now
+         *     (FR-8.1) and how many sessions still need a human.
+         */
+        get: operations["summary_api_v1_stats_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Traffic */
+        get: operations["traffic_api_v1_stats_traffic_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/turnover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Turnover
+         * @description Which slots actually get used. Counts FREE -> OCCUPIED transitions and
+         *     sums the time spent occupied, both from the slot's primary source.
+         */
+        get: operations["turnover_api_v1_stats_turnover_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Users */
+        get: operations["list_users_api_v1_users_get"];
+        put?: never;
+        /** Create User */
+        post: operations["create_user_api_v1_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch User */
+        patch: operations["patch_user_api_v1_users__user_id__patch"];
         trace?: never;
     };
     "/api/v1/vehicles": {
@@ -275,738 +1005,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/slots": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Slots */
-        get: operations["list_slots_api_v1_slots_get"];
-        put?: never;
-        /**
-         * Create Slot
-         * @description Adding slot 11 is this call plus a polygon - never a code change (NFR-10).
-         */
-        post: operations["create_slot_api_v1_slots_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/slots/{slot_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Slot */
-        delete: operations["delete_slot_api_v1_slots__slot_id__delete"];
-        options?: never;
-        head?: never;
-        /**
-         * Patch Slot
-         * @description Save calibration. Publishes the zone config so the node reloads polygons
-         *     without restarting (FR-5.2).
-         */
-        patch: operations["patch_slot_api_v1_slots__slot_id__patch"];
-        trace?: never;
-    };
-    "/api/v1/slots/{slot_id}/history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Slot History
-         * @description Both sources, side by side, unmerged.
-         *
-         *     This endpoint is what the comparison study reads. Filtering by source is
-         *     offered but never applied by default: the whole value of slot_events is that
-         *     both opinions are still there.
-         */
-        get: operations["slot_history_api_v1_slots__slot_id__history_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/cards": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Cards */
-        get: operations["list_cards_api_v1_cards_get"];
-        put?: never;
-        /** Create Card */
-        post: operations["create_card_api_v1_cards_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/cards/{uid}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Patch Card
-         * @description Block, unblock or mark a card lost.
-         *
-         *     A blocked card is refused at entry by the session engine, so this is the
-         *     control that actually takes a lost card out of circulation (FR-2.3).
-         */
-        patch: operations["patch_card_api_v1_cards__uid__patch"];
-        trace?: never;
-    };
-    "/api/v1/gates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Gates */
-        get: operations["list_gates_api_v1_gates_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/gates/{gate_id}/open": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Open Gate */
-        post: operations["open_gate_api_v1_gates__gate_id__open_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/gates/{gate_id}/close": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Close Gate */
-        post: operations["close_gate_api_v1_gates__gate_id__close_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/nodes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Nodes
-         * @description Offline nodes first - they are the ones needing attention (doc 06 s7.6).
-         */
-        get: operations["list_nodes_api_v1_nodes_get"];
-        put?: never;
-        /** Create Node */
-        post: operations["create_node_api_v1_nodes_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/nodes/{node_id}/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Node Health */
-        get: operations["node_health_api_v1_nodes__node_id__health_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/nodes/{node_id}/restart": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Restart Node */
-        post: operations["restart_node_api_v1_nodes__node_id__restart_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stats/occupancy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Occupancy */
-        get: operations["occupancy_api_v1_stats_occupancy_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stats/traffic": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Traffic */
-        get: operations["traffic_api_v1_stats_traffic_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stats/dwell": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Dwell */
-        get: operations["dwell_api_v1_stats_dwell_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stats/distribution": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Distribution */
-        get: operations["distribution_api_v1_stats_distribution_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stats/heatmap": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Heatmap
-         * @description Peak-hour heatmap: day-of-week by hour-of-day, cell = mean occupancy.
-         *
-         *     Bucketed in Asia/Ho_Chi_Minh, not UTC - a heatmap of local driving habits
-         *     read in UTC is shifted by seven hours and says nothing true.
-         */
-        get: operations["heatmap_api_v1_stats_heatmap_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stats/turnover": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Turnover
-         * @description Which slots actually get used. Counts FREE -> OCCUPIED transitions and
-         *     sums the time spent occupied, both from the slot's primary source.
-         */
-        get: operations["turnover_api_v1_stats_turnover_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stats/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Summary
-         * @description The KPI row's non-slot numbers: how many cars are inside right now
-         *     (FR-8.1) and how many sessions still need a human.
-         */
-        get: operations["summary_api_v1_stats_summary_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/evaluation/metrics": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Metrics
-         * @description Accuracy, precision, recall, F1 and the confusion matrix per source
-         *     (FR-10.2), overall and split day/night, plus latency (FR-10.3).
-         *
-         *     Simulated rows are excluded by default, which is what makes the Phase 6 DoD
-         *     hold: this endpoint returns the same numbers whether or not the simulator is
-         *     running. include_sim=true opts in deliberately, and applies to the ground
-         *     truth as well as to the sensors - scoring real hardware against a
-         *     simulation's assertions would be worse than either alone.
-         */
-        get: operations["metrics_api_v1_evaluation_metrics_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/evaluation/disagreements": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Disagreements
-         * @description Every window where the two sources contradicted each other (FR-10.7).
-         *
-         *     Includes the ground truth at that moment when one exists, which is what turns
-         *     a disagreement from a curiosity into a categorised failure mode - the rubbish
-         *     bin in an empty slot that the camera calls free and the sonar calls occupied
-         *     (doc 01 section 7) is exactly what shows up here.
-         */
-        get: operations["disagreements_api_v1_evaluation_disagreements_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/evaluation/threshold_sweep": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Threshold Sweep
-         * @description Accuracy of the camera solution as a function of T_occupied.
-         *
-         *     Runs entirely on stored fill_ratio values - because the ratio was persisted
-         *     on every event rather than only the thresholded verdict, the whole sweep
-         *     needs no re-inference and no stored video (doc 06 section 7.8).
-         */
-        get: operations["threshold_sweep_api_v1_evaluation_threshold_sweep_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/evaluation/ground_truth": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Post Ground Truth
-         * @description An operator asserting what is really in a slot (FR-10.1).
-         *
-         *     Written to slot_events with source='ground_truth', so it lands in the same
-         *     table as the sensor opinions it will be compared against and never touches
-         *     slot_state - an annotation is evidence about the sensors, not a substitute
-         *     for them.
-         */
-        post: operations["post_ground_truth_api_v1_evaluation_ground_truth_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/evaluation/coverage": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Coverage
-         * @description How much evidence the study currently has.
-         *
-         *     FR-10.2 asks for at least 1 000 observations per source; this endpoint is how
-         *     the report author knows whether that bar has been cleared yet.
-         */
-        get: operations["coverage_api_v1_evaluation_coverage_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/export/sessions.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Export Sessions */
-        get: operations["export_sessions_api_v1_export_sessions_csv_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/export/slot_events.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Export Slot Events
-         * @description The comparison dataset. Exporting without a source filter is the point:
-         *     both sources come out side by side, which is what makes the study
-         *     reproducible from a fresh clone plus a DB dump (FR-10.8).
-         */
-        get: operations["export_slot_events_api_v1_export_slot_events_csv_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/export/sensor_readings.csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Export Sensor Readings */
-        get: operations["export_sensor_readings_api_v1_export_sensor_readings_csv_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Users */
-        get: operations["list_users_api_v1_users_get"];
-        put?: never;
-        /** Create User */
-        post: operations["create_user_api_v1_users_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/users/{user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Patch User */
-        patch: operations["patch_user_api_v1_users__user_id__patch"];
-        trace?: never;
-    };
-    "/api/v1/audit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Audit */
-        get: operations["list_audit_api_v1_audit_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/alerts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Alerts */
-        get: operations["list_alerts_api_v1_alerts_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/alerts/{alert_id}/ack": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Acknowledge Alert */
-        post: operations["acknowledge_alert_api_v1_alerts__alert_id__ack_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/fee_policy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Fee Policies */
-        get: operations["list_fee_policies_api_v1_settings_fee_policy_get"];
-        put?: never;
-        /** Create Fee Policy */
-        post: operations["create_fee_policy_api_v1_settings_fee_policy_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/fee_policy/{policy_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Patch Fee Policy */
-        patch: operations["patch_fee_policy_api_v1_settings_fee_policy__policy_id__patch"];
-        trace?: never;
-    };
-    "/api/v1/settings/fee_quote": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Fee Quote
-         * @description What the active policy would charge for a given stay.
-         *
-         *     Exists so the settings editor can show the effect of a change before it is
-         *     applied to real drivers.
-         */
-        get: operations["fee_quote_api_v1_settings_fee_quote_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/thresholds": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Thresholds
-         * @description The values the platform is running with.
-         *
-         *     Read-only here: these are process settings loaded from the environment, and
-         *     a change that survives a restart has to be made in .env, not in a form that
-         *     silently diverges from it.
-         */
-        get: operations["get_thresholds_api_v1_settings_thresholds_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/retention": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Retention
-         * @description The retention policies configured on the hypertables (FR-7.9, NFR-9).
-         */
-        get: operations["get_retention_api_v1_settings_retention_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/version": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Version */
-        get: operations["version_api_v1_settings_version_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/health": {
         parameters: {
             query?: never;
@@ -1042,25 +1040,25 @@ export interface components {
         AlertKind: "node_offline" | "camera_degraded" | "duplicate_card" | "card_blocked" | "card_not_returned" | "plate_mismatch" | "rejected_full" | "unknown_card" | "link_ambiguous" | "session_abandoned";
         /** AlertOut */
         AlertOut: {
+            /** Acknowledged At */
+            acknowledged_at: string | null;
+            /** Acknowledged By */
+            acknowledged_by: number | null;
+            /** Entity */
+            entity: string | null;
+            /** Entity Id */
+            entity_id: string | null;
             /** Id */
             id: number;
+            kind: components["schemas"]["AlertKind"];
+            /** Message */
+            message: string;
+            severity: components["schemas"]["AlertSeverity"];
             /**
              * Ts
              * Format: date-time
              */
             ts: string;
-            severity: components["schemas"]["AlertSeverity"];
-            kind: components["schemas"]["AlertKind"];
-            /** Entity */
-            entity: string | null;
-            /** Entity Id */
-            entity_id: string | null;
-            /** Message */
-            message: string;
-            /** Acknowledged By */
-            acknowledged_by: number | null;
-            /** Acknowledged At */
-            acknowledged_at: string | null;
         };
         /**
          * AlertSeverity
@@ -1069,8 +1067,20 @@ export interface components {
         AlertSeverity: "info" | "warning" | "critical";
         /** AuditOut */
         AuditOut: {
+            /** Action */
+            action: string;
+            /** Detail */
+            detail: {
+                [key: string]: unknown;
+            } | null;
+            /** Entity */
+            entity: string | null;
+            /** Entity Id */
+            entity_id: string | null;
             /** Id */
             id: number;
+            /** Ip */
+            ip: string | null;
             /**
              * Ts
              * Format: date-time
@@ -1080,18 +1090,6 @@ export interface components {
             user_id: number | null;
             /** Username */
             username?: string | null;
-            /** Action */
-            action: string;
-            /** Entity */
-            entity: string | null;
-            /** Entity Id */
-            entity_id: string | null;
-            /** Detail */
-            detail: {
-                [key: string]: unknown;
-            } | null;
-            /** Ip */
-            ip: string | null;
         };
         /** BoardSlot */
         BoardSlot: {
@@ -1101,50 +1099,50 @@ export interface components {
         };
         /** BoardZone */
         BoardZone: {
+            /** Free */
+            free: number;
             /** Id */
             id: number;
             /** Name */
             name: string;
-            /** Total */
-            total: number;
-            /** Free */
-            free: number;
             /** Occupied */
             occupied: number;
+            /** Total */
+            total: number;
             /** Unknown */
             unknown: number;
         };
         /** CardCreate */
         CardCreate: {
-            /** Uid */
-            uid: string;
             /** Label */
             label?: string | null;
+            /** Uid */
+            uid: string;
         };
         /** CardOut */
         CardOut: {
-            /** Uid */
-            uid: string;
-            /** Label */
-            label: string | null;
-            status: components["schemas"]["CardStatus"];
+            /** Blocked Reason */
+            blocked_reason: string | null;
             /**
              * Issued At
              * Format: date-time
              */
             issued_at: string;
-            /** Blocked Reason */
-            blocked_reason: string | null;
+            /** Label */
+            label: string | null;
             /** Open Session Id */
             open_session_id?: number | null;
+            status: components["schemas"]["CardStatus"];
+            /** Uid */
+            uid: string;
         };
         /** CardPatch */
         CardPatch: {
+            /** Blocked Reason */
+            blocked_reason?: string | null;
             /** Label */
             label?: string | null;
             status?: components["schemas"]["CardStatus"] | null;
-            /** Blocked Reason */
-            blocked_reason?: string | null;
         };
         /**
          * CardStatus
@@ -1166,67 +1164,67 @@ export interface components {
          * @description Binary confusion against ground truth, with occupied as the positive class.
          */
         ConfusionMatrix: {
-            source: components["schemas"]["Source"];
-            /** True Positive */
-            true_positive: number;
-            /** False Positive */
-            false_positive: number;
-            /** True Negative */
-            true_negative: number;
             /** False Negative */
             false_negative: number;
+            /** False Positive */
+            false_positive: number;
+            source: components["schemas"]["Source"];
+            /** True Negative */
+            true_negative: number;
+            /** True Positive */
+            true_positive: number;
         };
         /** Disagreement */
         Disagreement: {
+            /** Camera Fill Ratio */
+            camera_fill_ratio: number | null;
+            camera_state: components["schemas"]["SlotState"];
+            ground_truth: components["schemas"]["SlotState"] | null;
+            /** Slot Code */
+            slot_code: string;
+            /** Slot Id */
+            slot_id: number;
             /**
              * Ts
              * Format: date-time
              */
             ts: string;
-            /** Slot Id */
-            slot_id: number;
-            /** Slot Code */
-            slot_code: string;
-            camera_state: components["schemas"]["SlotState"];
-            ultrasonic_state: components["schemas"]["SlotState"];
-            /** Camera Fill Ratio */
-            camera_fill_ratio: number | null;
             /** Ultrasonic Distance Mm */
             ultrasonic_distance_mm: number | null;
-            ground_truth: components["schemas"]["SlotState"] | null;
+            ultrasonic_state: components["schemas"]["SlotState"];
         };
         /** DistributionItem */
         DistributionItem: {
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
             /** Count */
             count: number;
             /** Hex */
             hex?: string | null;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
         };
         /** DwellBucket */
         DwellBucket: {
+            /** Count */
+            count: number;
             /** Lower S */
             lower_s: number;
             /** Upper S */
             upper_s: number;
-            /** Count */
-            count: number;
         };
         /** DwellStats */
         DwellStats: {
             /** Count */
             count: number;
+            /** Histogram */
+            histogram: components["schemas"]["DwellBucket"][];
+            /** Mean S */
+            mean_s: number | null;
             /** Median S */
             median_s: number | null;
             /** P95 S */
             p95_s: number | null;
-            /** Mean S */
-            mean_s: number | null;
-            /** Histogram */
-            histogram: components["schemas"]["DwellBucket"][];
         };
         /** EvaluationMetrics */
         EvaluationMetrics: {
@@ -1235,98 +1233,132 @@ export interface components {
              * Format: date-time
              */
             from_ts: string;
+            /** Latency */
+            latency: components["schemas"]["LatencyStats"][];
+            /** Metrics */
+            metrics: components["schemas"]["SourceMetrics"][];
             /**
              * To Ts
              * Format: date-time
              */
             to_ts: string;
-            /** Metrics */
-            metrics: components["schemas"]["SourceMetrics"][];
-            /** Latency */
-            latency: components["schemas"]["LatencyStats"][];
         };
+        /**
+         * FeeMode
+         * @description FLAT charges per visit; BLOCK is the original per-hour model, retained.
+         * @enum {string}
+         */
+        FeeMode: "flat" | "block";
         /** FeePolicyIn */
         FeePolicyIn: {
-            /** Name */
-            name: string;
-            /** Free Minutes */
-            free_minutes: number;
-            /** First Block Minutes */
-            first_block_minutes: number;
-            /** First Block Fee */
-            first_block_fee: number;
-            /** Additional Block Minutes */
-            additional_block_minutes: number;
             /** Additional Block Fee */
             additional_block_fee: number;
-            /** Daily Cap */
-            daily_cap?: number | null;
+            /** Additional Block Minutes */
+            additional_block_minutes: number;
             /**
              * Currency
              * @default VND
              */
             currency: string;
+            /** Daily Cap */
+            daily_cap?: number | null;
+            /** First Block Fee */
+            first_block_fee: number;
+            /** First Block Minutes */
+            first_block_minutes: number;
+            /** Free Minutes */
+            free_minutes: number;
             /**
              * Is Active
              * @default true
              */
             is_active: boolean;
+            /** Name */
+            name: string;
         };
         /** FeePolicyOut */
         FeePolicyOut: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Free Minutes */
-            free_minutes: number;
-            /** First Block Minutes */
-            first_block_minutes: number;
-            /** First Block Fee */
-            first_block_fee: number;
-            /** Additional Block Minutes */
-            additional_block_minutes: number;
             /** Additional Block Fee */
             additional_block_fee: number;
-            /** Daily Cap */
-            daily_cap: number | null;
+            /** Additional Block Minutes */
+            additional_block_minutes: number;
+            /** Curfew At */
+            curfew_at?: string | null;
             /** Currency */
             currency: string;
+            /** Daily Cap */
+            daily_cap: number | null;
+            /** First Block Fee */
+            first_block_fee: number;
+            /** First Block Minutes */
+            first_block_minutes: number;
+            /**
+             * Flat Fee
+             * @default 0
+             */
+            flat_fee: number;
+            /** Free Minutes */
+            free_minutes: number;
+            /** Id */
+            id: number;
             /** Is Active */
             is_active: boolean;
+            /** @default block */
+            mode: components["schemas"]["FeeMode"];
+            /** Name */
+            name: string;
+            /** @default overlap */
+            night_basis: components["schemas"]["NightBasis"];
+            /** Night Flat Fee */
+            night_flat_fee?: number | null;
+            /** Night From */
+            night_from?: string | null;
+            /** Overnight Fee */
+            overnight_fee?: number | null;
+            /**
+             * Overtime Block Fee
+             * @default 0
+             */
+            overtime_block_fee: number;
+            /**
+             * Overtime Block Minutes
+             * @default 60
+             */
+            overtime_block_minutes: number;
+            vehicle_class?: components["schemas"]["VehicleClass"] | null;
         };
         /** FeeQuote */
         FeeQuote: {
+            /** Breakdown */
+            breakdown: string;
+            /** Currency */
+            currency: string;
             /** Duration S */
             duration_s: number;
             /** Fee */
             fee: number;
-            /** Currency */
-            currency: string;
             /** Policy Id */
             policy_id: number;
-            /** Breakdown */
-            breakdown: string;
         };
         /** GateActionRequest */
         GateActionRequest: {
-            /**
-             * Reason
-             * @description Required: it lands in the audit log.
-             */
-            reason: string;
             /**
              * Auto Close S
              * @default 15
              */
             auto_close_s: number | null;
+            /**
+             * Reason
+             * @description Required: it lands in the audit log.
+             */
+            reason: string;
         };
         /** GateActionResult */
         GateActionResult: {
-            /** Gate Id */
-            gate_id: string;
             /** Action */
             action: string;
+            /** Gate Id */
+            gate_id: string;
             /** Published */
             published: boolean;
             /**
@@ -1340,6 +1372,8 @@ export interface components {
          * @description POST /api/v1/evaluation/ground_truth - an operator asserting reality.
          */
         GroundTruthIn: {
+            /** Note */
+            note?: string | null;
             /** Slot Code */
             slot_code: string;
             state: components["schemas"]["SlotState"];
@@ -1348,8 +1382,6 @@ export interface components {
              * @description Defaults to now. Set it to backfill from video.
              */
             ts?: string | null;
-            /** Note */
-            note?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1361,18 +1393,18 @@ export interface components {
          * @description GET /health - a liveness answer that names what is actually broken.
          */
         HealthOut: {
-            /** Status */
-            status: string;
-            /** Version */
-            version: string;
             /** Database */
             database: boolean;
-            /** Redis */
-            redis: boolean;
             /** Mqtt */
             mqtt: boolean;
+            /** Redis */
+            redis: boolean;
+            /** Status */
+            status: string;
             /** Uptime S */
             uptime_s: number;
+            /** Version */
+            version: string;
         };
         /** HeatmapCell */
         HeatmapCell: {
@@ -1390,17 +1422,17 @@ export interface components {
         };
         /** LatencyStats */
         LatencyStats: {
-            source: components["schemas"]["Source"];
-            /** N */
-            n: number;
-            /** Median Ms */
-            median_ms: number | null;
-            /** P95 Ms */
-            p95_ms: number | null;
-            /** Min Ms */
-            min_ms: number | null;
             /** Max Ms */
             max_ms: number | null;
+            /** Median Ms */
+            median_ms: number | null;
+            /** Min Ms */
+            min_ms: number | null;
+            /** N */
+            n: number;
+            /** P95 Ms */
+            p95_ms: number | null;
+            source: components["schemas"]["Source"];
         };
         /**
          * LinkConfidence
@@ -1410,16 +1442,22 @@ export interface components {
         LinkConfidence: "high" | "low";
         /** LoginRequest */
         LoginRequest: {
-            /** Username */
-            username: string;
             /** Password */
             password: string;
+            /** Username */
+            username: string;
         };
         /** Message */
         Message: {
             /** Detail */
             detail: string;
         };
+        /**
+         * NightBasis
+         * @description Which moment decides whether the night rate applies.
+         * @enum {string}
+         */
+        NightBasis: "entry" | "exit" | "overlap";
         /** NodeCreate */
         NodeCreate: {
             /** Id */
@@ -1430,21 +1468,21 @@ export interface components {
         };
         /** NodeHealthPoint */
         NodeHealthPoint: {
+            /** Cpu Pct */
+            cpu_pct: number | null;
+            /** Mem Pct */
+            mem_pct: number | null;
+            /** Online */
+            online: boolean;
+            /** Rssi */
+            rssi: number | null;
+            /** Temp C */
+            temp_c: number | null;
             /**
              * Ts
              * Format: date-time
              */
             ts: string;
-            /** Online */
-            online: boolean;
-            /** Cpu Pct */
-            cpu_pct: number | null;
-            /** Mem Pct */
-            mem_pct: number | null;
-            /** Temp C */
-            temp_c: number | null;
-            /** Rssi */
-            rssi: number | null;
         };
         /**
          * NodeKind
@@ -1453,105 +1491,105 @@ export interface components {
         NodeKind: "gate" | "zone" | "sonar" | "board";
         /** NodeOut */
         NodeOut: {
-            /** Id */
-            id: string;
-            kind: components["schemas"]["NodeKind"];
-            /** Label */
-            label: string | null;
-            /** Fw Version */
-            fw_version: string | null;
-            /** Ip */
-            ip: string | null;
-            /** Last Seen */
-            last_seen: string | null;
-            /** Online */
-            online: boolean;
             /** Age S */
             age_s?: number | null;
             /** Cpu Pct */
             cpu_pct?: number | null;
-            /** Mem Pct */
-            mem_pct?: number | null;
-            /** Temp C */
-            temp_c?: number | null;
-            /** Rssi */
-            rssi?: number | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Fw Version */
+            fw_version: string | null;
+            /** Id */
+            id: string;
+            /** Ip */
+            ip: string | null;
+            kind: components["schemas"]["NodeKind"];
+            /** Label */
+            label: string | null;
+            /** Last Seen */
+            last_seen: string | null;
+            /** Mem Pct */
+            mem_pct?: number | null;
+            /** Online */
+            online: boolean;
+            /** Rssi */
+            rssi?: number | null;
+            /** Temp C */
+            temp_c?: number | null;
         };
         /** OccupancyPoint */
         OccupancyPoint: {
+            /** Avg Occupied */
+            avg_occupied: number;
+            /** Avg Total */
+            avg_total: number;
             /**
              * Bucket
              * Format: date-time
              */
             bucket: string;
-            /** Zone Id */
-            zone_id: number | null;
-            /** Avg Occupied */
-            avg_occupied: number;
-            /** Avg Total */
-            avg_total: number;
             /** Occupancy Pct */
             occupancy_pct: number;
+            /** Zone Id */
+            zone_id: number | null;
         };
         /** Page[AlertOut] */
         Page_AlertOut_: {
             /** Items */
             items: components["schemas"]["AlertOut"][];
-            /** Total */
-            total: number;
             /** Page */
             page: number;
             /** Page Size */
             page_size: number;
+            /** Total */
+            total: number;
         };
         /** Page[AuditOut] */
         Page_AuditOut_: {
             /** Items */
             items: components["schemas"]["AuditOut"][];
-            /** Total */
-            total: number;
             /** Page */
             page: number;
             /** Page Size */
             page_size: number;
+            /** Total */
+            total: number;
         };
         /** Page[CardOut] */
         Page_CardOut_: {
             /** Items */
             items: components["schemas"]["CardOut"][];
-            /** Total */
-            total: number;
             /** Page */
             page: number;
             /** Page Size */
             page_size: number;
+            /** Total */
+            total: number;
         };
         /** Page[SessionOut] */
         Page_SessionOut_: {
             /** Items */
             items: components["schemas"]["SessionOut"][];
-            /** Total */
-            total: number;
             /** Page */
             page: number;
             /** Page Size */
             page_size: number;
+            /** Total */
+            total: number;
         };
         /** Page[VehicleOut] */
         Page_VehicleOut_: {
             /** Items */
             items: components["schemas"]["VehicleOut"][];
-            /** Total */
-            total: number;
             /** Page */
             page: number;
             /** Page Size */
             page_size: number;
+            /** Total */
+            total: number;
         };
         /**
          * PrimarySource
@@ -1567,28 +1605,28 @@ export interface components {
          *     appears here, test_public_endpoint_is_data_minimised fails.
          */
         PublicAvailability: {
-            /** Total */
-            total: number;
             /** Free */
             free: number;
             /** Occupied */
             occupied: number;
-            /** Unknown */
-            unknown: number;
-            /** Zones */
-            zones: components["schemas"]["BoardZone"][];
             /** Slots */
             slots: components["schemas"]["BoardSlot"][];
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
             /**
              * Stale
              * @default false
              */
             stale: boolean;
+            /** Total */
+            total: number;
+            /** Unknown */
+            unknown: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Zones */
+            zones: components["schemas"]["BoardZone"][];
         };
         /** RefreshRequest */
         RefreshRequest: {
@@ -1597,21 +1635,6 @@ export interface components {
         };
         /** RetentionSettings */
         RetentionSettings: {
-            /**
-             * Sensor Readings Days
-             * @default 30
-             */
-            sensor_readings_days: number;
-            /**
-             * Node Health Days
-             * @default 30
-             */
-            node_health_days: number;
-            /**
-             * Slot Events Days
-             * @default 365
-             */
-            slot_events_days: number;
             /**
              * Detections Days
              * @default 365
@@ -1623,92 +1646,107 @@ export interface components {
              * @default 30
              */
             media_days: number;
+            /**
+             * Node Health Days
+             * @default 30
+             */
+            node_health_days: number;
+            /**
+             * Sensor Readings Days
+             * @default 30
+             */
+            sensor_readings_days: number;
+            /**
+             * Slot Events Days
+             * @default 365
+             */
+            slot_events_days: number;
         };
         /** SessionOut */
         SessionOut: {
-            /** Id */
-            id: number;
             /** Card Uid */
             card_uid: string | null;
-            /** Vehicle Id */
-            vehicle_id: number | null;
-            /** Slot Id */
-            slot_id: number | null;
-            /** Slot Code */
-            slot_code?: string | null;
-            link_confidence: components["schemas"]["LinkConfidence"] | null;
-            /** Plate In */
-            plate_in: string | null;
-            /** Plate In Conf */
-            plate_in_conf: number | null;
-            /** Plate Out */
-            plate_out: string | null;
-            /** Plate Out Conf */
-            plate_out_conf: number | null;
-            /**
-             * Plate In Original
-             * @description The OCR's own first answer, kept when an operator corrects the plate so the model's error rate stays measurable (FR-3.9).
-             */
-            plate_in_original?: string | null;
-            vehicle_type: components["schemas"]["VehicleType"] | null;
-            color_name: components["schemas"]["ColorName"] | null;
             /** Color Hex */
             color_hex: string | null;
-            /** Entry Gate */
-            entry_gate: string | null;
-            /** Exit Gate */
-            exit_gate: string | null;
-            /** Entry Ts */
-            entry_ts: string | null;
-            /** Exit Ts */
-            exit_ts: string | null;
-            /** Duration S */
-            duration_s: number | null;
-            /** Fee */
-            fee: number | null;
-            status: components["schemas"]["SessionStatus"];
-            /** Needs Review */
-            needs_review: boolean;
-            /** Mismatch Flag */
-            mismatch_flag: boolean;
-            /** Sim */
-            sim: boolean;
-            /** Image In Ref */
-            image_in_ref: string | null;
-            /** Image Out Ref */
-            image_out_ref: string | null;
-            /** Plate Crop In Ref */
-            plate_crop_in_ref: string | null;
-            /** Plate Crop Out Ref */
-            plate_crop_out_ref: string | null;
+            color_name: components["schemas"]["ColorName"] | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Duration S */
+            duration_s: number | null;
+            /** Entry Gate */
+            entry_gate: string | null;
+            /** Entry Ts */
+            entry_ts: string | null;
+            /** Exit Gate */
+            exit_gate: string | null;
+            /** Exit Ts */
+            exit_ts: string | null;
+            /** Fee */
+            fee: number | null;
+            /** Id */
+            id: number;
+            /** Image In Ref */
+            image_in_ref: string | null;
+            /** Image Out Ref */
+            image_out_ref: string | null;
+            link_confidence: components["schemas"]["LinkConfidence"] | null;
+            /** Mismatch Flag */
+            mismatch_flag: boolean;
+            /** Needs Review */
+            needs_review: boolean;
+            /** Plate Crop In Ref */
+            plate_crop_in_ref: string | null;
+            /** Plate Crop Out Ref */
+            plate_crop_out_ref: string | null;
+            /** Plate In */
+            plate_in: string | null;
+            /** Plate In Conf */
+            plate_in_conf: number | null;
+            /**
+             * Plate In Original
+             * @description The OCR's own first answer, kept when an operator corrects the plate so the model's error rate stays measurable (FR-3.9).
+             */
+            plate_in_original?: string | null;
+            /** Plate Out */
+            plate_out: string | null;
+            /** Plate Out Conf */
+            plate_out_conf: number | null;
+            /** Sim */
+            sim: boolean;
+            /** Slot Code */
+            slot_code?: string | null;
+            /** Slot Id */
+            slot_id: number | null;
+            status: components["schemas"]["SessionStatus"];
+            /** Vehicle Id */
+            vehicle_id: number | null;
+            vehicle_type: components["schemas"]["VehicleType"] | null;
         };
         /**
          * SessionPatch
          * @description Operator corrections. Every field here is audited (FR-8.11).
          */
         SessionPatch: {
-            /** Plate In */
-            plate_in?: string | null;
-            /** Plate Out */
-            plate_out?: string | null;
-            vehicle_type?: components["schemas"]["VehicleType"] | null;
             color_name?: components["schemas"]["ColorName"] | null;
-            /** Needs Review */
-            needs_review?: boolean | null;
-            /** Mismatch Flag */
-            mismatch_flag?: boolean | null;
             /**
              * Force Close
              * @description Close an OPEN session as FORCE_CLOSED.
              */
             force_close?: boolean | null;
+            /** Mismatch Flag */
+            mismatch_flag?: boolean | null;
+            /** Needs Review */
+            needs_review?: boolean | null;
             /** Note */
             note?: string | null;
+            /** Plate In */
+            plate_in?: string | null;
+            /** Plate Out */
+            plate_out?: string | null;
+            vehicle_type?: components["schemas"]["VehicleType"] | null;
         };
         /**
          * SessionStatus
@@ -1718,107 +1756,107 @@ export interface components {
         SessionStatus: "pending" | "open" | "closed" | "abandoned" | "force_closed";
         /** SlotCreate */
         SlotCreate: {
-            /** Zone Id */
-            zone_id: number;
             /** Code */
             code: string;
-            /** Polygon */
-            polygon?: [
-                number,
-                number
-            ][] | null;
-            /** Sonar Node Id */
-            sonar_node_id?: string | null;
-            /** Sonar Index */
-            sonar_index?: number | null;
-            /** @default camera */
-            primary_source: components["schemas"]["PrimarySource"];
             /**
              * Is Active
              * @default true
              */
             is_active: boolean;
-        };
-        /** SlotHistoryPoint */
-        SlotHistoryPoint: {
-            /**
-             * Ts
-             * Format: date-time
-             */
-            ts: string;
-            state: components["schemas"]["SlotState"];
-            /** Fill Ratio */
-            fill_ratio: number | null;
-            /** Distance Mm */
-            distance_mm: number | null;
-            source: components["schemas"]["Source"];
-            /** Confidence */
-            confidence: number | null;
-            /** Node Id */
-            node_id: string | null;
-            /** Sim */
-            sim: boolean;
-        };
-        /** SlotOut */
-        SlotOut: {
-            /** Id */
-            id: number;
-            /** Zone Id */
-            zone_id: number;
-            /** Code */
-            code: string;
-            /** Polygon */
-            polygon: [
-                number,
-                number
-            ][] | null;
-            /** Sonar Node Id */
-            sonar_node_id: string | null;
-            /** Sonar Index */
-            sonar_index: number | null;
-            primary_source: components["schemas"]["PrimarySource"];
-            /** Is Active */
-            is_active: boolean;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** @default unknown */
-            state: components["schemas"]["SlotState"];
-            /** Fill Ratio */
-            fill_ratio?: number | null;
-            /** Distance Mm */
-            distance_mm?: number | null;
-            source?: components["schemas"]["Source"] | null;
-            /** Confidence */
-            confidence?: number | null;
-            /** Updated At */
-            updated_at?: string | null;
-            camera_state?: components["schemas"]["SlotState"] | null;
-            ultrasonic_state?: components["schemas"]["SlotState"] | null;
-            /**
-             * Disagree
-             * @default false
-             */
-            disagree: boolean;
-        };
-        /** SlotPatch */
-        SlotPatch: {
-            /** Code */
-            code?: string | null;
             /** Polygon */
             polygon?: [
                 number,
                 number
             ][] | null;
-            /** Sonar Node Id */
-            sonar_node_id?: string | null;
+            /** @default camera */
+            primary_source: components["schemas"]["PrimarySource"];
             /** Sonar Index */
             sonar_index?: number | null;
-            primary_source?: components["schemas"]["PrimarySource"] | null;
+            /** Sonar Node Id */
+            sonar_node_id?: string | null;
+            /** Zone Id */
+            zone_id: number;
+        };
+        /** SlotHistoryPoint */
+        SlotHistoryPoint: {
+            /** Confidence */
+            confidence: number | null;
+            /** Distance Mm */
+            distance_mm: number | null;
+            /** Fill Ratio */
+            fill_ratio: number | null;
+            /** Node Id */
+            node_id: string | null;
+            /** Sim */
+            sim: boolean;
+            source: components["schemas"]["Source"];
+            state: components["schemas"]["SlotState"];
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+        };
+        /** SlotOut */
+        SlotOut: {
+            camera_state?: components["schemas"]["SlotState"] | null;
+            /** Code */
+            code: string;
+            /** Confidence */
+            confidence?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Disagree
+             * @default false
+             */
+            disagree: boolean;
+            /** Distance Mm */
+            distance_mm?: number | null;
+            /** Fill Ratio */
+            fill_ratio?: number | null;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Polygon */
+            polygon: [
+                number,
+                number
+            ][] | null;
+            primary_source: components["schemas"]["PrimarySource"];
+            /** Sonar Index */
+            sonar_index: number | null;
+            /** Sonar Node Id */
+            sonar_node_id: string | null;
+            source?: components["schemas"]["Source"] | null;
+            /** @default unknown */
+            state: components["schemas"]["SlotState"];
+            ultrasonic_state?: components["schemas"]["SlotState"] | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Zone Id */
+            zone_id: number;
+        };
+        /** SlotPatch */
+        SlotPatch: {
+            /** Code */
+            code?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+            /** Polygon */
+            polygon?: [
+                number,
+                number
+            ][] | null;
+            primary_source?: components["schemas"]["PrimarySource"] | null;
+            /** Sonar Index */
+            sonar_index?: number | null;
+            /** Sonar Node Id */
+            sonar_node_id?: string | null;
         };
         /**
          * SlotState
@@ -1828,12 +1866,12 @@ export interface components {
         SlotState: "free" | "occupied" | "unknown";
         /** SlotTurnover */
         SlotTurnover: {
-            /** Slot Id */
-            slot_id: number;
             /** Code */
             code: string;
             /** Occupations */
             occupations: number;
+            /** Slot Id */
+            slot_id: number;
             /** Total Occupied S */
             total_occupied_s: number;
         };
@@ -1847,52 +1885,37 @@ export interface components {
         Source: "camera" | "ultrasonic" | "manual" | "ground_truth";
         /** SourceMetrics */
         SourceMetrics: {
-            source: components["schemas"]["Source"];
-            /** N */
-            n: number;
             /** Accuracy */
             accuracy: number | null;
-            /** Precision */
-            precision: number | null;
-            /** Recall */
-            recall: number | null;
+            confusion: components["schemas"]["ConfusionMatrix"];
             /** F1 */
             f1: number | null;
-            confusion: components["schemas"]["ConfusionMatrix"];
+            /** N */
+            n: number;
             /**
              * Period
              * @description all | day | night
              * @default all
              */
             period: string;
+            /** Precision */
+            precision: number | null;
+            /** Recall */
+            recall: number | null;
+            source: components["schemas"]["Source"];
         };
         /** ThresholdSettings */
         ThresholdSettings: {
-            /**
-             * T Occupied
-             * @default 0.45
-             */
-            t_occupied: number;
-            /**
-             * T Free
-             * @default 0.25
-             */
-            t_free: number;
-            /**
-             * Tick Interval S
-             * @default 3
-             */
-            tick_interval_s: number;
-            /**
-             * N Of M N
-             * @default 2
-             */
-            n_of_m_n: number;
             /**
              * N Of M M
              * @default 3
              */
             n_of_m_m: number;
+            /**
+             * N Of M N
+             * @default 2
+             */
+            n_of_m_n: number;
             /**
              * Offline After S
              * @default 30
@@ -1903,6 +1926,21 @@ export interface components {
              * @default 30
              */
             stale_after_s: number;
+            /**
+             * T Free
+             * @default 0.25
+             */
+            t_free: number;
+            /**
+             * T Occupied
+             * @default 0.45
+             */
+            t_occupied: number;
+            /**
+             * Tick Interval S
+             * @default 3
+             */
+            tick_interval_s: number;
         };
         /**
          * ThresholdSweepPoint
@@ -1910,23 +1948,25 @@ export interface components {
          *     no re-inference required, because the ratio was stored on every event.
          */
         ThresholdSweepPoint: {
-            /** Threshold */
-            threshold: number;
             /** Accuracy */
             accuracy: number;
-            /** Precision */
-            precision: number | null;
-            /** Recall */
-            recall: number | null;
             /** F1 */
             f1: number | null;
             /** N */
             n: number;
+            /** Precision */
+            precision: number | null;
+            /** Recall */
+            recall: number | null;
+            /** Threshold */
+            threshold: number;
         };
         /** TokenPair */
         TokenPair: {
             /** Access Token */
             access_token: string;
+            /** Expires In */
+            expires_in: number;
             /** Refresh Token */
             refresh_token: string;
             /**
@@ -1934,8 +1974,6 @@ export interface components {
              * @default bearer
              */
             token_type: string;
-            /** Expires In */
-            expires_in: number;
         };
         /** TrafficPoint */
         TrafficPoint: {
@@ -1951,35 +1989,35 @@ export interface components {
         };
         /** UserCreate */
         UserCreate: {
-            /** Username */
-            username: string;
             /** Password */
             password: string;
             /** @default viewer */
             role: components["schemas"]["UserRole"];
+            /** Username */
+            username: string;
         };
         /** UserOut */
         UserOut: {
-            /** Id */
-            id: number;
-            /** Username */
-            username: string;
-            role: components["schemas"]["UserRole"];
-            /** Is Active */
-            is_active: boolean;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            role: components["schemas"]["UserRole"];
+            /** Username */
+            username: string;
         };
         /** UserPatch */
         UserPatch: {
+            /** Is Active */
+            is_active?: boolean | null;
             /** Password */
             password?: string | null;
             role?: components["schemas"]["UserRole"] | null;
-            /** Is Active */
-            is_active?: boolean | null;
         };
         /**
          * UserRole
@@ -1988,96 +2026,106 @@ export interface components {
         UserRole: "admin" | "operator" | "viewer";
         /** ValidationError */
         ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
             /** Location */
             loc: (string | number)[];
             /** Message */
             msg: string;
             /** Error Type */
             type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
         };
+        /**
+         * VehicleClass
+         * @description Doc 02 section 4.1 as amended 2026-09-09.
+         *
+         *     Orthogonal to VehicleType. The gate LANE determines this physically, so it is
+         *     known even when type classification fails or ANPR returns nothing at all. It
+         *     drives lane, slot compatibility and tariff - it has no role in plate parsing.
+         * @enum {string}
+         */
+        VehicleClass: "motorbike" | "car";
         /** VehicleOut */
         VehicleOut: {
-            /** Id */
-            id: number;
-            /** Plate Norm */
-            plate_norm: string;
-            /** Plate Text */
-            plate_text: string | null;
-            vehicle_type: components["schemas"]["VehicleType"] | null;
-            color_name: components["schemas"]["ColorName"] | null;
             /** Color Hex */
             color_hex: string | null;
+            color_name: components["schemas"]["ColorName"] | null;
             /**
              * First Seen
              * Format: date-time
              */
             first_seen: string;
-            /**
-             * Last Seen
-             * Format: date-time
-             */
-            last_seen: string;
-            /** Visit Count */
-            visit_count: number;
+            /** Id */
+            id: number;
             /**
              * Inconsistent
              * @description Type or colour has differed across visits - a data-quality signal, not necessarily an error.
              * @default false
              */
             inconsistent: boolean;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Plate Norm */
+            plate_norm: string;
+            /** Plate Text */
+            plate_text: string | null;
+            vehicle_type: components["schemas"]["VehicleType"] | null;
+            /** Visit Count */
+            visit_count: number;
         };
         /**
          * VehicleType
-         * @description Doc 02 §4.1 — fixed seven-class taxonomy. ``OTHER`` is mandatory.
+         * @description Doc 02 section 4.1 - twelve classes since 2026-09-09. OTHER is mandatory.
          * @enum {string}
          */
-        VehicleType: "sedan" | "suv_crossover" | "hatchback" | "pickup" | "van_minibus" | "truck" | "other";
+        VehicleType: "sedan" | "suv_crossover" | "hatchback" | "pickup" | "van_minibus" | "truck" | "scooter" | "underbone" | "manual_moto" | "big_bike" | "electric_moto" | "other";
         /** ZoneCreate */
         ZoneCreate: {
-            /** Name */
-            name: string;
             /** Camera Url */
             camera_url?: string | null;
+            /** Name */
+            name: string;
             /** Node Id */
             node_id?: string | null;
         };
         /** ZoneOut */
         ZoneOut: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Camera Url */
-            camera_url: string | null;
-            /** Node Id */
-            node_id: string | null;
             /** Calibration Frame Ref */
             calibration_frame_ref: string | null;
-            /**
-             * Slot Count
-             * @default 0
-             */
-            slot_count: number;
+            /** Camera Url */
+            camera_url: string | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Node Id */
+            node_id: string | null;
+            /**
+             * Slot Count
+             * @default 0
+             */
+            slot_count: number;
         };
         /** ZonePatch */
         ZonePatch: {
-            /** Name */
-            name?: string | null;
-            /** Camera Url */
-            camera_url?: string | null;
-            /** Node Id */
-            node_id?: string | null;
             /** Calibration Frame Ref */
             calibration_frame_ref?: string | null;
+            /** Camera Url */
+            camera_url?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Node Id */
+            node_id?: string | null;
         };
     };
     responses: never;
@@ -2088,18 +2136,14 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    login_api_v1_auth_login_post: {
+    get_availability_api_public_availability_get: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -2107,7 +2151,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenPair"];
+                    "application/json": components["schemas"]["PublicAvailability"];
+                };
+            };
+        };
+    };
+    list_alerts_api_v1_alerts_get: {
+        parameters: {
+            query?: {
+                unacknowledged_only?: boolean;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AlertOut_"];
                 };
             };
             /** @description Validation Error */
@@ -2121,7 +2189,74 @@ export interface operations {
             };
         };
     };
-    refresh_api_v1_auth_refresh_post: {
+    acknowledge_alert_api_v1_alerts__alert_id__ack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_audit_api_v1_audit_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                user?: number | null;
+                action?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AuditOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2130,7 +2265,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RefreshRequest"];
+                "application/json": components["schemas"]["LoginRequest"];
             };
         };
         responses: {
@@ -2194,7 +2329,412 @@ export interface operations {
             };
         };
     };
-    get_availability_api_public_availability_get: {
+    refresh_api_v1_auth_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_cards_api_v1_cards_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["CardStatus"] | null;
+                q?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_CardOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_card_api_v1_cards_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_card_api_v1_cards__uid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    coverage_api_v1_evaluation_coverage_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                /** @description Include simulated rows. Doc 05 section 4 is explicit that simulated events must stay out of the comparison study, so the default is off and the report's headline numbers are unaffected. Turn it on to validate the whole FR-10 pipeline against the Unity simulation before any hardware exists. */
+                include_sim?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disagreements_api_v1_evaluation_disagreements_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                limit?: number;
+                /** @description Include simulated rows. Doc 05 section 4 is explicit that simulated events must stay out of the comparison study, so the default is off and the report's headline numbers are unaffected. Turn it on to validate the whole FR-10 pipeline against the Unity simulation before any hardware exists. */
+                include_sim?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Disagreement"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_ground_truth_api_v1_evaluation_ground_truth_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroundTruthIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    metrics_api_v1_evaluation_metrics_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                /** @description Include simulated rows. Doc 05 section 4 is explicit that simulated events must stay out of the comparison study, so the default is off and the report's headline numbers are unaffected. Turn it on to validate the whole FR-10 pipeline against the Unity simulation before any hardware exists. */
+                include_sim?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationMetrics"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    threshold_sweep_api_v1_evaluation_threshold_sweep_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                steps?: number;
+                /** @description Include simulated rows. Doc 05 section 4 is explicit that simulated events must stay out of the comparison study, so the default is off and the report's headline numbers are unaffected. Turn it on to validate the whole FR-10 pipeline against the Unity simulation before any hardware exists. */
+                include_sim?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThresholdSweepPoint"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_sensor_readings_api_v1_export_sensor_readings_csv_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_sessions_api_v1_export_sessions_csv_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_slot_events_api_v1_export_slot_events_csv_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                source?: components["schemas"]["Source"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_gates_api_v1_gates_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -2209,7 +2749,196 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PublicAvailability"];
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    close_gate_api_v1_gates__gate_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GateActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_gate_api_v1_gates__gate_id__open_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GateActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_nodes_api_v1_nodes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeOut"][];
+                };
+            };
+        };
+    };
+    create_node_api_v1_nodes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    node_health_api_v1_nodes__node_id__health_get: {
+        parameters: {
+            query?: {
+                hours?: number;
+            };
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeHealthPoint"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restart_node_api_v1_nodes__node_id__restart_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2341,6 +3070,662 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_fee_policies_api_v1_settings_fee_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeePolicyOut"][];
+                };
+            };
+        };
+    };
+    create_fee_policy_api_v1_settings_fee_policy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeePolicyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeePolicyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_fee_policy_api_v1_settings_fee_policy__policy_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                policy_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeePolicyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeePolicyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fee_quote_api_v1_settings_fee_quote_get: {
+        parameters: {
+            query: {
+                /** @description Stay start, ISO 8601 with timezone */
+                entry_ts: string;
+                /** @description Stay end, ISO 8601 with timezone */
+                exit_ts: string;
+                vehicle_class?: components["schemas"]["VehicleClass"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeQuote"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_retention_api_v1_settings_retention_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionSettings"];
+                };
+            };
+        };
+    };
+    get_thresholds_api_v1_settings_thresholds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThresholdSettings"];
+                };
+            };
+        };
+    };
+    version_api_v1_settings_version_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+        };
+    };
+    list_slots_api_v1_slots_get: {
+        parameters: {
+            query?: {
+                zone_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_slot_api_v1_slots_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlotCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_slot_api_v1_slots__slot_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slot_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_slot_api_v1_slots__slot_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slot_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlotPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    slot_history_api_v1_slots__slot_id__history_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                source?: components["schemas"]["Source"] | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                slot_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotHistoryPoint"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    distribution_api_v1_stats_distribution_get: {
+        parameters: {
+            query?: {
+                dim?: string;
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DistributionItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dwell_api_v1_stats_dwell_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DwellStats"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    heatmap_api_v1_stats_heatmap_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                zone?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeatmapCell"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    occupancy_api_v1_stats_occupancy_get: {
+        parameters: {
+            query?: {
+                bucket?: string;
+                from?: string | null;
+                to?: string | null;
+                zone?: number | null;
+                /** @description Defaults to each slot's primary_source. */
+                source?: components["schemas"]["Source"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OccupancyPoint"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    summary_api_v1_stats_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    traffic_api_v1_stats_traffic_get: {
+        parameters: {
+            query?: {
+                bucket?: string;
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficPoint"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    turnover_api_v1_stats_turnover_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotTurnover"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_users_api_v1_users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"][];
+                };
+            };
+        };
+    };
+    create_user_api_v1_users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_user_api_v1_users__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
                 };
             };
             /** @description Validation Error */
@@ -2568,1339 +3953,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_slots_api_v1_slots_get: {
-        parameters: {
-            query?: {
-                zone_id?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SlotOut"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_slot_api_v1_slots_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SlotCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SlotOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_slot_api_v1_slots__slot_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slot_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    patch_slot_api_v1_slots__slot_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slot_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SlotPatch"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SlotOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    slot_history_api_v1_slots__slot_id__history_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-                source?: components["schemas"]["Source"] | null;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                slot_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SlotHistoryPoint"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_cards_api_v1_cards_get: {
-        parameters: {
-            query?: {
-                status?: components["schemas"]["CardStatus"] | null;
-                q?: string | null;
-                page?: number;
-                page_size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page_CardOut_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_card_api_v1_cards_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CardCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CardOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    patch_card_api_v1_cards__uid__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                uid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CardPatch"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CardOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_gates_api_v1_gates_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
-                };
-            };
-        };
-    };
-    open_gate_api_v1_gates__gate_id__open_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                gate_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GateActionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GateActionResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    close_gate_api_v1_gates__gate_id__close_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                gate_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GateActionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GateActionResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_nodes_api_v1_nodes_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NodeOut"][];
-                };
-            };
-        };
-    };
-    create_node_api_v1_nodes_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NodeCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NodeOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    node_health_api_v1_nodes__node_id__health_get: {
-        parameters: {
-            query?: {
-                hours?: number;
-            };
-            header?: never;
-            path: {
-                node_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NodeHealthPoint"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    restart_node_api_v1_nodes__node_id__restart_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                node_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Message"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    occupancy_api_v1_stats_occupancy_get: {
-        parameters: {
-            query?: {
-                bucket?: string;
-                from?: string | null;
-                to?: string | null;
-                zone?: number | null;
-                /** @description Defaults to each slot's primary_source. */
-                source?: components["schemas"]["Source"] | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OccupancyPoint"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    traffic_api_v1_stats_traffic_get: {
-        parameters: {
-            query?: {
-                bucket?: string;
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrafficPoint"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    dwell_api_v1_stats_dwell_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DwellStats"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    distribution_api_v1_stats_distribution_get: {
-        parameters: {
-            query?: {
-                dim?: string;
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DistributionItem"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    heatmap_api_v1_stats_heatmap_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-                zone?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HeatmapCell"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    turnover_api_v1_stats_turnover_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SlotTurnover"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    summary_api_v1_stats_summary_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
-    metrics_api_v1_evaluation_metrics_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-                /** @description Include simulated rows. Doc 05 section 4 is explicit that simulated events must stay out of the comparison study, so the default is off and the report's headline numbers are unaffected. Turn it on to validate the whole FR-10 pipeline against the Unity simulation before any hardware exists. */
-                include_sim?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EvaluationMetrics"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    disagreements_api_v1_evaluation_disagreements_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-                limit?: number;
-                /** @description Include simulated rows. Doc 05 section 4 is explicit that simulated events must stay out of the comparison study, so the default is off and the report's headline numbers are unaffected. Turn it on to validate the whole FR-10 pipeline against the Unity simulation before any hardware exists. */
-                include_sim?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Disagreement"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    threshold_sweep_api_v1_evaluation_threshold_sweep_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-                steps?: number;
-                /** @description Include simulated rows. Doc 05 section 4 is explicit that simulated events must stay out of the comparison study, so the default is off and the report's headline numbers are unaffected. Turn it on to validate the whole FR-10 pipeline against the Unity simulation before any hardware exists. */
-                include_sim?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThresholdSweepPoint"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    post_ground_truth_api_v1_evaluation_ground_truth_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GroundTruthIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Message"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    coverage_api_v1_evaluation_coverage_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-                /** @description Include simulated rows. Doc 05 section 4 is explicit that simulated events must stay out of the comparison study, so the default is off and the report's headline numbers are unaffected. Turn it on to validate the whole FR-10 pipeline against the Unity simulation before any hardware exists. */
-                include_sim?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    export_sessions_api_v1_export_sessions_csv_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    export_slot_events_api_v1_export_slot_events_csv_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-                source?: components["schemas"]["Source"] | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    export_sensor_readings_api_v1_export_sensor_readings_csv_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_users_api_v1_users_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserOut"][];
-                };
-            };
-        };
-    };
-    create_user_api_v1_users_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UserCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    patch_user_api_v1_users__user_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UserPatch"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UserOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_audit_api_v1_audit_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-                user?: number | null;
-                action?: string | null;
-                page?: number;
-                page_size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page_AuditOut_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_alerts_api_v1_alerts_get: {
-        parameters: {
-            query?: {
-                unacknowledged_only?: boolean;
-                page?: number;
-                page_size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page_AlertOut_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    acknowledge_alert_api_v1_alerts__alert_id__ack_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                alert_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AlertOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_fee_policies_api_v1_settings_fee_policy_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeePolicyOut"][];
-                };
-            };
-        };
-    };
-    create_fee_policy_api_v1_settings_fee_policy_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeePolicyIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeePolicyOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    patch_fee_policy_api_v1_settings_fee_policy__policy_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                policy_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeePolicyIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeePolicyOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    fee_quote_api_v1_settings_fee_quote_get: {
-        parameters: {
-            query: {
-                duration_s: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FeeQuote"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_thresholds_api_v1_settings_thresholds_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ThresholdSettings"];
-                };
-            };
-        };
-    };
-    get_retention_api_v1_settings_retention_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RetentionSettings"];
-                };
-            };
-        };
-    };
-    version_api_v1_settings_version_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Message"];
                 };
             };
         };

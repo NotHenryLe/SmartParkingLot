@@ -25,6 +25,7 @@ from sp_schemas.enums import (
     GateAction,
     RejectReason,
     SessionStatus,
+    VehicleClass,
 )
 from sp_schemas.ids import uuid7
 from sp_schemas.mqtt import CardEvent, GateCommand, GateEvent
@@ -68,12 +69,22 @@ async def send_gate_command(
     )
 
 
-async def get_active_policy(session: AsyncSession) -> FeePolicy | None:
-    return (
+async def get_active_policy(
+    session: AsyncSession, vehicle_class: VehicleClass | None = None
+) -> FeePolicy | None:
+    """The active policy for this class, else the class-less default."""
+    rows = (
         await session.execute(
-            select(FeePolicy).where(FeePolicy.is_active.is_(True)).order_by(FeePolicy.id).limit(1)
+            select(FeePolicy).where(FeePolicy.is_active.is_(True)).order_by(FeePolicy.id)
         )
-    ).scalars().first()
+    ).scalars().all()
+    for policy in rows:
+        if vehicle_class is not None and policy.vehicle_class == vehicle_class:
+            return policy
+    for policy in rows:
+        if policy.vehicle_class is None:
+            return policy
+    return rows[0] if rows else None
 
 
 async def _upsert_vehicle(session: AsyncSession, ev: GateEvent) -> int | None:
@@ -478,9 +489,9 @@ async def finalise(
     ps.duration_s = duration
     ps.status = status
 
-    policy = await get_active_policy(session)
+    policy = await get_active_policy(session, ps.vehicle_class)
     if policy is not None:
-        ps.fee = compute_fee(duration, policy).fee
+        ps.fee = compute_fee(entry, at, policy).fee
 
     if ps.card_uid:
         card = await session.get(Card, ps.card_uid)
