@@ -21,7 +21,7 @@ import argparse
 import math
 import random
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 
 from sqlalchemy import create_engine, delete, insert, select, text
 from sqlalchemy.orm import Session
@@ -31,6 +31,7 @@ from app.core.security import hash_password
 from app.models import (
     Card,
     Detection,
+    FeePolicy,
     Node,
     NodeHealthRow,
     ParkingSession,
@@ -42,6 +43,9 @@ from app.models import (
     Vehicle,
     Zone,
 )
+from scripts.gen_nodes import load_nodes
+from scripts.lot_geometry import ZONES, slots_for
+from sp_schemas import FeeMode, NightBasis, NodeKind, PrimarySource, VehicleClass
 from sp_schemas.ids import uuid7
 from sp_schemas.plate import format_plate
 
@@ -67,7 +71,14 @@ COLORS = [
 PROVINCES = ["51", "50", "59", "29", "30", "43", "60", "61", "72", "77", "92"]
 SERIES = list("ABCDEFGHKLMNPSTVXZ")
 
-SLOTS = [("A", 5), ("B", 5)]
+#: generate()'s vehicle-type mix below is car body types only (doc 02 section
+#: 4), so the 30-day synthetic session generator only ever touches the ten
+#: Row C1/C2 car slots. Both car zones share one camera node (nodes.yaml:
+#: zone-c-1), so a single id - derived from lot_geometry.ZONES rather than
+#: retyped - covers every synthetic camera event.
+CAR_CAMERA_NODE_ID = next(z.node_id for z in ZONES if z.accepts is VehicleClass.CAR)
+CAR_ENTRY_GATE = "gate-car-in"
+CAR_EXIT_GATE = "gate-car-out"
 
 
 def weighted(options):
@@ -98,19 +109,6 @@ def dwell_seconds() -> int:
     return int(min(13 * 3600, max(240, math.exp(rng.gauss(math.log(6000), 0.75)))))
 
 
-def polygon_for(row: int, index: int) -> list[list[float]]:
-    """A plausible 2 x 5 layout in normalised image coordinates."""
-    width, gap = 0.16, 0.02
-    x0 = 0.06 + index * (width + gap)
-    y0 = 0.30 + row * 0.30
-    return [
-        [round(x0, 4), round(y0, 4)],
-        [round(x0 + width, 4), round(y0, 4)],
-        [round(x0 + width, 4), round(y0 + 0.22, 4)],
-        [round(x0, 4), round(y0 + 0.22, 4)],
-    ]
-
-
 def reset(session: Session) -> None:
     for table in (
         "slot_events", "sensor_readings", "detections", "node_health",
@@ -127,47 +125,80 @@ def reset(session: Session) -> None:
     print("existing data cleared")
 
 
-def ensure_topology(session: Session) -> list[Slot]:
+def seed_lot(session: Session) -> None:
     """Nodes, zones, slots and cards. Idempotent."""
-    nodes = [
-        ("gate-in-01", "gate", "Entry gate"),
-        ("gate-out-01", "gate", "Exit gate"),
-        ("zone-a-node", "zone", "Zone camera node"),
-        ("sonar-a", "sonar", "Ultrasonic node"),
-        ("board-1", "board", "Entrance board"),
-    ]
-    for node_id, kind, label in nodes:
-        if session.get(Node, node_id) is None:
-            session.add(
-                Node(id=node_id, kind=kind, label=label, online=True,
-                     fw_version="1.2.0", last_seen=datetime.now(timezone.utc))
-            )
+    for spec in load_nodes():
+        if session.get(Node, spec.id) is None:
+            session.add(Node(id=spec.id, kind=NodeKind(spec.kind), label=spec.label))
+    session.flush()
 
-    slots: list[Slot] = []
-    for row_index, (prefix, count) in enumerate(SLOTS):
-        name = f"Khu {prefix}"
-        zone = session.execute(select(Zone).where(Zone.name == name)).scalars().first()
+    for zone_spec in ZONES:
+        zone = session.get(Zone, zone_spec.id)
         if zone is None:
-            zone = Zone(name=name, node_id="zone-a-node", camera_url=None)
+            zone = Zone(id=zone_spec.id, name=zone_spec.name, node_id=zone_spec.node_id)
             session.add(zone)
-            session.flush()
-        for index in range(count):
-            code = f"{prefix}{index + 1}"
-            slot = session.execute(select(Slot).where(Slot.code == code)).scalars().first()
-            if slot is None:
-                slot = Slot(
-                    zone_id=zone.id,
-                    code=code,
-                    polygon=polygon_for(row_index, index),
-                    sonar_node_id="sonar-a",
-                    sonar_index=row_index * count + index,
-                    primary_source="camera",
-                )
-                session.add(slot)
-                session.flush()
-                session.add(SlotStateRow(slot_id=slot.id, state="free"))
-            slots.append(slot)
+        zone.accepts = zone_spec.accepts
+        zone.map_label = zone_spec.map_label
+        session.flush()
 
+        for slot_spec in slots_for(zone_spec):
+            slot = session.execute(
+                select(Slot).where(Slot.code == slot_spec.code)
+            ).scalars().first()
+            if slot is None:
+                slot = Slot(zone_id=zone.id, code=slot_spec.code)
+                session.add(slot)
+            slot.accepts = zone_spec.accepts
+            slot.map_polygon = slot_spec.map_polygon
+            slot.sonar_node_id = slot_spec.sonar_node_id
+            slot.sonar_index = slot_spec.sonar_index
+            # Doc 04: the camera is the primary source; ultrasonic is the
+            # comparison arm that FR-10 measures against it.
+            slot.primary_source = PrimarySource.CAMERA
+    session.flush()
+
+
+def seed_fee_policies(session: Session) -> None:
+    """One active policy per class. The car policy is an explicit zero, not an
+    absent one: fee == 0 means free by policy, fee IS NULL means could not be
+    computed, and the revenue report has to tell them apart."""
+    wanted = [
+        dict(
+            name="Motorbike", vehicle_class=VehicleClass.MOTORBIKE, mode=FeeMode.FLAT,
+            flat_fee=2_000, night_flat_fee=3_000, night_from=time(18, 0),
+            night_basis=NightBasis.OVERLAP, curfew_at=time(21, 0),
+            overtime_block_minutes=60, overtime_block_fee=10_000, overnight_fee=50_000,
+        ),
+        dict(
+            name="Car (not charged yet)", vehicle_class=VehicleClass.CAR,
+            mode=FeeMode.FLAT, flat_fee=0,
+        ),
+    ]
+    for fields in wanted:
+        existing = session.execute(
+            select(FeePolicy).where(FeePolicy.vehicle_class == fields["vehicle_class"])
+        ).scalars().first()
+        policy = existing or FeePolicy()
+        for key, value in fields.items():
+            setattr(policy, key, value)
+        policy.is_active = True
+        policy.currency = "VND"
+        if existing is None:
+            session.add(policy)
+
+
+def ensure_topology(session: Session) -> list[Slot]:
+    """Cards and the demo viewer account, plus the slot pool the 30-day
+    synthetic session generator below draws from.
+
+    seed_lot() (called from main(), before this) creates the full 60-slot lot.
+    generate()'s vehicle-type mix (VEHICLE_TYPES below) is car body types only,
+    so only the ten Row C1/C2 car slots get synthetic sessions/events here -
+    the fifty motorbike bays get real topology (node, zone, polygon) from
+    seed_lot() but no synthetic traffic. Modelling motorbike arrival volume
+    needs numbers this task's brief does not supply, so it is left for later
+    rather than invented here.
+    """
     for i in range(1, 21):
         uid = f"04{i:02d}B7C1"
         if session.get(Card, uid) is None:
@@ -182,11 +213,30 @@ def ensure_topology(session: Session) -> list[Slot]:
         )
 
     session.commit()
-    print(f"topology ready: {len(slots)} slots")
+
+    slots = list(
+        session.execute(
+            select(Slot).where(Slot.accepts == VehicleClass.CAR).order_by(Slot.code)
+        ).scalars().all()
+    )
+    print(f"topology ready: 60 slots (50 motorbike, 10 car); "
+          f"{len(slots)} car slots get synthetic demo sessions")
     return slots
 
 
 def generate(session: Session, slots: list[Slot], days: int) -> None:
+    # Idempotent, like the rest of main(): rng is seeded with a fixed constant
+    # (module scope, above), so a second bare run of this same process entry
+    # point redraws the identical plate/day/hour sequence and would collide
+    # with the vehicles it inserted last time on vehicles.plate_norm. Rather
+    # than reseed rng from the clock - which would make the "plausible data"
+    # non-reproducible between runs - skip regeneration outright once any
+    # session exists, matching the "second run changes nothing" contract the
+    # rest of main() already follows.
+    if session.execute(select(ParkingSession.id).limit(1)).first() is not None:
+        print("sessions already present, skipping synthetic data generation")
+        return
+
     now = datetime.now(timezone.utc)
     start = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -246,11 +296,12 @@ def generate(session: Session, slots: list[Slot], days: int) -> None:
                     "plate_in_original": None if failed_ocr else plate,
                     "plate_out": None if still_inside else (random_plate() if mismatch else plate),
                     "plate_out_conf": None if still_inside else round(rng.uniform(0.8, 0.99), 3),
+                    "vehicle_class": VehicleClass.CAR,
                     "vehicle_type": vtype,
                     "color_name": color_name,
                     "color_hex": color_hex,
-                    "entry_gate": "gate-in-01",
-                    "exit_gate": None if still_inside else "gate-out-01",
+                    "entry_gate": CAR_ENTRY_GATE,
+                    "exit_gate": None if still_inside else CAR_EXIT_GATE,
                     "entry_ts": entry,
                     "exit_ts": None if still_inside else exit_ts,
                     "duration_s": None if still_inside else duration,
@@ -273,6 +324,7 @@ def generate(session: Session, slots: list[Slot], days: int) -> None:
                     {
                         "plate_norm": plate,
                         "plate_text": format_plate(plate),
+                        "vehicle_class": VehicleClass.CAR,
                         "vehicle_type": vtype,
                         "color_name": color_name,
                         "color_hex": color_hex,
@@ -289,7 +341,7 @@ def generate(session: Session, slots: list[Slot], days: int) -> None:
 
             detection_rows.append(
                 {
-                    "ts": entry, "event_id": uuid7(), "gate_id": "gate-in-01",
+                    "ts": entry, "event_id": uuid7(), "gate_id": CAR_ENTRY_GATE,
                     "direction": "entry",
                     "plate_text": None if failed_ocr else format_plate(plate),
                     "plate_norm": None if failed_ocr else plate,
@@ -370,7 +422,7 @@ def _generate_slot_events(session, slots, occupancy, start, now) -> None:
                     "ts": cursor, "slot_id": slot.id, "source": "camera",
                     "event_id": uuid7(), "state": camera_state, "fill_ratio": fill,
                     "distance_mm": None, "confidence": round(rng.uniform(0.82, 0.99), 3),
-                    "node_id": "zone-a-node", "sim": False, "note": None,
+                    "node_id": CAR_CAMERA_NODE_ID, "sim": False, "note": None,
                 }
             )
 
@@ -385,12 +437,12 @@ def _generate_slot_events(session, slots, occupancy, start, now) -> None:
                     "ts": cursor, "slot_id": slot.id, "source": "ultrasonic",
                     "event_id": uuid7(), "state": sonar_state, "fill_ratio": None,
                     "distance_mm": distance, "confidence": None,
-                    "node_id": "sonar-a", "sim": False, "note": None,
+                    "node_id": slot.sonar_node_id, "sim": False, "note": None,
                 }
             )
             readings.append(
                 {
-                    "ts": cursor, "node_id": "sonar-a", "sensor_index": slot.sonar_index,
+                    "ts": cursor, "node_id": slot.sonar_node_id, "sensor_index": slot.sonar_index,
                     "slot_id": slot.id, "distance_mm": distance,
                     "raw_state": sonar_state, "sim": False,
                 }
@@ -440,13 +492,16 @@ def _generate_slot_events(session, slots, occupancy, start, now) -> None:
 
 
 def _generate_node_health(session, start, now) -> None:
+    """Telemetry for every real node (doc 06 section 3.4), not only the ones
+    the car-only synthetic sessions above touch - the node_health page should
+    show all fifteen, motorbike side included."""
     rows = []
-    for node_id in ("zone-a-node", "sonar-a", "gate-in-01", "gate-out-01"):
+    for node in load_nodes():
         cursor = now - timedelta(days=2)
         while cursor < now:
             rows.append(
                 {
-                    "ts": cursor, "node_id": node_id, "online": True,
+                    "ts": cursor, "node_id": node.id, "online": True,
                     "cpu_pct": round(rng.uniform(18, 62), 1),
                     "mem_pct": round(rng.uniform(35, 71), 1),
                     "temp_c": round(rng.uniform(42, 63), 1),
@@ -475,6 +530,9 @@ def main() -> int:
     with Session(engine) as session:
         if args.reset:
             reset(session)
+        seed_lot(session)
+        seed_fee_policies(session)
+        session.commit()
         slots = ensure_topology(session)
         generate(session, slots, args.days)
     print("seed complete")
