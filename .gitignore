@@ -19,3 +19,4 @@ platform/backend/media/
 
 # Subagent-driven development scratch (ledger, briefs, review packages)
 .superpowers/
+platform/frontend/tsconfig.tsbuildinfo
