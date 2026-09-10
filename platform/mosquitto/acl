@@ -1,75 +1,172 @@
 # Per-device topic ACL - FR-7.2, doc 06 section 5.2.
 #
-# Written out explicitly, one device at a time. There is deliberately no
-# wildcard allow: the requirement is that a gate node's credentials cannot
-# publish to a slot topic, and a rule like "topic write spl/v1/#" would make
-# that claim false while looking tidy.
+# GENERATED FROM nodes.yaml - DO NOT EDIT BY HAND.
+#     python -m scripts.gen_nodes            # write
+#     python -m scripts.gen_nodes --check    # CI
 #
-# Adding a node means adding a block here and a line to MQTT_USERS in .env.
+# There is deliberately no wildcard allow below the backend: the requirement is
+# that a gate node's credentials cannot publish to a slot topic, and a rule like
+# "topic write spl/v1/#" would make that claim false while looking tidy.
 
 # --- the platform itself ---------------------------------------------------
-# The backend is the only client that reads the whole tree and publishes the
-# canonical slot states, gate commands and board display.
 user backend
 topic readwrite spl/v1/#
 
-# --- entry gate ------------------------------------------------------------
-user gate-in-01
-topic write spl/v1/gate/gate-in-01/event
-topic write spl/v1/gate/gate-in-01/card
-topic write spl/v1/gate/gate-in-01/status
-topic write spl/v1/node/gate-in-01/health
-topic read spl/v1/gate/gate-in-01/cmd
-topic read spl/v1/node/gate-in-01/cmd
 
-# --- exit gate -------------------------------------------------------------
-user gate-out-01
-topic write spl/v1/gate/gate-out-01/event
-topic write spl/v1/gate/gate-out-01/card
-topic write spl/v1/gate/gate-out-01/status
-topic write spl/v1/node/gate-out-01/health
-topic read spl/v1/gate/gate-out-01/cmd
-topic read spl/v1/node/gate-out-01/cmd
+# --- Motorbike entry lane ----------------------------------------
+user gate-moto-in
+topic write spl/v1/gate/gate-moto-in/event
+topic write spl/v1/gate/gate-moto-in/card
+topic write spl/v1/gate/gate-moto-in/status
+topic write spl/v1/node/gate-moto-in/health
+topic read spl/v1/gate/gate-moto-in/cmd
+topic read spl/v1/node/gate-moto-in/cmd
 
-# --- zone camera node ------------------------------------------------------
-# Publishes batched slot observations; reads its own calibration and commands.
-# It cannot write to a sensor topic, so a bug here can never fabricate an
-# ultrasonic reading and quietly corrupt the comparison study.
-user zone-a-node
+# --- Motorbike exit lane -----------------------------------------
+user gate-moto-out
+topic write spl/v1/gate/gate-moto-out/event
+topic write spl/v1/gate/gate-moto-out/card
+topic write spl/v1/gate/gate-moto-out/status
+topic write spl/v1/node/gate-moto-out/health
+topic read spl/v1/gate/gate-moto-out/cmd
+topic read spl/v1/node/gate-moto-out/cmd
+
+# --- Car entry lane ----------------------------------------------
+user gate-car-in
+topic write spl/v1/gate/gate-car-in/event
+topic write spl/v1/gate/gate-car-in/card
+topic write spl/v1/gate/gate-car-in/status
+topic write spl/v1/node/gate-car-in/health
+topic read spl/v1/gate/gate-car-in/cmd
+topic read spl/v1/node/gate-car-in/cmd
+
+# --- Car exit lane -----------------------------------------------
+user gate-car-out
+topic write spl/v1/gate/gate-car-out/event
+topic write spl/v1/gate/gate-car-out/card
+topic write spl/v1/gate/gate-car-out/status
+topic write spl/v1/node/gate-car-out/health
+topic read spl/v1/gate/gate-car-out/cmd
+topic read spl/v1/node/gate-car-out/cmd
+
+# --- Motorbike fingers M1-M2 -------------------------------------
+user zone-m-1
 topic write spl/v1/zone/1/slots
 topic write spl/v1/zone/2/slots
-topic write spl/v1/node/zone-a-node/health
+topic write spl/v1/node/zone-m-1/health
 topic read spl/v1/zone/1/config
 topic read spl/v1/zone/2/config
-topic read spl/v1/node/zone-a-node/cmd
+topic read spl/v1/node/zone-m-1/cmd
 
-# --- ultrasonic node -------------------------------------------------------
-user sonar-a
-topic write spl/v1/sensor/sonar-a/readings
-topic write spl/v1/node/sonar-a/health
-topic read spl/v1/node/sonar-a/cmd
+# --- Motorbike fingers M3-M4 -------------------------------------
+user zone-m-2
+topic write spl/v1/zone/3/slots
+topic write spl/v1/zone/4/slots
+topic write spl/v1/node/zone-m-2/health
+topic read spl/v1/zone/3/config
+topic read spl/v1/zone/4/config
+topic read spl/v1/node/zone-m-2/cmd
 
-# --- LED board -------------------------------------------------------------
-# Read-only. The board is a display; it has no business publishing anything.
+# --- Motorbike finger M5 -----------------------------------------
+user zone-m-3
+topic write spl/v1/zone/5/slots
+topic write spl/v1/node/zone-m-3/health
+topic read spl/v1/zone/5/config
+topic read spl/v1/node/zone-m-3/cmd
+
+# --- Car rows C1-C2 ----------------------------------------------
+user zone-c-1
+topic write spl/v1/zone/6/slots
+topic write spl/v1/zone/7/slots
+topic write spl/v1/node/zone-c-1/health
+topic read spl/v1/zone/6/config
+topic read spl/v1/zone/7/config
+topic read spl/v1/node/zone-c-1/cmd
+
+# --- Sonar finger M1 ---------------------------------------------
+user sonar-m1
+topic write spl/v1/sensor/sonar-m1/readings
+topic write spl/v1/node/sonar-m1/health
+topic read spl/v1/node/sonar-m1/cmd
+
+# --- Sonar finger M2 ---------------------------------------------
+user sonar-m2
+topic write spl/v1/sensor/sonar-m2/readings
+topic write spl/v1/node/sonar-m2/health
+topic read spl/v1/node/sonar-m2/cmd
+
+# --- Sonar finger M3 ---------------------------------------------
+user sonar-m3
+topic write spl/v1/sensor/sonar-m3/readings
+topic write spl/v1/node/sonar-m3/health
+topic read spl/v1/node/sonar-m3/cmd
+
+# --- Sonar finger M4 ---------------------------------------------
+user sonar-m4
+topic write spl/v1/sensor/sonar-m4/readings
+topic write spl/v1/node/sonar-m4/health
+topic read spl/v1/node/sonar-m4/cmd
+
+# --- Sonar finger M5 ---------------------------------------------
+user sonar-m5
+topic write spl/v1/sensor/sonar-m5/readings
+topic write spl/v1/node/sonar-m5/health
+topic read spl/v1/node/sonar-m5/cmd
+
+# --- Sonar car rows ----------------------------------------------
+user sonar-c1
+topic write spl/v1/sensor/sonar-c1/readings
+topic write spl/v1/node/sonar-c1/health
+topic read spl/v1/node/sonar-c1/cmd
+
+# --- Entrance LED board ------------------------------------------
 user board-1
 topic read spl/v1/board/board-1/display
 topic read spl/v1/slot/+/state
 
-# --- simulator (mock publisher and, later, the Unity SimBridge) ------------
-# Impersonates the pilot nodes so the platform can be developed and demonstrated
-# with no hardware. Everything it publishes carries sim=true, which every
-# evaluation query filters out (FR-10, Phase 6 DoD).
+# --- simulator (mock publisher and the Unity SimBridge) --------------------
+# Everything it publishes carries sim=true, which every evaluation query
+# filters out (FR-10, Phase 6 DoD).
 user simulator
-topic write spl/v1/gate/gate-in-01/event
-topic write spl/v1/gate/gate-in-01/card
-topic write spl/v1/gate/gate-in-01/status
-topic write spl/v1/gate/gate-out-01/event
-topic write spl/v1/gate/gate-out-01/card
-topic write spl/v1/gate/gate-out-01/status
+topic write spl/v1/gate/gate-moto-in/event
+topic write spl/v1/gate/gate-moto-in/card
+topic write spl/v1/gate/gate-moto-in/status
+topic write spl/v1/node/gate-moto-in/health
+topic write spl/v1/gate/gate-moto-out/event
+topic write spl/v1/gate/gate-moto-out/card
+topic write spl/v1/gate/gate-moto-out/status
+topic write spl/v1/node/gate-moto-out/health
+topic write spl/v1/gate/gate-car-in/event
+topic write spl/v1/gate/gate-car-in/card
+topic write spl/v1/gate/gate-car-in/status
+topic write spl/v1/node/gate-car-in/health
+topic write spl/v1/gate/gate-car-out/event
+topic write spl/v1/gate/gate-car-out/card
+topic write spl/v1/gate/gate-car-out/status
+topic write spl/v1/node/gate-car-out/health
 topic write spl/v1/zone/1/slots
 topic write spl/v1/zone/2/slots
-topic write spl/v1/sensor/sonar-a/readings
-topic write spl/v1/node/+/health
+topic write spl/v1/node/zone-m-1/health
+topic write spl/v1/zone/3/slots
+topic write spl/v1/zone/4/slots
+topic write spl/v1/node/zone-m-2/health
+topic write spl/v1/zone/5/slots
+topic write spl/v1/node/zone-m-3/health
+topic write spl/v1/zone/6/slots
+topic write spl/v1/zone/7/slots
+topic write spl/v1/node/zone-c-1/health
+topic write spl/v1/sensor/sonar-m1/readings
+topic write spl/v1/node/sonar-m1/health
+topic write spl/v1/sensor/sonar-m2/readings
+topic write spl/v1/node/sonar-m2/health
+topic write spl/v1/sensor/sonar-m3/readings
+topic write spl/v1/node/sonar-m3/health
+topic write spl/v1/sensor/sonar-m4/readings
+topic write spl/v1/node/sonar-m4/health
+topic write spl/v1/sensor/sonar-m5/readings
+topic write spl/v1/node/sonar-m5/health
+topic write spl/v1/sensor/sonar-c1/readings
+topic write spl/v1/node/sonar-c1/health
 topic read spl/v1/gate/+/cmd
 topic read spl/v1/zone/+/config
 topic read spl/v1/node/+/cmd

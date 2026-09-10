@@ -43,6 +43,9 @@ jobs:
       - name: Unity DTOs match the schemas
         run: python sim/unity/tools/generate_csharp_dtos.py --check
 
+      - name: Mosquitto ACL matches nodes.yaml
+        run: pip install pyyaml && cd platform/backend && python -m scripts.gen_nodes --check
+
   types:
     name: api.d.ts matches the live OpenAPI
     runs-on: ubuntu-latest

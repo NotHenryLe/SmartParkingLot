@@ -1,0 +1,27 @@
+# Single source for the Mosquitto ACL, MQTT_USERS and the `nodes` table seed.
+#
+# Adding a node means adding it HERE and nowhere else:
+#     python -m scripts.gen_nodes            # write mosquitto/acl
+#     python -m scripts.gen_nodes --check    # CI gate
+#
+# Spec: docs/superpowers/specs/2026-09-09-motorbike-lot-design.md section 3.4
+
+nodes:
+  - {id: gate-moto-in,  kind: gate, label: Motorbike entry lane}
+  - {id: gate-moto-out, kind: gate, label: Motorbike exit lane}
+  - {id: gate-car-in,   kind: gate, label: Car entry lane}
+  - {id: gate-car-out,  kind: gate, label: Car exit lane}
+
+  - {id: zone-m-1, kind: zone, label: Motorbike fingers M1-M2, zones: [1, 2]}
+  - {id: zone-m-2, kind: zone, label: Motorbike fingers M3-M4, zones: [3, 4]}
+  - {id: zone-m-3, kind: zone, label: Motorbike finger M5,     zones: [5]}
+  - {id: zone-c-1, kind: zone, label: Car rows C1-C2,          zones: [6, 7]}
+
+  - {id: sonar-m1, kind: sonar, label: Sonar finger M1}
+  - {id: sonar-m2, kind: sonar, label: Sonar finger M2}
+  - {id: sonar-m3, kind: sonar, label: Sonar finger M3}
+  - {id: sonar-m4, kind: sonar, label: Sonar finger M4}
+  - {id: sonar-m5, kind: sonar, label: Sonar finger M5}
+  - {id: sonar-c1, kind: sonar, label: Sonar car rows}
+
+  - {id: board-1, kind: board, label: Entrance LED board}
