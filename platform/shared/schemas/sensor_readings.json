@@ -1,0 +1,97 @@
+{
+  "$defs": {
+    "SensorReading": {
+      "additionalProperties": false,
+      "properties": {
+        "distance_mm": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Distance Mm",
+          "type": "integer"
+        },
+        "raw_state": {
+          "$ref": "#/$defs/SlotState"
+        },
+        "sensor_index": {
+          "minimum": 0,
+          "title": "Sensor Index",
+          "type": "integer"
+        },
+        "slot_id": {
+          "maxLength": 16,
+          "minLength": 1,
+          "title": "Slot Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slot_id",
+        "sensor_index",
+        "distance_mm",
+        "raw_state"
+      ],
+      "title": "SensorReading",
+      "type": "object"
+    },
+    "SlotState": {
+      "description": "Doc 01 §5.2. UNKNOWN is a first-class state, never a missing value.",
+      "enum": [
+        "free",
+        "occupied",
+        "unknown"
+      ],
+      "title": "SlotState",
+      "type": "string"
+    }
+  },
+  "$id": "https://smartparkinglot.local/schemas/sensor_readings.json",
+  "additionalProperties": false,
+  "description": "Raw ultrasonic distances. QoS0 - this is the firehose, and losing one\ntick is cheaper than blocking the node.",
+  "properties": {
+    "event_id": {
+      "description": "UUIDv7, client-generated. The idempotency key.",
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "node_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Node Id",
+      "type": "string"
+    },
+    "readings": {
+      "items": {
+        "$ref": "#/$defs/SensorReading"
+      },
+      "minItems": 1,
+      "title": "Readings",
+      "type": "array"
+    },
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "sim": {
+      "default": false,
+      "description": "True for anything from the Unity simulator.",
+      "title": "Sim",
+      "type": "boolean"
+    },
+    "ts": {
+      "description": "UTC, node clock, ISO 8601.",
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event_id",
+    "node_id",
+    "ts",
+    "readings"
+  ],
+  "title": "SensorReadings",
+  "type": "object"
+}

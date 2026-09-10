@@ -1,0 +1,603 @@
+# 06 — IoT Platform & Dashboard: Build Guide for Claude Code
+
+**This document is written to be handed to Claude Code as-is.** Open a session in `D:\SmartParkingLot`, point it at this file, and work phase by phase. Each phase has a file list, a specification, and a *Definition of Done* that must pass before moving on.
+
+> **Instruction to Claude Code:** Implement one phase at a time. After each phase, run the Definition of Done checks and report results before starting the next phase. Do not scaffold future phases early. Do not invent schema fields that are not in §4 — if something is missing, say so and ask. All payload shapes come from `shared/sp_schemas`; never hand-write a duplicate model.
+
+---
+
+## 1. Stack (decided — do not substitute)
+
+| Layer | Choice | Why |
+|---|---|---|
+| Broker | **Eclipse Mosquitto 2.x** | MQTT 3.1.1/5, LWT, retained messages, per-device ACL. Tiny and self-hosted. |
+| Backend | **Python 3.12 + FastAPI + SQLModel + `aiomqtt` + `uvicorn`** | Same language as the AI/edge code, so Pydantic models are literally shared. Async throughout. |
+| Database | **PostgreSQL 16 + TimescaleDB** | Relational (sessions, vehicles, cards) and time-series (slot events, sensor readings) in one database. Enables the comparison study as a plain SQL join. |
+| Cache / fan-out | **Redis 7** | Pub/sub for WebSocket fan-out, plus the live availability snapshot. |
+| Object storage | Local volume in Phase 1; **MinIO** optional later | Plate crops and vehicle snapshots. |
+| Frontend | **Next.js 15 (App Router) + TypeScript + Tailwind + shadcn/ui + TanStack Query + Recharts** | One app serving both `/admin/*` (authenticated) and `/board` (public). |
+| Contract | **`shared/sp_schemas` (Pydantic v2)** → OpenAPI → `openapi-typescript` | Single source of truth. See §3. |
+| Deployment | **Docker Compose**, single host | `docker compose up` and it runs. |
+| Auth | JWT access + refresh, roles `admin` / `operator` / `viewer` | |
+
+Everything is self-hosted with no mandatory internet access.
+
+---
+
+## 2. Repository layout
+
+```
+platform/
+├── docker-compose.yml
+├── .env.example
+├── mosquitto/
+│   ├── mosquitto.conf
+│   ├── passwd                      # generated, gitignored
+│   └── acl
+├── shared/
+│   └── sp_schemas/                 # THE contract. Installed by backend and edge.
+│       ├── pyproject.toml
+│       └── sp_schemas/
+│           ├── __init__.py
+│           ├── enums.py
+│           ├── mqtt.py             # every MQTT payload
+│           ├── api.py              # every REST request/response
+│           └── export_jsonschema.py# emits JSON Schema for C#/C++ codegen
+├── backend/
+│   ├── pyproject.toml
+│   ├── Dockerfile
+│   ├── alembic/
+│   └── app/
+│       ├── main.py
+│       ├── config.py
+│       ├── db.py
+│       ├── models/                 # SQLModel tables
+│       ├── api/
+│       │   ├── deps.py
+│       │   ├── auth.py
+│       │   ├── v1/                 # authenticated admin API
+│       │   │   ├── sessions.py  vehicles.py  slots.py  zones.py
+│       │   │   ├── cards.py     gates.py     nodes.py   stats.py
+│       │   │   ├── evaluation.py  export.py  users.py   audit.py
+│       │   └── public.py           # unauthenticated board API
+│       ├── services/
+│       │   ├── ingestor.py         # MQTT → DB → Redis
+│       │   ├── session_engine.py   # PENDING → OPEN → CLOSED
+│       │   ├── availability.py     # aggregator + snapshot
+│       │   ├── fee.py
+│       │   ├── linker.py           # session ↔ slot soft link
+│       │   └── health.py           # heartbeat/LWT → node state
+│       └── ws/
+│           ├── admin.py
+│           └── board.py
+├── frontend/
+│   ├── package.json
+│   ├── Dockerfile
+│   └── src/
+│       ├── app/
+│       │   ├── (admin)/…
+│       │   └── board/page.tsx
+│       ├── components/
+│       ├── lib/
+│       └── types/api.d.ts          # GENERATED — never edit by hand
+└── sim/
+    └── mock_publisher.py           # fake nodes for Phase 1
+```
+
+---
+
+## 3. The contract (this is the answer to "keep everything in sync")
+
+**Rule: a payload shape is defined exactly once, in `shared/sp_schemas`, as a Pydantic v2 model.**
+
+Propagation:
+
+```
+shared/sp_schemas (Pydantic v2)
+     │
+     ├─▶ backend  : imported directly for MQTT parsing AND FastAPI response models
+     │
+     ├─▶ edge nodes (Python: gate_node, zone_node)
+     │        pip install -e ../platform/shared/sp_schemas
+     │        → the node physically cannot publish a malformed payload
+     │
+     ├─▶ FastAPI emits /openapi.json
+     │        → `npx openapi-typescript` → frontend/src/types/api.d.ts
+     │        → the frontend cannot read a field the backend does not send
+     │
+     └─▶ export_jsonschema.py  → shared/schemas/*.json
+              → ESP32 firmware: a generated C header of field names + a
+                compile-time check; or at minimum a committed JSON Schema
+                that the firmware's serialiser is unit-tested against
+              → Unity SimBridge: quicktype/NJsonSchema → C# DTOs
+```
+
+**CI gate (add in Phase 0):** a job that regenerates `api.d.ts` and the JSON Schemas and fails if they differ from what is committed. Without this gate the contract is a suggestion.
+
+Every MQTT payload carries these envelope fields:
+
+```python
+class Envelope(BaseModel):
+    event_id: UUID          # UUIDv7, client-generated → idempotency key
+    schema_version: int = 1
+    node_id: str
+    ts: datetime            # UTC, node clock, ISO 8601
+    sim: bool = False       # True for anything from the Unity simulator
+```
+
+---
+
+## 4. Data model
+
+### 4.1 Relational tables
+
+```sql
+users(id, username UNIQUE, password_hash, role, is_active, created_at)
+
+nodes(id TEXT PK, kind, label, fw_version, ip, last_seen, online BOOL,
+      config JSONB, created_at)
+-- kind ∈ ('gate','zone','sonar','board')
+
+zones(id, name, camera_url, calibration_frame_ref, node_id FK, created_at)
+
+slots(id, zone_id FK, code UNIQUE, polygon JSONB, sonar_node_id FK NULL,
+      sonar_index INT NULL, primary_source TEXT DEFAULT 'camera',
+      is_active BOOL, created_at)
+-- polygon = [[x,y],…] in NORMALISED image coords (0..1)
+-- primary_source ∈ ('camera','ultrasonic')
+
+slot_state(slot_id PK FK, state, fill_ratio, distance_mm, source,
+           confidence, updated_at)
+-- current state only, one row per slot; derived, never the source of truth
+
+cards(uid TEXT PK, label, status, issued_at, blocked_reason)
+-- status ∈ ('available','in_use','blocked','lost')
+
+vehicles(id, plate_norm UNIQUE, plate_text, vehicle_type, color_name,
+         color_hex, first_seen, last_seen, visit_count)
+
+sessions(id, card_uid FK NULL, vehicle_id FK NULL, slot_id FK NULL,
+         link_confidence,
+         plate_in, plate_in_conf, plate_out, plate_out_conf,
+         vehicle_type, color_name, color_hex,
+         entry_gate, exit_gate, entry_ts, exit_ts, duration_s, fee,
+         status, needs_review BOOL, mismatch_flag BOOL,
+         image_in_ref, image_out_ref, plate_crop_in_ref, plate_crop_out_ref,
+         created_at)
+-- status ∈ ('pending','open','closed','abandoned','force_closed')
+
+fee_policy(id, name, free_minutes, first_block_minutes, first_block_fee,
+           additional_block_minutes, additional_block_fee, daily_cap,
+           currency DEFAULT 'VND', is_active)
+
+audit_log(id, ts, user_id FK, action, entity, entity_id, detail JSONB, ip)
+
+alerts(id, ts, severity, kind, entity, entity_id, message,
+       acknowledged_by FK NULL, acknowledged_at)
+```
+
+### 4.2 Hypertables (TimescaleDB)
+
+```sql
+slot_events(ts, slot_id, state, fill_ratio, distance_mm, source,
+            confidence, node_id, event_id, sim BOOL)
+SELECT create_hypertable('slot_events','ts');
+CREATE INDEX ON slot_events (slot_id, ts DESC);
+CREATE INDEX ON slot_events (source, ts DESC);
+-- source ∈ ('camera','ultrasonic','manual','ground_truth')
+-- ⚠️ AD-3: the two sensing sources BOTH write here. Neither overwrites the
+--    other. This table is what makes requirement #5 a SQL query.
+
+sensor_readings(ts, node_id, slot_id, sensor_index, distance_mm,
+                raw_state, sim BOOL)
+SELECT create_hypertable('sensor_readings','ts');
+
+detections(ts, gate_id, session_id, plate_text, plate_conf,
+           vehicle_type, type_conf, color_name, color_hex,
+           bbox JSONB, image_ref, sim BOOL)
+SELECT create_hypertable('detections','ts');
+
+node_health(ts, node_id, online, cpu_pct, mem_pct, temp_c, rssi, fw_version)
+SELECT create_hypertable('node_health','ts');
+```
+
+**Retention policies:** `sensor_readings` 30 days, `node_health` 30 days, `slot_events` 1 year, `detections` 1 year. `sessions` never.
+
+**Continuous aggregates:** hourly occupancy per zone, hourly entries/exits, daily average dwell time. Build them in Phase 5, not before.
+
+### 4.3 Volume sanity check
+
+10 slots × 2 sources × 1 event / 3 s = 576 000 rows/day worst case if every tick is emitted. **Only emit on state change plus a 60 s keep-alive**, which cuts this to a few thousand rows/day. Emitting every tick is the single easiest way to make this database unmanageable — do not do it.
+
+---
+
+## 5. MQTT topic tree and payloads
+
+```
+spl/v1/gate/{gate_id}/event          edge→srv  QoS1        entry/exit detections
+spl/v1/gate/{gate_id}/card           edge→srv  QoS1        RFID UID read
+spl/v1/gate/{gate_id}/cmd            srv→edge  QoS1        open/close/hold
+spl/v1/gate/{gate_id}/status         edge→srv  QoS1 RET    barrier + LWT
+spl/v1/zone/{zone_id}/slots          edge→srv  QoS1        batch slot states
+spl/v1/slot/{slot_id}/state          srv→all   QoS1 RET    canonical slot state
+spl/v1/sensor/{node_id}/readings     edge→srv  QoS0        raw distances
+spl/v1/node/{node_id}/health         edge→srv  QoS1 RET    heartbeat, LWT payload
+spl/v1/board/{board_id}/display      srv→edge  QoS1 RET    what the board shows
+```
+
+Every node registers an **LWT** on `spl/v1/node/{node_id}/health` with `{"online": false}`. The health service marks a node offline within 30 s and flips its slots to `UNKNOWN`.
+
+### 5.1 Payload examples
+
+```jsonc
+// spl/v1/gate/gate-in-01/event
+{
+  "event_id": "0192f0c1-...", "schema_version": 1,
+  "node_id": "gate-in-01", "ts": "2026-09-07T08:14:22.310Z", "sim": false,
+  "direction": "entry",
+  "plate_text": "51K-123.45", "plate_norm": "51K12345", "plate_conf": 0.94,
+  "plate_line_type": "single",           // "single" | "double"
+  "plate_bg_class": "white",
+  "vehicle_type": "sedan", "type_conf": 0.88,
+  "color_name": "silver", "color_hex": "#B7BCC0", "color_conf": 0.81,
+  "image_ref": "s3://spl/2026/09/07/gate-in-01/0192f0c1.jpg",
+  "plate_crop_ref": "s3://spl/2026/09/07/gate-in-01/0192f0c1_plate.jpg",
+  "needs_review": false
+}
+
+// spl/v1/gate/gate-in-01/card
+{ "event_id":"…", "node_id":"gate-in-01", "ts":"…", "sim":false,
+  "session_id": 4821, "card_uid": "04A2B7C1", "direction": "entry" }
+
+// spl/v1/gate/gate-in-01/cmd   (server → edge)
+{ "event_id":"…", "ts":"…", "action":"open",
+  "reason":"session_opened", "auto_close_s":15, "session_id":4821 }
+
+// spl/v1/zone/zone-a/slots
+{ "event_id":"…", "node_id":"zone-a-node", "ts":"…", "sim":false,
+  "source":"camera", "inference_ms": 1180,
+  "slots":[ {"slot_id":"A1","state":"occupied","fill_ratio":0.72,"confidence":0.91},
+            {"slot_id":"A2","state":"free","fill_ratio":0.04,"confidence":0.95} ] }
+
+// spl/v1/sensor/sonar-a/readings
+{ "event_id":"…", "node_id":"sonar-a", "ts":"…", "sim":false,
+  "readings":[ {"slot_id":"A1","sensor_index":0,"distance_mm":952,"raw_state":"occupied"},
+               {"slot_id":"A2","sensor_index":1,"distance_mm":2398,"raw_state":"free"} ] }
+
+// spl/v1/node/zone-a-node/health   (retained; LWT sets online:false)
+{ "node_id":"zone-a-node","ts":"…","online":true,"fw_version":"1.2.0",
+  "cpu_pct":41.2,"mem_pct":58.0,"temp_c":56.1,"rssi":-58,"uptime_s":83421 }
+```
+
+### 5.2 Broker security
+
+- One MQTT user per node, password in `mosquitto/passwd`.
+- ACL: a gate node may publish only to `spl/v1/gate/{its own id}/#` and subscribe only to its own `cmd`. A sonar node cannot publish to a zone topic. Write the ACL file explicitly; do not use a wildcard allow.
+- `allow_anonymous false`.
+- TLS on port 8883 is a Phase-7 nice-to-have; plain 1883 on an isolated LAN is acceptable for the pilot, but say so in the report rather than pretending it is secure.
+
+---
+
+## 6. Backend services
+
+| Service | Responsibility |
+|---|---|
+| `ingestor` | Subscribe to all edge topics. Validate against `sp_schemas`. Deduplicate on `event_id` (Redis SETNX, 10 min TTL). Write to DB. Publish to Redis pub/sub for WS fan-out. |
+| `session_engine` | PENDING creation, card binding with `DUPLICATE_CARD`/`CARD_BLOCKED` checks, 60 s abandonment sweep, exit lookup, plate-match check, close, force-close. Emits gate `cmd`. |
+| `availability` | Maintain the live snapshot in Redis: total/free/occupied/unknown per zone and overall, derived **only** from `slot_state`. Publish `spl/v1/board/{id}/display` on change. |
+| `linker` | On FREE→OCCUPIED, find sessions that opened 5–120 s ago; link with `high`/`low` confidence per doc `01` §5.3. |
+| `fee` | Compute fee from `fee_policy` and duration. Pure function, unit-tested. |
+| `health` | Heartbeat/LWT → `nodes.online`; on offline, flip that node's slots to `UNKNOWN` and raise an alert. |
+
+### 6.1 API surface
+
+**Public (no auth, data-minimised — FR-9.7):**
+```
+GET  /api/public/availability
+     → { total, free, occupied, unknown,
+         zones:[{id,name,total,free,occupied,unknown}],
+         slots:[{code,state}],                 // NO plate, NO session
+         updated_at, stale:false }
+WS   /ws/public/availability                   // same payload on change
+```
+
+**Admin (JWT):**
+```
+POST   /api/v1/auth/login | refresh | logout
+GET    /api/v1/sessions?from&to&status&plate&card&type&color&flag&page
+GET    /api/v1/sessions/{id}
+PATCH  /api/v1/sessions/{id}          # correct plate, resolve review, force-close
+GET    /api/v1/vehicles?q=&page
+GET    /api/v1/vehicles/{id}/sessions
+GET    /api/v1/zones | POST | PATCH
+GET    /api/v1/zones/{id}/frame       # live JPEG for the calibration editor
+GET    /api/v1/slots | POST | PATCH   # includes polygon + primary_source
+GET    /api/v1/slots/{id}/history?from&to&source
+GET    /api/v1/cards | POST | PATCH   # block / unblock / mark lost
+POST   /api/v1/gates/{id}/open        # audited manual override
+POST   /api/v1/gates/{id}/close
+GET    /api/v1/nodes | POST /api/v1/nodes/{id}/restart
+GET    /api/v1/stats/occupancy?bucket=1h&from&to&zone
+GET    /api/v1/stats/traffic?bucket=1h&from&to
+GET    /api/v1/stats/dwell?from&to
+GET    /api/v1/stats/distribution?dim=type|color
+GET    /api/v1/evaluation/metrics?from&to        # accuracy per source
+GET    /api/v1/evaluation/disagreements?from&to
+POST   /api/v1/evaluation/ground_truth           # operator marks true state
+GET    /api/v1/export/{sessions|slot_events|sensor_readings}.csv?from&to&source
+GET    /api/v1/alerts | POST /api/v1/alerts/{id}/ack
+GET    /api/v1/audit?from&to&user
+WS     /ws/admin                                  # all live events
+```
+
+---
+
+## 7. Frontend — Admin view
+
+Route group `(admin)`, authenticated, dark/light aware, sidebar navigation.
+
+### 7.1 `/admin` — Live Overview
+- **KPI row (5 tiles):** Total slots · Free · Occupied · Unknown · Occupancy %. Each tile shows a 24 h sparkline.
+- **Lot map:** SVG rendered from `slots.polygon`, laid out in the zone's real geometry. Green = free, red = occupied, grey hatched = unknown. Click a slot → side sheet with its state history, both sources side by side, and the linked session.
+- **Source toggle:** a segmented control `Camera | Ultrasonic | Both`. In `Both`, a slot where the two sources disagree is outlined in amber. *This one control is the most compelling live demo of your whole comparison study — build it.*
+- **Gate strip:** for each gate, last capture thumbnail, plate, type, colour swatch, barrier state, and manual open/close buttons (role-gated).
+- **Activity ticker:** last 20 entry/exit events, streaming over WS.
+- **Node health strip:** one chip per node, green/red, with last-seen age.
+- **Alert banner:** unacknowledged alerts, dismissible.
+
+### 7.2 `/admin/sessions` — Entry/exit history
+Table columns: thumbnail · plate (display form) · type · colour swatch + name · card UID · entry time · exit time · duration · fee · slot · flags (`needs_review`, `mismatch`, `sim`).
+Filters: date range, status, plate contains, card, type, colour, flags-only. Server-side pagination. CSV export of the current filter. Row click → detail drawer with entry and exit images side by side and the full event timeline.
+
+### 7.3 `/admin/review` — Review queue
+Only `needs_review` or `mismatch_flag` sessions. Large plate crop, an editable text field pre-filled with the OCR guess, keyboard-first (`Enter` = confirm, `↓` = next). Every correction writes to `audit_log` and **keeps the original OCR value** so you can measure how often the model was wrong.
+
+### 7.4 `/admin/vehicles`
+Searchable registry by plate. Per-vehicle: visit count, first/last seen, type, colour, full visit history, and a flag if the type/colour has ever been inconsistent across visits (a useful data-quality signal).
+
+### 7.5 `/admin/zones` — Calibration editor
+The important one.
+- Live frame from `GET /api/v1/zones/{id}/frame` as the canvas background.
+- Draw a polygon by clicking points; close with double-click. Drag vertices to adjust. Assign a slot code, a sonar node + index, and a `primary_source`.
+- Overlay the current fill_ratio on each polygon as a translucent fill, so the operator sees immediately whether the polygon is well-placed.
+- Save → `PATCH /api/v1/slots` → backend publishes a config-changed message → the zone node reloads polygons **without restarting** (FR-5.2).
+- A "test" button that runs one inference and shows the returned masks over the frame.
+
+### 7.6 `/admin/devices`
+Node table: id, kind, online, last seen, firmware, IP, RSSI, CPU/mem/temp sparklines, restart button. Offline nodes at the top.
+
+### 7.7 `/admin/analytics`
+- Occupancy over time (area chart, `time_bucket`), selectable range and zone.
+- Peak-hour heatmap: day-of-week × hour-of-day, cell = average occupancy.
+- Entries/exits per hour (grouped bars).
+- Dwell-time distribution (histogram) and median.
+- Vehicle type distribution (bar) and colour distribution (bar, using real `color_hex` as the bar fill — small touch, looks great).
+- Turnover rate per slot: which slots are used most. Useful and nobody expects it.
+
+### 7.8 `/admin/comparison` — the FR-10 page
+- Period selector and source selector.
+- Two confusion matrices side by side (camera vs ground truth, ultrasonic vs ground truth).
+- Metric table: accuracy, precision, recall, F1, per source, split by day/night.
+- Latency distribution: box plot per source.
+- Disagreement timeline: a horizontal strip per slot over time, coloured where the sources disagree; click a disagreement → the frame, the distance reading and the ground truth at that moment.
+- Threshold sweep: accuracy vs `T_occupied`, computed from stored `fill_ratio` values. Because you stored the ratio, this needs no re-run.
+- Cost/scalability calculator: inputs (number of slots, cost per sensor, cost per camera, slots per camera, labour hours per unit) → the two cost curves plotted together. Hard-code nothing; let the report author change assumptions live.
+
+### 7.9 `/admin/settings`
+Fee policy editor, retention settings, thresholds (`T_occupied`, `T_free`, tick interval, sonar mount height per slot) pushed to nodes as config, users and roles, audit log viewer.
+
+---
+
+## 8. Frontend — Public User view (`/board`)
+
+This is the screen at the entrance. Different constraints from everything else: read at distance, unattended, never lies.
+
+### 8.1 Layout (1920×1080 landscape, also 1080×1920 portrait)
+
+```
+┌────────────────────────────────────────────────────────────┐
+│  BÃI ĐỖ XE THÔNG MINH · SMART PARKING          08:14:22    │  ← header 8%
+├────────────────────────────────────────────────────────────┤
+│                                                            │
+│                       CÒN TRỐNG · AVAILABLE                │
+│                                                            │
+│                        ██  ██                              │  ← 45% of height
+│                       ██   ██   /  10                      │     digits ≥ 320px
+│                        ██  ██                              │
+│                                                            │
+├────────────────────────────────────────────────────────────┤
+│  Khu A  ███░░  3/5      │      Khu B  █░░░░  4/5           │  ← zones 15%
+├────────────────────────────────────────────────────────────┤
+│   A1 ▉  A2 ▢  A3 ▉  A4 ▉  A5 ▢                            │  ← map 25%
+│   B1 ▢  B2 ▉  B3 ▢  B4 ▢  B5 ▉                            │
+├────────────────────────────────────────────────────────────┤
+│  Cập nhật · updated 2 s ago                                │  ← footer 7%
+└────────────────────────────────────────────────────────────┘
+```
+
+### 8.2 Rules
+| Rule | Implementation |
+|---|---|
+| Readable from 15 m | Free-count digits ≥ 320 px tall; nothing below 32 px anywhere on the page |
+| Contrast ≥ 7:1 | Near-black background `#0A0E14`, free-count in `#22C55E`, FULL state in `#EF4444` |
+| Bilingual | Vietnamese primary, English secondary, on one line each |
+| FULL state | When `free == 0`, the whole viewport turns red with `BÃI ĐẦY / FULL` — unmissable from the approach road |
+| Freshness | `updated N s ago` always visible. At > 30 s, the number desaturates to grey and a `ĐANG CẬP NHẬT / UPDATING` chip appears. **Never show a confident number over stale data.** |
+| Unknown slots | Rendered as `▨` grey hatch and **subtracted from the free count**, never counted as free. Show `+N chưa xác định` when any exist. |
+| Transport | WebSocket `/ws/public/availability`; on disconnect, exponential-backoff reconnect **and** a 10 s polling fallback to `GET /api/public/availability` |
+| Kiosk safety | `overflow: hidden`, no scrollbars, no focusable elements, `cursor: none`, self-reload every 6 h, service worker caches the shell so a backend restart shows the last state rather than a browser error page |
+| Zero PII | The endpoint returns counts and slot states only. No plate, no card, no session. Verify this in a test. |
+| Animation | Count changes animate over 400 ms; nothing else moves. Motion attracts the eye — spend it only on the number that changed. |
+| Dark only | The board is always dark. Do not inherit the admin theme switcher. |
+
+### 8.3 Driver mobile variant
+Same route with a responsive breakpoint: stacked layout, free count still dominant, plus a "last updated" line. Reachable from a QR code on the physical board. No extra endpoint.
+
+---
+
+## 9. Phases and Definition of Done
+
+### Phase 0 — Scaffold
+Build: repo layout, `docker-compose.yml` (mosquitto, postgres+timescale, redis, backend, frontend), `.env.example`, `shared/sp_schemas` with all §5 models, Alembic init, CI job for schema/type generation.
+
+**DoD**
+- [ ] `docker compose up` on a clean machine → all services healthy
+- [ ] `GET /health` returns 200; `GET /docs` renders
+- [ ] `npx openapi-typescript` regenerates `types/api.d.ts` with no diff
+- [ ] `mosquitto_sub -t 'spl/#'` connects with credentials and is refused without
+
+### Phase 1 — Data model + ingestor + mock + board
+Build: all tables and hypertables, the ingestor, the availability aggregator, the health service, `sim/mock_publisher.py` (10 slots, realistic arrival/departure, both sources, occasional disagreement and occasional node dropout), public API + WS, `/board`.
+
+**DoD**
+- [ ] Mock publisher runs; `/board` shows a live changing count
+- [ ] Kill the mock → within 30 s the board shows UNKNOWN slots and a stale banner
+- [ ] `slot_events` contains rows from both `camera` and `ultrasonic` for the same slot
+- [ ] `curl /api/public/availability | grep -i plate` returns nothing
+- [ ] Board renders correctly at 1920×1080 and on a phone
+
+### Phase 2 — Zone camera node
+Build: `edge/zone_node` (frame grab, YOLO11n-seg ONNX, polygon fill-ratio, hysteresis + N-of-M, MQTT publish, config hot-reload, frame-health check), plus the calibration editor in the dashboard.
+
+**DoD**
+- [ ] Polygons drawn in the dashboard take effect within 10 s without a node restart
+- [ ] A real (or simulated) car parking flips the slot within 5 s (p95 over 20 events)
+- [ ] A pedestrian walking through a slot causes **zero** state changes
+- [ ] Covering the lens → slots go UNKNOWN within 30 s
+- [ ] `fill_ratio` is stored on every event
+
+### Phase 3 — Gate node + session engine
+Build: `edge/gate_node` (presence trigger, capture burst, ANPR + type + colour per doc `03`, RFID poll, barrier GPIO), session engine, entry and exit flows, review queue.
+
+**DoD**
+- [ ] Entry: presence → session PENDING → card → OPEN → barrier opens, all within 1.5 s of the card tap
+- [ ] Killing the ANPR service still allows entry with `plate = UNKNOWN`, `needs_review = true` (FR-1.5)
+- [ ] Presenting a card already in an OPEN session is rejected with `DUPLICATE_CARD`
+- [ ] No card within 60 s → session `ABANDONED`
+- [ ] Exit with a mismatched plate holds the barrier and shows both crops in the review queue
+- [ ] Replaying the same MQTT event twice creates exactly one session (idempotency)
+
+### Phase 4 — Ultrasonic node
+Build: ESP32 firmware (round-robin 60 ms, median-of-5, hysteresis, MQTT, LWT, OTA optional), backend handling of the second source, `sensor_readings` ingestion.
+
+**DoD**
+- [ ] Full 10-sensor sweep completes in < 2 s (log the measured value)
+- [ ] Simultaneous readings from adjacent sensors never occur (verified from timestamps)
+- [ ] Unplug the node → its slots go UNKNOWN within 30 s via LWT
+- [ ] Both sources visible for the same slot in the dashboard's `Both` mode
+- [ ] Raw distance plotted over a park/leave event shows the expected step
+
+### Phase 5 — Admin dashboard complete
+Build: sessions, review, vehicles, devices, analytics (with continuous aggregates), settings, RBAC, audit log.
+
+**DoD**
+- [ ] A `viewer` account cannot open a barrier (403, and the button is not rendered)
+- [ ] Every privileged action appears in the audit log with the actor
+- [ ] Analytics queries return in < 1 s over 30 days of seeded data
+- [ ] CSV export opens correctly in Excel with UTF-8 Vietnamese text
+
+### Phase 6 — Simulation bridge
+Build: Unity `SimBridge` publishing real MQTT with `sim: true`; all evaluation queries exclude `sim = true`.
+
+**DoD**
+- [ ] Unity drives the dashboard end to end with no hardware connected
+- [ ] `/api/v1/evaluation/metrics` returns identical results with the simulator running and stopped
+
+### Phase 7 — Evaluation
+Build: ground-truth capture, metrics endpoints, comparison page, `eval/` scripts that regenerate every report figure from the database.
+
+**DoD**
+- [ ] Confusion matrices for both sources over ≥ 1 000 observations
+- [ ] Threshold sweep renders from stored `fill_ratio` with no re-inference
+- [ ] `python eval/run_all.py` regenerates every figure from a fresh clone + DB dump
+
+---
+
+## 10. Instructions to Claude Code — working rules
+
+1. **Contract first.** Before writing any handler, define its payload in `shared/sp_schemas`. If a field is not there, add it there — never inline a dict.
+2. **Do not merge the two sources.** `slot_events` keeps both. Only `slot_state` collapses them, and only according to `slots.primary_source`. If you find yourself writing an `UPSERT` that lets one source overwrite the other in `slot_events`, stop — that breaks requirement #5.
+3. **Fail safe, not silent.** Any uncertainty becomes `UNKNOWN` and is surfaced. Never hold a stale value and present it as current.
+4. **Never let a model gate the barrier.** Inference failure must still allow entry.
+5. **Idempotency everywhere.** Every MQTT handler deduplicates on `event_id`. QoS 1 is at-least-once.
+6. **UTC in the database, `Asia/Ho_Chi_Minh` in the UI.** Store `timestamptz`, format at the edge of the system only.
+7. **Vietnamese text is UTF-8 end to end.** Set the DB encoding, the CSV BOM, and the HTTP charset. Test with `Đỗ xe · Bãi đầy`.
+8. **Config, not code.** Adding slot 11 is: draw a polygon, assign a sensor index. If it requires a code change, the design is wrong.
+9. **Tests that matter:** fee calculation (pure function), the hysteresis state machine (table-driven), plate normalisation and the positional confusion corrector, session state transitions, the public endpoint's data minimisation. Skip testing framework glue.
+10. **Seed data.** Ship `scripts/seed.py` producing 30 days of plausible sessions and slot events so the dashboard is never developed against an empty database.
+11. **Ask rather than invent.** If a requirement in doc `02` is ambiguous, say which FR is ambiguous and what you assumed. Do not silently pick.
+
+---
+
+## 11. `docker-compose.yml` skeleton
+
+```yaml
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports: ["1883:1883"]
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/passwd:/mosquitto/config/passwd:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - mosquitto_data:/mosquitto/data
+
+  db:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+
+  backend:
+    build: ./backend
+    env_file: .env
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+      mosquitto: { condition: service_started }
+    ports: ["8000:8000"]
+    volumes: [media:/app/media]
+
+  frontend:
+    build: ./frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://backend:8000
+    depends_on: [backend]
+    ports: ["3000:3000"]
+
+volumes: { pgdata: , redisdata: , mosquitto_data: , media: }
+```
+
+---
+
+## 12. First prompt to paste into Claude Code
+
+```
+Read docs/06-iot-platform-claude-code-guide.md, docs/02-requirements.md and
+docs/01-system-overview.md in this repository.
+
+Implement Phase 0 only, exactly as specified in §9 of the build guide:
+- the repository layout in §2
+- docker-compose.yml per §11
+- shared/sp_schemas with every model in §5, using Pydantic v2, including the
+  Envelope base class
+- a FastAPI backend that boots, exposes /health and /docs, and connects to
+  Mosquitto, Postgres and Redis
+- a Next.js frontend that boots with an empty shell and the /board route stubbed
+- the CI job that regenerates types/api.d.ts and the JSON Schemas and fails on
+  a diff
+
+Do not implement Phase 1. When Phase 0 is done, run every Phase 0 DoD check
+and report the results. If anything in the spec is ambiguous, tell me which
+section and what you assumed rather than guessing silently.
+```

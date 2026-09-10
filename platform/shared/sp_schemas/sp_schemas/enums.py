@@ -1,0 +1,167 @@
+"""Closed vocabularies. Every string constant in the system lives here.
+
+Adding a value here is a schema change: it propagates to the backend, the edge
+nodes, the generated TypeScript and the generated JSON Schemas at once.
+"""
+
+from enum import StrEnum
+
+
+class SlotState(StrEnum):
+    """Doc 01 §5.2. UNKNOWN is a first-class state, never a missing value."""
+
+    FREE = "free"
+    OCCUPIED = "occupied"
+    UNKNOWN = "unknown"
+
+
+class Source(StrEnum):
+    """Doc 06 §4.2 / AD-3. The discriminator that makes requirement #5 a SQL query.
+
+    Neither source ever overwrites the other in ``slot_events``.
+    """
+
+    CAMERA = "camera"
+    ULTRASONIC = "ultrasonic"
+    MANUAL = "manual"
+    GROUND_TRUTH = "ground_truth"
+
+
+class PrimarySource(StrEnum):
+    """Which sensing source decides the *displayed* state for a slot (FR-7.5)."""
+
+    CAMERA = "camera"
+    ULTRASONIC = "ultrasonic"
+
+
+class NodeKind(StrEnum):
+    GATE = "gate"
+    ZONE = "zone"
+    SONAR = "sonar"
+    BOARD = "board"
+
+
+class SessionStatus(StrEnum):
+    """Doc 01 §5.1."""
+
+    PENDING = "pending"
+    OPEN = "open"
+    CLOSED = "closed"
+    ABANDONED = "abandoned"
+    FORCE_CLOSED = "force_closed"
+
+
+class CardStatus(StrEnum):
+    AVAILABLE = "available"
+    IN_USE = "in_use"
+    BLOCKED = "blocked"
+    LOST = "lost"
+
+
+class VehicleType(StrEnum):
+    """Doc 02 §4.1 — fixed seven-class taxonomy. ``OTHER`` is mandatory."""
+
+    SEDAN = "sedan"
+    SUV_CROSSOVER = "suv_crossover"
+    HATCHBACK = "hatchback"
+    PICKUP = "pickup"
+    VAN_MINIBUS = "van_minibus"
+    TRUCK = "truck"
+    OTHER = "other"
+
+
+class ColorName(StrEnum):
+    """Doc 02 §4.2 — fixed eleven-class taxonomy.
+
+    white/silver/grey/black stay distinct on purpose: they are ~75 % of
+    Vietnamese cars and the hardest to separate, so merging them would hide
+    exactly the errors the report needs to measure.
+    """
+
+    WHITE = "white"
+    BLACK = "black"
+    SILVER = "silver"
+    GREY = "grey"
+    RED = "red"
+    BLUE = "blue"
+    GREEN = "green"
+    YELLOW = "yellow"
+    ORANGE = "orange"
+    BROWN_BEIGE = "brown_beige"
+    OTHER = "other"
+
+
+class Direction(StrEnum):
+    ENTRY = "entry"
+    EXIT = "exit"
+
+
+class PlateLineType(StrEnum):
+    SINGLE = "single"
+    DOUBLE = "double"
+
+
+class PlateBgClass(StrEnum):
+    """Doc 03 §2 / CON-1 — plate background encodes the vehicle category."""
+
+    WHITE = "white"
+    YELLOW = "yellow"
+    BLUE = "blue"
+    RED = "red"
+    OTHER = "other"
+
+
+class GateAction(StrEnum):
+    OPEN = "open"
+    CLOSE = "close"
+    HOLD = "hold"
+
+
+class BarrierState(StrEnum):
+    OPEN = "open"
+    CLOSED = "closed"
+    MOVING = "moving"
+    FAULT = "fault"
+
+
+class LinkConfidence(StrEnum):
+    """Doc 01 §5.3. A temporal heuristic, labelled as one."""
+
+    HIGH = "high"
+    LOW = "low"
+
+
+class UserRole(StrEnum):
+    ADMIN = "admin"
+    OPERATOR = "operator"
+    VIEWER = "viewer"
+
+
+class AlertSeverity(StrEnum):
+    INFO = "info"
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+class AlertKind(StrEnum):
+    NODE_OFFLINE = "node_offline"
+    CAMERA_DEGRADED = "camera_degraded"
+    DUPLICATE_CARD = "duplicate_card"
+    CARD_BLOCKED = "card_blocked"
+    CARD_NOT_RETURNED = "card_not_returned"
+    PLATE_MISMATCH = "plate_mismatch"
+    REJECTED_FULL = "rejected_full"
+    UNKNOWN_CARD = "unknown_card"
+    LINK_AMBIGUOUS = "link_ambiguous"
+    SESSION_ABANDONED = "session_abandoned"
+
+
+class RejectReason(StrEnum):
+    """Machine-readable rejection codes surfaced at the gate and in alerts."""
+
+    DUPLICATE_CARD = "DUPLICATE_CARD"
+    CARD_BLOCKED = "CARD_BLOCKED"
+    CARD_UNKNOWN = "CARD_UNKNOWN"
+    LOT_FULL = "LOT_FULL"
+    NO_OPEN_SESSION = "NO_OPEN_SESSION"
+    PLATE_MISMATCH = "PLATE_MISMATCH"

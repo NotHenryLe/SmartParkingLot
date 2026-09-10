@@ -1,0 +1,129 @@
+{
+  "$defs": {
+    "BarrierState": {
+      "enum": [
+        "open",
+        "closed",
+        "moving",
+        "fault"
+      ],
+      "title": "BarrierState",
+      "type": "string"
+    },
+    "GateAction": {
+      "enum": [
+        "open",
+        "close",
+        "hold"
+      ],
+      "title": "GateAction",
+      "type": "string"
+    }
+  },
+  "$id": "https://smartparkinglot.local/schemas/gate_status.json",
+  "additionalProperties": false,
+  "description": "Retained barrier state. Doubles as the gate's LWT topic, so every field\nexcept online is optional - an LWT payload is written before the facts it\nwould describe exist.",
+  "properties": {
+    "barrier": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BarrierState"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "event_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Event Id"
+    },
+    "fault_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fault Text"
+    },
+    "last_action": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GateAction"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "last_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Last Reason"
+    },
+    "node_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Node Id"
+    },
+    "online": {
+      "default": true,
+      "title": "Online",
+      "type": "boolean"
+    },
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "sim": {
+      "default": false,
+      "title": "Sim",
+      "type": "boolean"
+    },
+    "ts": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ts"
+    }
+  },
+  "title": "GateStatus",
+  "type": "object"
+}

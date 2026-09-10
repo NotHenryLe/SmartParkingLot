@@ -1,0 +1,114 @@
+"""sp_schemas - the Smart Parking Lot contract.
+
+A payload shape is defined exactly once, here, as a Pydantic v2 model, and
+propagates outward (doc 06 section 3):
+
+    sp_schemas
+      |-> backend       : MQTT parsing AND FastAPI response models
+      |-> edge nodes    : pip install -e, so a node cannot publish a bad payload
+      |-> frontend      : /openapi.json -> openapi-typescript -> types/api.d.ts
+      |-> firmware/Unity: export_jsonschema.py -> shared/schemas/*.json
+
+Never hand-write a duplicate of anything in here.
+"""
+
+from .enums import (
+    AlertKind,
+    AlertSeverity,
+    BarrierState,
+    CardStatus,
+    ColorName,
+    Direction,
+    GateAction,
+    LinkConfidence,
+    NodeKind,
+    PlateBgClass,
+    PlateLineType,
+    PrimarySource,
+    RejectReason,
+    SessionStatus,
+    SlotState,
+    Source,
+    UserRole,
+    VehicleType,
+)
+from .ids import uuid7
+from .mqtt import (
+    BoardDisplay,
+    BoardSlot,
+    BoardZone,
+    CardEvent,
+    Envelope,
+    GateCommand,
+    GateEvent,
+    GateStatus,
+    NodeCommand,
+    NodeHealth,
+    SensorReading,
+    SensorReadings,
+    SlotConfig,
+    SlotObservation,
+    SlotStateMsg,
+    ZoneConfig,
+    ZoneSlots,
+)
+from .plate import (
+    correct_positional,
+    format_plate,
+    is_valid_plate,
+    normalise_plate,
+    plates_match,
+)
+
+__version__ = "1.0.0"
+
+SCHEMA_VERSION = 1
+
+__all__ = [
+    "SCHEMA_VERSION",
+    "__version__",
+    # enums
+    "AlertKind",
+    "AlertSeverity",
+    "BarrierState",
+    "CardStatus",
+    "ColorName",
+    "Direction",
+    "GateAction",
+    "LinkConfidence",
+    "NodeKind",
+    "PlateBgClass",
+    "PlateLineType",
+    "PrimarySource",
+    "RejectReason",
+    "SessionStatus",
+    "SlotState",
+    "Source",
+    "UserRole",
+    "VehicleType",
+    # mqtt
+    "BoardDisplay",
+    "BoardSlot",
+    "BoardZone",
+    "CardEvent",
+    "Envelope",
+    "GateCommand",
+    "GateEvent",
+    "GateStatus",
+    "NodeCommand",
+    "NodeHealth",
+    "SensorReading",
+    "SensorReadings",
+    "SlotConfig",
+    "SlotObservation",
+    "SlotStateMsg",
+    "ZoneConfig",
+    "ZoneSlots",
+    # helpers
+    "uuid7",
+    "correct_positional",
+    "format_plate",
+    "is_valid_plate",
+    "normalise_plate",
+    "plates_match",
+]

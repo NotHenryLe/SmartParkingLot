@@ -1,0 +1,46 @@
+{
+  "$id": "https://smartparkinglot.local/schemas/node_cmd.json",
+  "additionalProperties": false,
+  "description": "spl/v1/node/{node_id}/cmd - srv -> edge. Backs POST /nodes/{id}/restart.",
+  "properties": {
+    "action": {
+      "pattern": "^(restart|reload_config|identify)$",
+      "title": "Action",
+      "type": "string"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event_id",
+    "ts",
+    "action"
+  ],
+  "title": "NodeCommand",
+  "type": "object"
+}

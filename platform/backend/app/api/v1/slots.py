@@ -1,0 +1,154 @@
+"""Slots, their calibration, and their per-source history - FR-5.2, FR-7.5, FR-8.2."""
+
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, HTTPException, Query, Request, status
+from sp_schemas.api import SlotCreate, SlotHistoryPoint, SlotOut, SlotPatch
+from sp_schemas.enums import SlotState, Source
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from ...models import Slot, SlotEvent, SlotStateRow
+from ...services import availability
+from ...services.config_push import publish_zone_config
+from ..deps import CurrentUser, DbSession, RequireOperator, audit
+
+router = APIRouter(prefix="/api/v1/slots", tags=["slots"])
+
+
+def _to_out(slot: Slot, state: SlotStateRow | None) -> SlotOut:
+    out = SlotOut.model_validate(slot)
+    if state is None:
+        return out
+    out.state = SlotState(state.state)
+    out.fill_ratio = state.fill_ratio
+    out.distance_mm = state.distance_mm
+    out.source = Source(state.source) if state.source else None
+    out.confidence = state.confidence
+    out.updated_at = state.updated_at
+    out.camera_state = SlotState(state.camera_state) if state.camera_state else None
+    out.ultrasonic_state = (
+        SlotState(state.ultrasonic_state) if state.ultrasonic_state else None
+    )
+    # The amber outline in the dashboard's "Both" mode. Two sources that both
+    # say UNKNOWN are not disagreeing - they are both blind.
+    out.disagree = bool(
+        out.camera_state
+        and out.ultrasonic_state
+        and out.camera_state != out.ultrasonic_state
+        and SlotState.UNKNOWN not in (out.camera_state, out.ultrasonic_state)
+    )
+    return out
+
+
+@router.get("", response_model=list[SlotOut])
+async def list_slots(
+    session: DbSession,
+    user: CurrentUser,
+    zone_id: int | None = None,
+) -> list[SlotOut]:
+    stmt = (
+        select(Slot, SlotStateRow)
+        .join(SlotStateRow, SlotStateRow.slot_id == Slot.id, isouter=True)
+        .order_by(Slot.code)
+    )
+    if zone_id is not None:
+        stmt = stmt.where(Slot.zone_id == zone_id)
+    rows = (await session.execute(stmt)).all()
+    return [_to_out(slot, state) for slot, state in rows]
+
+
+@router.post("", response_model=SlotOut, status_code=status.HTTP_201_CREATED)
+async def create_slot(
+    body: SlotCreate, session: DbSession, user: RequireOperator, request: Request
+) -> SlotOut:
+    """Adding slot 11 is this call plus a polygon - never a code change (NFR-10)."""
+    slot = Slot(**body.model_dump())
+    session.add(slot)
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Slot code '{body.code}' already exists")
+
+    session.add(SlotStateRow(slot_id=slot.id, state=SlotState.UNKNOWN))
+    await audit(session, user, "slot.create", "slot", slot.id, body.model_dump(), request)
+    await session.commit()
+    await publish_zone_config(session, slot.zone_id)
+    await availability.refresh(session)
+    return _to_out(slot, await session.get(SlotStateRow, slot.id))
+
+
+@router.patch("/{slot_id}", response_model=SlotOut)
+async def patch_slot(
+    slot_id: int,
+    body: SlotPatch,
+    session: DbSession,
+    user: RequireOperator,
+    request: Request,
+) -> SlotOut:
+    """Save calibration. Publishes the zone config so the node reloads polygons
+    without restarting (FR-5.2)."""
+    slot = await session.get(Slot, slot_id)
+    if slot is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Slot not found")
+
+    changes = body.model_dump(exclude_unset=True)
+    for key, value in changes.items():
+        setattr(slot, key, value)
+    await audit(session, user, "slot.patch", "slot", slot_id, changes, request)
+    await session.commit()
+
+    await publish_zone_config(session, slot.zone_id)
+    if "primary_source" in changes or "is_active" in changes:
+        # Which source is displayed just changed, so the shown state may differ
+        # from a moment ago even though no sensor said anything new.
+        await availability.refresh(session)
+    return _to_out(slot, await session.get(SlotStateRow, slot_id))
+
+
+@router.delete("/{slot_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_slot(
+    slot_id: int, session: DbSession, user: RequireOperator, request: Request
+) -> None:
+    slot = await session.get(Slot, slot_id)
+    if slot is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Slot not found")
+    zone_id = slot.zone_id
+    await audit(session, user, "slot.delete", "slot", slot_id, {"code": slot.code}, request)
+    await session.delete(slot)
+    await session.commit()
+    await publish_zone_config(session, zone_id)
+    await availability.refresh(session)
+
+
+@router.get("/{slot_id}/history", response_model=list[SlotHistoryPoint])
+async def slot_history(
+    slot_id: int,
+    session: DbSession,
+    user: CurrentUser,
+    from_: datetime | None = Query(default=None, alias="from"),
+    to: datetime | None = None,
+    source: Source | None = None,
+    limit: int = Query(default=500, ge=1, le=5000),
+) -> list[SlotHistoryPoint]:
+    """Both sources, side by side, unmerged.
+
+    This endpoint is what the comparison study reads. Filtering by source is
+    offered but never applied by default: the whole value of slot_events is that
+    both opinions are still there.
+    """
+    to = to or datetime.now(timezone.utc)
+    from_ = from_ or (to - timedelta(hours=24))
+
+    stmt = (
+        select(SlotEvent)
+        .where(SlotEvent.slot_id == slot_id, SlotEvent.ts >= from_, SlotEvent.ts <= to)
+        .order_by(SlotEvent.ts.desc())
+        .limit(limit)
+    )
+    if source is not None:
+        stmt = stmt.where(SlotEvent.source == source)
+
+    rows = (await session.execute(stmt)).scalars().all()
+    return [SlotHistoryPoint.model_validate(row) for row in rows]

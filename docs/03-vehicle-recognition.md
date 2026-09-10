@@ -1,0 +1,319 @@
+# 03 — Vehicle Recognition Module
+
+Covers FR-3.x and FR-4.x: plate detection + OCR, body-type classification, dominant colour extraction, and the binding of all of it to an RFID card UID.
+
+---
+
+## 1. Pipeline
+
+```
+presence trigger
+      │
+      ▼
+┌─────────────────┐
+│ capture burst   │  5 frames @ 5 fps, 1920×1080, fixed exposure
+└────────┬────────┘
+         ▼
+┌─────────────────┐
+│ vehicle detect  │  YOLO11n, COCO classes {car, bus, truck}
+│                 │  → keep the largest box near the trigger line
+└────────┬────────┘
+         ├──────────────────────────────┬──────────────────────────┐
+         ▼                              ▼                          ▼
+┌─────────────────┐          ┌──────────────────┐      ┌────────────────────┐
+│ plate detect    │          │ body-type head   │      │ colour extraction  │
+│ YOLO11n (1 cls) │          │ MobileNetV3-S    │      │ ROI + white balance│
+└────────┬────────┘          │ or YOLO11n-cls   │      │ + k-means (HSV/Lab)│
+         ▼                   └────────┬─────────┘      └──────────┬─────────┘
+┌─────────────────┐                   │                           │
+│ rectify         │  4-point warp     │                           │
+│ + line split    │  1-line / 2-line  │                           │
+└────────┬────────┘                   │                           │
+         ▼                            │                           │
+┌─────────────────┐                   │                           │
+│ OCR             │                   │                           │
+└────────┬────────┘                   │                           │
+         ▼                            │                           │
+┌─────────────────┐                   │                           │
+│ normalise +     │                   │                           │
+│ format validate │                   │                           │
+│ + confusion fix │                   │                           │
+└────────┬────────┘                   │                           │
+         └──────────┬─────────────────┴───────────────────────────┘
+                    ▼
+        ┌───────────────────────────┐
+        │ vote across the 5 frames  │  majority on plate string,
+        │ → single result + conf    │  mean-max on type/colour
+        └───────────┬───────────────┘
+                    ▼
+        create PENDING session  →  await RFID bind  →  OPEN
+```
+
+Design point: **type and colour are computed from the vehicle box, not the plate box**, and they run in parallel with the OCR branch. They add ~15 ms on top of a detection you are already doing, so they are effectively free.
+
+---
+
+## 2. Vietnamese plate specifics you must design for
+
+| Property | Detail | Consequence for the pipeline |
+|---|---|---|
+| Two physical formats | Long 1-line plate and square 2-line plate; a car often has a long plate at the front and a square plate at the rear | The OCR stage **must** handle 2 lines. This is the single biggest reason generic international OCR models underperform here. |
+| Current civilian format | `NNL-NNN.NN` (2-digit province code, 1 series letter, 5 digits), e.g. `51K-123.45`. Older 4-digit plates and 2-letter series (`NNLL-NNN.NN`) still circulate. | Your validation regex must accept several variants, not just the newest one. Store both `plate_text` (display) and `plate_norm` (`51K12345`). |
+| Province code | Leading two digits, valid range roughly 11–99 with gaps | A code outside the valid set is strong evidence of an OCR error — use it to trigger a re-read rather than to reject the car. |
+| Plate colours | White/black = private; yellow/black = commercial; blue/white = government; red/white = military | The background colour is a **free extra feature** — a cheap HSV classification of the plate crop gives you `plate_class` with near-zero cost, and it is a nice addition to the report. |
+| Separator rendering | The dot and dash are printed inconsistently and sometimes omitted | Strip all separators in `plate_norm`; reconstruct them for display from the known format. |
+| Physical size | Long plate approx. 470 × 110 mm | Drives the camera/lens choice — see §7. |
+
+### 2.1 Post-OCR correction
+
+Build a two-stage corrector. It is cheap and it is worth several accuracy points.
+
+**Stage 1 — positional confusion mapping.** Vietnamese plates have fixed character *classes* per position: positions 1–2 are digits, position 3 (and sometimes 4) is a letter, the rest are digits. So apply the confusion map *directionally*:
+
+| At a digit position, if OCR said | replace with |
+|---|---|
+| `O`, `Q`, `D` | `0` |
+| `I`, `L` | `1` |
+| `Z` | `2` |
+| `S` | `5` |
+| `G` | `6` |
+| `T` | `7` |
+| `B` | `8` |
+
+| At a letter position, if OCR said | replace with |
+|---|---|
+| `0` | `D` or `O` (decide from the allowed series set) |
+| `1` | `L` |
+| `8` | `B` |
+| `5` | `S` |
+
+**Stage 2 — whitelist validation.** Compile the allowed province codes and the allowed series letters from the current registration regulation into a lookup table, and reject/repair candidates outside it. Do this once, store it as a JSON asset in `ml/assets/vn_plate_rules.json`, and cite the regulation in the report.
+
+**Do not skip Stage 1.** Character-level OCR errors on plates are overwhelmingly within-shape confusions, and a purely positional rule fixes most of them without any model retraining.
+
+---
+
+## 3. Survey of existing solutions
+
+Everything below was checked for this project; the verdicts are in §4.
+
+### 3.1 Plate detection + OCR frameworks (general)
+
+| Project | What it gives you | Licence | Assessment for this project |
+|---|---|---|---|
+| [**fast-alpr**](https://github.com/ankandrew/fast-alpr) | End-to-end ALPR framework: `yolo-v9-t-384-license-plate-end2end` detector + `cct-xs-v2-global-model` OCR, all ONNX, backends for CPU / CUDA / OpenVINO / DirectML | MIT | **Best starting point.** ONNX everywhere means one export path from your laptop to a Pi to a Jetson. The detector generalises well to Vietnamese plates out of the box. Its global OCR model is trained on a fixed plate alphabet and a max length — it does *not* natively understand a 2-line square plate, so you feed it two crops. |
+| [**fast-plate-ocr**](https://github.com/ankandrew/fast-plate-ocr) | The OCR half alone, plus a **training pipeline to fine-tune on your own alphabet** | MIT | This is the important part: you can retrain the same lightweight architecture on Vietnamese plate crops with your own character set. Cheap, fast, and it is a legitimate "own contribution" for the report. |
+| [**OpenALPR**](https://github.com/openalpr/openalpr) | Classic non-DL pipeline with per-country configs | AGPL-3.0 | Skip. AGPL is awkward, the project is largely dormant, and its accuracy is well below modern DL on Vietnamese plates. |
+| **PaddleOCR** | Strong general text recogniser (`PP-OCRv4/v5`) | Apache-2.0 | Good fallback recogniser. Heavier than fast-plate-ocr; needs a plate-specific fine-tune to beat it. Useful as a *second opinion* in an ensemble if you have accuracy problems. |
+| **EasyOCR / Tesseract** | Generic OCR | Apache-2.0 | Do not use as the primary. On tight plate crops with stylised fonts they are markedly worse than a plate-specific model. Fine as a baseline row in your comparison table. |
+
+### 3.2 Vietnamese-specific repositories
+
+| Project | Approach | Assessment |
+|---|---|---|
+| [**trungdinh22/License-Plate-Recognition**](https://github.com/trungdinh22/License-Plate-Recognition) | YOLOv5 for plate detection + **YOLOv5 for character detection**; explicitly handles both 1-line and 2-line Vietnamese plates; pretrained weights included; ~15–20 fps with one plate in frame | **The most directly relevant reference.** The character-detection idea (treat each character as an object, then sort geometrically into lines) is exactly the right approach for 2-line square plates. Its weakness is YOLOv5 (older, slower to export cleanly) and **no stated licence** — so treat it as an *architectural reference to reimplement on YOLO11*, not as a dependency you ship. |
+| [**NMThanh123/License-Plate-Recognition**](https://github.com/NMThanh123/License-Plate-Recognition) | YOLOv8 detection + PaddleOCR extraction | Useful comparison point for the "detector + generic OCR" branch. Confirms the approach works but inherits PaddleOCR's 2-line weakness. |
+| [**winter2897/Real-time-Auto-License-Plate-Recognition-with-Jetson-Nano**](https://github.com/winter2897/Real-time-Auto-License-Plate-Recognition-with-Jetson-Nano) | Full Jetson deployment with dataset notes | Read the dataset documentation even if you do not use the code — it tells you what a realistic Vietnamese plate dataset looks like. |
+| [**cnmeow/Vietnamese-License-Plate-Recognition**](https://github.com/cnmeow/Vietnamese-License-Plate-Recognition) | YOLO + web front end | Reference for the demo UI only. |
+
+### 3.3 Datasets you can start from
+
+| Dataset | Content | Use |
+|---|---|---|
+| [Roboflow — Vietnam license-plate](https://universe.roboflow.com/tran-ngoc-xuan-tin-k15-hcm-dpuid/vietnam-license-plate-h8t3n) | Annotated VN plates, exportable in YOLO format | Bootstrap the plate detector |
+| [Kaggle — Vietnam License Plate Segment](https://www.kaggle.com/datasets/duydieunguyen/licenseplates) | VN plate crops/segments | OCR pretraining |
+| Your own gate captures | The only data from *your* camera, *your* angle, *your* lighting | **The highest-value dataset you will have.** Budget 2 sessions of ~500 images each. |
+
+**The single most useful thing you can do for plate accuracy is collect 500–1 000 images from the actual installed camera and fine-tune on them.** Domain shift (mounting angle, lens, lighting, motion blur) costs more accuracy than any architecture choice at this scale.
+
+### 3.4 Vehicle body-type models
+
+| Option | Classes | Assessment |
+|---|---|---|
+| **COCO YOLO classes** (`car`, `bus`, `truck`, `motorcycle`) | 4, very coarse | Free, already running. Useless as a *type* classifier — every sedan, SUV and pickup is just `car`. Use it only as the vehicle *detector*. |
+| [**NVIDIA VehicleTypeNet**](https://docs.nvidia.com/tao/tao-toolkit-archive/5.2.0/text/model_zoo/cv_models/vehicletypenet.html) | 6: coupe, sedan, SUV, van, large vehicle, truck | Purpose-built and pretrained, taxonomy nearly matches yours. **But:** it is designed to be cascaded with DashCamNet/TrafficCamNet inside the TAO/DeepStream ecosystem, which is a heavy dependency for a Pi-based project, and the model-card licence terms must be checked on NGC before academic use. Realistic verdict: good *baseline to cite*, awkward to *ship*. |
+| **Fine-tune MobileNetV3-Small or YOLO11n-cls** on your own crops | Your 7 classes | **Recommended.** ~2 000–3 000 crops, 30 minutes on a free Colab GPU, exports to ONNX, runs in ~5 ms. You control the taxonomy, and building it is a real contribution. |
+| **Stanford Cars fine-tune** | 196 makes/models | Wrong problem. You want body type, not make/model, and the dataset's photographic style does not match gate-camera imagery. |
+
+### 3.5 Vehicle colour models
+
+| Option | Assessment |
+|---|---|
+| **Rule-based HSV/Lab + k-means** | ~85–90 % achievable, zero training, fully explainable, ~2 ms. See §5. |
+| [**VCoR dataset**](https://www.kaggle.com/datasets/landrykezebou/vcor-vehicle-color-recognition-dataset) (15 colour classes, ~10 k images) | The standard public dataset for training a colour CNN. Good target for the "improved" variant. |
+| [**UFPR-VCR**](https://github.com/lima001/ufpr-vcr-dataset) (10 039 images, real-world: frontal/rear, occlusion, night) | **Better than VCoR for this project** because it explicitly includes night scenes and partial occlusion — which is exactly where your rule-based method will fail. |
+| Various small GitHub colour CNNs | Mostly toy repos trained on clean product photos. Do not inherit weights; borrow the idea only. |
+
+---
+
+## 4. Build vs reuse — the verdict
+
+The question you asked was whether to build your own models or use what exists. The answer differs per component, and it is worth being explicit about it in your report, because "we reused everything" and "we built everything" are both weak answers.
+
+| Component | Verdict | What you reuse | What you build | Effort |
+|---|---|---|---|---|
+| **Vehicle detection** | **Reuse as-is** | YOLO11n COCO weights | Nothing | 0 h |
+| **Plate detection** | **Reuse + fine-tune** | `fast-alpr` YOLOv9-t plate detector, or YOLO11n | Fine-tune on ~800 of your own gate images | 3–4 h |
+| **Plate OCR** | **⭐ Build (fine-tune) — spend your effort here** | `fast-plate-ocr` training pipeline, or the character-detection architecture from `trungdinh22` reimplemented on YOLO11n | A Vietnamese-alphabet OCR model that handles 1-line *and* 2-line plates, plus the positional confusion corrector of §2.1 | 12–16 h |
+| **Body type** | **Build (fine-tune a head)** | MobileNetV3-S / YOLO11n-cls ImageNet weights | 7-class head on ~2 500 self-labelled crops | 6–8 h |
+| **Colour** | **Build rule-based, then compare against a CNN** | VCoR / UFPR-VCR for the CNN variant | HSV/Lab ROI method (§5), then a small CNN; report both | 4 h + 6 h |
+| **Slot occupancy** | **Reuse detector + build the logic** | YOLO11n-seg COCO weights | Polygon fill-ratio + hysteresis state machine (doc `04`) | 8 h |
+
+**Reasoning behind "spend your effort on OCR".**
+
+1. It is the component where off-the-shelf models are genuinely weakest for your domain. Global plate-OCR models assume a single line of text with a fixed maximum length; the Vietnamese square plate breaks that assumption structurally, not marginally.
+2. It is the component with the highest downstream cost of failure — a wrong plate corrupts a session record, and the exit mismatch check turns a 1 % OCR error into a 1 % rate of falsely-detained drivers.
+3. It is the most defensible contribution in a report. "We fine-tuned an OCR model for the two Vietnamese plate layouts and added a positional format-constrained corrector, improving plate-level accuracy from X % to Y %" is a result. "We called a library" is not.
+
+**Reasoning behind "do not build a colour CNN first".** The rule-based method reaches ~85–90 % in an afternoon and is explainable — you can show *why* a car was called silver. Build it first, measure it, *then* train the CNN and show the delta. That ordering gives you a comparison chapter for free. Building the CNN first gives you one number and no insight.
+
+### 4.1 Recommended concrete stack
+
+```
+detector      : YOLO11n (COCO)                        → vehicle box
+plate detector: YOLO11n fine-tuned, 1 class            → plate box
+rectifier     : cv2.getPerspectiveTransform on the 4 corners
+line splitter : aspect-ratio rule (w/h > 3.0 → 1 line, else 2 lines)
+OCR           : fast-plate-ocr CCT fine-tuned on VN alphabet
+                (fallback / second opinion: PaddleOCR PP-OCRv4)
+corrector     : positional confusion map + province/series whitelist
+type          : MobileNetV3-Small, 7 classes, 224×224
+colour        : HSV/Lab ROI + k-means, 11 classes  (v1)
+                MobileNetV3-Small on UFPR-VCR       (v2, for comparison)
+export        : ONNX for everything; TensorRT only if you go Jetson
+```
+
+---
+
+## 5. Dominant colour extraction — the method
+
+Do not run k-means on the whole vehicle bounding box. It will return black or grey almost every time, because the box contains tyres, shadow, windows, grille and background.
+
+**Step 1 — ROI selection.** From the vehicle box `(x, y, w, h)`, take the region:
+- horizontally: the central 60 % (`x + 0.2w` to `x + 0.8w`)
+- vertically: `y + 0.15h` to `y + 0.45h` for a frontal view (bonnet/upper front panel), or `y + 0.10h` to `y + 0.35h` for a rear view (boot lid/upper rear panel)
+- then **subtract** the plate bounding box and any detected window region.
+
+This ROI is body paint with high probability.
+
+**Step 2 — white balance.** Apply gray-world or Shades-of-Gray normalisation. Skipping this is the number-one cause of "every car is beige at night under sodium lights". Log the pre- and post-correction result for the report; it is a good figure.
+
+**Step 3 — cluster.** Convert to CIELAB. Run k-means with `k = 3`. Take the cluster with the largest population that is not a specular highlight (`L* > 95`) and not a shadow (`L* < 10`).
+
+**Step 4 — name it.** Decide achromatic vs chromatic first, because that is where the errors are:
+
+```
+convert the cluster centre to HSV
+if V < 0.22            → black
+elif S < 0.18:
+    if V > 0.80        → white
+    elif V > 0.55      → silver
+    else               → grey
+else:                                      # chromatic
+    map H to a named hue bin:
+      H <  15 or H >= 345 → red
+      15 ≤ H <  45        → orange   (check S,V: low V → brown_beige)
+      45 ≤ H <  70        → yellow
+      70 ≤ H < 165        → green
+      165 ≤ H < 260       → blue
+      260 ≤ H < 345       → red/purple → red
+```
+
+**Step 5 — calibrate.** The thresholds above are a starting point, not gospel. Label 200 images from your own camera, grid-search the four achromatic thresholds (`0.22`, `0.18`, `0.80`, `0.55`) to maximise accuracy, and **report the tuned values**. The silver/white/grey boundary is where essentially all your error will live, and tuning it on your own data is worth 5–10 points.
+
+**Step 6 — output.** Store both `color_name` (from the taxonomy) and `color_hex` (the actual cluster centre). The hex lets the dashboard render a real swatch, which looks far better than a coloured word and costs nothing.
+
+---
+
+## 6. RFID binding
+
+### 6.1 Reader choice
+
+| Option | Range | Fit |
+|---|---|---|
+| **MFRC522 (13.56 MHz, MIFARE)** | 3–5 cm | **Recommended.** The driver must present the card, which is exactly the "lấy thẻ" interaction your flow describes. ~2 USD, huge library support, works on ESP32 and Pi. |
+| **PN532 (13.56 MHz)** | 5–7 cm | Slightly better range and NFC-phone support. Use if you want a phone-as-card demo. |
+| **UHF EPC Gen2 (e.g. M6E-Nano, YRM1001)** | 1–5 m | Hands-free windshield tags — a genuinely nicer UX for a season-ticket holder, but ~10× the cost, needs antenna tuning, and reads *neighbouring lanes* if you do not control the power. Keep as a documented Phase-2 upgrade, not Phase 1. |
+
+Design the reader behind an interface so swapping HF for UHF is a driver change, not a redesign:
+
+```python
+class CardReader(Protocol):
+    def poll(self) -> str | None: ...   # returns hex UID or None
+```
+
+### 6.2 The binding protocol
+
+```
+1. gate_node publishes  entry.detected  { gate_id, plate, plate_conf, type, color,
+                                          image_refs, ts }
+2. backend creates session status=PENDING, returns session_id
+3. gate_node polls the reader for up to 60 s
+4. on UID read, gate_node publishes  entry.card  { gate_id, session_id, card_uid, ts }
+5. backend validates:
+      - session exists and is PENDING
+      - card_uid is not in any OPEN session      → else DUPLICATE_CARD
+      - card status is AVAILABLE                 → else CARD_BLOCKED
+6. backend sets status=OPEN, entry_ts=now, publishes gate cmd { action: "open" }
+7. gate_node raises the barrier
+```
+
+**Why the session ID travels with the card event.** Without it, two cars arriving 4 s apart at two gates can have their cards crossed. Carrying `session_id` makes the binding explicit rather than inferred from timing.
+
+**Idempotency.** Every event carries a client-generated `event_id` (UUIDv7). The backend deduplicates on it. This matters because MQTT QoS 1 is *at-least-once* — a redelivered card event must not open a second session.
+
+---
+
+## 7. Camera and mounting for the gate
+
+| Parameter | Recommendation | Reason |
+|---|---|---|
+| Resolution | 2 MP (1920×1080) minimum | You need ≥ 100 px across the plate width for reliable OCR. |
+| Plate pixel width | Target 120–160 px | At 1920 px horizontal FoV and a 470 mm plate, this means the horizontal field of view at the plate should be ~1.4–1.9 m. |
+| Distance | 3–5 m from the stop line | |
+| Lens | ~6 mm on a 1/2.8" sensor, or a varifocal 2.8–12 mm | Varifocal lets you tune the FoV on site; fixed lenses force you to move the pole. |
+| Mounting height | 1.0–1.5 m (plate height) | Aim for **≤ 30° horizontal and ≤ 30° vertical incidence** to the plate. Beyond that, perspective distortion and reduced effective resolution start costing accuracy. |
+| Shutter | Fixed short exposure (1/500 s or faster), manual mode | Auto-exposure hunts and produces motion blur; blur is the top cause of OCR failure at gates. |
+| IR | IR-cut filter + IR illuminator | Plates are retroreflective — an IR illuminator makes them glow at night, which is genuinely easier to read than in daylight. |
+| Angle to the sun | Do not point the camera east or west along the approach | Direct low sun into the lens is unrecoverable. |
+
+Practical note: mount a second, wider camera capturing the whole vehicle if the plate camera's FoV is too tight for good type/colour extraction. One tight camera for the plate + one wide camera for the vehicle is a cleaner design than one compromise camera, and it costs ~25 USD.
+
+---
+
+## 8. Training and evaluation plan
+
+| Model | Data | Split | Metric | Target |
+|---|---|---|---|---|
+| Plate detector | 800 own + 1 500 public | 70/15/15 | mAP@0.5 | ≥ 0.95 |
+| Plate OCR | 3 000 plate crops (own + public + augmented) | 70/15/15 | plate-level exact match, char-level accuracy | ≥ 92 % / ≥ 98 % |
+| Body type | 2 500 vehicle crops, 7 classes | 70/15/15 | top-1, per-class F1 | ≥ 85 % |
+| Colour v1 (rules) | 200 labelled | — (tuning set) + 200 held-out | accuracy, confusion matrix | ≥ 85 % |
+| Colour v2 (CNN) | UFPR-VCR + own | standard | accuracy | report the delta vs v1 |
+
+**Augmentations that matter for gate imagery:** motion blur, JPEG compression, brightness/contrast jitter, small rotation (±7°), perspective warp, rain/glare overlay, and **night simulation** (reduce V, add colour cast, add sensor noise). Standard flip augmentation is *harmful* for plate OCR — mirrored characters are not a thing.
+
+**Report these, not just the headline number:**
+- Accuracy split by day / night / rain.
+- Accuracy split by 1-line vs 2-line plate. (This is where you demonstrate the value of your OCR work.)
+- The confusion matrix over character classes, so you can show the confusion-corrector's effect.
+- Latency on the actual edge device, not on your laptop.
+- The failure gallery: 20 images the system got wrong, with a sentence each. Examiners like this more than a table.
+
+---
+
+## Sources
+
+- [ankandrew/fast-alpr — ALPR framework, ONNX, MIT](https://github.com/ankandrew/fast-alpr)
+- [ankandrew/fast-plate-ocr — lightweight plate OCR + training pipeline](https://github.com/ankandrew/fast-plate-ocr)
+- [trungdinh22/License-Plate-Recognition — Vietnamese 1-line and 2-line plates, YOLOv5 char detection](https://github.com/trungdinh22/License-Plate-Recognition)
+- [NMThanh123/License-Plate-Recognition — YOLOv8 + PaddleOCR for Vietnamese plates](https://github.com/NMThanh123/License-Plate-Recognition)
+- [winter2897/Real-time-Auto-License-Plate-Recognition-with-Jetson-Nano — dataset notes](https://github.com/winter2897/Real-time-Auto-License-Plate-Recognition-with-Jetson-Nano/blob/main/doc/dataset.md)
+- [openalpr/openalpr — classic ALPR, AGPL](https://github.com/openalpr/openalpr)
+- [NVIDIA VehicleTypeNet — 6-class vehicle type model](https://docs.nvidia.com/tao/tao-toolkit-archive/5.2.0/text/model_zoo/cv_models/vehicletypenet.html)
+- [VCoR Vehicle Colour Recognition dataset (Kaggle)](https://www.kaggle.com/datasets/landrykezebou/vcor-vehicle-color-recognition-dataset)
+- [lima001/UFPR-VCR-Dataset — 10 039 real-world vehicle colour images incl. night](https://github.com/lima001/ufpr-vcr-dataset)
+- [Roboflow — Vietnam license-plate dataset](https://universe.roboflow.com/tran-ngoc-xuan-tin-k15-hcm-dpuid/vietnam-license-plate-h8t3n)
+- [Kaggle — Vietnam License Plate Segment dataset](https://www.kaggle.com/datasets/duydieunguyen/licenseplates)
+- [Vehicle registration plates of Vietnam — formats and colours](https://en.wikipedia.org/wiki/Vehicle_registration_plates_of_Vietnam)
+- [Quy định về biển số xe từ 15/8/2023 (TT 24/2023/TT-BCA)](https://thuvienphapluat.vn/chinh-sach-phap-luat-moi/vn/iThong/51902/quy-dinh-ve-bien-so-xe-tu-ngay-15-8-2023)

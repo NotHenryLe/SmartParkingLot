@@ -1,0 +1,263 @@
+{
+  "$defs": {
+    "ColorName": {
+      "description": "Doc 02 §4.2 — fixed eleven-class taxonomy.\n\nwhite/silver/grey/black stay distinct on purpose: they are ~75 % of\nVietnamese cars and the hardest to separate, so merging them would hide\nexactly the errors the report needs to measure.",
+      "enum": [
+        "white",
+        "black",
+        "silver",
+        "grey",
+        "red",
+        "blue",
+        "green",
+        "yellow",
+        "orange",
+        "brown_beige",
+        "other"
+      ],
+      "title": "ColorName",
+      "type": "string"
+    },
+    "Direction": {
+      "enum": [
+        "entry",
+        "exit"
+      ],
+      "title": "Direction",
+      "type": "string"
+    },
+    "PlateBgClass": {
+      "description": "Doc 03 §2 / CON-1 — plate background encodes the vehicle category.",
+      "enum": [
+        "white",
+        "yellow",
+        "blue",
+        "red",
+        "other"
+      ],
+      "title": "PlateBgClass",
+      "type": "string"
+    },
+    "PlateLineType": {
+      "enum": [
+        "single",
+        "double"
+      ],
+      "title": "PlateLineType",
+      "type": "string"
+    },
+    "VehicleType": {
+      "description": "Doc 02 §4.1 — fixed seven-class taxonomy. ``OTHER`` is mandatory.",
+      "enum": [
+        "sedan",
+        "suv_crossover",
+        "hatchback",
+        "pickup",
+        "van_minibus",
+        "truck",
+        "other"
+      ],
+      "title": "VehicleType",
+      "type": "string"
+    }
+  },
+  "$id": "https://smartparkinglot.local/schemas/gate_event.json",
+  "additionalProperties": false,
+  "description": "An entry or exit detection: plate, type and colour from one capture burst.\n\nplate_text and plate_norm are optional on purpose: FR-1.5 requires that a\nfailed inference still admits the vehicle, with needs_review = True.",
+  "properties": {
+    "color_conf": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Color Conf"
+    },
+    "color_hex": {
+      "anyOf": [
+        {
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Color Hex"
+    },
+    "color_name": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ColorName"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "direction": {
+      "$ref": "#/$defs/Direction"
+    },
+    "event_id": {
+      "description": "UUIDv7, client-generated. The idempotency key.",
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "image_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Ref"
+    },
+    "needs_review": {
+      "default": false,
+      "title": "Needs Review",
+      "type": "boolean"
+    },
+    "node_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Node Id",
+      "type": "string"
+    },
+    "plate_bg_class": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlateBgClass"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "plate_conf": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plate Conf"
+    },
+    "plate_crop_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plate Crop Ref"
+    },
+    "plate_line_type": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlateLineType"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "plate_norm": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Uppercase, separators stripped",
+      "title": "Plate Norm"
+    },
+    "plate_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Display form, e.g. 51K-123.45",
+      "title": "Plate Text"
+    },
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "sim": {
+      "default": false,
+      "description": "True for anything from the Unity simulator.",
+      "title": "Sim",
+      "type": "boolean"
+    },
+    "ts": {
+      "description": "UTC, node clock, ISO 8601.",
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    },
+    "type_conf": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Type Conf"
+    },
+    "vehicle_type": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VehicleType"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "event_id",
+    "node_id",
+    "ts",
+    "direction"
+  ],
+  "title": "GateEvent",
+  "type": "object"
+}

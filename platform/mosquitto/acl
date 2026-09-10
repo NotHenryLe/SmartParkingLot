@@ -1,0 +1,76 @@
+# Per-device topic ACL - FR-7.2, doc 06 section 5.2.
+#
+# Written out explicitly, one device at a time. There is deliberately no
+# wildcard allow: the requirement is that a gate node's credentials cannot
+# publish to a slot topic, and a rule like "topic write spl/v1/#" would make
+# that claim false while looking tidy.
+#
+# Adding a node means adding a block here and a line to MQTT_USERS in .env.
+
+# --- the platform itself ---------------------------------------------------
+# The backend is the only client that reads the whole tree and publishes the
+# canonical slot states, gate commands and board display.
+user backend
+topic readwrite spl/v1/#
+
+# --- entry gate ------------------------------------------------------------
+user gate-in-01
+topic write spl/v1/gate/gate-in-01/event
+topic write spl/v1/gate/gate-in-01/card
+topic write spl/v1/gate/gate-in-01/status
+topic write spl/v1/node/gate-in-01/health
+topic read spl/v1/gate/gate-in-01/cmd
+topic read spl/v1/node/gate-in-01/cmd
+
+# --- exit gate -------------------------------------------------------------
+user gate-out-01
+topic write spl/v1/gate/gate-out-01/event
+topic write spl/v1/gate/gate-out-01/card
+topic write spl/v1/gate/gate-out-01/status
+topic write spl/v1/node/gate-out-01/health
+topic read spl/v1/gate/gate-out-01/cmd
+topic read spl/v1/node/gate-out-01/cmd
+
+# --- zone camera node ------------------------------------------------------
+# Publishes batched slot observations; reads its own calibration and commands.
+# It cannot write to a sensor topic, so a bug here can never fabricate an
+# ultrasonic reading and quietly corrupt the comparison study.
+user zone-a-node
+topic write spl/v1/zone/1/slots
+topic write spl/v1/zone/2/slots
+topic write spl/v1/node/zone-a-node/health
+topic read spl/v1/zone/1/config
+topic read spl/v1/zone/2/config
+topic read spl/v1/node/zone-a-node/cmd
+
+# --- ultrasonic node -------------------------------------------------------
+user sonar-a
+topic write spl/v1/sensor/sonar-a/readings
+topic write spl/v1/node/sonar-a/health
+topic read spl/v1/node/sonar-a/cmd
+
+# --- LED board -------------------------------------------------------------
+# Read-only. The board is a display; it has no business publishing anything.
+user board-1
+topic read spl/v1/board/board-1/display
+topic read spl/v1/slot/+/state
+
+# --- simulator (mock publisher and, later, the Unity SimBridge) ------------
+# Impersonates the pilot nodes so the platform can be developed and demonstrated
+# with no hardware. Everything it publishes carries sim=true, which every
+# evaluation query filters out (FR-10, Phase 6 DoD).
+user simulator
+topic write spl/v1/gate/gate-in-01/event
+topic write spl/v1/gate/gate-in-01/card
+topic write spl/v1/gate/gate-in-01/status
+topic write spl/v1/gate/gate-out-01/event
+topic write spl/v1/gate/gate-out-01/card
+topic write spl/v1/gate/gate-out-01/status
+topic write spl/v1/zone/1/slots
+topic write spl/v1/zone/2/slots
+topic write spl/v1/sensor/sonar-a/readings
+topic write spl/v1/node/+/health
+topic read spl/v1/gate/+/cmd
+topic read spl/v1/zone/+/config
+topic read spl/v1/node/+/cmd
+topic read spl/v1/slot/+/state

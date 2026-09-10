@@ -1,0 +1,212 @@
+# 02 — Requirements Specification
+
+Requirement IDs are stable and are referenced from every other document and from the implementation guide (`06`).
+
+- **FR** = functional requirement
+- **NFR** = non-functional requirement
+- **CON** = constraint
+- Priority: **M** = must (graded), **S** = should, **C** = could
+
+---
+
+## 1. Traceability to the supervisor's requirements
+
+| Supervisor requirement (VN) | Covered by |
+|---|---|
+| Khảo sát kiến trúc tổng thể hệ thống và thiết kế trạm barrier ra vào tích hợp camera và đầu đọc thẻ RFID | FR-1.x, FR-2.x, doc `01` |
+| Xây dựng khối nhận dạng phương tiện: biển số, kiểu xe, màu chủ đạo; ghi nhận và liên kết dữ liệu ra vào với mã thẻ RFID | FR-3.x, FR-4.x, doc `03` |
+| Giám sát ô đỗ bằng cảm biến siêu âm và giải pháp nâng cao bằng camera + học sâu | FR-5.x (camera), FR-6.x (ultrasonic), doc `04` |
+| Nền tảng IoT lưu trữ dữ liệu và dashboard trực quan (ô trống/đầy, lịch sử ra vào) | FR-7.x, FR-8.x, FR-9.x, doc `06` |
+| Kiểm thử, đánh giá và so sánh hai giải pháp trên độ chính xác, chi phí, khả năng mở rộng, độ tin cậy | FR-10.x, doc `04` §7 |
+
+---
+
+## 2. FR-1 — Barrier station (physical + control)
+
+| ID | Requirement | Pri | Acceptance criterion |
+|---|---|---|---|
+| FR-1.1 | The entry station shall detect vehicle presence before capture | M | Presence signal is stable for ≥ 300 ms before the capture burst fires; no capture triggered by a pedestrian passing at 1 m/s |
+| FR-1.2 | The station shall raise/lower a barrier arm under software command | M | `POST /api/v1/gates/{id}/open` raises the arm within 500 ms |
+| FR-1.3 | The barrier shall auto-close after pass-through, or after a 15 s timeout | M | Arm returns to closed in both cases; each close is logged with its cause |
+| FR-1.4 | An operator shall be able to force-open/force-close from the dashboard | M | Action succeeds within 1 s and writes an `audit_log` row with the operator identity |
+| FR-1.5 | The barrier shall never be blocked by a failed model inference | M | With the ANPR service stopped, a card tap still opens the barrier and creates a session with `plate = UNKNOWN` |
+| FR-1.6 | The station shall expose local status indication (traffic light / buzzer) | S | Green on open, red on closed/full, distinct buzzer on reject |
+| FR-1.7 | The exit station shall implement the exit flow of `01` §4.5 | M | Card lookup → plate match → fee → close session → open |
+
+## 3. FR-2 — RFID
+
+| ID | Requirement | Pri | Acceptance criterion |
+|---|---|---|---|
+| FR-2.1 | The reader shall read a card UID and publish it within 500 ms of presentation | M | Measured over 50 presentations, p95 < 500 ms |
+| FR-2.2 | A card UID shall be bound to exactly one session at a time | M | Presenting a UID that is already in an OPEN session is rejected with `DUPLICATE_CARD` |
+| FR-2.3 | Card inventory (issued / available / blocked / lost) shall be manageable from the dashboard | M | Admin can block a card; a blocked card is rejected at entry |
+| FR-2.4 | An OPEN session older than 24 h shall raise a "card not returned" alert | S | Alert appears on the dashboard and the card is auto-blocked |
+| FR-2.5 | The card UID shall be stored hashed at rest if the card is a personal credential | C | Not required for anonymous visitor cards |
+
+## 4. FR-3 — Vehicle recognition (plate, type, colour)
+
+| ID | Requirement | Pri | Acceptance criterion |
+|---|---|---|---|
+| FR-3.1 | The system shall detect and read Vietnamese car plates, both 1-line (long) and 2-line (square) | M | ≥ 92 % exact-string accuracy on a held-out set of ≥ 300 real gate images, daytime |
+| FR-3.2 | Character-level accuracy shall be reported separately from plate-level | M | Both figures in the evaluation report |
+| FR-3.3 | Plate text shall be normalised and format-validated before storage | M | Stored as `plate_norm` (uppercase, no separators) plus `plate_text` (display form `51K-123.45`) |
+| FR-3.4 | A confidence score shall be stored with every read | M | `plate_conf ∈ [0,1]` present on every `detections` row |
+| FR-3.5 | The system shall classify vehicle body type into a fixed taxonomy | M | Taxonomy of §4.1 below; ≥ 85 % top-1 on a held-out set |
+| FR-3.6 | The system shall extract the dominant vehicle colour and map it to a named colour | M | ≥ 85 % agreement with human labelling on 200 daytime images |
+| FR-3.7 | Recognition shall run at the edge and publish only results plus a cropped image reference | M | No continuous video leaves the gate node |
+| FR-3.8 | Gate-side inference shall complete within 1.5 s of the presence trigger | M | p95 measured over 100 entries |
+| FR-3.9 | The operator shall be able to correct a plate from the dashboard | M | Correction updates the session, is audited, and the original read is retained |
+| FR-3.10 | Night-time performance shall be measured and reported, not assumed | S | Separate accuracy figure for ≥ 100 night images |
+
+### 4.1 Vehicle type taxonomy (fixed)
+
+`sedan` · `suv_crossover` · `hatchback` · `pickup` · `van_minibus` · `truck` · `other`
+
+Seven classes. `other` is mandatory — it is what stops the model from confidently mislabelling a vehicle it has never seen, and it gives you a clean bucket for the report.
+
+### 4.2 Colour taxonomy (fixed)
+
+`white` · `black` · `silver` · `grey` · `red` · `blue` · `green` · `yellow` · `orange` · `brown_beige` · `other`
+
+Eleven classes. Rationale in `03` §5: white/silver/grey/black are ~75 % of Vietnamese cars and are the *hardest* to separate, so they must be distinct classes, not merged.
+
+## 5. FR-4 — Session recording and linking
+
+| ID | Requirement | Pri | Acceptance criterion |
+|---|---|---|---|
+| FR-4.1 | Every entry shall create a session record containing plate, type, colour, timestamp, gate, image references | M | Row exists in `sessions` within 1 s of the card bind |
+| FR-4.2 | The session shall be bound to the RFID card UID presented at that entry | M | `sessions.card_uid` non-null for every OPEN session |
+| FR-4.3 | A PENDING session with no card within 60 s shall become ABANDONED | M | Verified by test |
+| FR-4.4 | Exit shall close the session by card UID and record `plate_out`, `exit_ts`, `duration`, `fee` | M | All fields populated on CLOSED sessions |
+| FR-4.5 | A plate mismatch between entry and exit shall raise a flag and require manual release | M | `mismatch_flag = true`, barrier held, operator sees both crops |
+| FR-4.6 | Sessions shall be soft-linked to a slot per `01` §5.3 | S | `slot_id` and `link_confidence` populated where determinable |
+| FR-4.7 | Full entry/exit history shall be queryable and exportable | M | Filter by date range, plate, card, type, colour, flag; CSV export |
+
+## 6. FR-5 — Slot monitoring, camera solution
+
+| ID | Requirement | Pri | Acceptance criterion |
+|---|---|---|---|
+| FR-5.1 | One zone camera shall monitor ≥ 5 slots | M | 10 pilot slots covered by ≤ 2 cameras |
+| FR-5.2 | Slot regions shall be defined as polygons in image space, editable from the dashboard | M | Admin draws/edits polygons on a live frame; saved to DB; takes effect without restarting the node |
+| FR-5.3 | Occupancy shall be computed as an area ratio, not a bounding-box hit test | M | `fill_ratio = area(vehicle_mask ∩ polygon) / area(polygon)`, stored per event |
+| FR-5.4 | State transition shall use hysteresis and N-of-M confirmation | M | Occupied ≥ 0.45, free ≤ 0.25, hold in between; 2 of last 3 ticks |
+| FR-5.5 | State shall be published within 10 s of the physical change; target p95 < 5 s | M | Measured with a stopwatch over 30 park/leave events |
+| FR-5.6 | Accuracy shall be ≥ 95 % against manual ground truth in daylight | M | Confusion matrix over ≥ 500 slot-observations |
+| FR-5.7 | Slots shall become UNKNOWN when the source node is unhealthy | M | Kill the node; within 30 s the dashboard shows UNKNOWN, not stale values |
+| FR-5.8 | The node shall run within the latency budget on the chosen edge hardware without a dedicated accelerator | S | Documented benchmark on RPi 5 CPU |
+| FR-5.9 | Night operation shall be supported with IR illumination and measured separately | S | Separate accuracy figure |
+
+## 7. FR-6 — Slot monitoring, ultrasonic solution
+
+| ID | Requirement | Pri | Acceptance criterion |
+|---|---|---|---|
+| FR-6.1 | Each of the 10 slots shall have ultrasonic coverage | M | 1 overhead sensor per slot (geometry justified in `04` §5) |
+| FR-6.2 | Sensors shall be triggered round-robin to prevent cross-talk | M | ≥ 60 ms between adjacent triggers; verified by logging simultaneous readings |
+| FR-6.3 | Raw distance readings shall be filtered before a state decision | M | Median-of-5 + hysteresis on distance thresholds |
+| FR-6.4 | The node shall publish per-slot state with `source = ultrasonic` and raw distance | M | Both `slot_events` and `sensor_readings` rows written |
+| FR-6.5 | The node shall publish a heartbeat and register an MQTT LWT | M | Unplugging the node marks its slots UNKNOWN within 30 s |
+| FR-6.6 | The solution shall not require the camera solution to function | M | Stop the zone node; ultrasonic states continue to update |
+| FR-6.7 | Known false-negative modes shall be characterised, not hidden | M | Report includes the curved-surface echo-scatter case and the empty-slot-with-obstacle case |
+| FR-6.8 | Full sweep of 10 sensors shall complete within 2 s | S | Measured; expected ≈ 0.6 s |
+
+## 8. FR-7 — IoT platform
+
+| ID | Requirement | Pri | Acceptance criterion |
+|---|---|---|---|
+| FR-7.1 | The platform shall be fully self-hosted and start with a single `docker compose up` | M | Clean machine → running system in < 10 min |
+| FR-7.2 | Device communication shall use MQTT with per-device credentials and topic ACLs | M | A gate node's credentials cannot publish to a slot topic |
+| FR-7.3 | All slot events shall be persisted to a time-series store with a `source` discriminator | M | `slot_events` hypertable with `source ∈ {camera, ultrasonic, manual}` |
+| FR-7.4 | The two monitoring sources shall never overwrite each other | M | Both sources present for the same slot and timestamp in the same table |
+| FR-7.5 | A per-slot `primary_source` shall decide the displayed state | M | Switchable at runtime from the dashboard |
+| FR-7.6 | Node health shall be tracked via heartbeat + LWT | M | `nodes.last_seen` and online/offline state visible |
+| FR-7.7 | REST + WebSocket API shall serve the frontend; OpenAPI shall be published | M | `/docs` reachable; TS types generated from it |
+| FR-7.8 | Payload schemas shall be defined once and shared by backend, edge nodes and frontend types | M | `shared/sp_schemas` imported by backend and edge; TS generated in CI |
+| FR-7.9 | Retention: raw sensor readings 30 days, slot events 1 year, sessions indefinite | S | Timescale retention policies configured |
+| FR-7.10 | Data shall be exportable as CSV and via a JSON API for the evaluation study | M | `/api/v1/export/slot_events?from=&to=&source=` |
+
+## 9. FR-8 — Admin dashboard
+
+| ID | Requirement | Pri | Acceptance criterion |
+|---|---|---|---|
+| FR-8.1 | Live overview with KPI tiles: total / free / occupied / occupancy % / vehicles inside | M | Updates over WebSocket within 1 s of a state change |
+| FR-8.2 | Live lot map rendered from the slot polygons, colour-coded by state | M | Click a slot → its history and current source |
+| FR-8.3 | Entry/exit history table with plate crop thumbnail, type, colour, card UID, times, duration, fee, flags | M | Sortable, filterable, paginated, CSV export |
+| FR-8.4 | Vehicle registry searchable by plate with per-vehicle visit history | M | Search returns in < 500 ms on 100 k rows |
+| FR-8.5 | Zone/slot calibration editor: draw and edit polygons over a live frame | M | Changes apply to the running node without redeploy |
+| FR-8.6 | Device page: node list, last heartbeat, online state, firmware version, restart command | M | |
+| FR-8.7 | Analytics: occupancy over time, peak-hour heatmap, average dwell time, entries/exits per hour, type and colour distribution | M | Backed by Timescale `time_bucket` / continuous aggregates |
+| FR-8.8 | Review queue for `needs_review` plates and `mismatch_flag` sessions | M | Operator can correct and resolve; all corrections audited |
+| FR-8.9 | Comparison page (see FR-10) | M | |
+| FR-8.10 | Role-based access: admin / operator / viewer | M | A viewer cannot open a barrier |
+| FR-8.11 | Audit log of every privileged action | M | |
+
+## 10. FR-9 — Public user view (LED board)
+
+| ID | Requirement | Pri | Acceptance criterion |
+|---|---|---|---|
+| FR-9.1 | A dedicated unauthenticated route shall render the availability board | M | `/board` loads with no login |
+| FR-9.2 | The board shall show free-slot count as the single dominant element, readable from 15 m | M | Count occupies ≥ 30 % of viewport height; contrast ratio ≥ 7:1 |
+| FR-9.3 | The board shall show a per-zone breakdown and a simplified colour-coded map | M | |
+| FR-9.4 | The board shall show a FULL banner when free = 0 | M | |
+| FR-9.5 | The board shall update over WebSocket with polling fallback | M | Kill the WS; board still updates within 15 s |
+| FR-9.6 | The board shall display an "as of hh:mm:ss" freshness stamp and grey out after 30 s of staleness | M | |
+| FR-9.7 | The board endpoint shall expose no plate, card or session data | M | Response body contains only counts and slot states |
+| FR-9.8 | The board shall be kiosk-safe: no scrollbars, no interactive chrome, auto-recover from reload | M | Runs 24 h unattended without intervention |
+| FR-9.9 | A mobile-friendly variant of the same data shall exist for drivers | S | Same endpoint, responsive layout |
+
+## 11. FR-10 — Evaluation and comparison
+
+| ID | Requirement | Pri | Acceptance criterion |
+|---|---|---|---|
+| FR-10.1 | A ground-truth logging mechanism shall exist | M | Operator marks true slot state from a tablet, or timestamped reference video is annotated |
+| FR-10.2 | Accuracy, precision, recall, F1 and confusion matrix shall be computed per source | M | Over ≥ 1 000 slot-observations per source |
+| FR-10.3 | Latency distribution (physical change → published state) shall be measured per source | M | Median and p95 |
+| FR-10.4 | Cost shall be reported as CapEx per slot and per lot, plus install effort | M | Include cabling, mounting, compute amortised per slot |
+| FR-10.5 | Scalability shall be reported as marginal cost and marginal effort of slot N+1, and of slot 100 | M | |
+| FR-10.6 | Reliability shall be reported as availability %, MTBF proxy, and a catalogue of failure modes with observed frequency | M | |
+| FR-10.7 | Disagreements between the two sources shall be logged and categorised | M | Every disagreement window stored with both readings and the ground truth |
+| FR-10.8 | Results shall be reproducible from stored data | M | `eval/` scripts regenerate every figure from the database |
+
+---
+
+## 12. Non-functional requirements
+
+| ID | Requirement | Target |
+|---|---|---|
+| NFR-1 | Slot-state end-to-end latency | p95 < 5 s, max 10 s |
+| NFR-2 | Gate ANPR latency (trigger → barrier command) | p95 < 1.5 s |
+| NFR-3 | Dashboard live update latency | < 1 s from event ingestion |
+| NFR-4 | Platform availability during a 72 h soak test | ≥ 99 % |
+| NFR-5 | Data durability | No event loss on broker restart (QoS 1 + node-side buffer of 500 events) |
+| NFR-6 | Concurrent dashboard clients | ≥ 10 without degradation |
+| NFR-7 | DB sizing | 10 slots × 3 s tick ≈ 288 k events/day/source; retention policy must keep the DB under 20 GB/year |
+| NFR-8 | Security | No default passwords; MQTT ACL per device; JWT with refresh; public board endpoint read-only and data-minimised |
+| NFR-9 | Privacy | Plate images retained 30 days by default; retention configurable; export/erase by plate supported |
+| NFR-10 | Maintainability | Every service starts from compose; a new slot is added by drawing a polygon + assigning a sensor index, with no code change |
+| NFR-11 | Portability | Edge node code runs on both x86 and ARM64; models exported to ONNX |
+| NFR-12 | Observability | Structured JSON logs, health endpoints, per-node metrics |
+
+---
+
+## 13. Constraints
+
+| ID | Constraint |
+|---|---|
+| CON-1 | Vietnamese plate formats per the current registration regulation (TT 24/2023/TT-BCA): 1-line long plate and 2-line square plate; white/yellow/blue/red backgrounds by vehicle category |
+| CON-2 | Self-hosted only — no mandatory cloud dependency; the system must run fully offline on a LAN |
+| CON-3 | Free/open-source or academically-licensed components only; check the licence of every pretrained weight before use |
+| CON-4 | Ultrasonic solution restricted to a covered/overhead-mountable area (see `04` §5.4) |
+| CON-5 | Student budget; hardware BOM in `07` must stay within the chosen tier |
+| CON-6 | No vehicles in the BOM |
+| CON-7 | Both monitoring solutions must be installable on the same 10 slots simultaneously, since the comparison depends on it |
+
+---
+
+## 14. Definition of done for the whole project
+
+1. `docker compose up` on a clean machine brings up the full platform.
+2. A real car drives to the entry gate; within 1.5 s the plate, type and colour appear on the dashboard; the card taps; the barrier opens.
+3. The car parks in a slot; within 5 s both the LED board and the dashboard show one fewer free slot, from *both* sources independently.
+4. The car leaves; the card is returned; the session closes with a duration and fee; the plate matched.
+5. A node is unplugged; its slots go UNKNOWN within 30 s and the board degrades honestly instead of lying.
+6. `eval/` regenerates the full comparison — accuracy, latency, cost, scalability, reliability — from stored data, with confusion matrices for both sources.

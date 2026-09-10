@@ -1,0 +1,21 @@
+# Secrets and generated credentials
+platform/.env
+platform/mosquitto/passwd
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# Node
+node_modules/
+.next/
+next-env.d.ts
+
+# Local media and data
+platform/backend/media/
+
+# Subagent-driven development scratch (ledger, briefs, review packages)
+.superpowers/

@@ -1,0 +1,16 @@
+[project]
+name = "sp-schemas"
+version = "1.0.0"
+description = "Smart Parking Lot — the contract. Every MQTT payload and REST model, defined exactly once."
+requires-python = ">=3.12"
+dependencies = ["pydantic>=2.9,<3"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["sp_schemas*"]
