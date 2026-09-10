@@ -360,7 +360,7 @@ def _gate_event(**extra):
         event_id="01923456-789a-7bcd-8ef0-123456789abc",
         node_id="gate-moto-in",
         ts="2026-09-10T08:00:00Z",
-        direction="in",
+        direction="entry",
         **extra,
     )
 
