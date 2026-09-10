@@ -1,8 +1,14 @@
 """Static drift guard: SQLModel metadata vs. migrations 0001+0002 (task 4 brief).
 
-Runs with no database. Migration 0002 names every column it adds via explicit
-``op.add_column("<table>", sa.Column("<name>", ...))`` calls, which *can* be
-checked statically: this test parses its ``upgrade()`` function with ``ast``
+Runs with no database. Migration 0002 (fix round 2) names every column it
+adds via ``_add_column_if_missing("<table>", sa.Column("<name>", ...))``
+calls - a guard helper that wraps ``op.add_column`` with an inspector check,
+see 0002's own module comment for why the guards exist (0001's
+``upgrade()`` builds tables from LIVE model metadata, so a fresh database
+already has these columns and a bare ``op.add_column`` would raise
+DuplicateColumn). ``_add_column_if_missing`` keeps the exact same
+``(table, column)`` positional shape ``op.add_column`` had, so this is
+still checkable statically: this test parses ``upgrade()`` with ``ast``
 rather than a regex, since each call is a plain ``ast.Call`` node with
 positional, string-literal arguments - walking the parsed tree finds every
 call regardless of how a line wraps or is reformatted, whereas a regex would
@@ -118,11 +124,15 @@ def _load_migration_0002():
 
 
 def _added_columns_by_table() -> dict[str, set[str]]:
-    """Every {table: {column, ...}} pair added via op.add_column in upgrade().
+    """Every {table: {column, ...}} pair added via _add_column_if_missing in
+    upgrade().
 
-    Only the columns actually created with ``op.add_column`` count - index and
-    foreign-key helper calls (``op.create_index``, ``op.create_foreign_key``)
-    are deliberately not matched.
+    Only the columns actually created with ``_add_column_if_missing`` count -
+    index and foreign-key helper calls (``_create_index_if_missing``,
+    ``_create_fk_if_missing``) are deliberately not matched. Matches the
+    helper by name (an ``ast.Name`` call), not ``op.add_column`` (an
+    ``ast.Attribute`` call on ``op``) - after fix round 2, 0002 never calls
+    ``op.add_column`` directly; see the module docstring.
     """
     module = _load_migration_0002()
     source = inspect.getsource(module.upgrade)
@@ -132,21 +142,23 @@ def _added_columns_by_table() -> dict[str, set[str]]:
     for node in ast.walk(tree):
         is_add_column_call = (
             isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "add_column"
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "_add_column_if_missing"
         )
         if not is_add_column_call:
             continue
 
         table_node, column_node = node.args[0], node.args[1]
-        assert isinstance(table_node, ast.Constant), "op.add_column table name must be a string literal"
+        assert isinstance(table_node, ast.Constant), "_add_column_if_missing table name must be a string literal"
 
         is_sa_column_call = (
             isinstance(column_node, ast.Call)
             and isinstance(column_node.func, ast.Attribute)
             and column_node.func.attr == "Column"
         )
-        assert is_sa_column_call, f"op.add_column({table_node.value!r}, ...) second arg must be sa.Column(...)"
+        assert is_sa_column_call, (
+            f"_add_column_if_missing({table_node.value!r}, ...) second arg must be sa.Column(...)"
+        )
 
         name_node = column_node.args[0]
         assert isinstance(name_node, ast.Constant), "sa.Column name must be a string literal"
@@ -214,4 +226,107 @@ def test_every_model_column_is_in_migration_0001_or_0002(table, added_by_0002):
         f"{table}: {sorted(stale)} are expected (pinned in PRE_EXISTING_COLUMNS_BY_TABLE, or added by "
         "migration 0002) but are not actually on the SQLModel - PRE_EXISTING_COLUMNS_BY_TABLE is stale, "
         "or migration 0002 adds a column the model no longer has"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Guard-completeness (task 4 fix round 2): every mutating/dropping call in
+# 0002's upgrade()/downgrade() must be routed through a guard helper
+# (_add_column_if_missing, _create_index_if_missing, _create_fk_if_missing,
+# _drop_column_if_exists, _drop_index_if_exists, _drop_constraint_if_exists)
+# instead of calling `op` directly. Directly calling e.g. op.add_column would
+# reintroduce the DuplicateColumn failure this fix round exists to close: on
+# a fresh database, migration 0001's create_all() already created these
+# columns/indexes/FK from the live SQLModel metadata (0001 is not immutable
+# - see 0002's own module comment), so an unguarded op.add_column /
+# op.create_index / op.create_foreign_key in 0002 fails with "already
+# exists", and an unguarded op.drop_column / op.drop_index / op.drop_constraint
+# in downgrade() fails with "does not exist" on that same fresh database
+# once upgrade() has (correctly) skipped creating them.
+#
+# These two tests are what stops someone "simplifying" a call back to a bare
+# op.* statement later - they parse the migration source with ast and fail,
+# naming the offending statement and its line in the source file, if any
+# banned bare call is found inside upgrade() or downgrade().
+# ---------------------------------------------------------------------------
+
+#: op.<attr> methods that must never appear directly inside upgrade() - each
+#: has a guard helper (_add_column_if_missing, _create_index_if_missing,
+#: _create_fk_if_missing) that must be used instead.
+BANNED_BARE_CALLS_IN_UPGRADE = {"add_column", "create_index", "create_foreign_key"}
+
+#: op.<attr> methods that must never appear directly inside downgrade() -
+#: each has a guard helper (_drop_column_if_exists, _drop_index_if_exists,
+#: _drop_constraint_if_exists) that must be used instead.
+BANNED_BARE_CALLS_IN_DOWNGRADE = {"drop_column", "drop_index", "drop_constraint"}
+
+
+def _bare_op_calls(func, banned_attrs: set[str]) -> list[str]:
+    """Every ``op.<attr>(...)`` call directly inside ``func``'s source, for
+    ``<attr>`` in ``banned_attrs``, formatted as ``"line N: op.<attr>(...)"``
+    using the call's real line number in the migration file (not the
+    line-within-the-isolated-function-source ``ast`` would otherwise report,
+    which is why this uses ``inspect.getsourcelines`` - it returns the
+    function's starting line in the file, so the offset can be added back).
+    Calls to a guard helper (an ``ast.Name`` call, e.g.
+    ``_add_column_if_missing(...)``) are a different AST shape entirely
+    (``ast.Name`` vs. ``ast.Attribute``) and are never matched here, by
+    construction - only ``op.<attr>(...)`` (``ast.Attribute`` on a
+    ``op`` ``ast.Name``) counts as "bare". An empty return means every
+    matching call in ``func`` is routed through a guard helper.
+    """
+    source_lines, start_line = inspect.getsourcelines(func)
+    tree = ast.parse("".join(source_lines))
+
+    offenders = []
+    for node in ast.walk(tree):
+        is_bare_op_call = (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "op"
+            and node.func.attr in banned_attrs
+        )
+        if is_bare_op_call:
+            file_line = start_line + node.lineno - 1
+            offenders.append(f"line {file_line}: op.{node.func.attr}(...)")
+    return offenders
+
+
+def test_upgrade_never_calls_op_mutation_methods_directly():
+    """Every op.add_column / op.create_index / op.create_foreign_key call in
+    upgrade() must go through a guard helper (_add_column_if_missing /
+    _create_index_if_missing / _create_fk_if_missing), never call `op`
+    directly - see the module-level comment above for why. Fails naming the
+    exact offending statement and line if a bare call is found."""
+    module = _load_migration_0002()
+    offenders = _bare_op_calls(module.upgrade, BANNED_BARE_CALLS_IN_UPGRADE)
+    assert not offenders, (
+        "upgrade() must route every add_column/create_index/create_foreign_key call "
+        "through a guard helper (_add_column_if_missing / _create_index_if_missing / "
+        "_create_fk_if_missing) instead of calling op directly - on a fresh database "
+        "migration 0001 already created these, so a bare call here raises "
+        "DuplicateColumn (or the index/FK equivalent). Unguarded call(s) found:\n"
+        + "\n".join(offenders)
+    )
+
+
+def test_downgrade_never_calls_op_drop_methods_directly():
+    """Symmetrical to test_upgrade_never_calls_op_mutation_methods_directly:
+    every op.drop_column / op.drop_index / op.drop_constraint call in
+    downgrade() must go through a guard helper (_drop_column_if_exists /
+    _drop_index_if_exists / _drop_constraint_if_exists), never call `op`
+    directly - a bare drop can be reached from a fresh database where
+    upgrade() correctly skipped creating the thing in the first place, and
+    would fail with "does not exist". Fails naming the exact offending
+    statement and line if a bare call is found."""
+    module = _load_migration_0002()
+    offenders = _bare_op_calls(module.downgrade, BANNED_BARE_CALLS_IN_DOWNGRADE)
+    assert not offenders, (
+        "downgrade() must route every drop_column/drop_index/drop_constraint call "
+        "through a guard helper (_drop_column_if_exists / _drop_index_if_exists / "
+        "_drop_constraint_if_exists) instead of calling op directly - a bare drop can "
+        "fail with 'does not exist' on a database where upgrade() correctly skipped "
+        "creating the thing. Unguarded call(s) found:\n"
+        + "\n".join(offenders)
     )
