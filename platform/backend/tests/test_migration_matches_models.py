@@ -1,32 +1,44 @@
-"""Static drift guard: SQLModel metadata vs. migration 0002 (task 4 brief).
+"""Static drift guard: SQLModel metadata vs. migrations 0001+0002 (task 4 brief).
 
-Runs with no database. Migration 0001 creates every table via
-``SQLModel.metadata.create_all()``, so it always mirrors whatever the models
-currently declare - it cannot be read column-by-column from its source, only
-executed against a live connection. Migration 0002 is different: it names
-every column it adds via explicit ``op.add_column("<table>",
-sa.Column("<name>", ...))`` calls, which *can* be checked statically.
-
-This test parses 0002's ``upgrade()`` function with ``ast`` rather than a
-regex: each ``op.add_column(...)`` is a plain ``ast.Call`` node with
-positional, string-literal arguments, so walking the parsed tree finds every
+Runs with no database. Migration 0002 names every column it adds via explicit
+``op.add_column("<table>", sa.Column("<name>", ...))`` calls, which *can* be
+checked statically: this test parses its ``upgrade()`` function with ``ast``
+rather than a regex, since each call is a plain ``ast.Call`` node with
+positional, string-literal arguments - walking the parsed tree finds every
 call regardless of how a line wraps or is reformatted, whereas a regex would
 need separate tuning for each formatting variation and could silently miss a
 reformatted line.
 
+Migration 0001 is different: its ``upgrade()`` creates every table with one
+``SQLModel.metadata.create_all(connection)`` call, so it names no column in
+its own source - there is nothing there for a parser to find, and its actual
+contribution can only be observed by running it against a database.
+
+That means "every column is in 0001 or 0002" cannot be verified end-to-end by
+source inspection alone. An earlier version of this test worked around that
+gap by treating anything outside a hardcoded new-columns set as "presumed
+pre-existing", which silently absorbed any column at all, including one on
+the model that no migration actually creates (a mutation test proved this -
+see task 4's fix report). The fix below pins 0001's side down explicitly
+instead of presuming it: ``PRE_EXISTING_COLUMNS_BY_TABLE`` is a frozen
+snapshot of the columns each of these six tables had immediately before this
+task, verified with ``git diff 2f7b3d9 1a7eb42 -- app/models/core.py``
+(2f7b3d9 is the commit this task started from) rather than re-derived from
+the live model - re-deriving it live is exactly what created the original
+blind spot, since it can only ever grow to match whatever the model
+currently says. A column on the live model that is in neither this pinned
+snapshot nor migration 0002's parsed ``add_column`` calls is unaccounted for
+and fails the test by name.
+
 For each table this task touches, the test checks:
   * every column the task's brief says migration 0002 must add
-    (``NEW_COLUMNS_BY_TABLE``) is declared on the live SQLModel table, and
+    (``NEW_COLUMNS_BY_TABLE``) is declared on the live SQLModel table,
   * migration 0002's ``add_column`` calls for that table are EXACTLY that
-    set - no less (a forgotten column) and no more (a stale or mistyped one).
-
-Nothing here re-derives migration 0001's column set - that is not possible
-without running it, since it is generated from live metadata rather than
-written out. The remaining, direct check of "every column the models declare
-is either present in migration 0001 or added by 0002" follows from the two
-checks above: once a table's columns are exactly (pre-existing columns) plus
-(NEW_COLUMNS_BY_TABLE), and NEW_COLUMNS_BY_TABLE is confirmed to be exactly
-what 0002 adds, nothing on the model is left unexplained.
+    set - no less (a forgotten column) and no more (a stale or mistyped one),
+    and
+  * every column the model declares for that table is EXACTLY the union of
+    ``PRE_EXISTING_COLUMNS_BY_TABLE`` and what 0002 actually adds - nothing
+    on the model left unexplained, and nothing expected left dangling.
 """
 
 import ast
@@ -57,6 +69,42 @@ NEW_COLUMNS_BY_TABLE: dict[str, set[str]] = {
         "vehicle_class", "mode", "flat_fee", "night_flat_fee", "night_from",
         "night_basis", "curfew_at", "overtime_block_minutes",
         "overtime_block_fee", "overnight_fee",
+    },
+}
+
+#: Columns each of these six tables already had immediately before this task,
+#: i.e. exactly what migration 0001's create_all() produces for them. Pinned
+#: as a literal rather than computed as "the live model minus
+#: NEW_COLUMNS_BY_TABLE": 0001 cannot be parsed for its column list (see the
+#: module docstring), and computing this set from the live model would
+#: silently re-absorb any stray column added later - exactly the blind spot
+#: this test used to have. Verified with
+#: ``git diff 2f7b3d9 1a7eb42 -- app/models/core.py`` (2f7b3d9 is the commit
+#: this task started from): these are precisely the columns core.py already
+#: declared on each of these tables at that commit.
+PRE_EXISTING_COLUMNS_BY_TABLE: dict[str, set[str]] = {
+    "slots": {
+        "id", "zone_id", "code", "polygon", "sonar_node_id", "sonar_index",
+        "primary_source", "is_active", "created_at",
+    },
+    "zones": {"id", "name", "camera_url", "calibration_frame_ref", "node_id", "created_at"},
+    "vehicles": {
+        "id", "plate_norm", "plate_text", "vehicle_type", "color_name", "color_hex",
+        "first_seen", "last_seen", "visit_count", "inconsistent",
+    },
+    "cards": {"uid", "label", "status", "issued_at", "blocked_reason"},
+    "sessions": {
+        "id", "card_uid", "vehicle_id", "slot_id", "link_confidence", "plate_in",
+        "plate_in_conf", "plate_out", "plate_out_conf", "plate_in_original",
+        "vehicle_type", "color_name", "color_hex", "entry_gate", "exit_gate",
+        "entry_ts", "exit_ts", "duration_s", "fee", "status", "needs_review",
+        "mismatch_flag", "sim", "image_in_ref", "image_out_ref",
+        "plate_crop_in_ref", "plate_crop_out_ref", "created_at",
+    },
+    "fee_policy": {
+        "id", "name", "free_minutes", "first_block_minutes", "first_block_fee",
+        "additional_block_minutes", "additional_block_fee", "daily_cap",
+        "currency", "is_active",
     },
 }
 
@@ -142,13 +190,28 @@ def test_migration_0002_adds_exactly_the_new_columns(table, added_by_0002):
 @pytest.mark.parametrize("table", sorted(NEW_COLUMNS_BY_TABLE))
 def test_every_model_column_is_in_migration_0001_or_0002(table, added_by_0002):
     """The check the task brief asks for directly: every column the SQLModel
-    declares for this table is either pre-existing (so migration 0001's
-    create_all already covers it) or is one of the columns migration 0002
-    explicitly adds. Nothing on the model is left unexplained."""
+    declares for this table is either pre-existing (pinned in
+    PRE_EXISTING_COLUMNS_BY_TABLE - migration 0001's create_all already
+    covers it) or is one of the columns migration 0002 explicitly adds.
+    Nothing on the model is left unexplained, and nothing expected is left
+    dangling.
+
+    Unlike the earlier version of this test, "pre-existing" is a frozen
+    snapshot, not "whatever isn't in the new-columns set" - so a column added
+    to the model without a matching migration entry shows up as unaccounted
+    for instead of silently passing (proven by the mutation test in task 4's
+    fix report)."""
     model_columns = set(SQLModel.metadata.tables[table].columns.keys())
-    presumed_pre_existing = model_columns - NEW_COLUMNS_BY_TABLE[table]
-    accounted_for = presumed_pre_existing | added_by_0002.get(table, set())
-    unaccounted = model_columns - accounted_for
+    expected = PRE_EXISTING_COLUMNS_BY_TABLE[table] | added_by_0002.get(table, set())
+
+    unaccounted = model_columns - expected
     assert not unaccounted, (
         f"{table}: {sorted(unaccounted)} are on the model but neither migration 0001 nor 0002 creates them"
+    )
+
+    stale = expected - model_columns
+    assert not stale, (
+        f"{table}: {sorted(stale)} are expected (pinned in PRE_EXISTING_COLUMNS_BY_TABLE, or added by "
+        "migration 0002) but are not actually on the SQLModel - PRE_EXISTING_COLUMNS_BY_TABLE is stale, "
+        "or migration 0002 adds a column the model no longer has"
     )

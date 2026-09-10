@@ -17,11 +17,18 @@ def utcnow() -> datetime:
 
 
 def enum_column(enum_cls: type[StrEnum], **kwargs) -> sa.Enum:
-    """A VARCHAR + CHECK constraint holding the enum's *values*.
+    """A VARCHAR(32) column holding the enum's *values*.
 
     Deliberately not a native PostgreSQL ENUM type: adding a vehicle class or an
     alert kind then becomes an ordinary migration instead of an ALTER TYPE that
     cannot run inside a transaction.
+
+    Note: this does NOT add a CHECK constraint. SQLAlchemy's non-native
+    ``Enum`` only emits one when ``create_constraint=True`` is passed
+    explicitly - it defaults to ``False`` as of SQLAlchemy 2.0, and this
+    helper does not override that default. So every enum column built with
+    this function, including migration 0001's, is VARCHAR-only: invalid
+    values are rejected by application code, not by the database.
     """
     return sa.Enum(
         enum_cls,

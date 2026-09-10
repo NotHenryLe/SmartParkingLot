@@ -18,10 +18,10 @@ down_revision = "0001"
 branch_labels = None
 depends_on = None
 
-VEHICLE_CLASS = sa.Enum("motorbike", "car", name="vehicleclass", native_enum=False)
-CARD_KIND = sa.Enum("guest", "registered", name="cardkind", native_enum=False)
-FEE_MODE = sa.Enum("flat", "block", name="feemode", native_enum=False)
-NIGHT_BASIS = sa.Enum("entry", "exit", "overlap", name="nightbasis", native_enum=False)
+VEHICLE_CLASS = sa.Enum("motorbike", "car", name="vehicleclass", native_enum=False, length=32)
+CARD_KIND = sa.Enum("guest", "registered", name="cardkind", native_enum=False, length=32)
+FEE_MODE = sa.Enum("flat", "block", name="feemode", native_enum=False, length=32)
+NIGHT_BASIS = sa.Enum("entry", "exit", "overlap", name="nightbasis", native_enum=False, length=32)
 
 
 def upgrade() -> None:
