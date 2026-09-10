@@ -58,16 +58,53 @@ class CardStatus(StrEnum):
     LOST = "lost"
 
 
-class VehicleType(StrEnum):
-    """Doc 02 §4.1 — fixed seven-class taxonomy. ``OTHER`` is mandatory."""
+class VehicleClass(StrEnum):
+    """Doc 02 section 4.1 as amended 2026-09-09.
 
+    Orthogonal to VehicleType. The gate LANE determines this physically, so it is
+    known even when type classification fails or ANPR returns nothing at all. It
+    drives lane, slot compatibility and tariff - it has no role in plate parsing.
+    """
+
+    MOTORBIKE = "motorbike"
+    CAR = "car"
+
+
+class VehicleType(StrEnum):
+    """Doc 02 section 4.1 - twelve classes since 2026-09-09. OTHER is mandatory."""
+
+    # Cars
     SEDAN = "sedan"
     SUV_CROSSOVER = "suv_crossover"
     HATCHBACK = "hatchback"
     PICKUP = "pickup"
     VAN_MINIBUS = "van_minibus"
     TRUCK = "truck"
+    # Motorbikes
+    SCOOTER = "scooter"
+    UNDERBONE = "underbone"
+    MANUAL_MOTO = "manual_moto"
+    BIG_BIKE = "big_bike"
+    ELECTRIC_MOTO = "electric_moto"
     OTHER = "other"
+
+
+#: OTHER maps to None on purpose: it is a member of both taxonomies, so it names
+#: no class and can never contradict one.
+VEHICLE_TYPE_CLASS: dict[VehicleType, VehicleClass | None] = {
+    VehicleType.SEDAN: VehicleClass.CAR,
+    VehicleType.SUV_CROSSOVER: VehicleClass.CAR,
+    VehicleType.HATCHBACK: VehicleClass.CAR,
+    VehicleType.PICKUP: VehicleClass.CAR,
+    VehicleType.VAN_MINIBUS: VehicleClass.CAR,
+    VehicleType.TRUCK: VehicleClass.CAR,
+    VehicleType.SCOOTER: VehicleClass.MOTORBIKE,
+    VehicleType.UNDERBONE: VehicleClass.MOTORBIKE,
+    VehicleType.MANUAL_MOTO: VehicleClass.MOTORBIKE,
+    VehicleType.BIG_BIKE: VehicleClass.MOTORBIKE,
+    VehicleType.ELECTRIC_MOTO: VehicleClass.MOTORBIKE,
+    VehicleType.OTHER: None,
+}
 
 
 class ColorName(StrEnum):

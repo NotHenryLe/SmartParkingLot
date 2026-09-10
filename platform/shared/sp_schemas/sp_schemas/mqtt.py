@@ -9,9 +9,10 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .enums import (
+    VEHICLE_TYPE_CLASS,
     BarrierState,
     ColorName,
     Direction,
@@ -21,6 +22,7 @@ from .enums import (
     PrimarySource,
     SlotState,
     Source,
+    VehicleClass,
     VehicleType,
 )
 
@@ -62,6 +64,10 @@ class GateEvent(Envelope):
     plate_line_type: PlateLineType | None = None
     plate_bg_class: PlateBgClass | None = None
     vehicle_type: VehicleType | None = None
+    vehicle_class: VehicleClass | None = Field(
+        default=None,
+        description="Coarse class. The gate lane determines it, so it survives an ANPR failure.",
+    )
     type_conf: Ratio | None = None
     color_name: ColorName | None = None
     color_hex: HexColor | None = None
@@ -69,6 +75,18 @@ class GateEvent(Envelope):
     image_ref: str | None = None
     plate_crop_ref: str | None = None
     needs_review: bool = False
+
+    @model_validator(mode="after")
+    def _class_matches_type(self) -> "GateEvent":
+        if self.vehicle_type is None or self.vehicle_class is None:
+            return self
+        expected = VEHICLE_TYPE_CLASS[self.vehicle_type]
+        if expected is not None and expected is not self.vehicle_class:
+            raise ValueError(
+                f"vehicle_class {self.vehicle_class.value} contradicts "
+                f"vehicle_type {self.vehicle_type.value}"
+            )
+        return self
 
 
 # ---------------------------------------------------------------------------

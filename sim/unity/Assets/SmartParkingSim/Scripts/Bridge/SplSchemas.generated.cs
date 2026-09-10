@@ -88,6 +88,12 @@ namespace SmartParkingSim.Bridge
         public const string GroundTruth = "ground_truth";
     }
 
+    public static class VehicleClass
+    {
+        public const string Motorbike = "motorbike";
+        public const string Car = "car";
+    }
+
     public static class VehicleType
     {
         public const string Sedan = "sedan";
@@ -96,6 +102,11 @@ namespace SmartParkingSim.Bridge
         public const string Pickup = "pickup";
         public const string VanMinibus = "van_minibus";
         public const string Truck = "truck";
+        public const string Scooter = "scooter";
+        public const string Underbone = "underbone";
+        public const string ManualMoto = "manual_moto";
+        public const string BigBike = "big_bike";
+        public const string ElectricMoto = "electric_moto";
         public const string Other = "other";
     }
 
@@ -285,6 +296,9 @@ namespace SmartParkingSim.Bridge
 
         [JsonProperty("type_conf")]
         public double? type_conf;
+
+        [JsonProperty("vehicle_class")]
+        public string vehicle_class;
 
         [JsonProperty("vehicle_type")]
         public string vehicle_type;

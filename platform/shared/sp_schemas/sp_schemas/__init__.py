@@ -13,6 +13,7 @@ Never hand-write a duplicate of anything in here.
 """
 
 from .enums import (
+    VEHICLE_TYPE_CLASS,
     AlertKind,
     AlertSeverity,
     BarrierState,
@@ -30,6 +31,7 @@ from .enums import (
     SlotState,
     Source,
     UserRole,
+    VehicleClass,
     VehicleType,
 )
 from .ids import uuid7
@@ -68,6 +70,7 @@ __all__ = [
     "SCHEMA_VERSION",
     "__version__",
     # enums
+    "VEHICLE_TYPE_CLASS",
     "AlertKind",
     "AlertSeverity",
     "BarrierState",
@@ -85,6 +88,7 @@ __all__ = [
     "SlotState",
     "Source",
     "UserRole",
+    "VehicleClass",
     "VehicleType",
     # mqtt
     "BoardDisplay",

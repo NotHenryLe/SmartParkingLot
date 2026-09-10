@@ -46,8 +46,17 @@
       "title": "PlateLineType",
       "type": "string"
     },
+    "VehicleClass": {
+      "description": "Doc 02 section 4.1 as amended 2026-09-09.\n\nOrthogonal to VehicleType. The gate LANE determines this physically, so it is\nknown even when type classification fails or ANPR returns nothing at all. It\ndrives lane, slot compatibility and tariff - it has no role in plate parsing.",
+      "enum": [
+        "motorbike",
+        "car"
+      ],
+      "title": "VehicleClass",
+      "type": "string"
+    },
     "VehicleType": {
-      "description": "Doc 02 §4.1 — fixed seven-class taxonomy. ``OTHER`` is mandatory.",
+      "description": "Doc 02 section 4.1 - twelve classes since 2026-09-09. OTHER is mandatory.",
       "enum": [
         "sedan",
         "suv_crossover",
@@ -55,6 +64,11 @@
         "pickup",
         "van_minibus",
         "truck",
+        "scooter",
+        "underbone",
+        "manual_moto",
+        "big_bike",
+        "electric_moto",
         "other"
       ],
       "title": "VehicleType",
@@ -239,6 +253,18 @@
       ],
       "default": null,
       "title": "Type Conf"
+    },
+    "vehicle_class": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VehicleClass"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Coarse class. The gate lane determines it, so it survives an ANPR failure."
     },
     "vehicle_type": {
       "anyOf": [

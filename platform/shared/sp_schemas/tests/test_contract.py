@@ -212,3 +212,64 @@ def test_exported_schemas_are_valid_json_schema_documents():
         doc = json.loads(json.dumps(model.model_json_schema(mode="serialization")))
         assert doc["type"] == "object", name
         assert "properties" in doc, name
+
+
+import pytest
+from pydantic import ValidationError
+
+from sp_schemas import VEHICLE_TYPE_CLASS, VehicleClass, VehicleType
+from sp_schemas.mqtt import GateEvent
+
+
+def test_every_vehicle_type_has_a_class_entry():
+    """A new type without a mapping would silently become unclassifiable."""
+    assert set(VEHICLE_TYPE_CLASS) == set(VehicleType)
+
+
+def test_other_is_deliberately_unclassed():
+    """OTHER exists in both taxonomies, so it cannot name one class."""
+    assert VEHICLE_TYPE_CLASS[VehicleType.OTHER] is None
+
+
+@pytest.mark.parametrize(
+    "vtype,vclass",
+    [
+        (VehicleType.SEDAN, VehicleClass.CAR),
+        (VehicleType.TRUCK, VehicleClass.CAR),
+        (VehicleType.SCOOTER, VehicleClass.MOTORBIKE),
+        (VehicleType.BIG_BIKE, VehicleClass.MOTORBIKE),
+    ],
+)
+def test_type_maps_to_expected_class(vtype, vclass):
+    assert VEHICLE_TYPE_CLASS[vtype] is vclass
+
+
+def _gate_event(**extra):
+    return dict(
+        event_id="01923456-789a-7bcd-8ef0-123456789abc",
+        node_id="gate-moto-in",
+        ts="2026-09-10T08:00:00Z",
+        direction="entry",
+        **extra,
+    )
+
+
+def test_gate_event_accepts_a_vehicle_class():
+    ev = GateEvent(**_gate_event(vehicle_class="motorbike"))
+    assert ev.vehicle_class is VehicleClass.MOTORBIKE
+
+
+def test_gate_event_class_defaults_to_none():
+    """FR-1.5: a failed inference must still admit the vehicle."""
+    assert GateEvent(**_gate_event()).vehicle_class is None
+
+
+def test_gate_event_rejects_an_inconsistent_pair():
+    with pytest.raises(ValidationError, match="vehicle_class"):
+        GateEvent(**_gate_event(vehicle_class="car", vehicle_type="scooter"))
+
+
+def test_gate_event_allows_other_with_any_class():
+    """OTHER has no class, so it can never contradict one."""
+    ev = GateEvent(**_gate_event(vehicle_class="motorbike", vehicle_type="other"))
+    assert ev.vehicle_type is VehicleType.OTHER
