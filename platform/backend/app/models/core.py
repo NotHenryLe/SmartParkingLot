@@ -7,6 +7,7 @@ from sp_schemas.enums import (
     AlertKind,
     AlertSeverity,
     BarrierState,
+    CardKind,
     CardStatus,
     ColorName,
     FeeMode,
@@ -66,6 +67,12 @@ class Zone(SQLModel, table=True):
     node_id: str | None = Field(
         default=None, sa_column=sa.Column(sa.String(64), sa.ForeignKey("nodes.id", ondelete="SET NULL"))
     )
+    accepts: VehicleClass = Field(
+        default=VehicleClass.CAR,
+        sa_column=sa.Column(enum_column(VehicleClass), nullable=False,
+                            server_default=VehicleClass.CAR.value),
+    )
+    map_label: str | None = Field(default=None, sa_column=sa.Column(sa.String(32)))
     created_at: datetime = Field(default_factory=utcnow, sa_column=sa.Column(TZDateTime, nullable=False))
 
 
@@ -83,6 +90,16 @@ class Slot(SQLModel, table=True):
     #: [[x, y], ...] in NORMALISED image coords (0..1), so a camera swap or a
     #: resolution change does not invalidate every calibration.
     polygon: list | None = Field(default=None, sa_column=sa.Column(JSONB))
+    accepts: VehicleClass = Field(
+        default=VehicleClass.CAR,
+        sa_column=sa.Column(enum_column(VehicleClass), nullable=False,
+                            server_default=VehicleClass.CAR.value, index=True),
+    )
+    #: Four [x, z] points in METRES on the lot plan. Deliberately separate from
+    #: `polygon`, which is normalised 0-1 CAMERA-IMAGE space: with seven cameras
+    #: every zone occupies the same 0-1 square, so a lot map drawn from `polygon`
+    #: would stack them on top of each other.
+    map_polygon: list | None = Field(default=None, sa_column=sa.Column(JSONB))
     sonar_node_id: str | None = Field(
         default=None, sa_column=sa.Column(sa.String(64), sa.ForeignKey("nodes.id", ondelete="SET NULL"))
     )
@@ -135,6 +152,15 @@ class Card(SQLModel, table=True):
         default=CardStatus.AVAILABLE,
         sa_column=sa.Column(enum_column(CardStatus), nullable=False, server_default=CardStatus.AVAILABLE.value),
     )
+    kind: CardKind = Field(
+        default=CardKind.GUEST,
+        sa_column=sa.Column(enum_column(CardKind), nullable=False,
+                            server_default=CardKind.GUEST.value),
+    )
+    vehicle_id: int | None = Field(
+        default=None,
+        sa_column=sa.Column(sa.Integer, sa.ForeignKey("vehicles.id", ondelete="SET NULL"), index=True),
+    )
     issued_at: datetime = Field(default_factory=utcnow, sa_column=sa.Column(TZDateTime, nullable=False))
     blocked_reason: str | None = Field(default=None, sa_column=sa.Column(sa.String(256)))
 
@@ -146,8 +172,12 @@ class Vehicle(SQLModel, table=True):
     plate_norm: str = Field(sa_column=sa.Column(sa.String(16), unique=True, nullable=False))
     plate_text: str | None = Field(default=None, sa_column=sa.Column(sa.String(24)))
     vehicle_type: VehicleType | None = Field(default=None, sa_column=sa.Column(enum_column(VehicleType)))
+    vehicle_class: VehicleClass | None = Field(
+        default=None, sa_column=sa.Column(enum_column(VehicleClass), index=True))
     color_name: ColorName | None = Field(default=None, sa_column=sa.Column(enum_column(ColorName)))
     color_hex: str | None = Field(default=None, sa_column=sa.Column(sa.String(7)))
+    owner_name: str | None = Field(default=None, sa_column=sa.Column(sa.String(128)))
+    owner_ref: str | None = Field(default=None, sa_column=sa.Column(sa.String(64), index=True))
     first_seen: datetime = Field(default_factory=utcnow, sa_column=sa.Column(TZDateTime, nullable=False))
     last_seen: datetime = Field(default_factory=utcnow, sa_column=sa.Column(TZDateTime, nullable=False, index=True))
     visit_count: int = Field(default=0, sa_column=sa.Column(sa.Integer, nullable=False, server_default="0"))
@@ -181,6 +211,8 @@ class ParkingSession(SQLModel, table=True):
     #: so "how often was the model wrong" stays a query (FR-3.9, doc 06 s7.3).
     plate_in_original: str | None = Field(default=None, sa_column=sa.Column(sa.String(16)))
 
+    vehicle_class: VehicleClass | None = Field(
+        default=None, sa_column=sa.Column(enum_column(VehicleClass), index=True))
     vehicle_type: VehicleType | None = Field(default=None, sa_column=sa.Column(enum_column(VehicleType)))
     color_name: ColorName | None = Field(default=None, sa_column=sa.Column(enum_column(ColorName)))
     color_hex: str | None = Field(default=None, sa_column=sa.Column(sa.String(7)))

@@ -58,6 +58,14 @@ class CardStatus(StrEnum):
     LOST = "lost"
 
 
+class CardKind(StrEnum):
+    """GUEST is dispensed at entry and returned at exit (doc 01 AD-8).
+    REGISTERED is bound permanently to one vehicle."""
+
+    GUEST = "guest"
+    REGISTERED = "registered"
+
+
 class FeeMode(StrEnum):
     """FLAT charges per visit; BLOCK is the original per-hour model, retained."""
 
