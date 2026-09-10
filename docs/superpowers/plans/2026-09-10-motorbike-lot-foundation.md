@@ -1159,14 +1159,24 @@ def test_every_node_has_its_own_block(acl):
         assert f"user {node.id}\n" in acl, node.id
 
 
-def test_no_wildcard_write_anywhere(acl):
+def test_no_node_gets_a_wildcard_topic(acl):
     """FR-7.2: a gate node's credentials must not reach a slot topic. A rule like
-    'topic write spl/v1/#' would look tidy and make that claim false."""
-    for line in acl.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("topic write") and "spl/v1/#" in stripped:
-            assert "user backend" not in acl.split(stripped)[0].split("user ")[-1]
-            pytest.fail(f"wildcard write found: {stripped}")
+    'topic write spl/v1/#' would look tidy and make that claim false.
+
+    Only `backend` may hold a tree-wide rule. Every other named node is walked
+    here, and `+` is tolerated only in a read (the board reads slot/+/state).
+    """
+    node_ids = {node.id for node in load_nodes()}
+    current = None
+    for raw in acl.splitlines():
+        line = raw.strip()
+        if line.startswith("user "):
+            current = line.removeprefix("user ").strip()
+        elif line.startswith("topic ") and current in node_ids:
+            topic = line.split(None, 2)[-1]
+            assert "#" not in topic, f"{current}: tree wildcard in {line!r}"
+            if line.startswith("topic write"):
+                assert "+" not in topic, f"{current}: wildcard in a write rule: {line!r}"
 
 
 def test_a_gate_cannot_write_a_sensor_topic(acl):
