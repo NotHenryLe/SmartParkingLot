@@ -198,3 +198,53 @@ def test_index_three_is_never_rewritten():
     assert correct_positional("51AB1234")[3] == "B"
     assert correct_positional("59F123456")[3] == "1"
     assert correct_positional("59F1L3456") == "59F113456"
+
+
+# Fix round 1: correct_positional now rightly refuses index 3, but that means
+# plates_match - which reconciles two independent reads, not one - must pick
+# the tolerance back up itself, or a single OCR flip at index 3 holds a real
+# driver at the barrier (FR-4.5). See plates_match's docstring for why this
+# lives here and not in correct_positional.
+
+
+def test_index_three_confusion_still_reconciles_at_exit():
+    """FR-4.5. correct_positional cannot resolve index 3 from one string, but
+    plates_match has two reads, and holding the barrier over one confusable
+    character is a false alarm at a real driver's expense."""
+    assert plates_match("51K12345", "51KI2345") is True
+    assert plates_match("51KI2345", "51K12345") is True
+    assert plates_match("59F123456", "59FL23456") is True
+
+
+def test_index_three_tolerance_does_not_merge_different_cars():
+    """1 and 9 are not a confusion pair, so these are two cars."""
+    assert plates_match("51K12345", "51K92345") is False
+    assert plates_match("51K12345", "51K12346") is False
+    assert plates_match("51AB1234", "51AB9234") is False
+
+
+def test_index_three_confusion_covers_the_briefs_original_example():
+    """51AB-1234 -> 51A81234 (B force-mapped to 8) was this task's headline
+    bug: a valid car plate corrupted by correct_positional's old blind guess.
+    Now that correct_positional refuses to guess, the same B/8 confusion
+    must still reconcile when it shows up as a genuine difference between an
+    entry read and an exit read of the same car."""
+    assert plates_match("51AB1234", "51A81234") is True
+    assert plates_match("51A81234", "51AB1234") is True
+
+
+def test_index_three_confusion_handles_multi_letter_digit_mapping():
+    """O, Q and D are all misread as 0, so any of them must reconcile against
+    a '0' read at index 3 - but they are not confusable with EACH OTHER: O
+    and Q are simply two different letters that happen to both resemble 0,
+    so a plate whose series is genuinely "AO" is not the same car as one
+    whose series is genuinely "AQ"."""
+    assert plates_match("51AO12345", "51A012345") is True
+    assert plates_match("51AQ12345", "51A012345") is True
+    assert plates_match("51AO12345", "51AQ12345") is False
+
+
+def test_index_three_tolerance_never_crosses_length():
+    """A length-8 read and a length-9 read are never the same plate, no
+    matter what OCR confusion might be found at index 3."""
+    assert plates_match("51K12345", "51KI23456") is False

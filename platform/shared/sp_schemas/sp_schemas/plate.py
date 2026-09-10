@@ -142,10 +142,51 @@ def plates_match(a: str | None, b: str | None) -> bool:
     correction: an entry read of '51K12345' and an exit read of '51KI2345'
     are the same car, and holding the barrier over a single confusable
     character would be a false alarm at the driver's expense.
+
+    Beyond that, a pair whose corrected forms differ ONLY at index 3 - where
+    the two characters are a known OCR confusion pair - is also accepted.
+
+    This tolerance intentionally does NOT live in correct_positional, and
+    must not be moved there. At length 8 or 9, index 3 is a digit in one
+    legal reading and a letter in the other (see _FIRST_DIGIT_INDEX), so a
+    function that sees only one string cannot resolve it without guessing -
+    and guessing there is exactly the bug this task exists to remove
+    (correct_positional used to force '51AB1234' to '51A81234', a corrupted
+    plate that still validated). plates_match sees TWO reads of the same
+    car, which is strictly more information: if they agree everywhere
+    except that one structurally-ambiguous position, and the two characters
+    are a documented confusion (e.g. 'B'/'8', '1'/'I', '1'/'L'), that is one
+    car with one misread character, not two different cars - and holding
+    the barrier over it would be the same false alarm FR-4.5 exists to
+    prevent. Do not "simplify" this back into correct_positional.
     """
     na, nb = normalise_plate(a), normalise_plate(b)
     if not na or not nb:
         return False
     if na == nb:
         return True
-    return correct_positional(na) == correct_positional(nb)
+    ca, cb = correct_positional(na), correct_positional(nb)
+    if ca == cb:
+        return True
+    # Index 3 only, lengths 8/9 only - length 7's index 3 is a determined
+    # digit and correct_positional already resolved it in the comparison
+    # above. Every other position must match exactly; only the one
+    # structurally-ambiguous character may differ, and only as a genuine
+    # confusion (checked via _TO_DIGIT/_TO_LETTER in both directions, since
+    # several letters map to the same digit - e.g. O, Q and D all -> '0' -
+    # without being confusable with each other).
+    if (
+        len(ca) == len(cb)
+        and len(ca) in (8, 9)
+        and ca[:3] == cb[:3]
+        and ca[4:] == cb[4:]
+    ):
+        x, y = ca[3], cb[3]
+        if (
+            _TO_DIGIT.get(x) == y
+            or _TO_DIGIT.get(y) == x
+            or _TO_LETTER.get(x) == y
+            or _TO_LETTER.get(y) == x
+        ):
+            return True
+    return False
