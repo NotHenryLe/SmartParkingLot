@@ -41,9 +41,13 @@ def test_normalise(raw, expected):
         # Digits read at the series-letter position.
         ("510123 45".replace(" ", ""), "51D12345"),
         ("511 12345".replace(" ", ""), "51L12345"),
-        # Letters read inside the trailing digit block.
-        ("51KI2345", "51K12345"),
-        ("51KOZ345", "51K02345"),
+        # Index 3 is ambiguous at length 8: it's the first trailing digit in
+        # the 1-letter-series reading, but the 2nd series character (letter or
+        # digit) in the 2-letter-series reading - and "51KI2345"/"51KO2345"
+        # are already legal 2-letter-series plates (KI+2345, KO+2345), so it
+        # is left alone. Only the determined digits (from index 4) are fixed.
+        ("51KI2345", "51KI2345"),
+        ("51KOZ345", "51KO2345"),
         ("51K1234S", "51K12345"),
         # Two-letter series (older plates still circulating).
         ("29AB12345", "29AB12345"),
@@ -120,3 +124,77 @@ def test_missing_plate_never_counts_as_a_match():
     assert plates_match(None, "51K12345") is False
     assert plates_match("51K12345", None) is False
     assert plates_match(None, None) is False
+
+
+import pytest
+
+from sp_schemas.plate import correct_positional, is_valid_plate, normalise_plate
+
+# Doc 03 section 2 plus the 2026-09-09 design note. Two-line plates normalise to
+# the same string as one-line plates, so the grammar is:
+#     NN  series(1-2 chars, 2nd may be a letter OR a digit)  4-5 digits
+PRINTED_FORMS = [
+    ("51K-123.45", "51K12345", "NN-A / NNN.NN, car, 5 digits"),
+    ("51AB-123.45", "51AB12345", "NN-AA / NNN.NN, two series letters"),
+    ("51K-1234", "51K1234", "NN-A / NNNN, older 4-digit"),
+    ("51AB-1234", "51AB1234", "NN-AA / NNNN"),
+    ("59-F1 234.56", "59F123456", "motorbike: series is a letter AND a digit"),
+]
+
+
+@pytest.mark.parametrize("raw,expected,why", PRINTED_FORMS)
+def test_every_printed_form_normalises(raw, expected, why):
+    assert normalise_plate(raw) == expected, why
+
+
+@pytest.mark.parametrize("raw,norm,why", PRINTED_FORMS)
+def test_correction_never_damages_a_valid_plate(raw, norm, why):
+    assert correct_positional(norm) == norm, why
+    assert is_valid_plate(norm), why
+
+
+def test_motorbike_series_digit_survives():
+    """The regression. 59F123456 used to become 59FL23456 and still validate."""
+    assert correct_positional("59F123456") == "59F123456"
+    assert correct_positional("29X123456") == "29X123456"
+
+
+def test_two_letter_car_plate_survives():
+    """The bug is NOT motorbike-only, and this is the case that proves it.
+
+    51AB-1234 is an ordinary car plate: two series letters, four digits. The
+    pre-fix code read it as one series letter plus five digits, so the B at
+    index 3 was force-mapped to 8 and the plate became 51A81234 - which still
+    passes is_valid_plate. This has been mangling car plates all along; the
+    motorbike work only exposed it.
+    """
+    assert correct_positional("51AB1234") == "51AB1234"
+
+
+@pytest.mark.parametrize(
+    "misread,expected,why",
+    [
+        ("5IK12345", "51K12345", "I -> 1 in the province code"),
+        ("59F1Z3456", "59F123456", "Z -> 2 inside the digit block"),
+        ("29X1234S6", "29X123456", "S -> 5 inside the digit block"),
+        ("510123456", "51D123456", "0 -> D in the series slot, index 3 left alone"),
+    ],
+)
+def test_determined_positions_are_still_corrected(misread, expected, why):
+    assert correct_positional(misread) == expected, why
+
+
+def test_index_three_is_never_rewritten():
+    """Index 3 is a digit in one legal reading and a letter in another, at both
+    length 8 and length 9, for BOTH vehicle classes, so any correction there is a
+    coin flip.
+
+    Every case below is corrupted by the pre-fix code, which is what makes them
+    worth asserting:
+        51AB1234  -> 51A81234   car,       B at index 3 forced to a digit
+        59F123456 -> 59FL23456  motorbike, 1 at index 3 forced to a letter
+        59F1L3456 -> 59FL13456  index 3 rewritten AND the real error at index 4 missed
+    """
+    assert correct_positional("51AB1234")[3] == "B"
+    assert correct_positional("59F123456")[3] == "1"
+    assert correct_positional("59F1L3456") == "59F113456"

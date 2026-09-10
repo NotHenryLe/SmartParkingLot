@@ -41,9 +41,19 @@ _TO_DIGIT = {"O": "0", "Q": "0", "D": "0", "I": "1", "L": "1", "Z": "2",
 #: At a position that must be a letter, the reverse.
 _TO_LETTER = {"0": "D", "1": "L", "8": "B", "5": "S", "2": "Z", "6": "G", "7": "T"}
 
-#: NNL-NNNNN (5-digit, current) or NNL-NNNN (4-digit, still circulating),
-#: with an optional second series letter.
-_PLATE_RE = re.compile(r"^(\d{2})([A-Z]{1,2})(\d{4,5})$")
+#: NN + series + digits. The series is one letter, optionally followed by a
+#: second letter OR a digit: 51K, 51AB and 59F1 are all legal. Doc 03 section 2.
+#:
+#: The second series character is matched lazily (`??`, not `?`): for an
+#: 8-char string, "one letter + 5 digits" and "two chars + 4 digits" are both
+#: grammatically legal, and a greedy `?` always prefers the second reading -
+#: which silently misparses every ordinary 5-digit plate (e.g. "51K12345"
+#: -> series "K1", digits "2345") without changing is_valid_plate's answer,
+#: only format_plate's digit grouping. Lazy matching tries the shorter series
+#: first and only expands to two characters when the remaining tail cannot
+#: be read as 4-5 digits on its own - e.g. "59F123456", where 6 leftover
+#: characters cannot satisfy \d{4,5} unless the series absorbs one of them.
+_PLATE_RE = re.compile(r"^(\d{2})([A-Z][A-Z0-9]??)(\d{4,5})$")
 
 
 def normalise_plate(raw: str | None) -> str | None:
@@ -58,32 +68,40 @@ def normalise_plate(raw: str | None) -> str | None:
     return cleaned or None
 
 
+#: Where the run of trailing digits starts, per total length:
+#:
+#:     7 = NN A NNNN                       -> digits from index 3
+#:     8 = NN A NNNNN  or  NN AA NNNN      -> index 3 is a digit in one reading,
+#:                                            a letter in the other
+#:     9 = NN AA NNNNN                     -> index 3 is the 2nd series char,
+#:                                            which may be a letter or a digit
+#:
+#: So index 3 is the one position whose character class is not determined, and it
+#: is left untouched. Knowing the vehicle class does NOT resolve it: 51K12345 and
+#: 51AB1234 are both cars; 59F123456 and 59AB23456 are both motorbikes.
+_FIRST_DIGIT_INDEX = {7: 3, 8: 4, 9: 4}
+
+
 def correct_positional(plate_norm: str) -> str:
     """Stage 1 of doc 03 section 2.1 - directional confusion mapping.
 
-    Vietnamese plates have fixed character classes per position: two leading
-    digits, one or two series letters, then four or five digits. Applying the
-    confusion map *directionally* fixes most character-level OCR errors with no
-    model retraining at all.
-
-    The number of series letters is inferred from the total length, so a
-    correction never changes how long the plate is.
+    Applies the confusion map only at positions whose character class is the same
+    in every legal reading of a string this long. A silent wrong correction is
+    worse than no correction: it produces a plate that still validates, and the
+    error surfaces later as a false mismatch at a barrier with a driver waiting.
     """
     if not plate_norm:
         return plate_norm
 
     chars = list(plate_norm.upper())
-    n = len(chars)
-    # 8 chars -> NN L NNNNN (1 series letter); 9 -> NN LL NNNNN; 7 -> NN L NNNN.
-    letters = 2 if n == 9 else 1
-    if n not in (7, 8, 9):
+    first_digit = _FIRST_DIGIT_INDEX.get(len(chars))
+    if first_digit is None:
         return "".join(chars)
 
-    for i in range(min(2, n)):
-        chars[i] = _TO_DIGIT.get(chars[i], chars[i])
-    for i in range(2, min(2 + letters, n)):
-        chars[i] = _TO_LETTER.get(chars[i], chars[i])
-    for i in range(2 + letters, n):
+    chars[0] = _TO_DIGIT.get(chars[0], chars[0])
+    chars[1] = _TO_DIGIT.get(chars[1], chars[1])
+    chars[2] = _TO_LETTER.get(chars[2], chars[2])
+    for i in range(first_digit, len(chars)):
         chars[i] = _TO_DIGIT.get(chars[i], chars[i])
     return "".join(chars)
 
