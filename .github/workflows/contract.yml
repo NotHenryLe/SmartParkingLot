@@ -107,7 +107,7 @@ jobs:
           pip install ./platform/shared/sp_schemas
           pip install pytest 'sqlmodel' 'sqlalchemy' 'pydantic>=2.9,<3' pydantic-settings \
             fastapi 'passlib[bcrypt]' 'bcrypt<4.1' pyjwt redis aiomqtt httpx pillow \
-            'psycopg[binary]' asyncpg alembic
+            'psycopg[binary]' asyncpg alembic pyyaml
 
       - name: sp_schemas tests
         run: pytest platform/shared/sp_schemas/tests -q
