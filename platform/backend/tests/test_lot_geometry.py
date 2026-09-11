@@ -54,16 +54,19 @@ def test_polygon_is_four_xz_points(slot):
     assert all(len(point) == 2 for point in slot.map_polygon)
 
 
-def test_bay_dimensions_match_the_spec():
-    def size(slot):
-        xs = [p[0] for p in slot.map_polygon]
-        zs = [p[1] for p in slot.map_polygon]
-        return round(max(xs) - min(xs), 3), round(max(zs) - min(zs), 3)
-
-    moto = next(s for s in ALL if s.code.startswith("M"))
-    car = next(s for s in ALL if s.code.startswith("C"))
-    assert size(moto) == (2.2, 1.0), "motorbike bay is 1.0 wide x 2.2 deep"
-    assert size(car) == (5.0, 2.5), "car bay is 2.5 wide x 5.0 deep"
+@pytest.mark.parametrize("slot", ALL, ids=lambda s: s.code)
+def test_bay_dimensions_match_the_spec(slot):
+    """Every slot, not just the first of each class - a defect confined to a
+    later zone's geometry (e.g. a bad merge leaving M3 or C2 with stale
+    dimensions) must fail here instead of hiding behind M1-01/C1-1 always
+    being correct."""
+    xs = [p[0] for p in slot.map_polygon]
+    zs = [p[1] for p in slot.map_polygon]
+    size = (round(max(xs) - min(xs), 3), round(max(zs) - min(zs), 3))
+    if slot.code.startswith("M"):
+        assert size == (2.2, 1.0), "motorbike bay is 1.0 wide x 2.2 deep"
+    else:
+        assert size == (5.0, 2.5), "car bay is 2.5 wide x 5.0 deep"
 
 
 def test_no_two_bays_overlap():
@@ -77,6 +80,107 @@ def test_no_two_bays_overlap():
         for b in boxes[i + 1:]:
             overlap = not (a[1] <= b[0] or b[1] <= a[0] or a[3] <= b[2] or b[3] <= a[2])
             assert not overlap, f"{a[4]} overlaps {b[4]}"
+
+
+def test_moto_aisle_is_the_gap_between_facing_rows():
+    """MOTO_AISLE (2.5 m) pinned through its geometric consequence - the clear
+    gap between a finger's west and east bay rows - computed from the slot
+    polygons' own coordinates, not by reading the constant. Neither
+    test_no_two_bays_overlap (any positive gap passes) nor
+    test_bay_dimensions_match_the_spec (checks each bay's own size, not row
+    spacing) would catch a wrong aisle width."""
+    for zone in ZONES:
+        if zone.accepts is not VehicleClass.MOTORBIKE:
+            continue
+        extents = [
+            (min(p[0] for p in s.map_polygon), max(p[0] for p in s.map_polygon))
+            for s in slots_for(zone)
+        ]
+        west_x, east_x = sorted({e[0] for e in extents})
+        west_max_x = max(e[1] for e in extents if e[0] == west_x)
+        gap = round(east_x - west_max_x, 3)
+        assert gap == 2.5, f"{zone.map_label}: facing-row gap is {gap}, expected 2.5"
+
+
+def test_car_aisle_is_the_gap_between_the_two_rows():
+    """The car aisle (6.0 m) has no constant of its own - it exists only as the
+    distance between Row C1's and Row C2's origins - so it is pinned through
+    its geometric consequence, measured from the bay polygons. Shrinking it to
+    2.5 m passed the entire suite before this test existed."""
+    extents = sorted(
+        (
+            min(p[0] for s in slots_for(zone) for p in s.map_polygon),
+            max(p[0] for s in slots_for(zone) for p in s.map_polygon),
+        )
+        for zone in ZONES
+        if zone.accepts is VehicleClass.CAR
+    )
+    assert len(extents) == 2, "exactly two car rows, C1 and C2"
+    (_, c1_max_x), (c2_min_x, _) = extents
+    gap = round(c2_min_x - c1_max_x, 3)
+    assert gap == 6.0, f"car aisle is {gap}, expected 6.0"
+
+
+def test_adjacent_fingers_are_one_inter_finger_gap_apart():
+    """The 1.5 m inter-finger gap is also implicit in the zone origins
+    (8.4 = 2.2 + 2.5 + 2.2 + 1.5). Fingers that sit side by side share a z
+    band; within each band, the facing edges of consecutive fingers must be
+    exactly one gap apart."""
+    bands: dict[tuple[float, float], list[tuple[float, float]]] = {}
+    for zone in ZONES:
+        if zone.accepts is not VehicleClass.MOTORBIKE:
+            continue
+        points = [p for s in slots_for(zone) for p in s.map_polygon]
+        z_band = (min(p[1] for p in points), max(p[1] for p in points))
+        x_extent = (min(p[0] for p in points), max(p[0] for p in points))
+        bands.setdefault(z_band, []).append(x_extent)
+
+    gaps = []
+    for extents in bands.values():
+        extents.sort()
+        for (_, left_max_x), (right_min_x, _) in zip(extents, extents[1:]):
+            gaps.append(round(right_min_x - left_max_x, 3))
+    # M1|M2 and M2|M3 on the south band, M4|M5 on the north. Counting them keeps
+    # this from passing vacuously if the banding ever stops matching.
+    assert gaps == [1.5, 1.5, 1.5], f"inter-finger gaps are {gaps}, expected three of 1.5"
+
+
+def test_zone_ids_are_pinned():
+    """The controller fixed these ids (M1=1 ... M5=5, C1=6, C2=7) because
+    nodes.yaml's own `zones:` lists name them directly (e.g. zone-m-2:
+    zones: [3, 4]). A transposed id would silently misattribute a zone's
+    data to the wrong camera/MQTT topic without failing any other test in
+    this file."""
+    expected = {"M1": 1, "M2": 2, "M3": 3, "M4": 4, "M5": 5, "C1": 6, "C2": 7}
+    assert {zone.map_label: zone.id for zone in ZONES} == expected
+
+
+def test_zone_to_node_assignment_matches_nodes_yaml():
+    """Cross-checks lot_geometry's zone -> node_id wiring against nodes.yaml's
+    own `zones:` lists - the single source, loaded via load_nodes() rather
+    than copied into this test - in both directions. A zone pointed at the
+    wrong camera node (e.g. M5 given "zone-m-2" instead of "zone-m-3") fails
+    here even though slots_for() never reads zone.id at all, so no other
+    test could catch it."""
+    from scripts.gen_nodes import load_nodes
+
+    nodes_by_id = {node.id: node for node in load_nodes()}
+    zones_by_id = {zone.id: zone for zone in ZONES}
+
+    for zone in ZONES:
+        node = nodes_by_id[zone.node_id]
+        assert zone.id in node.zones, (
+            f"{zone.map_label}: node_id={zone.node_id}, but its zones list "
+            f"{node.zones} does not include zone {zone.id}"
+        )
+
+    for node in nodes_by_id.values():
+        for zone_id in node.zones:
+            assert zone_id in zones_by_id, f"{node.id} claims unknown zone {zone_id}"
+            assert zones_by_id[zone_id].node_id == node.id, (
+                f"zone {zone_id} has node_id={zones_by_id[zone_id].node_id}, "
+                f"but {node.id}.zones includes {zone_id}"
+            )
 
 
 def test_zone_node_ids_exist_in_nodes_yaml():

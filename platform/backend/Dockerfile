@@ -29,6 +29,11 @@ RUN pip install \
       "bcrypt<4.1" "python-multipart>=0.0.17" "httpx>=0.28" "pillow>=11.0" \
       "pytest>=8.3" "pytest-asyncio>=0.24"
 
+# gen_nodes.load_nodes() reads nodes.yaml from Path(__file__).parents[2], which
+# is platform/ on the host and / in here, and scripts.seed calls it in this
+# image. Kept below the pip layers so adding a node does not reinstall them.
+COPY nodes.yaml /nodes.yaml
+
 COPY backend/ /app/
 
 RUN chmod +x /app/entrypoint.sh
