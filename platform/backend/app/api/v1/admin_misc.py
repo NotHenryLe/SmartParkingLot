@@ -4,6 +4,7 @@ Grouped in one module because each is a handful of thin handlers over one table;
 splitting them into four files would add navigation without adding structure.
 """
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
@@ -192,6 +193,51 @@ async def acknowledge_alert(
 # ---------------------------------------------------------------------------
 # Fee policy and settings (doc 06 section 7.9)
 # ---------------------------------------------------------------------------
+def policies_to_deactivate(
+    policies: Sequence[FeePolicy], vehicle_class: VehicleClass | None, keep_id: int | None
+) -> list[FeePolicy]:
+    """Which currently-active policies must be deactivated when a policy of
+    `vehicle_class` is saved as active.
+
+    Exactly one ACTIVE policy per vehicle_class (doc 06 section 7.9 / spec
+    section 5) - `get_active_policy` (session_engine.py) reads "the" active
+    policy for a class, falling back to the class-less default when none
+    exists for that class. So saving a second active policy for a class must
+    deactivate only the previous active policy of THAT SAME class - never a
+    different class's policy, and never the row being saved itself (`keep_id`,
+    e.g. the row a PATCH is editing; a POST that creates a brand-new row has
+    no id yet and passes `None`, which cannot collide with any id in
+    `policies` since every fetched row already has one).
+
+    `vehicle_class` is matched with plain `==`, which is NULL-safe in Python
+    (unlike SQL, where `NULL = NULL` is never true): a class-less (`None`)
+    policy matches only another class-less policy, never a class-having one.
+
+    A pure function, deliberately kept independent of the database, so the
+    class-matching/self-exclusion logic can be unit-tested directly (this
+    suite has no DB-backed API test harness) rather than only through a live
+    create/patch call. Also checks `is_active` itself, defensively, rather
+    than trusting every caller to pre-filter: the production caller already
+    queries only `FeePolicy.is_active.is_(True)` rows, so this is a no-op
+    there, but it keeps the function's own contract - "which policies need
+    deactivating" - correct given ANY list, not only a pre-filtered one.
+    """
+    return [
+        p for p in policies
+        if p.is_active and p.vehicle_class == vehicle_class and p.id != keep_id
+    ]
+
+
+async def _deactivate_same_class_policies(
+    session: DbSession, vehicle_class: VehicleClass | None, keep_id: int | None
+) -> None:
+    active = (
+        await session.execute(select(FeePolicy).where(FeePolicy.is_active.is_(True)))
+    ).scalars().all()
+    for policy in policies_to_deactivate(active, vehicle_class, keep_id):
+        policy.is_active = False
+
+
 @router.get("/settings/fee_policy", response_model=list[FeePolicyOut])
 async def list_fee_policies(session: DbSession, user: CurrentUser) -> list[FeePolicyOut]:
     rows = (await session.execute(select(FeePolicy).order_by(FeePolicy.id))).scalars().all()
@@ -202,11 +248,16 @@ async def list_fee_policies(session: DbSession, user: CurrentUser) -> list[FeePo
 async def create_fee_policy(
     body: FeePolicyIn, session: DbSession, user: RequireAdmin, request: Request
 ) -> FeePolicyOut:
-    if body.is_active:
-        # Exactly one policy is active; the fee service reads "the" active one.
-        for existing in (await session.execute(select(FeePolicy))).scalars().all():
-            existing.is_active = False
+    # FeePolicyIn has no vehicle_class field - choosing one is plan 2's UI - so
+    # a policy created here always gets the model's default (class-less, i.e.
+    # None). Build `policy` first and read ITS vehicle_class, rather than
+    # hardcoding None, so this keeps working unmodified if FeePolicyIn ever
+    # grows that field.
     policy = FeePolicy(**body.model_dump())
+    if policy.is_active:
+        # Exactly one ACTIVE policy per vehicle class; get_active_policy reads
+        # "the" active one for a class, falling back to the class-less default.
+        await _deactivate_same_class_policies(session, policy.vehicle_class, keep_id=None)
     session.add(policy)
     await session.flush()
     await audit(
@@ -228,8 +279,13 @@ async def patch_fee_policy(
     if policy is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Fee policy not found")
     if body.is_active:
-        for existing in (await session.execute(select(FeePolicy))).scalars().all():
-            existing.is_active = False
+        # Exactly one ACTIVE policy per vehicle class - see create_fee_policy.
+        # FeePolicyIn cannot change a policy's class (no vehicle_class field),
+        # so "the saved class" is this row's EXISTING vehicle_class, read
+        # before the body's fields are applied below (though the body's keys
+        # never include vehicle_class anyway). keep_id=policy_id: patching a
+        # policy active must never deactivate itself.
+        await _deactivate_same_class_policies(session, policy.vehicle_class, keep_id=policy_id)
     for key, value in body.model_dump().items():
         setattr(policy, key, value)
     await audit(
