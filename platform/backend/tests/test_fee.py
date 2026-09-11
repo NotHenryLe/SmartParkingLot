@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timedelta, timezone
 import pytest
 
 from app.models import FeePolicy
+from app.models.base import LOT_TZ
 from app.services.fee import compute_fee
 from sp_schemas import FeeMode, NightBasis, VehicleClass
 
@@ -16,7 +17,12 @@ DAY = date(2026, 9, 10)
 
 
 def at(t: time, day: date = DAY) -> datetime:
-    return datetime.combine(day, t, tzinfo=timezone.utc)
+    """A LOT-local wall-clock instant: the tariff's boundaries (night rate,
+    curfew, "crossed midnight") are Asia/Ho_Chi_Minh local times, so every
+    "08:00" in the tables below has to mean 08:00 in Vietnam, not 08:00 UTC
+    (review finding C1) - otherwise this whole suite would keep testing the
+    wrong clock even after compute_fee itself is fixed to use it."""
+    return datetime.combine(day, t, tzinfo=LOT_TZ)
 
 
 @pytest.fixture
@@ -50,6 +56,32 @@ def car() -> FeePolicy:
         currency="VND",
         is_active=True,
     )
+
+
+@pytest.mark.parametrize(
+    "entry_ts,exit_ts,expected,local_stay",
+    [
+        # Each entry_ts/exit_ts is a UTC-AWARE instant equal to (local wall-clock
+        # time - 7h) - exactly the shape session_engine.finalise passes in
+        # (ParkingSession.entry_ts/exit_ts, read back from a timestamptz column).
+        # Built by hand, independent of the at() helper below, so this table does
+        # not depend on compute_fee (or at()) already doing the local-zone
+        # conversion correctly - that is the very thing under test. See
+        # final-review.md lines 101-107 for the source table.
+        (datetime(2026, 9, 9, 23, 50, tzinfo=timezone.utc), datetime(2026, 9, 10, 0, 10, tzinfo=timezone.utc), 2_000, "06:50->07:10"),
+        (datetime(2026, 9, 10, 1, 0, tzinfo=timezone.utc), datetime(2026, 9, 10, 11, 1, tzinfo=timezone.utc), 3_000, "08:00->18:01"),
+        (datetime(2026, 9, 10, 1, 0, tzinfo=timezone.utc), datetime(2026, 9, 10, 14, 1, tzinfo=timezone.utc), 13_000, "08:00->21:01"),
+        (datetime(2026, 9, 10, 13, 0, tzinfo=timezone.utc), datetime(2026, 9, 10, 16, 30, tzinfo=timezone.utc), 33_000, "20:00->23:30"),
+        (datetime(2026, 9, 10, 16, 0, tzinfo=timezone.utc), datetime(2026, 9, 10, 18, 0, tzinfo=timezone.utc), 50_000, "23:00->01:00 next day"),
+    ],
+)
+def test_c1_tariff_uses_the_lot_zone_not_utc(moto, entry_ts, exit_ts, expected, local_stay):
+    """Review finding C1: `compute_fee` must evaluate the tariff on the LOT's
+    zone (Asia/Ho_Chi_Minh, UTC+7), not on the UTC clock. Before the fix, these
+    five rows billed 50_000, 2_000, 2_000, 2_000 and 2_000 respectively - see
+    this task's fix report for the actual (pre-fix) pytest failure output.
+    """
+    assert compute_fee(entry_ts, exit_ts, moto).fee == expected, local_stay
 
 
 @pytest.mark.parametrize(
@@ -133,10 +165,18 @@ def test_mixed_awareness_is_rejected_not_guessed(moto):
 
 
 def test_differing_offsets_agree_on_the_tier(moto):
-    """Same two instants, expressed in two zones, must bill identically."""
+    """Same two instants, expressed in two zones, must bill identically.
+
+    Built from an explicit UTC instant rather than through `at()`: `at()` is
+    itself anchored to LOT_TZ (+07:00, see above), so comparing an `at()` value
+    against its own zone's offset would compare a thing to itself and prove
+    nothing. UTC (+00:00) is a genuinely different offset from LOT_TZ, which is
+    what makes this a real cross-offset check - replaces the pre-fix version of
+    this test, which relied on `at()` producing UTC (review finding C1).
+    """
     ict = timezone(timedelta(hours=7))
-    entry_utc = at(time(8, 0))
-    exit_utc = at(time(23, 0))
+    entry_utc = datetime(2026, 9, 10, 1, 0, tzinfo=timezone.utc)  # 08:00 ICT
+    exit_utc = datetime(2026, 9, 10, 16, 0, tzinfo=timezone.utc)  # 23:00 ICT
     assert (
         compute_fee(entry_utc, exit_utc, moto).fee
         == compute_fee(entry_utc.astimezone(ict), exit_utc.astimezone(ict), moto).fee
@@ -144,17 +184,18 @@ def test_differing_offsets_agree_on_the_tier(moto):
 
 
 def test_differing_offsets_agree_when_only_one_rendering_crosses_local_midnight(moto):
-    """The instant crosses midnight in UTC but a -08:00 rendering of the same
-    instant falls on a single local calendar day. The tariff must key off the
-    same UTC boundary either way, not off whichever offset a caller happened to
-    serialise the timestamp with - this is the mirror image of the ICT case
-    above, where the local rendering crosses midnight and UTC does not.
+    """The instant crosses midnight in the lot's zone but a -08:00 rendering of
+    the same instant falls on a single PST calendar day. The tariff must key
+    off the same instant either way, not off whichever offset a caller
+    happened to serialise the timestamp with - this is the mirror image of the
+    ICT case above, where the local rendering crosses midnight and UTC does
+    not.
     """
     pst = timezone(timedelta(hours=-8))
-    entry_utc = at(time(23, 30))
-    exit_utc = at(time(0, 30), date(2026, 9, 11))
-    assert compute_fee(entry_utc, exit_utc, moto).fee == 50_000
+    entry = at(time(23, 30))
+    exit_ = at(time(0, 30), date(2026, 9, 11))
+    assert compute_fee(entry, exit_, moto).fee == 50_000
     assert (
-        compute_fee(entry_utc.astimezone(pst), exit_utc.astimezone(pst), moto).fee
+        compute_fee(entry.astimezone(pst), exit_.astimezone(pst), moto).fee
         == 50_000
     )

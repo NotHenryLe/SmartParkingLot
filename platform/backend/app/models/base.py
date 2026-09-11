@@ -2,14 +2,24 @@
 
 from datetime import datetime, timezone
 from enum import StrEnum
+from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
 
-__all__ = ["enum_column", "JSONB", "utcnow", "TZDateTime"]
+__all__ = ["enum_column", "JSONB", "utcnow", "TZDateTime", "LOT_TZ"]
 
 #: Every timestamp in the database is timestamptz, stored UTC (doc 06 rule 6).
 TZDateTime = sa.DateTime(timezone=True)
+
+#: The other half of doc 06 rule 6: "UTC in the database, Asia/Ho_Chi_Minh in
+#: the UI". The lot itself is in Vietnam, and the tariff's boundaries (night
+#: rate from 18:00, curfew at 21:00, "crossed midnight") are local wall-clock
+#: times, not UTC ones - so anything that evaluates them, not only renders
+#: them, must convert to this zone first. Vietnam has no DST, so this is
+#: equivalent to a fixed +07:00, but naming the IANA zone documents *why*
+#: rather than just encoding the current offset.
+LOT_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
 def utcnow() -> datetime:

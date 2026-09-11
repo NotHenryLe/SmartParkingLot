@@ -12,11 +12,12 @@ tests/test_fee.py are the whole specification.
 
 import math
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 
 from sp_schemas import FeeMode, NightBasis
 
 from ..models import FeePolicy
+from ..models.base import LOT_TZ
 
 SECONDS_PER_DAY = 86_400
 
@@ -42,8 +43,9 @@ def compute_fee(entry_ts: datetime, exit_ts: datetime, policy: FeePolicy) -> Fee
 
     BLOCK mode delegates to the original duration-based rules.
     """
-    # Normalise both instants to UTC before any comparison or `.date()` call.
-    # This has to happen here, once, rather than being left to callers:
+    # Normalise both instants to the LOT's zone (Asia/Ho_Chi_Minh, UTC+7) before
+    # any comparison or `.date()` call. This has to happen here, once, rather
+    # than being left to callers:
     #   - A naive value cannot be placed on a clock at all. Guessing it means
     #     UTC (or local time) would silently produce a plausible but wrong
     #     tariff, so it is rejected instead - loudly, and by name.
@@ -53,10 +55,17 @@ def compute_fee(entry_ts: datetime, exit_ts: datetime, policy: FeePolicy) -> Fee
     #     that crosses local midnight in one offset but not the other would
     #     then be misclassified as same-day or overnight depending only on how
     #     the caller happened to serialise the timestamp, not on when the stay
-    #     actually happened. Anchoring both instants to UTC first makes the
-    #     tariff depend only on the instant, as it should.
-    entry_ts = _require_aware(entry_ts, "entry_ts").astimezone(timezone.utc)
-    exit_ts = _require_aware(exit_ts, "exit_ts").astimezone(timezone.utc)
+    #     actually happened. Anchoring both instants to ONE reference zone
+    #     first makes the tariff depend only on the instant, as it should.
+    #   - That reference zone must be the LOT's, not UTC: the tariff's own
+    #     boundaries - the 18:00 night rate, the 21:00 curfew, "crossed
+    #     midnight" - are Vietnam local wall-clock times (doc 06 rule 6's other
+    #     half: "UTC in the database, Asia/Ho_Chi_Minh in the UI"). Every
+    #     instant in the database is UTC (`models.base.utcnow`), but evaluating
+    #     the tariff on the UTC calendar day/clock instead of the lot's would
+    #     price a stay against the wrong country's midnight and curfew.
+    entry_ts = _require_aware(entry_ts, "entry_ts").astimezone(LOT_TZ)
+    exit_ts = _require_aware(exit_ts, "exit_ts").astimezone(LOT_TZ)
 
     if exit_ts <= entry_ts:
         return FeeResult(0, policy.currency, "exit not after entry, no charge")

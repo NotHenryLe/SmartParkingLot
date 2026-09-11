@@ -26,6 +26,7 @@ from sp_schemas.enums import ColorName, SessionStatus, Source, VehicleType
 from sqlalchemy import func, select, text
 
 from ...models import ParkingSession, Slot
+from ...models.base import LOT_TZ
 from ..deps import CurrentUser, DbSession
 
 router = APIRouter(prefix="/api/v1/stats", tags=["stats"])
@@ -289,9 +290,7 @@ async def heatmap(
     from_, to = _range(from_, to, default_hours=24 * 30)
     series = await _occupancy_series(session, from_, to, "1h", zone, None)
 
-    from zoneinfo import ZoneInfo
-
-    local = ZoneInfo("Asia/Ho_Chi_Minh")
+    local = LOT_TZ
     grid: dict[tuple[int, int], list[float]] = {}
     for point in series:
         stamp = point.bucket.astimezone(local)
