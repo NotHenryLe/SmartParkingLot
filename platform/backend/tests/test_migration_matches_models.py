@@ -171,6 +171,79 @@ def added_by_0002() -> dict[str, set[str]]:
     return _added_columns_by_table()
 
 
+def _created_fks_by_table() -> dict[str, list[tuple[str, tuple[str, ...]]]]:
+    """Every {table: [(fk_name, (local_col, ...)), ...]} triple created via
+    _create_fk_if_missing in upgrade() - the FK counterpart of
+    _added_columns_by_table above, matched the same way (an ast.Name call,
+    positional string/list literal arguments) and for the same reason: after
+    fix round 2 (I2), 0002 never calls op.create_foreign_key directly.
+    """
+    module = _load_migration_0002()
+    source = inspect.getsource(module.upgrade)
+    tree = ast.parse(source)
+
+    created: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
+    for node in ast.walk(tree):
+        is_create_fk_call = (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "_create_fk_if_missing"
+        )
+        if not is_create_fk_call:
+            continue
+
+        fk_name_node, table_node, _referent_node, local_cols_node = node.args[:4]
+        assert isinstance(fk_name_node, ast.Constant), "_create_fk_if_missing fk_name must be a string literal"
+        assert isinstance(table_node, ast.Constant), "_create_fk_if_missing table name must be a string literal"
+        assert isinstance(local_cols_node, ast.List), "_create_fk_if_missing local_cols must be a list literal"
+        local_cols = tuple(elt.value for elt in local_cols_node.elts)
+        created.setdefault(table_node.value, []).append((fk_name_node.value, local_cols))
+    return created
+
+
+@pytest.fixture(scope="module")
+def fks_created_by_0002() -> dict[str, list[tuple[str, tuple[str, ...]]]]:
+    return _created_fks_by_table()
+
+
+def test_migration_0002_fk_names_match_the_model(fks_created_by_0002):
+    """I2 fix-round regression: the model's FK must be named EXACTLY what
+    0002's guard looks for - not merely present.
+
+    core.py's cards.vehicle_id FK has no name on the model, so 0001's
+    create_all() (which builds a fresh database from the LIVE model) let
+    PostgreSQL default it to `cards_vehicle_id_fkey`, while 0002's
+    `_create_fk_if_missing("fk_cards_vehicle_id", ...)` guard looked for
+    `fk_cards_vehicle_id` by that exact name, missed the differently-named
+    one, and created a second FK - PostgreSQL does not error on a duplicate
+    FK over the same columns the way it does for a duplicate column. Naming
+    the FK on the model is what lets 0001's create_all() and 0002's guard
+    agree on fresh AND upgraded databases. This test pins that agreement so
+    an unnamed (or renamed) model FK cannot diverge from 0002 silently again:
+    unlike a column, a missing/mismatched FK name is invisible to
+    test_every_model_column_is_in_migration_0001_or_0002 above, which only
+    ever looks at column names.
+    """
+    for table, fks in fks_created_by_0002.items():
+        sa_table = SQLModel.metadata.tables[table]
+        for fk_name, local_cols in fks:
+            matching = [
+                fk for fk in sa_table.foreign_keys if fk.parent.name in local_cols
+            ]
+            assert matching, (
+                f"{table}: migration 0002 creates FK {fk_name!r} on {local_cols}, "
+                "but the live model declares no ForeignKey on any of those columns"
+            )
+            for fk in matching:
+                assert fk.constraint is not None and fk.constraint.name == fk_name, (
+                    f"{table}.{fk.parent.name}: migration 0002's guard creates/looks for "
+                    f"the FK named {fk_name!r}, but the model's ForeignKey is named "
+                    f"{fk.constraint.name if fk.constraint else None!r} - give it "
+                    f"`name={fk_name!r}` on the model's sa.ForeignKey(...), or 0001's "
+                    "create_all() and 0002's guard will diverge on a fresh database"
+                )
+
+
 def test_migration_0002_is_importable_by_file_path():
     """Sanity check for the loader itself: alembic/versions is not a package,
     so this must work via importlib, not a normal ``import`` statement."""

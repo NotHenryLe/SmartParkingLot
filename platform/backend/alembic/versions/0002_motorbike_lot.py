@@ -2,8 +2,10 @@
 
 Spec: docs/superpowers/specs/2026-09-09-motorbike-lot-design.md
 
-Every enum column is VARCHAR + CHECK (models.base.enum_column), never a native
-PostgreSQL ENUM, so adding a class later stays an ordinary migration.
+Every enum column is VARCHAR-only (models.base.enum_column: no CHECK
+constraint - invalid values are rejected by application code, not by the
+database), never a native PostgreSQL ENUM, so adding a class later stays an
+ordinary migration.
 
 Revision ID: 0002
 Revises: 0001
@@ -39,11 +41,19 @@ NIGHT_BASIS = sa.Enum("entry", "exit", "overlap", name="nightbasis", native_enum
 # database `alembic upgrade 0001` already creates every table containing
 # them (plus the indexes create_all() derives from each column's
 # index=True, plus the cards->vehicles FK) - and a bare op.add_column /
-# op.create_index / op.create_foreign_key in this migration would then try
-# to create the same thing a second time and fail (e.g. DuplicateColumn:
-# column "accepts" of relation "slots" already exists). On a database
-# created BEFORE these model changes, 0001's create_all() did NOT produce
-# these columns, so 0002 must still create them normally.
+# op.create_index in this migration would then try to create the same thing
+# a second time and fail (e.g. DuplicateColumn: column "accepts" of relation
+# "slots" already exists). A bare op.create_foreign_key is a DIFFERENT kind
+# of danger, not a fail-safe one: PostgreSQL does not error on a second FK
+# over the same columns, it silently creates a second, differently-named
+# constraint (create_all's is the unnamed FK's default
+# `cards_vehicle_id_fkey`; an unguarded op.create_foreign_key here would add
+# a second one). That is exactly why the FK is named explicitly on the model
+# (`fk_cards_vehicle_id`) - naming it is what lets the guard below find it by
+# that name and skip, on both a fresh database and one migrated from before
+# this feature existed. On a database created BEFORE these model changes,
+# 0001's create_all() did NOT produce these columns, so 0002 must still
+# create them normally.
 #
 # Both starting states are real - a fresh dev/CI database vs. one migrated
 # before this feature existed - and this migration has to converge from

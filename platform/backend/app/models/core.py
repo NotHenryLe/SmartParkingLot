@@ -159,7 +159,11 @@ class Card(SQLModel, table=True):
     )
     vehicle_id: int | None = Field(
         default=None,
-        sa_column=sa.Column(sa.Integer, sa.ForeignKey("vehicles.id", ondelete="SET NULL"), index=True),
+        sa_column=sa.Column(
+            sa.Integer,
+            sa.ForeignKey("vehicles.id", ondelete="SET NULL", name="fk_cards_vehicle_id"),
+            index=True,
+        ),
     )
     issued_at: datetime = Field(default_factory=utcnow, sa_column=sa.Column(TZDateTime, nullable=False))
     blocked_reason: str | None = Field(default=None, sa_column=sa.Column(sa.String(256)))
