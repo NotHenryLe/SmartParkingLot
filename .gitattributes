@@ -1,0 +1,16 @@
+# Line endings.
+#
+# Every text file is stored with LF in the repository, whatever the
+# committer's core.autocrlf says. Binary files are detected and left alone.
+* text=auto
+
+# platform/ is what the Linux containers run: the backend and frontend images
+# COPY it, and mosquitto and the mock publisher bind-mount it. So its working
+# copy must be LF as well, not only its blobs. Git for Windows installs with
+# core.autocrlf=true, which otherwise writes CRLF into every fresh checkout and
+# worktree, and a backend built from that cannot start: its entrypoint's
+# "#!/bin/sh\r" shebang fails to exec.
+platform/** text=auto eol=lf
+
+# Shell scripts are LF wherever they live.
+*.sh text eol=lf
