@@ -65,9 +65,17 @@ function FeeSection({ editable }: { editable: boolean }) {
     queryKey: ["fee-quote", preview],
     queryFn: () => {
       // The tariff depends on time of day, not only duration, so the preview
-      // needs two instants. There is no date/time picker (later work) - the
-      // slider still drives a single duration, applied to a fixed 08:00 start
-      // so dragging it sweeps the stay across the night rate and curfew tiers.
+      // needs two instants, not a single duration - hence the fixed 08:00
+      // start below. But this call passes no vehicle_class, so fee_quote
+      // always resolves the class-less DEFAULT policy (0001's "Default
+      // hourly", BLOCK mode) - never the per-class FLAT policies (Motorbike,
+      // Car) this branch seeds, which are the ones with a night rate, a
+      // curfew and an overnight flat fee. The class-less policy has none of
+      // those tiers, so this preview only ever sweeps its plain block
+      // pricing (free/first/additional block, daily cap) across duration. A
+      // per-class preview is plan 2's UI - there is no vehicle_class
+      // selector on this page yet. The 08:00 anchor is also the BROWSER's
+      // local time, not necessarily the lot's (Asia/Ho_Chi_Minh).
       const entry = new Date();
       entry.setHours(8, 0, 0, 0);
       const exit = new Date(entry.getTime() + preview * 1000);
@@ -164,9 +172,11 @@ function FeeSection({ editable }: { editable: boolean }) {
             value={preview}
             onChange={(e) => setPreview(Number(e.target.value))}
           >
-            {/* From an 08:00 start, this range sweeps through every tier: day
-                rate, the 18:00 night rate, the 21:00 curfew overtime, and
-                (24 h+) the overnight flat rate for crossing midnight. */}
+            {/* This quotes the class-less DEFAULT (BLOCK-mode) policy, not a
+                per-class one - see the comment above the fee_quote call. It
+                has no night rate, curfew or overnight tier to sweep through,
+                so this range is just a spread of durations relevant to ITS
+                block pricing. A per-class preview is plan 2's UI. */}
             {[600, 1800, 3600, 7200, 14400, 28800, 36000, 39600, 43200, 46800, 50400, 54000, 86400, 172800].map(
               (s) => (
                 <option key={s} value={s}>
