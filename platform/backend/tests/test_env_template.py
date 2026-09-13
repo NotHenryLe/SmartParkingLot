@@ -16,16 +16,27 @@ in source.
 import pytest
 
 from scripts.gen_nodes import (
+    PLATFORM,
     env_example_mqtt_usernames,
     expected_mqtt_usernames,
     load_nodes,
     main,
+    render_acl,
 )
 
 
 def test_committed_env_example_matches_nodes_yaml():
     """The CI gate, run locally: platform/.env.example's MQTT_USERS usernames
-    are exactly nodes.yaml's ids plus backend/simulator today."""
+    are exactly nodes.yaml's ids plus backend/simulator today.
+
+    Skips where there is no mosquitto/ at all, as in the backend image, which
+    ships nodes.yaml but neither the template nor the broker config. Keyed on
+    that directory, which every checkout has, not on .env.example: a checkout
+    that has lost its template must still fail.
+    """
+    mosquitto = PLATFORM / "mosquitto"
+    if not mosquitto.is_dir():
+        pytest.skip(f"no {mosquitto}: not a source checkout; CI runs this gate on the host")
     assert env_example_mqtt_usernames() == expected_mqtt_usernames(load_nodes())
 
 
@@ -55,10 +66,22 @@ def nodes_usernames() -> set[str]:
     return expected_mqtt_usernames(load_nodes())
 
 
+@pytest.fixture
+def up_to_date_acl(tmp_path, monkeypatch) -> None:
+    """main() --check reads the ACL before it compares usernames. Hand it a
+    freshly rendered one, so the tests below exercise the username check alone
+    and do not depend on the committed mosquitto/acl, which the backend image
+    does not ship (test_gen_nodes.py checks that file)."""
+    acl = tmp_path / "acl"
+    acl.write_text(render_acl(load_nodes()), encoding="utf-8")
+    monkeypatch.setattr("scripts.gen_nodes.ACL_PATH", acl)
+
+
 def _mqtt_users_line(usernames: set[str]) -> str:
     return ",".join(f"{name}:CHANGEME_mqtt_{name.replace('-', '_')}" for name in sorted(usernames))
 
 
+@pytest.mark.usefixtures("up_to_date_acl")
 def test_check_fails_when_the_template_is_missing_a_user(tmp_path, monkeypatch, nodes_usernames, capsys):
     missing_one = nodes_usernames - {"board-1"}
     template = tmp_path / ".env.example"
@@ -73,6 +96,7 @@ def test_check_fails_when_the_template_is_missing_a_user(tmp_path, monkeypatch, 
     assert "board-1" in err
 
 
+@pytest.mark.usefixtures("up_to_date_acl")
 def test_check_fails_when_the_template_has_an_extra_user(tmp_path, monkeypatch, nodes_usernames, capsys):
     # gate-in-01 is deliberately never a real node id (it is the RETIRED id
     # the pre-fix template still listed) - a safe, obviously-wrong extra.
@@ -89,6 +113,7 @@ def test_check_fails_when_the_template_has_an_extra_user(tmp_path, monkeypatch, 
     assert "gate-in-01" in err
 
 
+@pytest.mark.usefixtures("up_to_date_acl")
 def test_check_passes_when_the_username_set_matches_regardless_of_order(
     tmp_path, monkeypatch, nodes_usernames, capsys
 ):
