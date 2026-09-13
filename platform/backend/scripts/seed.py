@@ -43,6 +43,7 @@ from app.models import (
     Vehicle,
     Zone,
 )
+from app.services.fee import compute_fee
 from scripts.gen_nodes import load_nodes
 from scripts.lot_geometry import ZONES, slots_for
 from sp_schemas import FeeMode, NightBasis, NodeKind, PrimarySource, VehicleClass
@@ -126,22 +127,51 @@ def reset(session: Session) -> None:
 
 
 def seed_lot(session: Session) -> None:
-    """Nodes, zones, slots and cards. Idempotent."""
+    """Nodes, zones, slots and cards. Idempotent, and converges an
+    OLD-seeded database - one populated before this branch's 7-zone/60-slot
+    layout, e.g. the user's original dev database - onto the CURRENT
+    lot_geometry, not only a fresh one:
+
+      - Every zone field (name, node_id, accepts, map_label) is rewritten
+        unconditionally, not only set when a zone row is first created. An
+        old zone 1/2 ("Khu A"/"Khu B", node_id zone-a-node) is renamed and
+        rewired to the current M1/M2 (zone-m-1) - otherwise the board keeps
+        counting the old 70-slot topology, and health._slots_fed_by keeps
+        watching the retired zone-a-node instead of zone-m-1/zone-m-2 for
+        FR-5.7's offline sweep (review finding I5).
+      - Any Slot whose code lot_geometry no longer declares (e.g. an old
+        seed's A1-B5) is deactivated (`is_active = False`), never deleted:
+        sessions and slot_events reference slots by id, and every consumer
+        of slot state already honours Slot.is_active (availability.py,
+        stats.py, health.py, config_push.py).
+      - Retired Node rows (e.g. zone-a-node itself) are left alone - Node has
+        no is_active column, and adding one is out of scope here. Once the
+        zone rewiring above runs, nothing in the current topology points at
+        them any more.
+
+    Run with `--reset` for a clean topology built from scratch, rather than
+    an old one converged in place.
+    """
     for spec in load_nodes():
         if session.get(Node, spec.id) is None:
             session.add(Node(id=spec.id, kind=NodeKind(spec.kind), label=spec.label))
     session.flush()
+
+    expected_slot_codes: set[str] = set()
 
     for zone_spec in ZONES:
         zone = session.get(Zone, zone_spec.id)
         if zone is None:
             zone = Zone(id=zone_spec.id, name=zone_spec.name, node_id=zone_spec.node_id)
             session.add(zone)
+        zone.name = zone_spec.name
+        zone.node_id = zone_spec.node_id
         zone.accepts = zone_spec.accepts
         zone.map_label = zone_spec.map_label
         session.flush()
 
         for slot_spec in slots_for(zone_spec):
+            expected_slot_codes.add(slot_spec.code)
             slot = session.execute(
                 select(Slot).where(Slot.code == slot_spec.code)
             ).scalars().first()
@@ -156,6 +186,30 @@ def seed_lot(session: Session) -> None:
             # comparison arm that FR-10 measures against it.
             slot.primary_source = PrimarySource.CAMERA
     session.flush()
+
+    # Retire (never delete) any slot lot_geometry no longer declares - see
+    # the docstring above.
+    stale_slots = session.execute(
+        select(Slot).where(~Slot.code.in_(expected_slot_codes))
+    ).scalars().all()
+    for slot in stale_slots:
+        slot.is_active = False
+    session.flush()
+
+    # zones.id is SERIAL, but the loop above pins explicit ids (1-7, matching
+    # nodes.yaml's own `zones:` lists) rather than letting the sequence
+    # assign them, and an explicit insert never advances a SERIAL sequence.
+    # Without this, the first zone created afterward through the API
+    # (POST /api/v1/zones, whose ZoneCreate has no id field) takes its id
+    # from the sequence and collides with an existing pinned zone id at
+    # flush() (review finding I3). Ids stay pinned - nodes.yaml names them -
+    # so the sequence is advanced to match instead.
+    session.execute(
+        text(
+            "SELECT setval(pg_get_serial_sequence('zones', 'id'), "
+            "(SELECT MAX(id) FROM zones))"
+        )
+    )
 
 
 def seed_fee_policies(session: Session) -> None:
@@ -187,6 +241,25 @@ def seed_fee_policies(session: Session) -> None:
             session.add(policy)
 
 
+def active_policy_for(session: Session, vehicle_class: VehicleClass) -> FeePolicy | None:
+    """Sync mirror of app.services.session_engine.get_active_policy's exact
+    selection rule - "the active policy for this class, else the class-less
+    default" - kept as a separate, small function rather than imported,
+    because that one is async and this script's Session is sync. If its
+    selection rule ever changes, mirror the change here too.
+    """
+    policies = session.execute(
+        select(FeePolicy).where(FeePolicy.is_active.is_(True)).order_by(FeePolicy.id)
+    ).scalars().all()
+    for policy in policies:
+        if policy.vehicle_class == vehicle_class:
+            return policy
+    for policy in policies:
+        if policy.vehicle_class is None:
+            return policy
+    return policies[0] if policies else None
+
+
 def ensure_topology(session: Session) -> list[Slot]:
     """Cards and the demo viewer account, plus the slot pool the 30-day
     synthetic session generator below draws from.
@@ -216,7 +289,9 @@ def ensure_topology(session: Session) -> list[Slot]:
 
     slots = list(
         session.execute(
-            select(Slot).where(Slot.accepts == VehicleClass.CAR).order_by(Slot.code)
+            select(Slot)
+            .where(Slot.accepts == VehicleClass.CAR, Slot.is_active.is_(True))
+            .order_by(Slot.code)
         ).scalars().all()
     )
     print(f"topology ready: 60 slots (50 motorbike, 10 car); "
@@ -236,6 +311,14 @@ def generate(session: Session, slots: list[Slot], days: int) -> None:
     if session.execute(select(ParkingSession.id).limit(1)).first() is not None:
         print("sessions already present, skipping synthetic data generation")
         return
+
+    # The same policy get_active_policy would select for CAR at billing time
+    # (session_engine.finalise) - the seeded explicit zero (spec section
+    # 5.2: cars are not charged yet). seed_fee_policies() runs, and commits,
+    # before generate() is ever called (see main()), so this is never None.
+    car_policy = active_policy_for(session, VehicleClass.CAR)
+    if car_policy is None:
+        raise RuntimeError("no active CAR fee policy - seed_fee_policies() must run before generate()")
 
     now = datetime.now(timezone.utc)
     start = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -305,7 +388,13 @@ def generate(session: Session, slots: list[Slot], days: int) -> None:
                     "entry_ts": entry,
                     "exit_ts": None if still_inside else exit_ts,
                     "duration_s": None if still_inside else duration,
-                    "fee": None if still_inside else fee_for(duration),
+                    # Same tariff finalise() would apply at real billing time:
+                    # compute_fee against the CAR class's own active policy
+                    # (the seeded explicit 0 - cars are not charged yet, spec
+                    # section 5.2). entry/exit_ts are both tz-aware (derived
+                    # from `now = datetime.now(timezone.utc)` above), which
+                    # compute_fee requires.
+                    "fee": None if still_inside else compute_fee(entry, exit_ts, car_policy).fee,
                     "status": "open" if still_inside else "closed",
                     "needs_review": failed_ocr or mismatch,
                     "mismatch_flag": mismatch,
@@ -375,19 +464,6 @@ def generate(session: Session, slots: list[Slot], days: int) -> None:
 
     _generate_slot_events(session, slots, occupancy, start, now)
     _generate_node_health(session, start, now)
-
-
-def fee_for(duration_s: int) -> int:
-    """Mirrors the default policy created in migration 0001."""
-    minutes = math.ceil(duration_s / 60)
-    if minutes <= 15:
-        return 0
-    chargeable = minutes - 15
-    fee = 10000
-    remaining = chargeable - 60
-    if remaining > 0:
-        fee += math.ceil(remaining / 60) * 10000
-    return min(fee, 100000 * math.ceil(duration_s / 86400))
 
 
 def _truth_at(intervals: list[tuple[datetime, datetime, int]], at: datetime) -> str:
