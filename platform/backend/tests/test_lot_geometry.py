@@ -191,3 +191,16 @@ def test_zone_node_ids_exist_in_nodes_yaml():
         assert zone.node_id in known, zone.node_id
     for slot in ALL:
         assert slot.sonar_node_id in known, slot.sonar_node_id
+
+
+def test_seed_car_gate_ids_exist_in_nodes_yaml():
+    """seed.py's CAR_ENTRY_GATE/CAR_EXIT_GATE (seed.py:80-81) are retyped node
+    ids, unlike the neighbouring CAR_CAMERA_NODE_ID, which is derived from
+    ZONES. A typo there would silently attribute every synthetic car
+    detection to a non-existent gate, with nothing to catch it (M4)."""
+    from scripts.gen_nodes import load_nodes
+    from scripts.seed import CAR_ENTRY_GATE, CAR_EXIT_GATE
+
+    known = {node.id for node in load_nodes()}
+    assert CAR_ENTRY_GATE in known, CAR_ENTRY_GATE
+    assert CAR_EXIT_GATE in known, CAR_EXIT_GATE
