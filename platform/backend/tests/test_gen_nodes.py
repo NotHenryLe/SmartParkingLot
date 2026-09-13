@@ -64,8 +64,15 @@ def test_zone_node_reaches_only_its_own_zones(acl):
 
 
 def test_committed_acl_matches_the_generator():
-    """The CI gate, run locally."""
+    """The CI gate, run locally.
+
+    Skips where there is no mosquitto/ at all, as in the backend image (it ships
+    nodes.yaml, not the broker config). Keyed on the directory, not the file: a
+    checkout that has lost its acl must still fail.
+    """
     from pathlib import Path
 
     committed = Path(__file__).resolve().parents[2] / "mosquitto" / "acl"
+    if not committed.parent.is_dir():
+        pytest.skip(f"no {committed.parent}: not a source checkout; CI runs this gate on the host")
     assert committed.read_text(encoding="utf-8") == render_acl(load_nodes())
