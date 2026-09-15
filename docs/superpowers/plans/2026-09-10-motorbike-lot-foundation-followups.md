@@ -75,12 +75,17 @@ is the only guard, and it watches six tables by column name.
 
 ## 4. Plan 3: one source for lot geometry
 
-Spec section 9 keeps Unity's `LotLayout` as "the single source of every
+Spec section 9 kept Unity's `LotLayout` as "the single source of every
 position", while plan 1 made `platform/backend/scripts/lot_geometry.py` the
-source of `map_polygon`. That is two sources for one geometry. Generate one from
-the other, as `sim/unity/tools/generate_csharp_dtos.py` does for the DTOs, before
-plan 3 rebuilds `LotLayout`. Settle at the same time how slots added in the
-dashboard (NFR-10) relate to that source; see section 1.
+source of `map_polygon`. That was two sources for one geometry.
+
+**Decided 2026-09-15:** `lot_geometry.py` is the single source. The web receives
+positions through the seed (plan 2a,
+`docs/superpowers/specs/2026-09-15-lot-map-2a-design.md`), and plan 3 generates
+`LotLayout` from it, as `sim/unity/tools/generate_csharp_dtos.py` does for the
+DTOs. Slots added in the dashboard (NFR-10) keep their `map_polygon` in the
+database and are drawn from there; plan 2a's seed fix stops a re-seed from
+retiring them.
 
 ## 5. Deferred minors
 

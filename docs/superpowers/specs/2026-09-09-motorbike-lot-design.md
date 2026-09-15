@@ -431,7 +431,9 @@ as free (doc `06` §8.2).
   big bike 2.10 × 0.80 × 1.15, electric 1.85 × 0.68 × 1.09. Saddle ≈ 0.78 m,
   handlebar ≈ 1.05–1.10 m. Vietnamese colour distribution reused.
 - **`LotLayout`** — rebuilt for the finger geometry, the two plazas and the shared
-  roadways; still the single source of every position.
+  roadways, and **generated from `platform/backend/scripts/lot_geometry.py`**, which
+  is the single source of every position (amended 2026-09-15; see
+  `2026-09-15-lot-map-2a-design.md`, decision D2).
 - **`VehicleAgent`** — routes via the shared roadway, the central road and the
   finger aisle. Motorbikes are *pushed* into the bay at walking pace over the last
   2 m, which is what makes the sonar's transient behaviour worth measuring.

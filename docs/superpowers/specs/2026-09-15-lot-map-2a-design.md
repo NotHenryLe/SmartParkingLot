@@ -1,0 +1,362 @@
+# Plan 2a: the lot map on the web (design)
+
+**Date:** 2026-09-15
+**Parent spec:** `docs/superpowers/specs/2026-09-09-motorbike-lot-design.md`, which remains
+the authority for everything it already decides (site layout §2, lot map §8)
+**Builds on:** plan 1 (`docs/superpowers/plans/2026-09-10-motorbike-lot-foundation.md`,
+merged to `main`) and its follow-ups doc
+**Status:** design approved in brainstorming on 2026-09-15; implementation plan not yet written
+
+---
+
+## 1. Goal, and why plan 2 is split
+
+Plan 1 said plan 2 "covers session/RFID, availability, the lot-map API and the UI".
+That is too much for one review cycle, so plan 2 is split at the first thing a user
+can see:
+
+- **2a (this document):** the 60-bay lot is drawn and live on `/admin` and `/board`,
+  fed by a rebuilt mock that speaks for the 15 real node ids.
+- **2b (later):** sessions and RFID for both classes. That covers per-lane
+  `vehicle_class` on sessions, registered tags, gate and card traffic in the mock,
+  and per-class fee administration.
+
+2a ships a working demo on the new layout without touching the session engine.
+
+### Decisions taken in brainstorming
+
+| # | Decision | Rejected alternative |
+|---|---|---|
+| D1 | Split plan 2 into 2a (map on the web) and 2b (sessions/RFID) | One plan 2; or backend-then-UI |
+| D2 | `platform/backend/scripts/lot_geometry.py` is the **single source of every position**. The web receives positions through the seed. Plan 3 **generates** Unity's `LotLayout` from it | Unity's `LotLayout` as the source (the parent spec's old §9 wording) |
+| D3 | Positions reach the web as **DB copies written by the seed**, and the lot-map API **reads only the DB** | A generated JSON artifact; importing `lot_geometry` from the API |
+| D4 | Cut the dev database over with **`seed --reset`**. A backup is taken first | Converging in place, which mixes the old 10-slot history into the analytics |
+| D5 | The 2a mock simulates **bay-level occupancy only**, with no gate or card events | Gate traffic now, which would be priced by the class-less hourly policy until 2b |
+| D6 | `/board` uses layout **A**: two large per-class counters on the left, the plan on the right | Map-dominant (B); counts-first with a small map strip (C) |
+| D7 | `/admin` labels bays **by finger** ("M2 · 7/10"). A bay's code appears on hover and in the detail drawer | A code printed on every bay, which is unreadable at 1 m × 2.2 m |
+
+---
+
+## 2. Scope and task order
+
+Each task gets its own implementer and task review.
+
+| # | Task | Why this position |
+|---|---|---|
+| 1 | Freeze migration 0001 | Plan 1's follow-ups make this plan 2's first task. Task 2 adds a table, and an unfrozen 0001 would create that table twice on a fresh database |
+| 2 | Site geometry: gates and circulation in `lot_geometry.py`, migration `0003_lot_features`, seed changes | Everything downstream reads these rows |
+| 3 | Per-class availability in the snapshot, the public API and the public WebSocket | The board's counters |
+| 4 | The two lot-map endpoints and their contract models, then regenerate `api.d.ts` | The UI's data |
+| 5 | The shared `LotPlan` component and `/admin` | |
+| 6 | `/board` in layout A | |
+| 7 | The new mock | Needs the seeded 60-bay topology to check itself against |
+| 8 | Cutover and 2a acceptance | Live stack; needs all of the above |
+
+**In 2a but not a task of its own.** This commit amends the parent spec's §9 to
+record D2, and records D2 in the follow-ups doc's §4.
+
+**Out of scope, left for 2b:**
+- gate and card events
+- per-lane `vehicle_class` on sessions: today no session ever gets a class, so every
+  session falls back to the class-less "Default hourly" policy
+- registered tags (parent spec §6)
+- per-class fee policies in the admin API and UI
+- synthetic motorbike sessions in the seed
+- a node-retirement flag
+- per-class counts in the MQTT `BoardDisplay` message for a hardware LED board
+- the doc amendments listed in parent spec §11
+
+---
+
+## 3. Backend
+
+### 3.1 Geometry, defined in `lot_geometry.py` and nowhere else
+
+**Gates.** A new `GATES` constant holds one `GateSpec(node_id, direction, accepts,
+map_xy)` per lane. Each barrier sits on the barrier line z = 29 (parent spec §2.1) at
+its lane's centre:
+
+| Node | Direction | Class | Lane (x) | `map_xy` (x, z) |
+|---|---|---|---|---|
+| `gate-moto-in` | entry | motorbike | [−11, −6] | (−8.5, 29) |
+| `gate-car-in` | entry | car | [−6, 0] | (−3.0, 29) |
+| `gate-car-out` | exit | car | [42, 47] | (44.5, 29) |
+| `gate-moto-out` | exit | motorbike | [47, 53] | (50.0, 29) |
+
+**Circulation.** A new `FEATURES` constant lists axis-aligned rectangles, stored as
+four `[x, z]` corners like `map_polygon`.
+
+| Kind | Label | Extent |
+|---|---|---|
+| plaza | Entry plaza | x ∈ [−11, 0], z ∈ [26, 32] |
+| road | Shared entry road | x ∈ [−6, 0], z ∈ [6, 26] |
+| road | Central road | x ∈ [−6, 42], z ∈ [0, 6] |
+| road | Shared exit road | x ∈ [42, 48], z ∈ [6, 26] |
+| plaza | Exit plaza | x ∈ [42, 53], z ∈ [26, 32] |
+| aisle | M1 … M5 | x ∈ [origin.x + 2.2, origin.x + 4.7], z over the finger's extent: **derived** from `ZONES` and the bay constants, never typed |
+| aisle | Car aisle | x ∈ [31, 37], z ∈ [−12.5, 0]: **derived** |
+
+**Rounding.** `lot_geometry` rounds every coordinate it emits to 3 decimal places.
+This removes float noise such as `10.600000000000001` at the source, for the seed now
+and for the Unity generator later.
+
+**Tests (pure, no database):**
+- every gate lies inside its lane on z = 29
+- every gate's node id exists in `nodes.yaml` with kind `gate`, and the four gates
+  cover all four gate nodes
+- the feature extents match parent spec §2.1
+- aisle widths equal `MOTO_AISLE` and the 6.0 m car aisle
+- the site bounds are 64 × 44.5 m
+
+### 3.2 Database
+
+**Migration `0003_lot_features`** adds one table:
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | serial PK | draw order: plazas, then roads, then aisles |
+| `kind` | VARCHAR(32), NOT NULL | `plaza` \| `road` \| `aisle`, via the project's `enum_column` pattern with a new `LotFeatureKind` enum |
+| `label` | VARCHAR(64), NULL | |
+| `polygon` | JSONB, NOT NULL | `[[x, z], …]` in metres, lot-plan coordinates |
+
+It is the first ordinary migration after the freeze: no inspector guards, and it
+works on fresh and existing databases alike. The model/migration drift test covers
+the new table.
+
+**Gate positions** go where parent spec §8 already put them: `nodes.config`. The seed
+merges `{"map_xy": [x, z], "direction": …, "accepts": …}` into each gate node's
+`config` and leaves any other keys in place.
+
+### 3.3 Seed changes (`scripts/seed.py`)
+
+- Rewrite all `lot_features` rows on every run: delete them, then insert them in
+  `FEATURES` order. The rows are static, so the result is idempotent by construction.
+- Merge each gate's position into its node's `config`.
+- **Fix the follow-ups' open issue §1.** Retire only the ten codes the pre-plan-1 seed
+  created (`A1`–`A5`, `B1`–`B5`), not every undeclared code. The decision becomes a
+  pure function, `slots_to_retire(existing_codes)`, so it can be tested without a
+  database. An operator-added slot now survives a re-seed.
+
+### 3.4 Per-class availability (`app/services/availability.py`)
+
+`build_snapshot` gains per-class totals, keyed on `Slot.accepts`:
+
+- `classes: [{vehicle_class, total, free, occupied, unknown}]`, one entry per class
+  present
+- each zone gains `label` (from `map_label`) and `accepts`
+
+UNKNOWN is still never counted as free (doc 06 §8.2). `PublicAvailability`, the
+public GET and the public WebSocket share this payload, so all three change together.
+
+### 3.5 The two lot-map endpoints
+
+Both return geometry in lot-plan metres plus `bounds: [min_x, min_z, max_x, max_z]`,
+computed from features, bays and gates.
+
+| | `GET /api/v1/lot-map` (authenticated, `/admin`) | `GET /api/public/lot-plan` (anonymous, `/board`) |
+|---|---|---|
+| zones | id, label, name, accepts, node_id | id, label, accepts |
+| slots | `SlotOut`, gaining `map_polygon` and `accepts`, with per-source state and `disagree` as today | code, zone_id, accepts, map_polygon, with **no state** |
+| gates | node_id, label, direction, accepts, map_xy, online | label, direction, accepts, map_xy |
+| features | kind, label, polygon | kind, label, polygon |
+
+- **Live state on the board** keeps arriving through the existing public WebSocket,
+  which sends codes and states. `/board` fetches the static plan once, then joins the
+  two on the slot code.
+- **Slots without a `map_polygon`**, for example ones added from the dashboard
+  (NFR-10), are returned and counted as normal. The admin UI lists them as chips, as
+  it does today.
+- **Gates without `map_xy`** are omitted from the drawing.
+- **Data minimisation (FR-9.7).** The existing public-endpoint test is extended to
+  `/api/public/lot-plan`: no plate, card, session or vehicle field may appear.
+
+### 3.6 Contract
+
+- The new response models live in `sp_schemas/api.py`: `LotMap`, `LotPlan`,
+  `LotZone`, `LotGate` and `LotFeature`, plus `BoardClass` for the availability
+  payload.
+- Every new field has a default or is required deliberately; the existing
+  response-model test enforces this.
+- `api.d.ts` is regenerated through the existing CI procedure. MQTT payloads do not
+  change, so neither the JSON Schemas nor the C# DTOs move.
+
+---
+
+## 4. Frontend
+
+### 4.1 `LotPlan` (`components/lot-plan.tsx`), shared
+
+- **Orientation.** One SVG in lot-plan metres, **north up**: SVG `x = x`, SVG
+  `y = −z`. The `viewBox` is the payload's bounds plus a margin. The entry and exit
+  plazas therefore sit at the top, M4 and M5 just above the central road, M1–M3 below
+  it, and the car rows at the bottom right.
+- **Layers, bottom to top:**
+  1. features (plazas, roads, aisles)
+  2. bays: green free, red occupied, hatched grey unknown (the existing palette)
+  3. gate markers with a lane label, such as "Vào · xe máy"
+  4. finger labels with the finger's free count (D7)
+- **Hover.** Each bay carries an SVG `<title>` with its code and state. That is the
+  hover tooltip; no custom tooltip code is needed.
+- **Props:**
+  - `plan` (geometry)
+  - `states` (code → shown state)
+  - `highlight` (codes to outline amber)
+  - `onSelect` (optional; the admin passes it, the board does not)
+- Bays with no `map_polygon` are not drawn.
+
+### 4.2 `/admin`
+
+- `LotPlan` replaces the inline `LotMap`, which draws from camera-image `polygon`
+  and cannot place seven cameras' bays on one plan (parent spec §7).
+- Data comes from `/api/v1/lot-map` under query key `["lot-map"]`. The admin
+  WebSocket's existing invalidation list gains this key, next to the existing 15 s
+  refetch.
+- These stay as they are:
+  - the Camera / Ultrasonic / Both toggle and `shownState`
+  - the amber outline for `disagree` in Both
+  - the chips for bays without a polygon
+  - `SlotSheet`, which gains the bay's class and its per-source states
+- The KPI row gains per-class free counts.
+- The Zones page (camera calibration in image coordinates) is untouched.
+
+### 4.3 `/board`, layout A
+
+- **Left:** two large counters, "XE MÁY · CÒN TRỐNG n/50" and "Ô TÔ · CÒN TRỐNG
+  n/10", from `classes`. A class with no free bay turns red and reads "HẾT CHỖ".
+- **Right:** `LotPlan`, read-only, with no codes and no interaction.
+- **Honest degradation stays exactly as it is:** stale data desaturates and shows
+  "ĐANG CẬP NHẬT · UPDATING", and unknown bays are hatched and never counted free.
+- If `/api/public/lot-plan` fails, the board still shows the counters, without the
+  plan.
+
+### 4.4 Frontend verification
+
+`tsc --noEmit`, as CI runs it. The repo has no UI test runner and 2a adds none.
+Visual verification against real data is a step in task 8.
+
+---
+
+## 5. The new mock (`platform/sim/mock_publisher.py`, rewritten)
+
+**Topology comes from the single sources; no id is typed.**
+- The mock reads nodes through `scripts.gen_nodes.load_nodes()` (from `/nodes.yaml`
+  in the image), and bays from `scripts.lot_geometry` (`ZONES`, `slots_for`): code,
+  zone, class, sonar node and sensor index.
+- The compose `mock` service gains `PYTHONPATH=/app` so those imports resolve.
+- **Startup check.** The mock compares its bay codes with `/api/public/lot-plan`. On
+  a mismatch it logs "the database is not seeded with the current lot" and retries,
+  and publishes nothing until the two agree.
+
+**Behaviour:**
+- **Arrivals and departures happen at bay level, per class.** Rates and dwell times
+  are constants chosen for a readable demo: about 60 % steady occupancy, with
+  motorbikes arriving several times as often as cars.
+- **Camera source:** one `ZoneSlots` per zone, published by that zone's node
+  (`zone-m-1` publishes zones 1 and 2). It publishes on change plus a keep-alive, as
+  today.
+- **Ultrasonic source:** one `SensorReadings` per sonar node.
+- **Kept from the old mock:** occasional source disagreement, node dropouts (a zone
+  or sonar node goes silent, so its bays go UNKNOWN), and non-vehicle obstacles.
+- **Heartbeats** for the 14 simulated nodes (4 gates, 4 zones, 6 sonar), published
+  **not retained**. Retained health messages are what the backend replays, and
+  rejects as duplicate keys, on every restart today.
+- **No gate or card events (D5).** Everything carries `sim=true`.
+- The `simulator` ACL block already permits every topic above.
+
+**The reconnect fix** (follow-ups; the 2026-09-13 outage). `main()` waits on all loop
+tasks together with the stop signal. If any task ends, whether by exception or by the
+connection dropping, it cancels the rest, resets bay reservations and reconnects
+after 5 s. A broker restart can no longer wedge the mock.
+
+The mock's image is the backend image, and the running one predates `lot_geometry.py`,
+so the cutover rebuilds it.
+
+---
+
+## 6. Task 1 in detail: freezing migration 0001
+
+- **Capture.** Build a throwaway database from the 0001-era code (commit `a721d07`)
+  and capture its tables with `pg_dump --schema-only`. Embed that DDL in 0001.
+- **Freeze the literals too.** The hypertable list and the retention days that 0001
+  reads from `app.models` today become literals in 0001, because they are 0001-era
+  facts.
+- **Unchanged:** the extension, hypertables, composite indexes, retention policies
+  and the "Default hourly" seed row.
+- **0002's inspector guards stay.** Databases created by the old 0001 already hold
+  0002's columns and still need them. On a fresh database the guards now take their
+  DDL path, which is the path plan 1 could only test through a schema clone.
+
+**Proof, live, on throwaway databases** on the compose network, as in plan 1. Task
+1 runs before `0003` exists, so it compares the two chains up to `0002`:
+1. A fresh database through the new chain (frozen 0001, then 0002) has the same
+   `pg_dump --schema-only` as a fresh database through the old chain (old 0001,
+   then 0002).
+2. A database built by `a721d07`'s own migration and seed upgrades cleanly to head.
+3. The model-drift test passes.
+
+Task 2 repeats checks 1 and 2 with `0003` in the chain, so the table it adds is
+proven on both the fresh and the upgrade path.
+
+---
+
+## 7. Task 8: cutover and acceptance
+
+**Procedure**, in this order. Every compose command uses
+`-f D:/SmartParkingLot/platform/docker-compose.yml`, and the broker is never
+recreated:
+
+1. Back up the dev database (`pg_dump -Fc`) to `D:\SmartParkingLot-backups\`.
+2. `up -d --no-deps --build backend`. The entrypoint applies `0003`.
+3. Clear the four stale retained health topics of the retired nodes (`gate-in-01`,
+   `gate-out-01`, `zone-a-node`, `sonar-a`) by publishing empty retained messages as
+   `backend` from inside the broker container.
+4. `exec backend python -m scripts.seed --reset --days 30`.
+5. `up -d --no-deps --build frontend`.
+6. `--profile sim up -d --no-deps --build --force-recreate mock`, **last**.
+
+**2a is accepted when:**
+- `/admin` draws all 60 bays with plazas, roads and the four gates. Hover shows the
+  code, a click opens the drawer, and Both outlines disagreements.
+- `/board` shows "xe máy n/50" and "ô tô n/10" beside the plan.
+- A bay change is reported by both sources within 30 s.
+- When a node drops out, exactly its bays turn UNKNOWN within 30 s and are not
+  counted free.
+- **After a broker restart, the mock reconnects by itself** and slot events resume.
+- The backend and `sp_schemas` suites pass, and so do the five contract gates
+  (JSON Schemas, C# DTOs, `gen_nodes --check`, `api.d.ts`, `tsc --noEmit`).
+- The freeze proofs in §6 hold.
+- The backend no longer logs `node_health` duplicate-key errors at startup.
+
+---
+
+## 8. Testing summary
+
+| Area | Test |
+|---|---|
+| Geometry | The gate and feature assertions of §3.1 |
+| Seed | `slots_to_retire`: retires exactly A1–B5, keeps operator-added codes, and an empty input yields an empty result |
+| Availability | Per-class counts; UNKNOWN never free; zones carry label and class |
+| Lot-map API | Payload shape, and bounds cover every drawn element (pure functions over model objects, as the repo's tests do today) |
+| Public minimisation | Extended to `/api/public/lot-plan` |
+| Migration | The drift test covers `lot_features`; the §6 proofs run live |
+| Mock | Verified live in task 8, including a broker restart |
+| Frontend | `tsc --noEmit`, plus screenshots in task 8 |
+
+---
+
+## 9. Risks
+
+| Risk | Mitigation |
+|---|---|
+| The frozen 0001 differs subtly from what `create_all` produced | A schema diff against the old chain, not inspection (§6) |
+| Cutover disrupts the live demo | Fixed order, a backup first, the broker never recreated, and the mock last |
+| Parallel sessions keep merging into `main` | 2a works on its own feature branch and integrates at the end |
+| A new public endpoint leaks data | The minimisation test covers it |
+
+---
+
+## 10. Amendments made with this document
+
+- Parent spec §9: `LotLayout` is now **generated from** `lot_geometry.py`, not "the
+  single source of every position" (D2).
+- Follow-ups doc §4: records D2.
