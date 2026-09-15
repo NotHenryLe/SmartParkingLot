@@ -7,13 +7,15 @@ lunchtime.
 """
 
 import logging
+from collections.abc import Iterable
 from datetime import datetime, timezone
 
-from sp_schemas.enums import SlotState
+from sp_schemas import topics
+from sp_schemas.api import AvailabilityClass, AvailabilityZone
+from sp_schemas.enums import SlotState, VehicleClass
 from sp_schemas.mqtt import BoardDisplay, BoardSlot, BoardZone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sp_schemas import topics
 
 from ..config import settings
 from ..core import bus
@@ -24,7 +26,7 @@ log = logging.getLogger(__name__)
 
 
 async def build_snapshot(session: AsyncSession) -> dict:
-    """Recompute the whole snapshot. Ten slots make this a trivial query; at a
+    """Recompute the whole snapshot. Sixty slots make this a trivial query; at a
     scale where it is not, it becomes a materialised view, not a running total.
     """
     rows = (
@@ -36,64 +38,76 @@ async def build_snapshot(session: AsyncSession) -> dict:
             .order_by(Slot.code)
         )
     ).all()
+    return summarise(rows, datetime.now(timezone.utc))
 
+
+def _tally() -> dict[str, int]:
+    return {"total": 0, "free": 0, "occupied": 0, "unknown": 0}
+
+
+def summarise(rows: Iterable, now: datetime) -> dict:
+    """The snapshot payload from (Slot, SlotStateRow | None, Zone) rows.
+
+    Counts are kept three ways - the whole lot, each zone, each vehicle class
+    (spec 2026-09-15 section 3.4) - under one rule: a slot that is UNKNOWN, or
+    has no state row at all, is never counted as free (doc 06 section 8.2). The
+    board would otherwise invite a driver into a space it cannot see.
+    """
+    lot = _tally()
     zones: dict[int, dict] = {}
+    classes: dict[VehicleClass, dict[str, int]] = {}
     slots: list[BoardSlot] = []
-    total = free = occupied = unknown = 0
 
     for slot, state_row, zone in rows:
         state = SlotState(state_row.state) if state_row else SlotState.UNKNOWN
-
-        bucket = zones.setdefault(
-            zone.id,
-            {"id": zone.id, "name": zone.name, "total": 0, "free": 0, "occupied": 0, "unknown": 0},
-        )
-        bucket["total"] += 1
-        total += 1
-        if state is SlotState.FREE:
-            bucket["free"] += 1
-            free += 1
-        elif state is SlotState.OCCUPIED:
-            bucket["occupied"] += 1
-            occupied += 1
-        else:
-            # An UNKNOWN slot is never counted as free (doc 06 section 8.2). The
-            # board would otherwise invite a driver into a space it cannot see.
-            bucket["unknown"] += 1
-            unknown += 1
+        key = {SlotState.FREE: "free", SlotState.OCCUPIED: "occupied"}.get(state, "unknown")
+        zone_tally = zones.setdefault(zone.id, {
+            "id": zone.id,
+            "name": zone.name,
+            "label": zone.map_label,
+            "accepts": VehicleClass(zone.accepts) if zone.accepts else None,
+            **_tally(),
+        })
+        class_tally = classes.setdefault(VehicleClass(slot.accepts), _tally())
+        for tally in (lot, zone_tally, class_tally):
+            tally["total"] += 1
+            tally[key] += 1
         slots.append(BoardSlot(code=slot.code, state=state))
-
-    now = datetime.now(timezone.utc)
 
     # updated_at is when the platform last CONFIRMED this picture, not when a
     # slot last changed. Nodes emit only on change plus a 60 s keep-alive
     # (doc 06 section 4.3), so a lot where nothing has happened for a minute is
     # working perfectly; stamping the snapshot with the last change would grey
-    # the board out for most of a quiet afternoon and teach the operator to
-    # ignore the one signal that is supposed to mean something.
-    #
-    # The snapshot is recomputed on every ingest batch and on every scheduler
-    # tick, so "now" is an honest confirmation time. A slot the platform cannot
-    # see is already reported as UNKNOWN, which is a separate and louder signal.
-    updated_at = now
-
-    # Staleness now means one thing only: this snapshot itself has stopped being
-    # refreshed, i.e. the backend or its scheduler has stopped. Recomputed on
-    # read in _is_stale, because a snapshot that was fresh when written becomes
-    # stale simply by sitting in Redis.
-    stale = False
-
-    payload = {
-        "total": total,
-        "free": free,
-        "occupied": occupied,
-        "unknown": unknown,
-        "zones": [BoardZone(**z).model_dump() for z in zones.values()],
-        "slots": [s.model_dump() for s in slots],
-        "updated_at": updated_at.isoformat(),
-        "stale": stale,
+    # the board out for most of a quiet afternoon. The snapshot is recomputed
+    # on every ingest batch and scheduler tick, so "now" is an honest
+    # confirmation time. Staleness means one thing only - this snapshot has
+    # stopped being refreshed - and is recomputed on read in _is_stale.
+    return {
+        **lot,
+        "zones": [AvailabilityZone(**z).model_dump(mode="json") for z in zones.values()],
+        "classes": [
+            AvailabilityClass(vehicle_class=vc, **classes[vc]).model_dump(mode="json")
+            for vc in VehicleClass
+            if vc in classes
+        ],
+        "slots": [s.model_dump(mode="json") for s in slots],
+        "updated_at": now.isoformat(),
+        "stale": False,
     }
-    return payload
+
+
+def board_display(payload: dict) -> BoardDisplay:
+    """The retained MQTT board topic, in its original shape.
+
+    The snapshot's per-class totals and zone labels are API-only (spec
+    2026-09-15 section 3.4). BoardDisplay forbids unknown fields, so they are
+    projected away here instead of growing an MQTT payload.
+    """
+    zone_fields = set(BoardZone.model_fields)
+    return BoardDisplay.model_validate({
+        **{key: value for key, value in payload.items() if key in BoardDisplay.model_fields},
+        "zones": [{k: v for k, v in zone.items() if k in zone_fields} for zone in payload.get("zones", [])],
+    })
 
 
 async def refresh(session: AsyncSession, *, publish_board: bool = True) -> dict:
@@ -104,7 +118,7 @@ async def refresh(session: AsyncSession, *, publish_board: bool = True) -> dict:
     await bus.publish(bus.CH_ADMIN, {"type": "availability", "data": payload})
 
     if publish_board:
-        display = BoardDisplay.model_validate(payload)
+        display = board_display(payload)
         await mqtt.publish(
             topics.board_display(settings.board_id), display, qos=1, retain=True
         )

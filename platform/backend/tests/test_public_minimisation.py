@@ -8,7 +8,7 @@ the model, or wires an authenticated router into the public path.
 
 import inspect
 
-from sp_schemas.api import PublicAvailability
+from sp_schemas.api import AvailabilityClass, AvailabilityZone, PublicAvailability
 from sp_schemas.mqtt import BoardDisplay, BoardSlot, BoardZone
 
 from app.api import public
@@ -32,7 +32,7 @@ def test_public_availability_carries_only_counts_and_states():
     leaked = _fields(PublicAvailability) & FORBIDDEN
     assert not leaked, f"public payload exposes {sorted(leaked)}"
     assert _fields(PublicAvailability) == {
-        "total", "free", "occupied", "unknown", "zones", "slots", "updated_at", "stale",
+        "total", "free", "occupied", "unknown", "zones", "classes", "slots", "updated_at", "stale",
     }
 
 
@@ -40,6 +40,10 @@ def test_nested_models_are_also_minimal():
     assert not _fields(BoardZone) & FORBIDDEN
     assert not _fields(BoardSlot) & FORBIDDEN
     assert _fields(BoardSlot) == {"code", "state"}
+    for model in (AvailabilityZone, AvailabilityClass):
+        assert not _fields(model) & FORBIDDEN, model.__name__
+    assert _fields(AvailabilityZone) == {"id", "name", "label", "accepts", "total", "free", "occupied", "unknown"}
+    assert _fields(AvailabilityClass) == {"vehicle_class", "total", "free", "occupied", "unknown"}
 
 
 def test_board_display_mqtt_payload_is_minimal_too():

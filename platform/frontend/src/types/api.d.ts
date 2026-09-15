@@ -1091,18 +1091,34 @@ export interface components {
             /** Username */
             username?: string | null;
         };
-        /** BoardSlot */
-        BoardSlot: {
-            /** Code */
-            code: string;
-            state: components["schemas"]["SlotState"];
+        /**
+         * AvailabilityClass
+         * @description One vehicle class's counts. UNKNOWN is never folded into free.
+         */
+        AvailabilityClass: {
+            /** Free */
+            free: number;
+            /** Occupied */
+            occupied: number;
+            /** Total */
+            total: number;
+            /** Unknown */
+            unknown: number;
+            vehicle_class: components["schemas"]["VehicleClass"];
         };
-        /** BoardZone */
-        BoardZone: {
+        /**
+         * AvailabilityZone
+         * @description One zone's counts on the public payload. API-only: the MQTT BoardZone
+         *     keeps its original shape (spec 2026-09-15 section 3.4).
+         */
+        AvailabilityZone: {
+            accepts?: components["schemas"]["VehicleClass"] | null;
             /** Free */
             free: number;
             /** Id */
             id: number;
+            /** Label */
+            label?: string | null;
             /** Name */
             name: string;
             /** Occupied */
@@ -1111,6 +1127,12 @@ export interface components {
             total: number;
             /** Unknown */
             unknown: number;
+        };
+        /** BoardSlot */
+        BoardSlot: {
+            /** Code */
+            code: string;
+            state: components["schemas"]["SlotState"];
         };
         /** CardCreate */
         CardCreate: {
@@ -1605,6 +1627,8 @@ export interface components {
          *     appears here, test_public_endpoint_is_data_minimised fails.
          */
         PublicAvailability: {
+            /** Classes */
+            classes?: components["schemas"]["AvailabilityClass"][];
             /** Free */
             free: number;
             /** Occupied */
@@ -1626,7 +1650,7 @@ export interface components {
              */
             updated_at: string;
             /** Zones */
-            zones: components["schemas"]["BoardZone"][];
+            zones: components["schemas"]["AvailabilityZone"][];
         };
         /** RefreshRequest */
         RefreshRequest: {

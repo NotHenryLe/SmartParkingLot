@@ -28,7 +28,7 @@ from .enums import (
     VehicleClass,
     VehicleType,
 )
-from .mqtt import BoardSlot, BoardZone, HexColor, Ratio, SlotCode
+from .mqtt import BoardSlot, HexColor, Ratio, SlotCode
 
 T = TypeVar("T")
 
@@ -103,6 +103,30 @@ class UserPatch(APIModel):
 # ---------------------------------------------------------------------------
 # Public board (no auth, data-minimised - FR-9.7)
 # ---------------------------------------------------------------------------
+class AvailabilityZone(APIModel):
+    """One zone's counts on the public payload. API-only: the MQTT BoardZone
+    keeps its original shape (spec 2026-09-15 section 3.4)."""
+
+    id: int
+    name: str
+    label: str | None = None
+    accepts: VehicleClass | None = None
+    total: int
+    free: int
+    occupied: int
+    unknown: int
+
+
+class AvailabilityClass(APIModel):
+    """One vehicle class's counts. UNKNOWN is never folded into free."""
+
+    vehicle_class: VehicleClass
+    total: int
+    free: int
+    occupied: int
+    unknown: int
+
+
 class PublicAvailability(APIModel):
     """GET /api/public/availability and WS /ws/public/availability.
 
@@ -114,7 +138,10 @@ class PublicAvailability(APIModel):
     free: int
     occupied: int
     unknown: int
-    zones: list[BoardZone]
+    zones: list[AvailabilityZone]
+    #: Defaults to empty so a snapshot cached before this field existed still
+    #: validates; the startup warm-up replaces it within seconds.
+    classes: list[AvailabilityClass] = Field(default_factory=list)
     slots: list[BoardSlot]
     updated_at: datetime
     stale: bool = False

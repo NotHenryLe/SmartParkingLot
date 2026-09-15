@@ -19,6 +19,7 @@ export type VehicleType =
 export type ColorName =
   | "white" | "black" | "silver" | "grey" | "red" | "blue"
   | "green" | "yellow" | "orange" | "brown_beige" | "other";
+export type VehicleClass = "motorbike" | "car";
 
 export interface Page<T> {
   items: T[];
@@ -30,6 +31,16 @@ export interface Page<T> {
 export interface BoardZone {
   id: number;
   name: string;
+  label: string | null;
+  accepts: VehicleClass | null;
+  total: number;
+  free: number;
+  occupied: number;
+  unknown: number;
+}
+
+export interface AvailabilityClass {
+  vehicle_class: VehicleClass;
   total: number;
   free: number;
   occupied: number;
@@ -47,6 +58,7 @@ export interface Availability {
   occupied: number;
   unknown: number;
   zones: BoardZone[];
+  classes: AvailabilityClass[];
   slots: BoardSlot[];
   updated_at: string;
   stale: boolean;
