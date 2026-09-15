@@ -5,7 +5,8 @@
 the authority for everything it already decides (site layout §2, lot map §8)
 **Builds on:** plan 1 (`docs/superpowers/plans/2026-09-10-motorbike-lot-foundation.md`,
 merged to `main`) and its follow-ups doc
-**Status:** design approved in brainstorming on 2026-09-15; implementation plan not yet written
+**Status:** design approved in brainstorming on 2026-09-15; implementation plan:
+`docs/superpowers/plans/2026-09-15-lot-map-2a.md`
 
 ---
 
@@ -49,7 +50,7 @@ Each task gets its own implementer and task review.
 | 4 | The two lot-map endpoints and their contract models, then regenerate `api.d.ts` | The UI's data |
 | 5 | The shared `LotPlan` component and `/admin` | |
 | 6 | `/board` in layout A | |
-| 7 | The new mock | Needs the seeded 60-bay topology to check itself against |
+| 7 | The new mock, and idempotent `node_health` ingestion (§5) | Needs the seeded 60-bay topology to check itself against |
 | 8 | Cutover and 2a acceptance | Live stack; needs all of the above |
 
 **In 2a but not a task of its own.** This commit amends the parent spec's §9 to
@@ -73,8 +74,8 @@ record D2, and records D2 in the follow-ups doc's §4.
 ### 3.1 Geometry, defined in `lot_geometry.py` and nowhere else
 
 **Gates.** A new `GATES` constant holds one `GateSpec(node_id, direction, accepts,
-map_xy)` per lane. Each barrier sits on the barrier line z = 29 (parent spec §2.1) at
-its lane's centre:
+label, lane_x)` per lane; its `map_xy` is derived, not typed. Each barrier sits on
+the barrier line z = 29 (parent spec §2.1) at its lane's centre:
 
 | Node | Direction | Class | Lane (x) | `map_xy` (x, z) |
 |---|---|---|---|---|
@@ -124,8 +125,8 @@ works on fresh and existing databases alike. The model/migration drift test cove
 the new table.
 
 **Gate positions** go where parent spec §8 already put them: `nodes.config`. The seed
-merges `{"map_xy": [x, z], "direction": …, "accepts": …}` into each gate node's
-`config` and leaves any other keys in place.
+merges `{"map_xy": [x, z], "direction": …, "accepts": …, "map_label": …}` into each
+gate node's `config` and leaves any other keys in place.
 
 ### 3.3 Seed changes (`scripts/seed.py`)
 
@@ -134,8 +135,8 @@ merges `{"map_xy": [x, z], "direction": …, "accepts": …}` into each gate nod
 - Merge each gate's position into its node's `config`.
 - **Fix the follow-ups' open issue §1.** Retire only the ten codes the pre-plan-1 seed
   created (`A1`–`A5`, `B1`–`B5`), not every undeclared code. The decision becomes a
-  pure function, `slots_to_retire(existing_codes)`, so it can be tested without a
-  database. An operator-added slot now survives a re-seed.
+  pure function, `slots_to_retire(existing_codes, declared_codes)`, so it can be
+  tested without a database. An operator-added slot now survives a re-seed.
 
 ### 3.4 Per-class availability (`app/services/availability.py`)
 
@@ -147,6 +148,11 @@ merges `{"map_xy": [x, z], "direction": …, "accepts": …}` into each gate nod
 
 UNKNOWN is still never counted as free (doc 06 §8.2). `PublicAvailability`, the
 public GET and the public WebSocket share this payload, so all three change together.
+
+The retained MQTT `BoardDisplay` is built from the same snapshot and does **not**
+change. It forbids unknown fields, so `refresh()` publishes a projection of the
+snapshot onto its original fields, and the public payload uses API-only zone and
+class models (amended while planning; see §11).
 
 ### 3.5 The two lot-map endpoints
 
@@ -172,9 +178,10 @@ computed from features, bays and gates.
 
 ### 3.6 Contract
 
-- The new response models live in `sp_schemas/api.py`: `LotMap`, `LotPlan`,
-  `LotZone`, `LotGate` and `LotFeature`, plus `BoardClass` for the availability
-  payload.
+- The new response models live in `sp_schemas/api.py`: `LotPlan`, `LotPlanZone`,
+  `LotPlanSlot`, `LotPlanGate`, `LotMap`, `LotMapZone`, `LotMapGate` and
+  `LotFeature`, plus `AvailabilityZone` and `AvailabilityClass` for the
+  availability payload.
 - Every new field has a default or is required deliberately; the existing
   response-model test enforces this.
 - `api.d.ts` is regenerated through the existing CI procedure. MQTT payloads do not
@@ -243,9 +250,10 @@ Visual verification against real data is a step in task 8.
   in the image), and bays from `scripts.lot_geometry` (`ZONES`, `slots_for`): code,
   zone, class, sonar node and sensor index.
 - The compose `mock` service gains `PYTHONPATH=/app` so those imports resolve.
-- **Startup check.** The mock compares its bay codes with `/api/public/lot-plan`. On
-  a mismatch it logs "the database is not seeded with the current lot" and retries,
-  and publishes nothing until the two agree.
+- **Startup check.** The mock compares its bay codes with `/api/public/lot-plan`. If
+  any simulated bay is missing, it logs "the database is not seeded with the current
+  lot" and retries, and publishes nothing until every bay exists. Extra slots, such
+  as one an operator added (NFR-10), are allowed and simply not simulated.
 
 **Behaviour:**
 - **Arrivals and departures happen at bay level, per class.** Rates and dwell times
@@ -258,15 +266,19 @@ Visual verification against real data is a step in task 8.
 - **Kept from the old mock:** occasional source disagreement, node dropouts (a zone
   or sonar node goes silent, so its bays go UNKNOWN), and non-vehicle obstacles.
 - **Heartbeats** for the 14 simulated nodes (4 gates, 4 zones, 6 sonar), published
-  **not retained**. Retained health messages are what the backend replays, and
-  rejects as duplicate keys, on every restart today.
+  **retained**, as the MQTT contract specifies for real nodes. The broker replays
+  retained health to the backend on every restart, which today makes the
+  `node_health` insert fail on a duplicate key. That is fixed in ingestion rather
+  than in the mock: the insert becomes idempotent (`ON CONFLICT DO NOTHING`), so
+  real nodes get the fix too (amended while planning; see §11).
 - **No gate or card events (D5).** Everything carries `sim=true`.
 - The `simulator` ACL block already permits every topic above.
 
 **The reconnect fix** (follow-ups; the 2026-09-13 outage). `main()` waits on all loop
 tasks together with the stop signal. If any task ends, whether by exception or by the
-connection dropping, it cancels the rest, resets bay reservations and reconnects
-after 5 s. A broker restart can no longer wedge the mock.
+connection dropping, it cancels the rest and reconnects after 5 s. A vehicle
+occupies its bay the moment it arrives, so no in-flight journey or reservation can
+leak across a reconnect. A broker restart can no longer wedge the mock.
 
 The mock's image is the backend image, and the running one predates `lot_geometry.py`,
 so the cutover rebuilds it.
@@ -276,7 +288,8 @@ so the cutover rebuilds it.
 ## 6. Task 1 in detail: freezing migration 0001
 
 - **Capture.** Build a throwaway database from the 0001-era code (commit `a721d07`)
-  and capture its tables with `pg_dump --schema-only`. Embed that DDL in 0001.
+  and capture its tables with `pg_dump --schema-only`. 0001 executes that DDL from
+  a sibling file, `0001_initial_schema.sql`.
 - **Freeze the literals too.** The hypertable list and the retention days that 0001
   reads from `app.models` today become literals in 0001, because they are 0001-era
   facts.
@@ -303,24 +316,31 @@ proven on both the fresh and the upgrade path.
 
 **Procedure**, in this order. Every compose command uses
 `-f D:/SmartParkingLot/platform/docker-compose.yml`, and the broker is never
-recreated:
+recreated. Until 2a is merged, a second compose file, kept outside the repo, points
+the backend, frontend and mock builds and the mock's `sim` mount at the 2a worktree.
+The live stack then runs 2a's code while `.env` stays in the main checkout:
 
 1. Back up the dev database (`pg_dump -Fc`) to `D:\SmartParkingLot-backups\`.
-2. `up -d --no-deps --build backend`. The entrypoint applies `0003`.
+2. Stop the old mock (`--profile sim stop mock`). Otherwise its heartbeats for the
+   retired node ids auto-register those nodes again in the reset database
+   (amended while planning; see §11).
 3. Clear the four stale retained health topics of the retired nodes (`gate-in-01`,
    `gate-out-01`, `zone-a-node`, `sonar-a`) by publishing empty retained messages as
    `backend` from inside the broker container.
-4. `exec backend python -m scripts.seed --reset --days 30`.
-5. `up -d --no-deps --build frontend`.
-6. `--profile sim up -d --no-deps --build --force-recreate mock`, **last**.
+4. `up -d --no-deps --build backend`. The entrypoint applies `0003`.
+5. `exec backend python -m scripts.seed --reset --days 30`.
+6. `up -d --no-deps --build frontend`.
+7. `--profile sim up -d --no-deps --build --force-recreate mock`, **last**.
 
 **2a is accepted when:**
 - `/admin` draws all 60 bays with plazas, roads and the four gates. Hover shows the
   code, a click opens the drawer, and Both outlines disagreements.
 - `/board` shows "xe máy n/50" and "ô tô n/10" beside the plan.
 - A bay change is reported by both sources within 30 s.
-- When a node drops out, exactly its bays turn UNKNOWN within 30 s and are not
-  counted free.
+- When a node drops out, exactly its bays lose that node's source (UNKNOWN in that
+  source's view) within 30 s. Their shown state falls back to the other source while
+  it is fresh (doc 01 §7); a bay with no fresh source is UNKNOWN and never counted
+  free.
 - **After a broker restart, the mock reconnects by itself** and slot events resume.
 - The backend and `sp_schemas` suites pass, and so do the five contract gates
   (JSON Schemas, C# DTOs, `gen_nodes --check`, `api.d.ts`, `tsc --noEmit`).
@@ -339,7 +359,8 @@ recreated:
 | Lot-map API | Payload shape, and bounds cover every drawn element (pure functions over model objects, as the repo's tests do today) |
 | Public minimisation | Extended to `/api/public/lot-plan` |
 | Migration | The drift test covers `lot_features`; the §6 proofs run live |
-| Mock | Verified live in task 8, including a broker restart |
+| Mock | Topology and the task supervisor as pure tests; live in task 8, including a broker restart |
+| Heartbeat ingestion | A replayed retained heartbeat compiles to `ON CONFLICT DO NOTHING` |
 | Frontend | `tsc --noEmit`, plus screenshots in task 8 |
 
 ---
@@ -350,7 +371,7 @@ recreated:
 |---|---|
 | The frozen 0001 differs subtly from what `create_all` produced | A schema diff against the old chain, not inspection (§6) |
 | Cutover disrupts the live demo | Fixed order, a backup first, the broker never recreated, and the mock last |
-| Parallel sessions keep merging into `main` | 2a works on its own feature branch and integrates at the end |
+| Parallel sessions keep merging into `main` | 2a works on its own feature branch, in its own worktree, and integrates at the end. The cutover builds from that worktree (§7) |
 | A new public endpoint leaks data | The minimisation test covers it |
 
 ---
@@ -360,3 +381,38 @@ recreated:
 - Parent spec §9: `LotLayout` is now **generated from** `lot_geometry.py`, not "the
   single source of every position" (D2).
 - Follow-ups doc §4: records D2.
+
+---
+
+## 11. Amendments made while planning (2026-09-15)
+
+Reading the code for the implementation plan
+(`docs/superpowers/plans/2026-09-15-lot-map-2a.md`) turned up these corrections.
+The sections above already carry them.
+
+- **§3.1, §3.2.** `GateSpec` carries the lane's x extent and a display label.
+  `map_xy` is derived as the lane's centre on z = 29, and the seed also writes the
+  label into the gate's `config` as `map_label`.
+- **§3.3.** `slots_to_retire(existing_codes, declared_codes)` also takes the
+  declared codes, so a code `lot_geometry` declares is never retired.
+- **§3.4.** `BoardZone` is an MQTT model inside `BoardDisplay`, which forbids unknown
+  fields. The public payload therefore uses API-only `AvailabilityZone` and
+  `AvailabilityClass` models, and `refresh()` publishes a projection of the snapshot
+  onto `BoardDisplay`, which keeps its shape.
+- **§5.** Heartbeats stay retained, as the MQTT contract specifies for real nodes.
+  The duplicate-key errors are fixed in ingestion instead
+  (`ON CONFLICT DO NOTHING`).
+- **§5.** The startup check waits until every simulated bay exists, and allows extra
+  slots an operator added (NFR-10). An exact match would stop the mock for good
+  after one dashboard edit. The new mock has no reservations to reset on reconnect.
+- **§6.** The frozen DDL lives beside 0001 in `0001_initial_schema.sql` rather than
+  inside the Python file.
+- **§7.** The old mock is stopped before the reset. Otherwise its heartbeats would
+  auto-register the retired nodes again.
+- **§7.** A dropped node takes only its own source to UNKNOWN. The shown state falls
+  back to the other source while that one is fresh (doc 01 §7,
+  `slot_state.recompute_canonical`), so the acceptance check reads the per-source
+  state.
+- **§7, §9.** 2a runs in its own worktree, so the cutover builds the backend,
+  frontend and mock from it through a second compose file, and acceptance runs on
+  the live stack before the merge.
