@@ -15,10 +15,10 @@ call regardless of how a line wraps or is reformatted, whereas a regex would
 need separate tuning for each formatting variation and could silently miss a
 reformatted line.
 
-Migration 0001 is different: its ``upgrade()`` creates every table with one
-``SQLModel.metadata.create_all(connection)`` call, so it names no column in
-its own source - there is nothing there for a parser to find, and its actual
-contribution can only be observed by running it against a database.
+Migration 0001 was frozen in plan 2a: its tables come from
+0001_initial_schema.sql, captured from the models of commit a721d07, and the
+tests at the end of this file parse that DDL. PRE_EXISTING_COLUMNS_BY_TABLE
+predates the freeze; it is kept because the parsed DDL must agree with it.
 
 That means "every column is in 0001 or 0002" cannot be verified end-to-end by
 source inspection alone. An earlier version of this test worked around that
@@ -50,6 +50,7 @@ For each table this task touches, the test checks:
 import ast
 import importlib.util
 import inspect
+import re
 from pathlib import Path
 
 import pytest
@@ -60,6 +61,44 @@ from app import models  # noqa: F401  - registers every table on SQLModel.metada
 MIGRATION_0002_PATH = (
     Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0002_motorbike_lot.py"
 )
+
+MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "alembic" / "versions"
+MIGRATION_0001_PATH = MIGRATIONS_DIR / "0001_initial.py"
+SCHEMA_0001_SQL = MIGRATIONS_DIR / "0001_initial_schema.sql"
+
+#: The sixteen tables migration 0001 creates: the dev database's own table list
+#: (2026-09-14 backup), minus alembic_version, which Alembic creates itself.
+TABLES_0001 = {
+    "alerts", "audit_log", "cards", "detections", "fee_policy", "gate_status",
+    "node_health", "nodes", "sensor_readings", "sessions", "slot_events",
+    "slot_state", "slots", "users", "vehicles", "zones",
+}
+
+_CREATE_TABLE = re.compile(r"^CREATE TABLE public\.(\w+) \((.*?)\n\);", re.MULTILINE | re.DOTALL)
+
+
+def _columns_created_by_0001() -> dict[str, set[str]]:
+    """{table: columns} parsed from the frozen DDL. pg_dump writes one column
+    per line inside CREATE TABLE and every constraint as a separate ALTER TABLE,
+    so the first word of each line in the parenthesised body is a column name."""
+    sql = SCHEMA_0001_SQL.read_text(encoding="utf-8")
+    tables: dict[str, set[str]] = {}
+    for name, body in _CREATE_TABLE.findall(sql):
+        columns = set()
+        for line in body.splitlines():
+            line = line.strip().rstrip(",")
+            if not line or line.upper().startswith(("CONSTRAINT", "PRIMARY KEY", "UNIQUE", "CHECK", "FOREIGN KEY")):
+                continue
+            columns.add(line.split()[0].strip('"'))
+        tables[name] = columns
+    return tables
+
+
+def _load_migration_0001():
+    spec = importlib.util.spec_from_file_location("spl_migration_0001", MIGRATION_0001_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 #: Copied from task 4's brief ("Interfaces: Produces:"): the columns migration
 #: 0002 must add, and the model must declare, for each table it touches. Task
@@ -403,3 +442,64 @@ def test_downgrade_never_calls_op_drop_methods_directly():
         "creating the thing. Unguarded call(s) found:\n"
         + "\n".join(offenders)
     )
+
+
+# ---------------------------------------------------------------------------
+# Plan 2a task 1: migration 0001 is frozen. It no longer builds tables from the
+# live models, so its columns can now be read from its own DDL, and every model
+# table can be accounted for - not only the six tables task 4 of plan 1 pinned.
+# ---------------------------------------------------------------------------
+
+
+def test_migration_0001_does_not_depend_on_the_live_models():
+    tree = ast.parse(MIGRATION_0001_PATH.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            assert node.module != "app.models", "0001 must not import app.models"
+            assert not (node.module == "app" and any(a.name == "models" for a in node.names)), (
+                "0001 must not import app.models - its schema is frozen DDL"
+            )
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            assert node.func.attr != "create_all", "0001 must not call create_all()"
+
+
+def test_frozen_0001_creates_exactly_the_0001_era_tables():
+    assert set(_columns_created_by_0001()) == TABLES_0001
+
+
+def test_frozen_0001_agrees_with_the_pinned_pre_plan_1_columns():
+    """PRE_EXISTING_COLUMNS_BY_TABLE was pinned by hand in plan 1; the capture
+    must reproduce it exactly, which cross-checks both."""
+    parsed = _columns_created_by_0001()
+    for table, columns in PRE_EXISTING_COLUMNS_BY_TABLE.items():
+        assert parsed[table] == columns, table
+
+
+def test_frozen_0001_sql_splits_into_statements():
+    module = _load_migration_0001()
+    sql = SCHEMA_0001_SQL.read_text(encoding="utf-8")
+    statements = module._statements(sql)
+    assert statements and all(s.rstrip().endswith(";") for s in statements)
+    assert sum(s.startswith("CREATE TABLE") for s in statements) == len(TABLES_0001)
+    assert set(module._tables(sql)) == TABLES_0001
+    assert "%" not in sql, "exec_driver_sql would treat % as a placeholder"
+
+
+def _all_created_columns() -> dict[str, set[str]]:
+    created: dict[str, set[str]] = {}
+    for source in (_columns_created_by_0001(), _added_columns_by_table()):
+        for table, columns in source.items():
+            created.setdefault(table, set()).update(columns)
+    return created
+
+
+def test_every_model_column_is_created_by_a_migration():
+    created = _all_created_columns()
+    for table_name, table in SQLModel.metadata.tables.items():
+        model_columns = set(table.columns.keys())
+        assert table_name in created, f"no migration creates table {table_name}"
+        assert model_columns == created[table_name], (
+            f"{table_name}: on the model but created by no migration: "
+            f"{sorted(model_columns - created[table_name])}; created but not on the model: "
+            f"{sorted(created[table_name] - model_columns)}"
+        )
