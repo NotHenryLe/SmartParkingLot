@@ -66,6 +66,25 @@ MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "alembic" / "versions"
 MIGRATION_0001_PATH = MIGRATIONS_DIR / "0001_initial.py"
 SCHEMA_0001_SQL = MIGRATIONS_DIR / "0001_initial_schema.sql"
 
+#: Migrations after the freeze create tables with plain op.create_table().
+LATER_CREATE_TABLE_MIGRATIONS = [MIGRATIONS_DIR / "0003_lot_features.py"]
+
+
+def _columns_created_by_create_table(path: Path) -> dict[str, set[str]]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    upgrade = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "upgrade")
+    created: dict[str, set[str]] = {}
+    for node in ast.walk(upgrade):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "create_table":
+            columns = {
+                arg.args[0].value
+                for arg in node.args[1:]
+                if isinstance(arg, ast.Call) and isinstance(arg.func, ast.Attribute) and arg.func.attr == "Column"
+            }
+            created[node.args[0].value] = columns
+    return created
+
+
 #: The sixteen tables migration 0001 creates: the dev database's own table list
 #: (2026-09-14 backup), minus alembic_version, which Alembic creates itself.
 TABLES_0001 = {
@@ -487,7 +506,9 @@ def test_frozen_0001_sql_splits_into_statements():
 
 def _all_created_columns() -> dict[str, set[str]]:
     created: dict[str, set[str]] = {}
-    for source in (_columns_created_by_0001(), _added_columns_by_table()):
+    sources = [_columns_created_by_0001(), _added_columns_by_table()]
+    sources += [_columns_created_by_create_table(path) for path in LATER_CREATE_TABLE_MIGRATIONS]
+    for source in sources:
         for table, columns in source.items():
             created.setdefault(table, set()).update(columns)
     return created

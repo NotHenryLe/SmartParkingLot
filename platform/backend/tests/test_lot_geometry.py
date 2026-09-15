@@ -204,3 +204,91 @@ def test_seed_car_gate_ids_exist_in_nodes_yaml():
     known = {node.id for node in load_nodes()}
     assert CAR_ENTRY_GATE in known, CAR_ENTRY_GATE
     assert CAR_EXIT_GATE in known, CAR_EXIT_GATE
+
+
+# ---------------------------------------------------------------------------
+# Plan 2a: gates and circulation (spec 2026-09-15 section 3.1). Every expected
+# number below is copied from parent spec section 2.1, not from lot_geometry.
+# ---------------------------------------------------------------------------
+from scripts.lot_geometry import BARRIER_Z, FEATURES, GATES, site_bounds  # noqa: E402
+from sp_schemas import Direction, LotFeatureKind  # noqa: E402
+
+SPEC_LANES = {
+    "gate-moto-in": (-11.0, -6.0),
+    "gate-car-in": (-6.0, 0.0),
+    "gate-car-out": (42.0, 47.0),
+    "gate-moto-out": (47.0, 53.0),
+}
+
+
+def _extent(polygon):
+    xs = [p[0] for p in polygon]
+    zs = [p[1] for p in polygon]
+    return (min(xs), max(xs), min(zs), max(zs))
+
+
+def test_one_gate_per_gate_node():
+    from scripts.gen_nodes import load_nodes
+
+    gate_nodes = {node.id for node in load_nodes() if node.kind == "gate"}
+    assert {gate.node_id for gate in GATES} == gate_nodes
+    assert len(GATES) == 4
+
+
+def test_gate_lanes_match_the_spec():
+    assert {gate.node_id: gate.lane_x for gate in GATES} == SPEC_LANES
+
+
+@pytest.mark.parametrize("gate", GATES, ids=lambda g: g.node_id)
+def test_gate_sits_on_the_barrier_line_inside_its_lane(gate):
+    x, z = gate.map_xy
+    assert z == BARRIER_Z == 29.0
+    assert gate.lane_x[0] < x < gate.lane_x[1]
+
+
+@pytest.mark.parametrize("gate", GATES, ids=lambda g: g.node_id)
+def test_gate_direction_and_class_follow_its_node_id(gate):
+    assert gate.direction is (Direction.ENTRY if gate.node_id.endswith("-in") else Direction.EXIT)
+    assert gate.accepts is (VehicleClass.MOTORBIKE if "-moto-" in gate.node_id else VehicleClass.CAR)
+
+
+def test_fixed_circulation_matches_spec_section_2_1():
+    fixed = {f.label: _extent(f.polygon) for f in FEATURES if f.kind is not LotFeatureKind.AISLE}
+    assert fixed == {
+        "Entry plaza": (-11.0, 0.0, 26.0, 32.0),
+        "Exit plaza": (42.0, 53.0, 26.0, 32.0),
+        "Shared entry road": (-6.0, 0.0, 6.0, 26.0),
+        "Central road": (-6.0, 42.0, 0.0, 6.0),
+        "Shared exit road": (42.0, 48.0, 6.0, 26.0),
+    }
+
+
+def test_every_finger_has_one_aisle_of_the_moto_aisle_width():
+    aisles = {f.label: _extent(f.polygon) for f in FEATURES if f.kind is LotFeatureKind.AISLE}
+    for zone in ZONES:
+        if zone.accepts is not VehicleClass.MOTORBIKE:
+            continue
+        x0, x1, z0, z1 = aisles[f"{zone.map_label} aisle"]
+        assert round(x1 - x0, 3) == 2.5 and round(z1 - z0, 3) == 5.0, zone.map_label
+
+
+def test_car_aisle_is_six_metres_between_the_rows():
+    aisles = {f.label: _extent(f.polygon) for f in FEATURES if f.kind is LotFeatureKind.AISLE}
+    assert aisles["Car aisle"] == (31.0, 37.0, -12.5, 0.0)
+
+
+def test_eleven_features_in_draw_order():
+    kinds = [f.kind for f in FEATURES]
+    assert len(FEATURES) == 11
+    assert kinds == sorted(kinds, key=[LotFeatureKind.PLAZA, LotFeatureKind.ROAD, LotFeatureKind.AISLE].index)
+
+
+def test_every_coordinate_is_rounded_to_three_places():
+    values = [v for s in ALL for p in s.map_polygon for v in p]
+    values += [v for f in FEATURES for p in f.polygon for v in p]
+    values += [v for g in GATES for v in g.map_xy]
+    assert all(round(v, 3) == v for v in values)
+
+
+def test_site_is_64_by_44_5_metres():
+    assert site_bounds() == (-11.0, -12.5, 53.0, 32.0)

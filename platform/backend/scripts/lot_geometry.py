@@ -14,7 +14,7 @@ must run the whole seed to check one polygon is a test nobody runs.
 
 from dataclasses import dataclass
 
-from sp_schemas import VehicleClass
+from sp_schemas import Direction, LotFeatureKind, VehicleClass
 
 MOTO_BAY_WIDTH = 1.0     # along the row
 MOTO_BAY_DEPTH = 2.2     # away from the aisle
@@ -22,6 +22,21 @@ MOTO_AISLE = 2.5
 CAR_BAY_WIDTH = 2.5
 CAR_BAY_DEPTH = 5.0
 CAR_Z0 = -12.5
+#: Both plazas' barrier line (spec section 2.1).
+BARRIER_Z = 29.0
+#: Every coordinate this module emits is rounded here, at the source, so no
+#: consumer ever sees float noise such as 10.600000000000001.
+ROUND_DP = 3
+
+
+def _r(value: float) -> float:
+    return round(value, ROUND_DP)
+
+
+def _rect(x0: float, x1: float, z0: float, z1: float) -> list[list[float]]:
+    """Four [x, z] corners, counter-clockwise from (x0, z0): the order every bay
+    polygon has always used."""
+    return [[_r(x0), _r(z0)], [_r(x1), _r(z0)], [_r(x1), _r(z1)], [_r(x0), _r(z1)]]
 
 
 @dataclass(frozen=True)
@@ -75,12 +90,7 @@ def _motorbike_finger(zone: ZoneSpec) -> list[SlotSpec]:
                 code=f"{zone.map_label}-{index + 1:02d}",
                 sonar_node_id=zone.sonar_node_id,
                 sonar_index=index,
-                map_polygon=[
-                    [row_x, z],
-                    [row_x + MOTO_BAY_DEPTH, z],
-                    [row_x + MOTO_BAY_DEPTH, z + MOTO_BAY_WIDTH],
-                    [row_x, z + MOTO_BAY_WIDTH],
-                ],
+                map_polygon=_rect(row_x, row_x + MOTO_BAY_DEPTH, z, z + MOTO_BAY_WIDTH),
             )
         )
     return slots
@@ -98,12 +108,84 @@ def _car_row(zone: ZoneSpec) -> list[SlotSpec]:
                 code=f"{zone.map_label}-{index + 1}",
                 sonar_node_id=zone.sonar_node_id,
                 sonar_index=offset + index,
-                map_polygon=[
-                    [x0, z],
-                    [x0 + CAR_BAY_DEPTH, z],
-                    [x0 + CAR_BAY_DEPTH, z + CAR_BAY_WIDTH],
-                    [x0, z + CAR_BAY_WIDTH],
-                ],
+                map_polygon=_rect(x0, x0 + CAR_BAY_DEPTH, z, z + CAR_BAY_WIDTH),
             )
         )
     return slots
+
+
+# ---------------------------------------------------------------------------
+# Gates and circulation - spec 2026-09-15 section 3.1. The seed copies these
+# into the database (nodes.config and lot_features); the web never reads this
+# module directly, and Unity's LotLayout will be generated from it (plan 3).
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class GateSpec:
+    node_id: str
+    direction: Direction
+    accepts: VehicleClass
+    #: Shown on the lot plan beside the barrier.
+    label: str
+    #: The lane's x extent on the plaza (spec section 2.1).
+    lane_x: tuple[float, float]
+
+    @property
+    def map_xy(self) -> list[float]:
+        """The barrier, at the middle of its lane on the barrier line."""
+        return [_r((self.lane_x[0] + self.lane_x[1]) / 2), BARRIER_Z]
+
+
+GATES: list[GateSpec] = [
+    GateSpec("gate-moto-in", Direction.ENTRY, VehicleClass.MOTORBIKE, "Vào · xe máy", (-11.0, -6.0)),
+    GateSpec("gate-car-in", Direction.ENTRY, VehicleClass.CAR, "Vào · ô tô", (-6.0, 0.0)),
+    GateSpec("gate-car-out", Direction.EXIT, VehicleClass.CAR, "Ra · ô tô", (42.0, 47.0)),
+    GateSpec("gate-moto-out", Direction.EXIT, VehicleClass.MOTORBIKE, "Ra · xe máy", (47.0, 53.0)),
+]
+
+
+@dataclass(frozen=True)
+class FeatureSpec:
+    kind: LotFeatureKind
+    label: str
+    polygon: list[list[float]]
+
+
+def _features() -> list[FeatureSpec]:
+    """Plazas, then roads, then aisles: the order they are drawn in. The aisles
+    are derived from ZONES and the bay constants rather than typed."""
+    fixed = [
+        FeatureSpec(LotFeatureKind.PLAZA, "Entry plaza", _rect(-11.0, 0.0, 26.0, 32.0)),
+        FeatureSpec(LotFeatureKind.PLAZA, "Exit plaza", _rect(42.0, 53.0, 26.0, 32.0)),
+        FeatureSpec(LotFeatureKind.ROAD, "Shared entry road", _rect(-6.0, 0.0, 6.0, 26.0)),
+        FeatureSpec(LotFeatureKind.ROAD, "Central road", _rect(-6.0, 42.0, 0.0, 6.0)),
+        FeatureSpec(LotFeatureKind.ROAD, "Shared exit road", _rect(42.0, 48.0, 6.0, 26.0)),
+    ]
+    aisles = []
+    for zone in ZONES:
+        if zone.accepts is VehicleClass.MOTORBIKE:
+            x0, z0 = zone.origin
+            aisles.append(FeatureSpec(
+                LotFeatureKind.AISLE, f"{zone.map_label} aisle",
+                _rect(x0 + MOTO_BAY_DEPTH, x0 + MOTO_BAY_DEPTH + MOTO_AISLE, z0, z0 + 5 * MOTO_BAY_WIDTH),
+            ))
+    west_row_x, east_row_x = sorted(z.origin[0] for z in ZONES if z.accepts is VehicleClass.CAR)
+    aisles.append(FeatureSpec(
+        LotFeatureKind.AISLE, "Car aisle",
+        _rect(west_row_x + CAR_BAY_DEPTH, east_row_x, CAR_Z0, CAR_Z0 + 5 * CAR_BAY_WIDTH),
+    ))
+    return fixed + aisles
+
+
+FEATURES: list[FeatureSpec] = _features()
+
+
+def site_bounds() -> tuple[float, float, float, float]:
+    """(min_x, min_z, max_x, max_z) over every bay, feature and gate."""
+    points = [p for zone in ZONES for slot in slots_for(zone) for p in slot.map_polygon]
+    points += [p for feature in FEATURES for p in feature.polygon]
+    points += [gate.map_xy for gate in GATES]
+    xs = [p[0] for p in points]
+    zs = [p[1] for p in points]
+    return (min(xs), min(zs), max(xs), max(zs))

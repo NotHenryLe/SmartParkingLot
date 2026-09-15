@@ -21,6 +21,7 @@ import argparse
 import math
 import random
 import sys
+from collections.abc import Iterable
 from datetime import datetime, time, timedelta, timezone
 
 from sqlalchemy import create_engine, delete, insert, select, text
@@ -32,6 +33,7 @@ from app.models import (
     Card,
     Detection,
     FeePolicy,
+    LotFeature,
     Node,
     NodeHealthRow,
     ParkingSession,
@@ -45,7 +47,7 @@ from app.models import (
 )
 from app.services.fee import compute_fee
 from scripts.gen_nodes import load_nodes
-from scripts.lot_geometry import ZONES, slots_for
+from scripts.lot_geometry import FEATURES, GATES, ZONES, slots_for
 from sp_schemas import FeeMode, NightBasis, NodeKind, PrimarySource, VehicleClass
 from sp_schemas.ids import uuid7
 from sp_schemas.plate import format_plate
@@ -80,6 +82,17 @@ SERIES = list("ABCDEFGHKLMNPSTVXZ")
 CAR_CAMERA_NODE_ID = next(z.node_id for z in ZONES if z.accepts is VehicleClass.CAR)
 CAR_ENTRY_GATE = "gate-car-in"
 CAR_EXIT_GATE = "gate-car-out"
+
+#: The ten slots the pre-plan-1 seed created (two rows of five). A re-seed
+#: retires these and nothing else: a slot an operator added in the dashboard
+#: (NFR-10) is not the seed's to retire (follow-ups section 1).
+RETIRED_SLOT_CODES = frozenset(f"{row}{n}" for row in "AB" for n in range(1, 6))
+
+
+def slots_to_retire(existing_codes: Iterable[str], declared_codes: set[str]) -> set[str]:
+    """The existing codes a re-seed deactivates: old-seed codes that
+    lot_geometry does not (again) declare."""
+    return {code for code in existing_codes if code in RETIRED_SLOT_CODES and code not in declared_codes}
 
 
 def weighted(options):
@@ -121,6 +134,7 @@ def reset(session: Session) -> None:
     session.execute(delete(Zone))
     session.execute(delete(Vehicle))
     session.execute(delete(Card))
+    session.execute(delete(LotFeature))
     session.execute(delete(Node))
     session.commit()
     print("existing data cleared")
@@ -139,11 +153,12 @@ def seed_lot(session: Session) -> None:
         counting the old 70-slot topology, and health._slots_fed_by keeps
         watching the retired zone-a-node instead of zone-m-1/zone-m-2 for
         FR-5.7's offline sweep (review finding I5).
-      - Any Slot whose code lot_geometry no longer declares (e.g. an old
-        seed's A1-B5) is deactivated (`is_active = False`), never deleted:
-        sessions and slot_events reference slots by id, and every consumer
-        of slot state already honours Slot.is_active (availability.py,
-        stats.py, health.py, config_push.py).
+      - The slots the pre-plan-1 seed created (A1-A5, B1-B5, RETIRED_SLOT_CODES)
+        are deactivated (`is_active = False`), never deleted: sessions and
+        slot_events reference slots by id, and every consumer of slot state
+        honours Slot.is_active. Any other slot lot_geometry does not declare -
+        for example one an operator added in the dashboard (NFR-10) - is left
+        alone.
       - Retired Node rows (e.g. zone-a-node itself) are left alone - Node has
         no is_active column, and adding one is out of scope here. Once the
         zone rewiring above runs, nothing in the current topology points at
@@ -187,13 +202,12 @@ def seed_lot(session: Session) -> None:
             slot.primary_source = PrimarySource.CAMERA
     session.flush()
 
-    # Retire (never delete) any slot lot_geometry no longer declares - see
-    # the docstring above.
-    stale_slots = session.execute(
-        select(Slot).where(~Slot.code.in_(expected_slot_codes))
-    ).scalars().all()
-    for slot in stale_slots:
-        slot.is_active = False
+    # Retire (never delete) the pre-plan-1 seed's slots - see the docstring.
+    existing_codes = session.execute(select(Slot.code)).scalars().all()
+    retire = slots_to_retire(existing_codes, expected_slot_codes)
+    if retire:
+        for slot in session.execute(select(Slot).where(Slot.code.in_(retire))).scalars():
+            slot.is_active = False
     session.flush()
 
     # zones.id is SERIAL, but the loop above pins explicit ids (1-7, matching
@@ -210,6 +224,31 @@ def seed_lot(session: Session) -> None:
             "(SELECT MAX(id) FROM zones))"
         )
     )
+
+
+def seed_site(session: Session) -> None:
+    """Gate positions and circulation for the lot plan (spec 2026-09-15
+    section 3.3). Every position comes from lot_geometry; the lot-map endpoints
+    read these rows and never lot_geometry itself (D3).
+
+    lot_features is static, so it is rewritten whole on every run. A gate's
+    position is merged into its node's config, keeping any other keys.
+    """
+    session.execute(delete(LotFeature))
+    for feature in FEATURES:
+        session.add(LotFeature(kind=feature.kind, label=feature.label, polygon=feature.polygon))
+    for gate in GATES:
+        node = session.get(Node, gate.node_id)
+        if node is None:
+            raise RuntimeError(f"{gate.node_id} is in lot_geometry.GATES but not in nodes - run seed_lot() first")
+        node.config = {
+            **(node.config or {}),
+            "map_xy": gate.map_xy,
+            "direction": gate.direction.value,
+            "accepts": gate.accepts.value,
+            "map_label": gate.label,
+        }
+    session.flush()
 
 
 def seed_fee_policies(session: Session) -> None:
@@ -607,6 +646,7 @@ def main() -> int:
         if args.reset:
             reset(session)
         seed_lot(session)
+        seed_site(session)
         seed_fee_policies(session)
         session.commit()
         slots = ensure_topology(session)

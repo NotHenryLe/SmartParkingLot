@@ -12,6 +12,7 @@ from sp_schemas.enums import (
     ColorName,
     FeeMode,
     LinkConfidence,
+    LotFeatureKind,
     NightBasis,
     NodeKind,
     PrimarySource,
@@ -110,6 +111,23 @@ class Slot(SQLModel, table=True):
     )
     is_active: bool = Field(default=True, sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.true()))
     created_at: datetime = Field(default_factory=utcnow, sa_column=sa.Column(TZDateTime, nullable=False))
+
+
+class LotFeature(SQLModel, table=True):
+    """A non-parking area of the lot plan: a plaza, a road or an aisle.
+
+    Written by scripts/seed.py from scripts/lot_geometry.py, read by the
+    lot-map endpoints (spec 2026-09-15 section 3.2). Static: the seed rewrites
+    every row on each run.
+    """
+
+    __tablename__ = "lot_features"
+
+    id: int | None = Field(default=None, primary_key=True)
+    kind: LotFeatureKind = Field(sa_column=sa.Column(enum_column(LotFeatureKind), nullable=False))
+    label: str | None = Field(default=None, sa_column=sa.Column(sa.String(64)))
+    #: [[x, z], ...] in METRES on the lot plan, like Slot.map_polygon.
+    polygon: list = Field(sa_column=sa.Column(JSONB, nullable=False))
 
 
 class SlotStateRow(SQLModel, table=True):

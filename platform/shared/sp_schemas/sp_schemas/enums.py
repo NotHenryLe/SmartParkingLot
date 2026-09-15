@@ -156,6 +156,14 @@ class Direction(StrEnum):
     EXIT = "exit"
 
 
+class LotFeatureKind(StrEnum):
+    """A non-parking area drawn on the lot plan (spec 2026-09-15 section 3.1)."""
+
+    PLAZA = "plaza"
+    ROAD = "road"
+    AISLE = "aisle"
+
+
 class PlateLineType(StrEnum):
     SINGLE = "single"
     DOUBLE = "double"
