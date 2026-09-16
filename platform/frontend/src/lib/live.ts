@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { API_URL, WS_URL, tokens } from "./api";
-import type { Availability, LiveEvent } from "./types";
+import type { Availability, LiveEvent, LotPlan } from "./types";
 
 const MAX_BACKOFF_MS = 15_000;
 const POLL_MS = 10_000;
@@ -95,6 +95,42 @@ export function useAvailability(): {
   }, [poll]);
 
   return { data, connection };
+}
+
+/**
+ * The public lot plan: static geometry, fetched once and retried every 30 s
+ * until it loads. No auth, like useAvailability. The board's counters work
+ * without it, so a failure only hides the plan.
+ */
+export function useLotPlan(): LotPlan | null {
+  const [plan, setPlan] = useState<LotPlan | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
+      try {
+        const response = await fetch(`${API_URL}/api/public/lot-plan`, { cache: "no-store" });
+        if (response.ok) {
+          const body = (await response.json()) as LotPlan;
+          if (!cancelled) setPlan(body);
+          return;
+        }
+      } catch {
+        // Retried below.
+      }
+      if (!cancelled) retry = setTimeout(load, 30_000);
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+      clearTimeout(retry);
+    };
+  }, []);
+
+  return plan;
 }
 
 /** The authenticated admin event stream. */
