@@ -126,6 +126,9 @@ services:
       MQTT_PORT: 1883
       MQTT_USERNAME: simulator
       MQTT_PASSWORD: ${MQTT_PASSWORD_SIMULATOR}
+      # The mock reads nodes.yaml and lot_geometry.py through the backend's
+      # scripts package (spec 2026-09-15 section 5).
+      PYTHONPATH: /app
     depends_on:
       mosquitto:
         condition: service_started

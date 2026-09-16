@@ -1,53 +1,45 @@
 #!/usr/bin/env python3
-"""Fake nodes for Phase 1 - doc 06 section 9.
+"""Fake nodes for the 60-bay lot - plan 2a, spec 2026-09-15 section 5.
 
-Publishes real MQTT on the real topics, using the real sp_schemas models, so the
-platform cannot tell the difference between this and hardware. That is the
-point: the dashboard, the board, the session engine and the availability
-aggregator all get exercised end to end before a single sensor is mounted.
+Publishes real MQTT on the real topics, with the real sp_schemas models and the
+15 real node ids, so the platform cannot tell the difference between this and
+hardware:
 
-What it simulates:
+  * vehicles arriving and leaving at bay level, per class (50 motorbike bays,
+    10 car bays); no gate or card traffic until plan 2b (decision D5)
+  * both sensing sources, independently: each zone camera node publishes its
+    zones' slots, each sonar node its ten readings
+  * deliberate disagreements, non-vehicle obstacles and node dropouts, so the
+    UNKNOWN path is exercised rather than assumed
+  * retained heartbeats for every gate, zone and sonar node, as the MQTT
+    contract specifies for real nodes
 
-  * cars arriving and leaving, with the full entry handshake (capture, then card
-    a few seconds later) and the exit handshake (capture, then card)
-  * both sensing sources, independently, on their own cadence
-  * deliberate disagreements between the two sources, including the "non-vehicle
-    obstacle" case from doc 01 section 7 that the camera calls free and the
-    ultrasonic calls occupied
-  * node dropouts, so the UNKNOWN path and the board's stale banner are
-    exercised rather than assumed
-
-Everything it publishes carries sim=true. Every evaluation query filters that
-out, which is what makes the Phase 6 DoD ("identical metrics with the simulator
-running and stopped") true by construction.
+Nothing here types a node id or a slot code: the topology comes from nodes.yaml
+(scripts.gen_nodes) and lot_geometry.py (scripts.lot_geometry), which is why the
+compose service runs this with PYTHONPATH=/app. Every heartbeat and observation
+carries sim=true, so every evaluation query filters it out; a dropout publishes
+the bare LWT payload {"online": false}, exactly what the broker would send.
 
     python sim/mock_publisher.py
 """
 
 import asyncio
-import json
 import logging
 import os
 import random
 import signal
-import sys
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 import aiomqtt
 import httpx
 from sp_schemas import topics
-from sp_schemas.enums import ColorName, Direction, SlotState, VehicleType
+from sp_schemas.enums import SlotState, VehicleClass
 from sp_schemas.ids import uuid7
-from sp_schemas.mqtt import (
-    CardEvent,
-    GateEvent,
-    NodeHealth,
-    SensorReading,
-    SensorReadings,
-    SlotObservation,
-    ZoneSlots,
-)
-from sp_schemas.plate import format_plate
+from sp_schemas.mqtt import NodeHealth, SensorReading, SensorReadings, SlotObservation, ZoneSlots
+
+from scripts.gen_nodes import NodeSpec, load_nodes
+from scripts.lot_geometry import ZONES, ZoneSpec, slots_for
 
 logging.basicConfig(
     level=os.environ.get("LOG_LEVEL", "INFO"),
@@ -61,67 +53,48 @@ MQTT_USER = os.environ.get("MQTT_USERNAME", "simulator")
 MQTT_PASS = os.environ.get("MQTT_PASSWORD", "")
 API_URL = os.environ.get("INTERNAL_API_URL", "http://backend:8000")
 
-ENTRY_GATE = "gate-in-01"
-EXIT_GATE = "gate-out-01"
-ZONE_NODE = "zone-a-node"
-SONAR_NODE = "sonar-a"
-NODES = [ENTRY_GATE, EXIT_GATE, ZONE_NODE, SONAR_NODE]
-
 TICK_S = 3.0
 KEEPALIVE_S = 60.0
-#: Real nodes should use the same cadence: node_offline_after_s is sized to
-#: tolerate three missed beats at this interval.
+#: Real nodes use the same cadence; node_offline_after_s tolerates three misses.
 HEARTBEAT_S = 5.0
-#: Mean seconds between arrivals. Fast enough that a demo shows something within
-#: a minute, slow enough that the board is readable.
-ARRIVAL_MEAN_S = 45.0
-DWELL_MIN_S, DWELL_MAX_S = 90, 480
+RECONNECT_S = 5.0
+SEED_CHECK_S = 10.0
+#: Steady occupancy is arrival rate x mean dwell: 360 s / 12 s = 30 of the 50
+#: motorbike bays, 540 s / 90 s = 6 of the 10 car bays - about 60 % of each.
+ARRIVAL_MEAN_S = {VehicleClass.MOTORBIKE: 12.0, VehicleClass.CAR: 90.0}
+DWELL_S = {VehicleClass.MOTORBIKE: (120.0, 600.0), VehicleClass.CAR: (240.0, 840.0)}
+INITIAL_OCCUPANCY = 0.6
 DISAGREE_P = 0.04
-DROPOUT_EVERY_S = (240, 420)
-DROPOUT_FOR_S = (40, 70)
+DROPOUT_EVERY_S = (240.0, 420.0)
+DROPOUT_FOR_S = (40.0, 70.0)
+OBSTACLE_EVERY_S = (300.0, 600.0)
+OBSTACLE_FOR_S = (120.0, 300.0)
 
 rng = random.Random()
-
-PROVINCES = ["51", "50", "59", "29", "30", "43", "60", "61", "72"]
-SERIES = list("ABCDEFGHKLMNPSTVXZ")
-TYPES = list(VehicleType)
-COLORS = [
-    (ColorName.WHITE, "#F2F4F7"), (ColorName.SILVER, "#B7BCC0"),
-    (ColorName.BLACK, "#15181D"), (ColorName.GREY, "#6B7280"),
-    (ColorName.BLUE, "#2563EB"), (ColorName.RED, "#DC2626"),
-    (ColorName.BROWN_BEIGE, "#A47551"), (ColorName.GREEN, "#16A34A"),
-]
-CARDS = [f"04{i:02d}B7C1" for i in range(1, 21)]
 
 
 def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def random_plate() -> str:
-    return f"{rng.choice(PROVINCES)}{rng.choice(SERIES)}{rng.randint(10000, 99999)}"
+@dataclass
+class Bay:
+    """One bay's physical truth, plus what each source last published for it."""
 
-
-class SlotSim:
-    """One slot's physical truth, plus what each source currently believes."""
-
-    def __init__(self, code: str, zone_id: int, sensor_index: int) -> None:
-        self.code = code
-        self.zone_id = zone_id
-        self.sensor_index = sensor_index
-        self.occupied = False
-        #: Claimed by a car that is on its way but has not arrived yet. Without
-        #: this, two cars entering within the same drive-in window are both
-        #: assigned the same empty slot, which is not something a real lot does.
-        self.reserved = False
-        self.card_uid: str | None = None
-        self.free_at: float | None = None
-        #: A rubbish bin or a motorbike: reflects an echo, produces no vehicle
-        #: mask. The camera says free, the ultrasonic says occupied, and neither
-        #: is malfunctioning (doc 01 section 7).
-        self.obstacle = False
-        self.last_published: dict[str, SlotState] = {}
-        self.last_published_at: dict[str, float] = {}
+    code: str
+    zone_id: int
+    accepts: VehicleClass
+    zone_node: str
+    sonar_node: str
+    sonar_index: int
+    occupied: bool = False
+    #: Loop time at which the vehicle in the bay leaves.
+    leaves_at: float | None = None
+    #: A bin or a stray trolley: an echo for the sonar, no vehicle mask for the
+    #: camera - neither source is malfunctioning (doc 01 section 7).
+    obstacle: bool = False
+    last_published: dict[str, SlotState] = field(default_factory=dict)
+    last_published_at: dict[str, float] = field(default_factory=dict)
 
     def camera_reading(self) -> tuple[SlotState, float, float]:
         if self.occupied:
@@ -139,298 +112,233 @@ class SlotSim:
         return (SlotState.OCCUPIED if occupied else SlotState.FREE), distance
 
 
+@dataclass
+class Topology:
+    bays: list[Bay]
+    #: Every gate, zone and sonar node. board-1 is a screen, not simulated here.
+    heartbeat_nodes: list[str]
+
+
+def build_topology(nodes: list[NodeSpec], zones: list[ZoneSpec] = ZONES) -> Topology:
+    """The mock's whole world, derived from the two single sources."""
+    bays = [
+        Bay(
+            code=spec.code, zone_id=zone.id, accepts=zone.accepts, zone_node=zone.node_id,
+            sonar_node=spec.sonar_node_id, sonar_index=spec.sonar_index,
+        )
+        for zone in zones
+        for spec in slots_for(zone)
+    ]
+    referenced = {bay.zone_node for bay in bays} | {bay.sonar_node for bay in bays}
+    missing = referenced - {node.id for node in nodes}
+    if missing:
+        raise ValueError(f"lot_geometry names nodes that nodes.yaml does not: {sorted(missing)}")
+    heartbeat = [node.id for node in nodes if node.kind in ("gate", "zone", "sonar")]
+    return Topology(bays=bays, heartbeat_nodes=heartbeat)
+
+
+def occupy_initially(bays: list[Bay], clock: float) -> None:
+    """Start with a plausibly busy lot, each vehicle leaving at its own time.
+    Called once: the bays persist across reconnects, as physical truth does."""
+    for bay in bays:
+        if rng.random() < INITIAL_OCCUPANCY:
+            bay.occupied = True
+            bay.leaves_at = clock + rng.uniform(*DWELL_S[bay.accepts])
+
+
+async def run_until_first_failure(tasks: list[asyncio.Task], stop: asyncio.Event) -> BaseException | None:
+    """Wait for the stop signal or for ANY task to end, whichever comes first.
+
+    The old mock awaited only stop.wait(). When the broker restarted, each loop
+    died inside its own task, nothing noticed, and the mock never reconnected
+    (2026-09-13). A loop never ends on its own, so an ending task always means
+    trouble: its exception is returned, and the caller reconnects.
+    """
+    stopper = asyncio.create_task(stop.wait(), name="stop")
+    try:
+        done, _pending = await asyncio.wait([*tasks, stopper], return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        stopper.cancel()
+    for task in done:
+        if task is stopper:
+            continue
+        if task.cancelled():
+            return asyncio.CancelledError(f"{task.get_name()} was cancelled")
+        return task.exception() or RuntimeError(f"{task.get_name()} ended without an error")
+    return None
+
+
 class Mock:
-    def __init__(self, client: aiomqtt.Client, slots: list[SlotSim]) -> None:
+    def __init__(self, client: aiomqtt.Client, topology: Topology) -> None:
         self.client = client
-        self.slots = slots
+        self.bays = topology.bays
+        self.heartbeat_nodes = topology.heartbeat_nodes
         self.offline: set[str] = set()
-        self.running = True
-        #: One task per car currently driving through its journey. Held so a
-        #: reconnect can cancel them; an orphaned one_car task keeps a slot
-        #: reserved for a dwell time nobody is waiting out.
-        self.in_flight: set[asyncio.Task] = set()
+
+    def start(self) -> list[asyncio.Task]:
+        loops = [self.heartbeats, self.zone_loop, self.sonar_loop,
+                 self.traffic_loop, self.dropout_loop, self.obstacle_loop]
+        return [asyncio.create_task(loop(), name=loop.__name__) for loop in loops]
 
     async def publish(self, topic: str, model, qos: int = 1, retain: bool = False) -> None:
-        await self.client.publish(
-            topic, model.model_dump_json().encode("utf-8"), qos=qos, retain=retain
-        )
+        await self.client.publish(topic, model.model_dump_json().encode("utf-8"), qos=qos, retain=retain)
 
-    # --- heartbeats --------------------------------------------------------
+    # --- heartbeats ----------------------------------------------------------
     async def heartbeats(self) -> None:
-        while self.running:
-            for node_id in NODES:
+        while True:
+            for node_id in self.heartbeat_nodes:
                 if node_id in self.offline:
                     continue
                 await self.publish(
                     topics.node_health(node_id),
                     NodeHealth(
-                        node_id=node_id, ts=now(), online=True, sim=True,
-                        fw_version="1.2.0-sim",
-                        cpu_pct=round(rng.uniform(18, 64), 1),
-                        mem_pct=round(rng.uniform(35, 72), 1),
-                        temp_c=round(rng.uniform(42, 63), 1),
-                        rssi=rng.randint(-72, -44),
+                        node_id=node_id, ts=now(), online=True, sim=True, fw_version="2.0-sim",
+                        cpu_pct=round(rng.uniform(18, 64), 1), mem_pct=round(rng.uniform(35, 72), 1),
+                        temp_c=round(rng.uniform(42, 63), 1), rssi=rng.randint(-72, -44),
                         uptime_s=int(asyncio.get_running_loop().time()),
                     ),
                     retain=True,
                 )
             await asyncio.sleep(HEARTBEAT_S)
 
-    # --- slot sources ------------------------------------------------------
+    # --- slot sources ----------------------------------------------------------
+    @staticmethod
+    def _due(bay: Bay, source: str, state: SlotState, clock: float) -> bool:
+        """Publish on change plus a keep-alive, never every tick (doc 06 4.3)."""
+        fresh = clock - bay.last_published_at.get(source, float("-inf")) < KEEPALIVE_S
+        if bay.last_published.get(source) == state and fresh:
+            return False
+        bay.last_published[source] = state
+        bay.last_published_at[source] = clock
+        return True
+
     async def zone_loop(self) -> None:
-        """Camera source. Emits on change plus a keep-alive, never every tick -
-        doc 06 section 4.3 is explicit that emitting every tick is the fastest
-        way to make the database unmanageable."""
-        while self.running:
+        while True:
             await asyncio.sleep(TICK_S)
-            if ZONE_NODE in self.offline:
-                continue
             clock = asyncio.get_running_loop().time()
-            by_zone: dict[int, list[SlotObservation]] = {}
-
-            for slot in self.slots:
-                state, fill, confidence = slot.camera_reading()
-                previous = slot.last_published.get("camera")
-                age = clock - slot.last_published_at.get("camera", 0.0)
-                if previous == state and age < KEEPALIVE_S:
+            batches: dict[tuple[str, int], list[SlotObservation]] = {}
+            for bay in self.bays:
+                if bay.zone_node in self.offline:
                     continue
-                slot.last_published["camera"] = state
-                slot.last_published_at["camera"] = clock
-                by_zone.setdefault(slot.zone_id, []).append(
-                    SlotObservation(
-                        slot_id=slot.code, state=state, fill_ratio=fill, confidence=confidence
+                state, fill, confidence = bay.camera_reading()
+                if self._due(bay, "camera", state, clock):
+                    batches.setdefault((bay.zone_node, bay.zone_id), []).append(
+                        SlotObservation(slot_id=bay.code, state=state, fill_ratio=fill, confidence=confidence)
                     )
-                )
-
-            for zone_id, observations in by_zone.items():
+            for (node_id, zone_id), observations in batches.items():
                 await self.publish(
                     topics.zone_slots(zone_id),
-                    ZoneSlots(
-                        event_id=uuid7(), node_id=ZONE_NODE, ts=now(), sim=True,
-                        inference_ms=rng.randint(950, 1400), slots=observations,
-                    ),
+                    ZoneSlots(event_id=uuid7(), node_id=node_id, ts=now(), sim=True,
+                              inference_ms=rng.randint(950, 1400), slots=observations),
                 )
 
     async def sonar_loop(self) -> None:
-        while self.running:
+        while True:
             await asyncio.sleep(TICK_S)
-            if SONAR_NODE in self.offline:
-                continue
             clock = asyncio.get_running_loop().time()
-            readings: list[SensorReading] = []
-
-            for slot in self.slots:
-                state, distance = slot.sonar_reading()
-                previous = slot.last_published.get("ultrasonic")
-                age = clock - slot.last_published_at.get("ultrasonic", 0.0)
-                if previous == state and age < KEEPALIVE_S:
+            batches: dict[str, list[SensorReading]] = {}
+            for bay in self.bays:
+                if bay.sonar_node in self.offline:
                     continue
-                slot.last_published["ultrasonic"] = state
-                slot.last_published_at["ultrasonic"] = clock
-                readings.append(
-                    SensorReading(
-                        slot_id=slot.code, sensor_index=slot.sensor_index,
-                        distance_mm=distance, raw_state=state,
+                state, distance = bay.sonar_reading()
+                if self._due(bay, "ultrasonic", state, clock):
+                    batches.setdefault(bay.sonar_node, []).append(
+                        SensorReading(slot_id=bay.code, sensor_index=bay.sonar_index,
+                                      distance_mm=distance, raw_state=state)
                     )
-                )
-
-            if readings:
+            for node_id, readings in batches.items():
                 await self.publish(
-                    topics.sensor_readings(SONAR_NODE),
-                    SensorReadings(
-                        event_id=uuid7(), node_id=SONAR_NODE, ts=now(),
-                        sim=True, readings=readings,
-                    ),
+                    topics.sensor_readings(node_id),
+                    SensorReadings(event_id=uuid7(), node_id=node_id, ts=now(), sim=True, readings=readings),
                     qos=0,
                 )
 
-    # --- traffic -----------------------------------------------------------
+    # --- traffic -------------------------------------------------------------
     async def traffic_loop(self) -> None:
-        while self.running:
-            await asyncio.sleep(rng.expovariate(1 / ARRIVAL_MEAN_S))
-            if ENTRY_GATE in self.offline:
-                continue
-            free = [
-                s for s in self.slots
-                if not s.occupied and not s.obstacle and not s.reserved
-            ]
-            if not free:
-                # A full lot is worth simulating: the capacity gate refuses entry
-                # and the board turns red, which is a path that otherwise never
-                # runs in a demo.
-                log.info("lot full, skipping arrival")
-                continue
-            chosen = rng.choice(free)
-            chosen.reserved = True
-            task = asyncio.create_task(self.one_car(chosen))
-            self.in_flight.add(task)
-            task.add_done_callback(self.in_flight.discard)
+        """Arrivals and departures at bay level. A vehicle occupies its bay the
+        moment it arrives and leaves at a drawn time, so there is no in-flight
+        journey a reconnect could orphan (the old mock's reservations leaked)."""
+        loop = asyncio.get_running_loop()
+        while True:
+            await asyncio.sleep(1.0)
+            clock = loop.time()
+            for bay in self.bays:
+                if bay.occupied and bay.leaves_at is not None and clock >= bay.leaves_at:
+                    bay.occupied, bay.leaves_at = False, None
+                    log.info("left %s", bay.code)
+            for vehicle_class, mean_s in ARRIVAL_MEAN_S.items():
+                if rng.random() >= 1.0 / mean_s:
+                    continue
+                free = [b for b in self.bays if b.accepts is vehicle_class and not b.occupied and not b.obstacle]
+                if not free:
+                    log.info("%s bays full, arrival turned away", vehicle_class.value)
+                    continue
+                bay = rng.choice(free)
+                bay.occupied = True
+                bay.leaves_at = clock + rng.uniform(*DWELL_S[vehicle_class])
+                log.info("parked in %s", bay.code)
 
-    async def one_car(self, slot: SlotSim) -> None:
-        plate = random_plate()
-        vehicle_type = rng.choice(TYPES)
-        color_name, color_hex = rng.choice(COLORS)
-        card_uid = rng.choice(CARDS)
-        # ~5 % of reads fail, and FR-1.5 says the barrier must still open.
-        failed = rng.random() < 0.05
-
-        await self.publish(
-            topics.gate_event(ENTRY_GATE),
-            GateEvent(
-                event_id=uuid7(), node_id=ENTRY_GATE, ts=now(), sim=True,
-                direction=Direction.ENTRY,
-                plate_text=None if failed else format_plate(plate),
-                plate_norm=None if failed else plate,
-                plate_conf=round(rng.uniform(0.5, 0.78), 3) if failed
-                else round(rng.uniform(0.85, 0.99), 3),
-                plate_line_type="single",
-                plate_bg_class="white",
-                vehicle_type=vehicle_type,
-                type_conf=round(rng.uniform(0.72, 0.98), 3),
-                color_name=color_name, color_hex=color_hex,
-                color_conf=round(rng.uniform(0.7, 0.95), 3),
-                needs_review=failed,
-            ),
-        )
-        log.info("entry capture %s plate=%s", slot.code, "UNKNOWN" if failed else plate)
-
-        # The driver takes a few seconds to reach the card reader. This gap is
-        # exactly why the session is created first and bound afterwards (AD-8).
-        await asyncio.sleep(rng.uniform(3.0, 8.0))
-        await self.publish(
-            topics.gate_card(ENTRY_GATE),
-            CardEvent(
-                event_id=uuid7(), node_id=ENTRY_GATE, ts=now(), sim=True,
-                card_uid=card_uid, direction=Direction.ENTRY,
-            ),
-        )
-
-        # Then the drive to the slot: 10 m, plus manoeuvring.
-        await asyncio.sleep(rng.uniform(8.0, 25.0))
-        slot.occupied = True
-        slot.reserved = False
-        slot.card_uid = card_uid
-        log.info("parked in %s", slot.code)
-
-        await asyncio.sleep(rng.uniform(DWELL_MIN_S, DWELL_MAX_S))
-        slot.occupied = False
-        log.info("left %s", slot.code)
-
-        await asyncio.sleep(rng.uniform(8.0, 20.0))
-        if EXIT_GATE in self.offline:
-            slot.card_uid = None
-            return
-
-        # A rare mismatch, so the review queue and the held barrier are visible.
-        exit_plate = random_plate() if rng.random() < 0.03 else plate
-        await self.publish(
-            topics.gate_event(EXIT_GATE),
-            GateEvent(
-                event_id=uuid7(), node_id=EXIT_GATE, ts=now(), sim=True,
-                direction=Direction.EXIT,
-                plate_text=format_plate(exit_plate), plate_norm=exit_plate,
-                plate_conf=round(rng.uniform(0.82, 0.99), 3),
-                vehicle_type=vehicle_type, color_name=color_name, color_hex=color_hex,
-            ),
-        )
-        await asyncio.sleep(rng.uniform(2.0, 5.0))
-        await self.publish(
-            topics.gate_card(EXIT_GATE),
-            CardEvent(
-                event_id=uuid7(), node_id=EXIT_GATE, ts=now(), sim=True,
-                card_uid=card_uid, direction=Direction.EXIT,
-            ),
-        )
-        slot.card_uid = None
-
-    def reset_lot(self) -> None:
-        """Drop every reservation after a reconnect.
-
-        The cars that held them were cancelled mid-journey, so nothing will ever
-        park in or vacate those slots. Physical truth stays as it was - the
-        sensors keep reporting whatever is actually in each bay - but the
-        arrival scheduler can use the lot again.
-        """
-        released = 0
-        for slot in self.slots:
-            if slot.reserved and not slot.occupied:
-                slot.reserved = False
-                released += 1
-        if released:
-            log.info("released %d stale slot reservations after reconnect", released)
-
-    # --- fault injection ---------------------------------------------------
+    # --- fault injection ---------------------------------------------------------
     async def dropout_loop(self) -> None:
-        """Take a node offline now and then, via a genuine LWT-shaped message.
-
-        Without this the UNKNOWN path is never exercised, and "the board degrades
-        honestly" stays an untested claim.
-        """
-        while self.running:
+        """Take a zone or sonar node offline now and then, with the retained
+        offline heartbeat its LWT would produce."""
+        candidates = sorted({b.zone_node for b in self.bays} | {b.sonar_node for b in self.bays})
+        while True:
             await asyncio.sleep(rng.uniform(*DROPOUT_EVERY_S))
-            node_id = rng.choice([ZONE_NODE, SONAR_NODE])
+            node_id = rng.choice(candidates)
             duration = rng.uniform(*DROPOUT_FOR_S)
             log.warning("simulating dropout of %s for %.0f s", node_id, duration)
             self.offline.add(node_id)
-            await self.publish(
-                topics.node_health(node_id), NodeHealth(online=False), retain=True
-            )
+            await self.publish(topics.node_health(node_id), NodeHealth(online=False), retain=True)
             await asyncio.sleep(duration)
             self.offline.discard(node_id)
-            for slot in self.slots:
-                slot.last_published.clear()
+            for bay in self.bays:
+                if node_id in (bay.zone_node, bay.sonar_node):
+                    bay.last_published.clear()
             log.info("node %s back online", node_id)
 
     async def obstacle_loop(self) -> None:
-        """Put a non-vehicle obstacle in an empty slot occasionally."""
-        while self.running:
-            await asyncio.sleep(rng.uniform(300, 600))
-            free = [
-                s for s in self.slots
-                if not s.occupied and not s.obstacle and not s.reserved
-            ]
+        while True:
+            await asyncio.sleep(rng.uniform(*OBSTACLE_EVERY_S))
+            free = [b for b in self.bays if not b.occupied and not b.obstacle]
             if not free:
                 continue
-            slot = rng.choice(free)
-            slot.obstacle = True
-            log.warning("obstacle placed in %s (camera: free, sonar: occupied)", slot.code)
-            await asyncio.sleep(rng.uniform(120, 300))
-            slot.obstacle = False
+            bay = rng.choice(free)
+            bay.obstacle = True
+            log.warning("obstacle placed in %s (camera: free, sonar: occupied)", bay.code)
+            await asyncio.sleep(rng.uniform(*OBSTACLE_FOR_S))
+            bay.obstacle = False
 
 
-async def discover_slots() -> list[SlotSim]:
-    """Ask the platform which slots exist.
-
-    Slot codes are operator-assigned, so the simulator reads them rather than
-    inventing them - publishing an observation for a slot nobody created would
-    just fill the log with warnings.
-    """
+async def wait_until_seeded(topology: Topology) -> None:
+    """Refuse to publish for bays the database does not know. The database is
+    seeded from the same lot_geometry, so a missing bay means it was not seeded.
+    Extra slots are fine: one an operator added in the dashboard (NFR-10) is
+    simply not simulated."""
+    expected = {bay.code for bay in topology.bays}
     async with httpx.AsyncClient(timeout=5.0) as client:
-        for attempt in range(60):
+        while True:
             try:
-                response = await client.get(f"{API_URL}/api/public/availability")
+                response = await client.get(f"{API_URL}/api/public/lot-plan")
                 response.raise_for_status()
-                codes = [s["code"] for s in response.json().get("slots", [])]
-                if codes:
-                    log.info("discovered %d slots: %s", len(codes), ", ".join(codes))
-                    return [
-                        # Zone 1 holds the A row, zone 2 the B row, matching
-                        # scripts/seed.py and the topic ACL.
-                        SlotSim(code, 1 if code.startswith("A") else 2, index)
-                        for index, code in enumerate(sorted(codes))
-                    ]
-                log.info("no slots yet (attempt %d); is the seed script run?", attempt + 1)
-            except Exception as exc:
+                missing = expected - {slot["code"] for slot in response.json().get("slots", [])}
+                if not missing:
+                    log.info("lot plan has all %d simulated bays", len(expected))
+                    return
+                log.error(
+                    "the database is not seeded with the current lot (%d of %d bays missing); "
+                    "run: docker compose exec backend python -m scripts.seed --reset",
+                    len(missing), len(expected),
+                )
+            except Exception as exc:  # the backend may still be starting
                 log.info("waiting for backend (%s)", exc)
-            await asyncio.sleep(2)
-    log.error("no slots found; run: docker compose exec backend python -m scripts.seed")
-    return []
+            await asyncio.sleep(SEED_CHECK_S)
 
 
 async def main() -> int:
-    slots = await discover_slots()
-    if not slots:
-        return 1
+    topology = build_topology(load_nodes())
+    await wait_until_seeded(topology)
+    occupy_initially(topology.bays, asyncio.get_running_loop().time())
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -440,58 +348,34 @@ async def main() -> int:
         except NotImplementedError:
             pass  # Windows
 
-    # A real LWT for the simulator's own connection, so an abrupt kill of this
-    # process looks to the platform exactly like a node losing power.
-    will = aiomqtt.Will(
-        topic=topics.node_health(ZONE_NODE),
-        payload=json.dumps({"online": False}).encode(),
-        qos=1,
-        retain=True,
-    )
-
     while not stop.is_set():
-        mock = None
         tasks: list[asyncio.Task] = []
         try:
             async with aiomqtt.Client(
                 hostname=MQTT_HOST, port=MQTT_PORT,
                 username=MQTT_USER or None, password=MQTT_PASS or None,
-                identifier="spl-mock-publisher", will=will,
+                identifier="spl-mock-publisher",
             ) as client:
                 log.info("connected to %s:%s as %s", MQTT_HOST, MQTT_PORT, MQTT_USER)
-                mock = Mock(client, slots)
-                tasks = [
-                    asyncio.create_task(mock.heartbeats()),
-                    asyncio.create_task(mock.zone_loop()),
-                    asyncio.create_task(mock.sonar_loop()),
-                    asyncio.create_task(mock.traffic_loop()),
-                    asyncio.create_task(mock.dropout_loop()),
-                    asyncio.create_task(mock.obstacle_loop()),
-                ]
-                await stop.wait()
+                # A fresh connection republishes every bay on the first tick.
+                for bay in topology.bays:
+                    bay.last_published.clear()
+                tasks = Mock(client, topology).start()
+                failure = await run_until_first_failure(tasks, stop)
+                if failure is not None:
+                    log.warning("a mock loop ended (%r); reconnecting in %.0f s", failure, RECONNECT_S)
         except aiomqtt.MqttError as exc:
-            log.warning("broker connection lost (%s), retrying in 5 s", exc)
+            log.warning("broker connection failed (%s); retrying in %.0f s", exc, RECONNECT_S)
         finally:
-            # In the finally, not after stop.wait(): a broker restart raises
-            # MqttError and used to skip the cleanup entirely, leaving the loops
-            # and every in-flight one_car task running against a dead client.
-            # Each of those still held a slot reservation, so after a few
-            # reconnects every slot looked taken and the simulator sat there
-            # reporting "lot full" forever.
-            if mock is not None:
-                mock.running = False
-                tasks.extend(mock.in_flight)
-                for task in tasks:
-                    task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
-                mock.reset_lot()
-
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
         if not stop.is_set():
-            await asyncio.sleep(5)
+            await asyncio.sleep(RECONNECT_S)
 
     log.info("mock publisher stopped")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(asyncio.run(main()))
+    raise SystemExit(asyncio.run(main()))

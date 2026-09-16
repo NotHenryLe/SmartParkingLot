@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 from sp_schemas.enums import AlertKind, AlertSeverity, NodeKind, Source
 from sp_schemas.mqtt import NodeHealth
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
@@ -38,6 +39,30 @@ def _infer_kind(node_id: str) -> NodeKind:
     return NodeKind.ZONE
 
 
+def node_health_insert(node_id: str, ts: datetime, health: NodeHealth):
+    """The node_health row for one heartbeat, ignored if it is already stored.
+
+    Node health is published retained (doc 06 section 5), so the broker replays
+    each node's last heartbeat to every new subscriber: every backend restart
+    delivers rows the table already has. They are the same facts, so they are
+    skipped rather than raised as a duplicate (ts, node_id) key.
+    """
+    return (
+        pg_insert(NodeHealthRow.__table__)
+        .values(
+            ts=ts,
+            node_id=node_id,
+            online=health.online,
+            cpu_pct=health.cpu_pct,
+            mem_pct=health.mem_pct,
+            temp_c=health.temp_c,
+            rssi=health.rssi,
+            fw_version=health.fw_version,
+        )
+        .on_conflict_do_nothing(index_elements=["ts", "node_id"])
+    )
+
+
 async def record_health(session: AsyncSession, node_id: str, health: NodeHealth) -> bool:
     """Apply a heartbeat or an LWT. Returns True if the node changed state."""
     now = datetime.now(timezone.utc)
@@ -60,18 +85,7 @@ async def record_health(session: AsyncSession, node_id: str, health: NodeHealth)
     if health.ip:
         node.ip = health.ip
 
-    session.add(
-        NodeHealthRow(
-            ts=ts,
-            node_id=node_id,
-            online=health.online,
-            cpu_pct=health.cpu_pct,
-            mem_pct=health.mem_pct,
-            temp_c=health.temp_c,
-            rssi=health.rssi,
-            fw_version=health.fw_version,
-        )
-    )
+    await session.execute(node_health_insert(node_id, ts, health))
 
     changed = was_online != health.online
     if changed and not health.online:
