@@ -26,14 +26,17 @@ import {
   Spinner,
   StateDot,
 } from "@/components/ui";
+import { LotPlan } from "@/components/lot-plan";
 import type {
   Alert,
   GateStatus,
   LiveEvent,
+  LotMap,
   Node,
   Slot,
   SlotHistoryPoint,
   SlotState,
+  VehicleClass,
 } from "@/lib/types";
 
 type SourceView = "camera" | "ultrasonic" | "both";
@@ -56,6 +59,7 @@ export default function OverviewPage() {
     (event: LiveEvent) => {
       if (["slot_state", "node_health", "gate_status"].includes(event.type)) {
         void queryClient.invalidateQueries({ queryKey: ["slots"] });
+        void queryClient.invalidateQueries({ queryKey: ["lot-map"] });
         void queryClient.invalidateQueries({ queryKey: ["nodes"] });
         void queryClient.invalidateQueries({ queryKey: ["gates"] });
       }
@@ -72,9 +76,9 @@ export default function OverviewPage() {
   );
   const connection = useAdminEvents(onEvent);
 
-  const slots = useQuery({
-    queryKey: ["slots"],
-    queryFn: () => api.get<Slot[]>("/api/v1/slots"),
+  const lotMap = useQuery({
+    queryKey: ["lot-map"],
+    queryFn: () => api.get<LotMap>("/api/v1/lot-map"),
     refetchInterval: 15_000,
   });
   const nodes = useQuery({
@@ -102,17 +106,43 @@ export default function OverviewPage() {
   });
 
   const counts = useMemo(() => {
-    const list = slots.data ?? [];
-    const tally = { total: list.length, free: 0, occupied: 0, unknown: 0, disagree: 0 };
+    const list = lotMap.data?.slots ?? [];
+    const tally = {
+      total: list.length,
+      free: 0,
+      occupied: 0,
+      unknown: 0,
+      disagree: 0,
+      byClass: {
+        motorbike: { total: 0, free: 0 },
+        car: { total: 0, free: 0 },
+      } as Record<VehicleClass, { total: number; free: number }>,
+    };
     for (const slot of list) {
       const state = shownState(slot, view);
       if (state === "free") tally.free += 1;
       else if (state === "occupied") tally.occupied += 1;
       else tally.unknown += 1;
       if (slot.disagree) tally.disagree += 1;
+      tally.byClass[slot.accepts].total += 1;
+      if (state === "free") tally.byClass[slot.accepts].free += 1;
     }
     return tally;
-  }, [slots.data, view]);
+  }, [lotMap.data, view]);
+
+  // What the plan draws, per the Camera | Ultrasonic | Both control.
+  const plan = useMemo(() => {
+    const list = lotMap.data?.slots ?? [];
+    return {
+      states: Object.fromEntries(list.map((slot) => [slot.code, shownState(slot, view)])) as Record<
+        string,
+        SlotState
+      >,
+      disagreeing: new Set(list.filter((slot) => slot.disagree).map((slot) => slot.code)),
+      byCode: new Map(list.map((slot) => [slot.code, slot])),
+      unplaced: list.filter((slot) => !slot.map_polygon),
+    };
+  }, [lotMap.data, view]);
 
   const occupancyPct = counts.total ? (100 * counts.occupied) / counts.total : 0;
   const age = availability ? ageSeconds(availability.updated_at) : Infinity;
@@ -184,9 +214,19 @@ export default function OverviewPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
         <Kpi label="Total slots" value={counts.total} />
         <Kpi label="Free" value={counts.free} tone="green" />
+        <Kpi
+          label="Motorbike free"
+          value={`${counts.byClass.motorbike.free}/${counts.byClass.motorbike.total}`}
+          tone="green"
+        />
+        <Kpi
+          label="Car free"
+          value={`${counts.byClass.car.free}/${counts.byClass.car.total}`}
+          tone="green"
+        />
         <Kpi label="Occupied" value={counts.occupied} tone="red" />
         <Kpi
           label="Unknown"
@@ -205,24 +245,45 @@ export default function OverviewPage() {
       <div className="grid gap-4 xl:grid-cols-3">
         <Card
           className="xl:col-span-2"
-          title="Lot map"
+          title="Lot plan"
           action={
             view === "both" && counts.disagree > 0 ? (
               <Badge tone="amber">{counts.disagree} source disagreement(s)</Badge>
             ) : null
           }
         >
-          {slots.isLoading ? (
+          {lotMap.isLoading ? (
             <Spinner />
-          ) : slots.error ? (
-            <ErrorNote error={slots.error} />
-          ) : (
-            <LotMap
-              slots={slots.data ?? []}
-              view={view}
-              onSelect={setSelected}
-            />
-          )}
+          ) : lotMap.error ? (
+            <ErrorNote error={lotMap.error} />
+          ) : lotMap.data ? (
+            <div className="space-y-3">
+              <LotPlan
+                plan={lotMap.data}
+                states={plan.states}
+                highlight={view === "both" ? plan.disagreeing : undefined}
+                onSelect={(code) => setSelected(plan.byCode.get(code) ?? null)}
+                className="w-full rounded-lg"
+              />
+              {plan.unplaced.length > 0 && (
+                <div>
+                  <p className="mb-1.5 text-xs text-slate-500">Not on the plan yet (no map polygon):</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {plan.unplaced.map((slot) => (
+                      <button
+                        key={slot.id}
+                        onClick={() => setSelected(slot)}
+                        className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm dark:border-slate-700"
+                      >
+                        <StateDot state={shownState(slot, view)} />
+                        {slot.code}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
         </Card>
 
         <div className="space-y-4">
@@ -365,107 +426,6 @@ function describe(event: LiveEvent): string {
   }
 }
 
-/**
- * The lot map, drawn from slots.polygon in normalised image coordinates.
- *
- * Slots with no polygon are laid out on a fallback grid rather than being
- * dropped: an uncalibrated slot still has a state worth showing, and hiding it
- * would silently shrink the lot.
- */
-function LotMap({
-  slots,
-  view,
-  onSelect,
-}: {
-  slots: Slot[];
-  view: SourceView;
-  onSelect: (slot: Slot) => void;
-}) {
-  const withPolygon = slots.filter((slot) => slot.polygon && slot.polygon.length >= 3);
-  const without = slots.filter((slot) => !slot.polygon || slot.polygon.length < 3);
-
-  const fill = (slot: Slot) => {
-    const state = shownState(slot, view);
-    if (state === "free") return "rgba(34,197,94,0.35)";
-    if (state === "occupied") return "rgba(239,68,68,0.4)";
-    return "rgba(100,116,139,0.3)";
-  };
-
-  return (
-    <div className="space-y-3">
-      {withPolygon.length > 0 && (
-        <svg
-          viewBox="0 0 1000 620"
-          className="w-full rounded-lg bg-slate-100 dark:bg-slate-950"
-          role="img"
-          aria-label="Parking lot map"
-        >
-          <defs>
-            <pattern id="hatch" width="8" height="8" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
-              <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(148,163,184,0.6)" strokeWidth="3" />
-            </pattern>
-          </defs>
-          {withPolygon.map((slot) => {
-            const points = slot
-              .polygon!.map(([x, y]) => `${x * 1000},${y * 620}`)
-              .join(" ");
-            const state = shownState(slot, view);
-            const centreX =
-              (slot.polygon!.reduce((sum, [x]) => sum + x, 0) / slot.polygon!.length) * 1000;
-            const centreY =
-              (slot.polygon!.reduce((sum, [, y]) => sum + y, 0) / slot.polygon!.length) * 620;
-            return (
-              <g
-                key={slot.id}
-                onClick={() => onSelect(slot)}
-                className="cursor-pointer"
-                role="button"
-              >
-                <polygon
-                  points={points}
-                  fill={state === "unknown" ? "url(#hatch)" : fill(slot)}
-                  // Amber outline where the two sources contradict each other.
-                  stroke={view === "both" && slot.disagree ? "#F59E0B" : "rgba(100,116,139,0.7)"}
-                  strokeWidth={view === "both" && slot.disagree ? 4 : 1.5}
-                />
-                <text
-                  x={centreX}
-                  y={centreY}
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  className="fill-slate-700 text-[22px] font-bold dark:fill-slate-200"
-                >
-                  {slot.code}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-      )}
-
-      {without.length > 0 && (
-        <div>
-          <p className="mb-1.5 text-xs text-slate-500">
-            No polygon drawn yet — calibrate these on the Zones page:
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {without.map((slot) => (
-              <button
-                key={slot.id}
-                onClick={() => onSelect(slot)}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm dark:border-slate-700"
-              >
-                <StateDot state={shownState(slot, view)} />
-                {slot.code}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function SlotSheet({ slot, onClose }: { slot: Slot | null; onClose: () => void }) {
   const history = useQuery({
     queryKey: ["slot-history", slot?.id],
@@ -478,6 +438,9 @@ function SlotSheet({ slot, onClose }: { slot: Slot | null; onClose: () => void }
     <Sheet open={Boolean(slot)} onClose={onClose} title={`Slot ${slot?.code ?? ""}`}>
       {slot && (
         <div className="space-y-4">
+          <p className="text-xs text-slate-500">
+            Vehicle class: <strong className="capitalize">{slot.accepts}</strong>
+          </p>
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
               <p className="text-xs uppercase text-slate-500">Camera</p>
