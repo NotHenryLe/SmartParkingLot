@@ -16,8 +16,10 @@ from .enums import (
     BarrierState,
     CardStatus,
     ColorName,
+    Direction,
     FeeMode,
     LinkConfidence,
+    LotFeatureKind,
     NightBasis,
     NodeKind,
     PrimarySource,
@@ -252,6 +254,10 @@ class SlotOut(APIModel):
     zone_id: int
     code: SlotCode
     polygon: list[tuple[float, float]] | None
+    #: Lot-plan metres (spec 2026-09-15); separate from `polygon`, which is
+    #: normalised camera-image space.
+    map_polygon: list[tuple[float, float]] | None = None
+    accepts: VehicleClass = VehicleClass.CAR
     sonar_node_id: str | None
     sonar_index: int | None
     primary_source: PrimarySource
@@ -288,6 +294,74 @@ class SlotPatch(APIModel):
     sonar_index: int | None = Field(default=None, ge=0)
     primary_source: PrimarySource | None = None
     is_active: bool | None = None
+
+
+# ---------------------------------------------------------------------------
+# Lot plan - spec 2026-09-15 section 3.5. Geometry in lot-plan metres:
+# +x east, +z north.
+# ---------------------------------------------------------------------------
+PlanPoint = tuple[float, float]
+PlanBounds = tuple[float, float, float, float]
+
+
+class LotFeature(APIModel):
+    kind: LotFeatureKind
+    label: str | None = None
+    polygon: list[PlanPoint]
+
+
+class LotPlanZone(APIModel):
+    id: int
+    label: str | None = None
+    accepts: VehicleClass | None = None
+
+
+class LotPlanSlot(APIModel):
+    code: SlotCode
+    zone_id: int
+    accepts: VehicleClass
+    map_polygon: list[PlanPoint] | None = None
+
+
+class LotPlanGate(APIModel):
+    label: str
+    direction: Direction | None = None
+    accepts: VehicleClass | None = None
+    map_xy: PlanPoint
+
+
+class LotPlan(APIModel):
+    """GET /api/public/lot-plan: static geometry for the board.
+
+    No slot state (the board joins that from the public WebSocket by code), no
+    node id, nothing that could identify a vehicle (FR-9.7).
+    """
+
+    bounds: PlanBounds
+    zones: list[LotPlanZone]
+    slots: list[LotPlanSlot]
+    gates: list[LotPlanGate]
+    features: list[LotFeature]
+
+
+class LotMapZone(LotPlanZone):
+    name: str
+    node_id: str | None = None
+
+
+class LotMapGate(LotPlanGate):
+    node_id: str
+    online: bool = False
+
+
+class LotMap(APIModel):
+    """GET /api/v1/lot-map: the admin plan, with per-source slot state."""
+
+    bounds: PlanBounds
+    zones: list[LotMapZone]
+    slots: list[SlotOut]
+    gates: list[LotMapGate]
+    features: list[LotFeature]
 
 
 class SlotHistoryPoint(APIModel):

@@ -8,7 +8,17 @@ the model, or wires an authenticated router into the public path.
 
 import inspect
 
-from sp_schemas.api import AvailabilityClass, AvailabilityZone, PublicAvailability
+import pytest
+from sp_schemas.api import (
+    AvailabilityClass,
+    AvailabilityZone,
+    LotFeature,
+    LotPlan,
+    LotPlanGate,
+    LotPlanSlot,
+    LotPlanZone,
+    PublicAvailability,
+)
 from sp_schemas.mqtt import BoardDisplay, BoardSlot, BoardZone
 
 from app.api import public
@@ -52,10 +62,17 @@ def test_board_display_mqtt_payload_is_minimal_too():
     assert not _fields(BoardDisplay) & FORBIDDEN
 
 
-def test_public_router_has_exactly_one_read_only_route():
-    """A POST or a second resource here would be a new way to reach the data."""
+def test_public_router_has_exactly_the_two_read_only_routes():
+    """A POST or a third resource here would be a new way to reach the data."""
     routes = [(r.path, sorted(r.methods - {"HEAD", "OPTIONS"})) for r in public.router.routes]
-    assert routes == [("/api/public/availability", ["GET"])], routes
+    assert routes == [("/api/public/availability", ["GET"]), ("/api/public/lot-plan", ["GET"])], routes
+
+
+def test_lot_plan_payload_is_minimal():
+    for model in (LotPlan, LotPlanZone, LotPlanSlot, LotPlanGate, LotFeature):
+        assert not _fields(model) & FORBIDDEN, model.__name__
+    assert _fields(LotPlanSlot) == {"code", "zone_id", "accepts", "map_polygon"}
+    assert _fields(LotPlanGate) == {"label", "direction", "accepts", "map_xy"}
 
 
 def test_public_module_cannot_reach_the_session_tables():
@@ -69,10 +86,11 @@ def test_public_module_cannot_reach_the_session_tables():
         )
 
 
-def test_openapi_public_response_declares_no_identifying_field():
+@pytest.mark.parametrize("path", ["/api/public/availability", "/api/public/lot-plan"])
+def test_openapi_public_response_declares_no_identifying_field(path):
     """What the schema promises callers, not only what the code returns today."""
     document = app.openapi()
-    response = document["paths"]["/api/public/availability"]["get"]["responses"]["200"]
+    response = document["paths"][path]["get"]["responses"]["200"]
     ref = response["content"]["application/json"]["schema"]["$ref"]
     schema = document["components"]["schemas"][ref.rsplit("/", 1)[-1]]
     assert not set(schema["properties"]) & FORBIDDEN

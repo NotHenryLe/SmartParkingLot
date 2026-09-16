@@ -69,6 +69,8 @@ export interface Slot {
   zone_id: number;
   code: string;
   polygon: [number, number][] | null;
+  map_polygon: Point[] | null;
+  accepts: VehicleClass;
   sonar_node_id: string | null;
   sonar_index: number | null;
   primary_source: PrimarySource;
@@ -332,4 +334,73 @@ export interface User {
 export interface LiveEvent {
   type: string;
   data?: Record<string, unknown>;
+}
+
+export type LotFeatureKind = "plaza" | "road" | "aisle";
+/** [x, z] in metres on the lot plan: +x east, +z north. */
+export type Point = [number, number];
+/** [min_x, min_z, max_x, max_z]. */
+export type Bounds = [number, number, number, number];
+
+export interface LotFeature {
+  kind: LotFeatureKind;
+  label: string | null;
+  polygon: Point[];
+}
+
+export interface LotPlanZone {
+  id: number;
+  label: string | null;
+  accepts: VehicleClass | null;
+}
+
+export interface LotPlanSlot {
+  code: string;
+  zone_id: number;
+  accepts: VehicleClass;
+  map_polygon: Point[] | null;
+}
+
+export interface LotPlanGate {
+  label: string;
+  direction: "entry" | "exit" | null;
+  accepts: VehicleClass | null;
+  map_xy: Point;
+}
+
+/** GET /api/public/lot-plan. */
+export interface LotPlan {
+  bounds: Bounds;
+  zones: LotPlanZone[];
+  slots: LotPlanSlot[];
+  gates: LotPlanGate[];
+  features: LotFeature[];
+}
+
+export interface LotMapZone extends LotPlanZone {
+  name: string;
+  node_id: string | null;
+}
+
+export interface LotMapGate extends LotPlanGate {
+  node_id: string;
+  online: boolean;
+}
+
+/** GET /api/v1/lot-map. */
+export interface LotMap {
+  bounds: Bounds;
+  zones: LotMapZone[];
+  slots: Slot[];
+  gates: LotMapGate[];
+  features: LotFeature[];
+}
+
+/** What LotPlan draws; both LotPlan and LotMap satisfy it. */
+export interface LotGeometry {
+  bounds: Bounds;
+  zones: LotPlanZone[];
+  slots: Array<Pick<LotPlanSlot, "code" | "zone_id" | "map_polygon">>;
+  gates: LotPlanGate[];
+  features: LotFeature[];
 }

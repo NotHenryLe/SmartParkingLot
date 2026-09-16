@@ -27,6 +27,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/lot-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Lot Plan
+         * @description Static geometry for the board: bays, zone labels, gates and roads.
+         *
+         *     No slot state - the board joins that from the public WebSocket by slot
+         *     code - and nothing that identifies a vehicle, a card or a node.
+         */
+        get: operations["get_lot_plan_api_public_lot_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/alerts": {
         parameters: {
             query?: never;
@@ -419,6 +442,27 @@ export interface paths {
         put?: never;
         /** Open Gate */
         post: operations["open_gate_api_v1_gates__gate_id__open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lot-map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Lot Map
+         * @description Every active slot with its lot-plan polygon and per-source state, plus
+         *     zones, gates and circulation: one request draws the whole admin plan.
+         */
+        get: operations["get_lot_map_api_v1_lot_map_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1196,6 +1240,11 @@ export interface components {
             /** True Positive */
             true_positive: number;
         };
+        /**
+         * Direction
+         * @enum {string}
+         */
+        Direction: "entry" | "exit";
         /** Disagreement */
         Disagreement: {
             /** Camera Fill Ratio */
@@ -1468,6 +1517,132 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /** LotFeature */
+        LotFeature: {
+            kind: components["schemas"]["LotFeatureKind"];
+            /** Label */
+            label?: string | null;
+            /** Polygon */
+            polygon: [
+                number,
+                number
+            ][];
+        };
+        /**
+         * LotFeatureKind
+         * @description A non-parking area drawn on the lot plan (spec 2026-09-15 section 3.1).
+         * @enum {string}
+         */
+        LotFeatureKind: "plaza" | "road" | "aisle";
+        /**
+         * LotMap
+         * @description GET /api/v1/lot-map: the admin plan, with per-source slot state.
+         */
+        LotMap: {
+            /** Bounds */
+            bounds: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Features */
+            features: components["schemas"]["LotFeature"][];
+            /** Gates */
+            gates: components["schemas"]["LotMapGate"][];
+            /** Slots */
+            slots: components["schemas"]["SlotOut"][];
+            /** Zones */
+            zones: components["schemas"]["LotMapZone"][];
+        };
+        /** LotMapGate */
+        LotMapGate: {
+            accepts?: components["schemas"]["VehicleClass"] | null;
+            direction?: components["schemas"]["Direction"] | null;
+            /** Label */
+            label: string;
+            /** Map Xy */
+            map_xy: [
+                number,
+                number
+            ];
+            /** Node Id */
+            node_id: string;
+            /**
+             * Online
+             * @default false
+             */
+            online: boolean;
+        };
+        /** LotMapZone */
+        LotMapZone: {
+            accepts?: components["schemas"]["VehicleClass"] | null;
+            /** Id */
+            id: number;
+            /** Label */
+            label?: string | null;
+            /** Name */
+            name: string;
+            /** Node Id */
+            node_id?: string | null;
+        };
+        /**
+         * LotPlan
+         * @description GET /api/public/lot-plan: static geometry for the board.
+         *
+         *     No slot state (the board joins that from the public WebSocket by code), no
+         *     node id, nothing that could identify a vehicle (FR-9.7).
+         */
+        LotPlan: {
+            /** Bounds */
+            bounds: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Features */
+            features: components["schemas"]["LotFeature"][];
+            /** Gates */
+            gates: components["schemas"]["LotPlanGate"][];
+            /** Slots */
+            slots: components["schemas"]["LotPlanSlot"][];
+            /** Zones */
+            zones: components["schemas"]["LotPlanZone"][];
+        };
+        /** LotPlanGate */
+        LotPlanGate: {
+            accepts?: components["schemas"]["VehicleClass"] | null;
+            direction?: components["schemas"]["Direction"] | null;
+            /** Label */
+            label: string;
+            /** Map Xy */
+            map_xy: [
+                number,
+                number
+            ];
+        };
+        /** LotPlanSlot */
+        LotPlanSlot: {
+            accepts: components["schemas"]["VehicleClass"];
+            /** Code */
+            code: string;
+            /** Map Polygon */
+            map_polygon?: [
+                number,
+                number
+            ][] | null;
+            /** Zone Id */
+            zone_id: number;
+        };
+        /** LotPlanZone */
+        LotPlanZone: {
+            accepts?: components["schemas"]["VehicleClass"] | null;
+            /** Id */
+            id: number;
+            /** Label */
+            label?: string | null;
         };
         /** Message */
         Message: {
@@ -1823,6 +1998,8 @@ export interface components {
         };
         /** SlotOut */
         SlotOut: {
+            /** @default car */
+            accepts: components["schemas"]["VehicleClass"];
             camera_state?: components["schemas"]["SlotState"] | null;
             /** Code */
             code: string;
@@ -1846,6 +2023,11 @@ export interface components {
             id: number;
             /** Is Active */
             is_active: boolean;
+            /** Map Polygon */
+            map_polygon?: [
+                number,
+                number
+            ][] | null;
             /** Polygon */
             polygon: [
                 number,
@@ -2176,6 +2358,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicAvailability"];
+                };
+            };
+        };
+    };
+    get_lot_plan_api_public_lot_plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotPlan"];
                 };
             };
         };
@@ -2846,6 +3048,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_lot_map_api_v1_lot_map_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotMap"];
                 };
             };
         };
