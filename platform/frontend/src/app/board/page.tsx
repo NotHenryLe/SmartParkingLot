@@ -56,11 +56,13 @@ const STATUS = {
   blind: { vi: "CHƯA XÁC ĐỊNH", en: "UNAVAILABLE" },
 } as const;
 /**
- * The plan's labels at 2.2 times their /admin size. On a 1920x1080 board that
- * puts the smallest label, a gate's, at about 35 px. Much larger, and a
- * finger's two-line label would outgrow the 6 m central road it stands on.
+ * The plan's labels at 2.4 times their /admin size. That keeps the smallest
+ * label, a gate's, above 32 px on both kiosk screens: about 38 px at
+ * 1920x1080, and about 33 px at 1080x1920, where the plan's width limits its
+ * scale. Much larger, and a finger's two-line label would outgrow the 6 m
+ * central road it stands on.
  */
-const PLAN_LABEL_SCALE = 2.2;
+const PLAN_LABEL_SCALE = 2.4;
 
 /** Animates a count over 400 ms. The only moving thing on the page. */
 function useAnimatedNumber(target: number, durationMs = 400): number {
@@ -122,32 +124,49 @@ function ClassCounter({ view, stale }: { view: ClassView; stale: boolean }) {
   // backend, say) reads "—" in grey, never a confident green 0.
   const colour = full ? "#FFFFFF" : !counts || stale || blind ? "#64748B" : "#22C55E";
   const label = [
-    "text-[13px] font-semibold uppercase tracking-[0.18em]",
+    "col-span-2 text-[13px] font-semibold uppercase tracking-[0.18em]",
     "md:whitespace-nowrap md:text-[3.2vmin] md:leading-[1.2] md:tracking-[0.06em]",
+    "md:portrait:col-span-1 md:portrait:col-start-2 md:portrait:whitespace-normal",
   ].join(" ");
 
+  // The labels above the count and its total on a phone and a landscape board.
+  // On a portrait board the count stands left of the labels and the total, so
+  // the two counters leave the plan as much height as they can.
   return (
     <div
-      className="flex flex-1 flex-col justify-center rounded-2xl px-4 py-3 transition-colors duration-500 md:px-[2vmin] md:py-[1vmin]"
+      className={[
+        "grid flex-1 grid-cols-[auto_1fr] content-center items-baseline gap-x-2 rounded-2xl px-4 py-3",
+        "transition-colors duration-500",
+        "md:gap-x-[1.5vmin] md:px-[2vmin] md:py-[1vmin]",
+        "md:portrait:grid-rows-[auto_auto_1fr] md:portrait:items-start md:portrait:gap-x-[2vmin]",
+      ].join(" ")}
       style={{ backgroundColor: full ? "#EF4444" : "rgba(255,255,255,0.05)" }}
     >
-      <p className={`${label} ${full ? "text-white" : "text-white/85"}`}>
+      <p className={`${label} md:portrait:row-start-1 ${full ? "text-white" : "text-white/85"}`}>
         {CLASS_NAME[vehicleClass].vi} · {status.vi}
       </p>
-      <p className={`${label} ${full ? "text-white" : "text-white/70"}`}>
+      <p className={`${label} md:portrait:row-start-2 ${full ? "text-white" : "text-white/70"}`}>
         {CLASS_NAME[vehicleClass].en} · {status.en}
       </p>
-      <div className="flex items-baseline gap-2 md:gap-[1.5vmin]">
-        <span
-          className="text-[clamp(64px,17vh,320px)] font-bold leading-none tabular-nums transition-colors duration-500 md:text-[30vmin] md:leading-[0.9]"
-          style={{ color: colour }}
-        >
-          {!counts || blind ? "—" : animated}
-        </span>
-        <span className="text-[clamp(24px,4vmax,80px)] font-semibold tabular-nums text-white/45 md:text-[7vmin] md:leading-none">
-          / {counts?.total || "—"}
-        </span>
-      </div>
+      <span
+        className={[
+          "text-[clamp(64px,17vh,320px)] font-bold leading-none tabular-nums transition-colors duration-500",
+          "md:text-[30vmin] md:leading-[0.9]",
+          "md:portrait:col-start-1 md:portrait:row-span-3 md:portrait:row-start-1 md:portrait:self-center",
+        ].join(" ")}
+        style={{ color: colour }}
+      >
+        {!counts || blind ? "—" : animated}
+      </span>
+      <span
+        className={[
+          "text-[clamp(24px,4vmax,80px)] font-semibold tabular-nums text-white/45",
+          "md:text-[7vmin] md:leading-none",
+          "md:portrait:col-start-2 md:portrait:row-start-3 md:portrait:self-end",
+        ].join(" ")}
+      >
+        / {counts?.total || "—"}
+      </span>
     </div>
   );
 }
