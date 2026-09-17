@@ -24,6 +24,17 @@ docker compose exec backend python -m scripts.seed --days 30
 docker compose --profile sim up -d mock
 ```
 
+Running the seed again converges the lot in place:
+
+- **Rewritten.** The seven zones and sixty bays that `backend/scripts/lot_geometry.py` declares are
+  rewritten from that file. A dashboard edit to one of their seeded fields reverts: a zone's
+  name, node, class or label, or a bay's class, plan polygon, sonar wiring or primary source.
+  Camera calibration polygons are kept. The gates' plan positions and the plan's plazas, roads
+  and aisles are rewritten too.
+- **Retired.** Only the ten slots the pre-plan-1 seed created, A1–A5 and B1–B5, and they are
+  deactivated rather than deleted. A slot added in the dashboard (NFR-10) survives.
+- **`--reset`** deletes the lot, its history, sessions and cards first.
+
 | Surface | URL | Auth |
 |---|---|---|
 | Public board | http://localhost:3000/board | none (FR-9.1) |

@@ -394,34 +394,71 @@ This is the screen at the entrance. Different constraints from everything else: 
 
 ### 8.1 Layout (1920×1080 landscape, also 1080×1920 portrait)
 
+*Amended 2026-09-17 for the 60-bay lot: layout A of
+`docs/superpowers/specs/2026-09-15-lot-map-2a-design.md` §4.3, with the sizes of its §12. It
+replaces the single count over zone bars and a slot strip. That layout suited two zones of five
+slots, but not two vehicle classes on a 60-bay plan.*
+
+Landscape: one counter per vehicle class on the left, the lot plan on the right.
+
 ```
 ┌────────────────────────────────────────────────────────────┐
 │  BÃI ĐỖ XE THÔNG MINH · SMART PARKING          08:14:22    │  ← header 8%
-├────────────────────────────────────────────────────────────┤
-│                                                            │
-│                       CÒN TRỐNG · AVAILABLE                │
-│                                                            │
-│                        ██  ██                              │  ← 45% of height
-│                       ██   ██   /  10                      │     digits ≥ 320px
-│                        ██  ██                              │
-│                                                            │
-├────────────────────────────────────────────────────────────┤
-│  Khu A  ███░░  3/5      │      Khu B  █░░░░  4/5           │  ← zones 15%
-├────────────────────────────────────────────────────────────┤
-│   A1 ▉  A2 ▢  A3 ▉  A4 ▉  A5 ▢                            │  ← map 25%
-│   B1 ▢  B2 ▉  B3 ▢  B4 ▢  B5 ▉                            │
-├────────────────────────────────────────────────────────────┤
+├─────────────────────────┬──────────────────────────────────┤
+│ XE MÁY · CÒN TRỐNG      │                                  │
+│ MOTORBIKES · AVAILABLE  │  lot plan: plazas and gates,     │
+│  ██  ██                 │  roads, fingers M1–M5 and rows   │
+│  ██  ██   / 50          │  C1–C2, every bay free, occupied │  ← counters and plan 85%
+├─────────────────────────┤  or unknown; each finger         │     each count ≥ 320px
+│ Ô TÔ · CÒN TRỐNG        │  labelled with its free count    │
+│ CARS · AVAILABLE        │  ("M2" over "7/10")              │
+│  ██  ██   / 10          │                                  │
+│ +2 chưa xác định        │                                  │
+├─────────────────────────┴──────────────────────────────────┤
 │  Cập nhật · updated 2 s ago                                │  ← footer 7%
 └────────────────────────────────────────────────────────────┘
 ```
 
+Portrait: the counters stack above the plan instead of beside it. Each counter puts its count
+beside its two label lines and its total, so the plan keeps as much height as possible.
+
+```
+┌──────────────────────────────────┐
+│ BÃI ĐỖ XE THÔNG MINH · SMART     │  ← header 8%
+│ PARKING                08:14:22  │
+├──────────────────────────────────┤
+│ ██ ██  XE MÁY · CÒN TRỐNG        │
+│ ██ ██  MOTORBIKES · AVAILABLE    │
+│ ██ ██  / 50                      │
+│ ██ ██  Ô TÔ · CÒN TRỐNG          │  ← counters and plan 85%
+│ ██ ██  CARS · AVAILABLE          │     each count ≥ 320px
+│ ██ ██  / 10                      │
+│ +2 chưa xác định                 │
+│                                  │
+│             lot plan             │
+│                                  │
+├──────────────────────────────────┤
+│ Cập nhật · updated 2 s ago       │  ← footer 7%
+└──────────────────────────────────┘
+```
+
+- **Sizes.** Every size is in `vmin`, so both kiosk orientations get the same counters and any
+  other screen a proportional copy. Each count is `30vmin`: 324 px at both 1920×1080 and
+  1080×1920.
+- **Per-zone breakdown (FR-9.3).** It is on the plan: each finger's and car row's label carries
+  its free count.
+- **The plan is read-only.** It shows no slot codes and takes no input. Its labels are drawn at
+  2.4× their `/admin` size, each on two lines, so the smallest (a gate's) stays above 32 px on
+  both screens.
+- **The phone variant (§8.3)** stacks everything and may use smaller type.
+
 ### 8.2 Rules
 | Rule | Implementation |
 |---|---|
-| Readable from 15 m | Free-count digits ≥ 320 px tall; nothing below 32 px anywhere on the page |
+| Readable from 15 m | Each vehicle class's free count ≥ 320 px (its font size) at both kiosk resolutions (FR-9.2, amended 2026-09-17); nothing below 32 px anywhere on the page |
 | Contrast ≥ 7:1 | Near-black background `#0A0E14`, free-count in `#22C55E`, FULL state in `#EF4444` |
-| Bilingual | Vietnamese primary, English secondary, on one line each |
-| FULL state | When `free == 0`, the whole viewport turns red with `BÃI ĐẦY / FULL` — unmissable from the approach road |
+| Bilingual | Vietnamese primary, English secondary, on one line each: a counter reads `XE MÁY · CÒN TRỐNG` over `MOTORBIKES · AVAILABLE` |
+| FULL state | **Per class:** when a class has no free bay and no unknown one, on fresh data, its counter turns red and reads `HẾT CHỖ` / `FULL`. **Whole lot:** when every class is full, the whole viewport turns red — unmissable from the approach road. Unknown bays or stale data never show FULL. |
 | Freshness | `updated N s ago` always visible. At > 30 s, the number desaturates to grey and a `ĐANG CẬP NHẬT / UPDATING` chip appears. **Never show a confident number over stale data.** |
 | Unknown slots | Rendered as `▨` grey hatch and **subtracted from the free count**, never counted as free. Show `+N chưa xác định` when any exist. |
 | Transport | WebSocket `/ws/public/availability`; on disconnect, exponential-backoff reconnect **and** a 10 s polling fallback to `GET /api/public/availability` |

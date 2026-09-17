@@ -145,7 +145,7 @@ Eleven classes. Rationale in `03` §5: white/silver/grey/black are ~75 % of Viet
 | ID | Requirement | Pri | Acceptance criterion |
 |---|---|---|---|
 | FR-9.1 | A dedicated unauthenticated route shall render the availability board | M | `/board` loads with no login |
-| FR-9.2 | The board shall show free-slot count as the single dominant element, readable from 15 m | M | Count occupies ≥ 30 % of viewport height; contrast ratio ≥ 7:1 |
+| FR-9.2 | The board shall show the free-slot count of each vehicle class as its dominant elements, readable from 15 m | M | Each class's free count ≥ 320 px digits at kiosk resolutions (1920×1080 and 1080×1920); contrast ratio ≥ 7:1 |
 | FR-9.3 | The board shall show a per-zone breakdown and a simplified colour-coded map | M | |
 | FR-9.4 | The board shall show a FULL banner when free = 0 | M | |
 | FR-9.5 | The board shall update over WebSocket with polling fallback | M | Kill the WS; board still updates within 15 s |
@@ -153,6 +153,13 @@ Eleven classes. Rationale in `03` §5: white/silver/grey/black are ~75 % of Viet
 | FR-9.7 | The board endpoint shall expose no plate, card or session data | M | Response body contains only counts and slot states |
 | FR-9.8 | The board shall be kiosk-safe: no scrollbars, no interactive chrome, auto-recover from reload | M | Runs 24 h unattended without intervention |
 | FR-9.9 | A mobile-friendly variant of the same data shall exist for drivers | S | Same endpoint, responsive layout |
+
+**FR-9.2, amended 2026-09-17** (plan 2a; `docs/superpowers/specs/2026-09-15-lot-map-2a-design.md`
+§12). The board now shows two free counts, one per vehicle class, beside the lot plan (doc `06`
+§8.1). The criterion was "count occupies ≥ 30 % of viewport height" and is now "each class's free
+count ≥ 320 px digits at kiosk resolutions". Two counts cannot each take 30 % of a portrait
+screen and leave room for the plan. As the board has always been measured, "320 px digits" means
+the count's computed font size.
 
 ## 11. FR-10 — Evaluation and comparison
 

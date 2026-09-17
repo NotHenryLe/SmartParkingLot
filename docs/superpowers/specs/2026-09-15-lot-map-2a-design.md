@@ -238,8 +238,9 @@ computed from features, bays and gates.
 
 ### 4.4 Frontend verification
 
-`tsc --noEmit`, as CI runs it. The repo has no UI test runner and 2a adds none.
-Visual verification against real data is a step in task 8.
+`tsc --noEmit`, run by hand: CI does not run `tsc` yet (plan 1 follow-ups §6). The
+repo has no UI test runner and 2a adds none. Visual verification against real data
+is a step in task 8.
 
 ---
 
@@ -416,3 +417,59 @@ The sections above already carry them.
 - **§7, §9.** 2a runs in its own worktree, so the cutover builds the backend,
   frontend and mock from it through a second compose file, and acceptance runs on
   the live stack before the merge.
+
+---
+
+## 12. Amendments made during execution (2026-09-17)
+
+The task reviews, the live cutover and the final whole-branch review turned up
+these corrections. The sections above keep their approved text; where they
+differ, this section wins. The follow-ups these reviews left open are in
+`docs/superpowers/plans/2026-09-15-lot-map-2a-followups.md`.
+
+- **§5.** A replayed heartbeat whose `(ts, node_id)` row already exists changes
+  nothing. `ON CONFLICT DO NOTHING` on its own only avoided the duplicate-key
+  error: `record_health` still marked the node online. A stale retained
+  `online: true`, replayed after the offline sweep, then brought the node back,
+  and the next sweep raised a fresh CRITICAL alert, up to 14 per backend restart
+  while the mock was stopped. The insert now runs first, with `RETURNING`. When no
+  row comes back, `record_health` returns before it registers or touches the node
+  (task 7 review).
+- **§5.** A dropout's offline message stays the bare LWT payload,
+  `NodeHealth(online=False)`, without `sim=true`. It is what the broker publishes
+  for a real node's last will, `node_health` has no `sim` column, and
+  `record_health` never reads the flag. "Everything carries `sim=true`" means
+  every heartbeat and observation.
+- **§7.** The cutover's compose override also sets `PYTHONPATH: /app` on the
+  `mock` service. Under the override the mock's service definition comes from the
+  main checkout's compose file, which does not have §5's `PYTHONPATH=/app`. The
+  new mock then failed with `ModuleNotFoundError: No module named 'scripts'`.
+  Compose merges `environment` by key, so the base file's MQTT settings stay.
+- **§4.3.** The final review measured layout A against FR-9.2 and doc 06 §8:
+  counts of 184 px (17 % of the height) against a Must of 30 % and 320 px digits,
+  plan labels of 21–25 px, and a two-digit count that overflowed into the plan on
+  a portrait screen. The user chose to enlarge the board, not waive the rule:
+  - Each class's count is `30vmin`, 324 px at both 1920×1080 and 1080×1920. No
+    text is below 32 px.
+  - On a portrait screen the counters stack above the plan, each with its count
+    beside its labels.
+  - The class labels are bilingual again: "XE MÁY · CÒN TRỐNG" over "MOTORBIKES ·
+    AVAILABLE".
+  - A full class turns its own counter red and reads HẾT CHỖ / FULL. When every
+    class is full on fresh data, the whole screen turns red.
+  - A class missing from the payload reads "—", never a green 0.
+  - `LotPlan` gains `labelScale`: 1 on `/admin`, which renders unchanged, and 2.4
+    on the board. Scaled labels are set on two lines, and in each plaza one gate's
+    label is raised a line so the pair does not read as one phrase.
+  - FR-9.2 now reads "each class's free count ≥ 320 px digits at kiosk
+    resolutions", since two counts cannot each take 30 % of a portrait screen.
+    Doc 06 §8.1 and §8.2 describe layout A.
+- **§3.4, §3.5.** A slot added from the dashboard takes its zone's `accepts` when
+  the zone declares one (`slots.new_slot_fields`). Before, every such slot counted
+  as a car, so adding M1-11 made the board read "Ô TÔ … n/11". `SlotCreate` and
+  `SlotPatch` still have no `accepts`; a settable class waits for plan 2b.
+- **§3.5.** A gate is also left off the plan when it has neither a `map_label`
+  nor a node label, because a label never falls back to the node id (FR-9.7). The
+  same goes for a gate whose `nodes.config` does not validate, such as
+  `"direction": "in"`. That gate is logged as a warning, and the plan no longer
+  returns 500.
