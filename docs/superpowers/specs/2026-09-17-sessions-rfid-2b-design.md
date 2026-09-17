@@ -209,6 +209,9 @@ it can never reach a public model (FR-9.7).
 
 - `SessionOut` gains `vehicle_class` and `card_kind`. `card_kind` is read from the session's
   card, and is null without one.
+- `SessionOut` also gains `registered_plate`: a registered tag's plate, read when the session
+  is loaded. The detail drawer (§5.3) shows it. A tag cannot be rebound while its session is
+  open (§3.3), so for a held exit it is the plate the exit was checked against.
 - `GET /api/v1/sessions` gains a `vehicle_class` filter, and `sessions.csv` gains a
   `vehicle_class` column.
 
@@ -234,7 +237,9 @@ It is validated by mode:
   (parent spec §5.1).
 - **BLOCK** keeps today's rules.
 
-Writes stay admin-only.
+Writes stay admin-only. A PATCH merges the fields it sends onto the saved policy, and the
+merged policy is validated as a whole. So a client that sends only the block fields cannot
+turn a flat policy back into a block one.
 
 **One active policy per class.**
 - Choosing a class is new. So a PATCH that moves an active policy to another class switches
