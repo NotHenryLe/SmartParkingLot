@@ -306,8 +306,14 @@ class Mock:
             bay = rng.choice(free)
             bay.obstacle = True
             log.warning("obstacle placed in %s (camera: free, sonar: occupied)", bay.code)
-            await asyncio.sleep(rng.uniform(*OBSTACLE_FOR_S))
-            bay.obstacle = False
+            try:
+                await asyncio.sleep(rng.uniform(*OBSTACLE_FOR_S))
+            finally:
+                # Also on cancellation: main() cancels every loop task on a
+                # reconnect, and bays carry over to the next connection, so a
+                # hold that only cleared on normal completion left that bay
+                # permanently obstacle=True (review finding on 3e0e0b5).
+                bay.obstacle = False
 
 
 async def wait_until_seeded(topology: Topology) -> None:

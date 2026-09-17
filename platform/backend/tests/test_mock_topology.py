@@ -99,3 +99,32 @@ def test_the_supervisor_returns_none_when_stopped():
         return result
 
     assert asyncio.run(scenario()) is None
+
+
+def test_a_reconnect_clears_an_obstacle_in_place(monkeypatch):
+    """A held obstacle must not survive the cancellation a broker restart
+    causes: main() cancels every loop task on reconnect, and obstacle_loop's
+    hold sleep must clear the flag even when it is cancelled mid-sleep rather
+    than completing normally. obstacle_loop never publishes, so client=None
+    is safe here."""
+    monkeypatch.setattr(mock, "OBSTACLE_EVERY_S", (0.0, 0.0))
+    monkeypatch.setattr(mock, "OBSTACLE_FOR_S", (60.0, 60.0))
+
+    async def scenario():
+        topology = mock.build_topology(load_nodes())
+        instance = mock.Mock(None, topology)
+        task = asyncio.create_task(instance.obstacle_loop())
+        for _ in range(100):
+            if any(bay.obstacle for bay in topology.bays):
+                break
+            await asyncio.sleep(0.01)
+        else:
+            raise AssertionError("no obstacle appeared within the bound")
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        assert not any(bay.obstacle for bay in topology.bays)
+
+    asyncio.run(scenario())

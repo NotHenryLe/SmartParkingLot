@@ -40,12 +40,16 @@ def _infer_kind(node_id: str) -> NodeKind:
 
 
 def node_health_insert(node_id: str, ts: datetime, health: NodeHealth):
-    """The node_health row for one heartbeat, ignored if it is already stored.
+    """The node_health row for one heartbeat, ignored if it is already stored -
+    and RETURNING the row so the caller can tell which happened.
 
     Node health is published retained (doc 06 section 5), so the broker replays
     each node's last heartbeat to every new subscriber: every backend restart
     delivers rows the table already has. They are the same facts, so they are
-    skipped rather than raised as a duplicate (ts, node_id) key.
+    skipped rather than raised as a duplicate (ts, node_id) key. RETURNING
+    yields no row on the skip path (Postgres never returns a row for one
+    ON CONFLICT DO NOTHING discarded), which is how record_health makes a
+    replayed heartbeat change nothing at all, not merely avoid an error.
     """
     return (
         pg_insert(NodeHealthRow.__table__)
@@ -60,15 +64,33 @@ def node_health_insert(node_id: str, ts: datetime, health: NodeHealth):
             fw_version=health.fw_version,
         )
         .on_conflict_do_nothing(index_elements=["ts", "node_id"])
+        .returning(NodeHealthRow.__table__.c.ts)
     )
 
 
 async def record_health(session: AsyncSession, node_id: str, health: NodeHealth) -> bool:
-    """Apply a heartbeat or an LWT. Returns True if the node changed state."""
+    """Apply a heartbeat or an LWT. Returns True if the node changed state.
+
+    A replayed retained heartbeat changes nothing here: the idempotent insert
+    runs first, and its RETURNING result says whether this (ts, node_id) row
+    is new. When it is not, this function returns False immediately, before
+    the node is registered or touched, before any slot is taken UNKNOWN, and
+    before any alert or admin event - otherwise a node the sweep already took
+    offline gets flipped back online by its own stale retained heartbeat on
+    every backend restart, then taken offline again by the next sweep, each
+    time raising a fresh CRITICAL alert.
+    """
     now = datetime.now(timezone.utc)
     ts = health.ts or now
     if ts.tzinfo is None:
         ts = ts.replace(tzinfo=timezone.utc)
+
+    inserted = (await session.execute(node_health_insert(node_id, ts, health))).first()
+    if inserted is None:
+        log.debug(
+            "replayed heartbeat ignored", extra={"node_id": node_id, "ts": ts.isoformat()}
+        )
+        return False
 
     node = await session.get(Node, node_id)
     if node is None:
@@ -84,8 +106,6 @@ async def record_health(session: AsyncSession, node_id: str, health: NodeHealth)
         node.fw_version = health.fw_version
     if health.ip:
         node.ip = health.ip
-
-    await session.execute(node_health_insert(node_id, ts, health))
 
     changed = was_online != health.online
     if changed and not health.online:
