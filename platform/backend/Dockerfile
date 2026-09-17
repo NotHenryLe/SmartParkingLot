@@ -21,11 +21,13 @@ RUN pip install /opt/sp_schemas
 
 COPY backend/pyproject.toml /app/pyproject.toml
 RUN pip install --no-deps -e . 2>/dev/null || true
+# aiomqtt stays below 3: the backend's and the mock's reconnect handling was
+# verified against 2.5.1's Client enter/exit behaviour (plan 2a task 7).
 RUN pip install \
       "fastapi>=0.115" "uvicorn[standard]>=0.32" "sqlmodel>=0.0.22" \
       "sqlalchemy>=2.0.36" "asyncpg>=0.30" "psycopg[binary]>=3.2" \
       "alembic>=1.14" "pydantic>=2.9,<3" "pydantic-settings>=2.6" \
-      "aiomqtt>=2.3" "redis>=5.2" "pyjwt>=2.10" "passlib[bcrypt]>=1.7.4" \
+      "aiomqtt>=2.3,<3" "redis>=5.2" "pyjwt>=2.10" "passlib[bcrypt]>=1.7.4" \
       "bcrypt<4.1" "python-multipart>=0.0.17" "httpx>=0.28" "pillow>=11.0" \
       "pytest>=8.3" "pytest-asyncio>=0.24"
 

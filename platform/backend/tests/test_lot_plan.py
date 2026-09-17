@@ -4,9 +4,11 @@ Pure functions over row-shaped objects, like the repo's other tests: the two
 endpoints only load rows and hand them to these.
 """
 
+import logging
 from datetime import datetime, timezone
 from types import SimpleNamespace as Row
 
+import pytest
 from sp_schemas.api import LotPlanSlot, SlotOut
 
 from app.services.lot_plan import build_lot_map, build_lot_plan, gate_marker, plan_bounds
@@ -40,6 +42,42 @@ def test_gate_marker_falls_back_to_the_node_label():
     node = Row(id="gate-x", label="Lane X", online=True, config={"map_xy": [1, 2]})
     assert gate_marker(node)["label"] == "Lane X"
     assert gate_marker(node)["map_xy"] == (1.0, 2.0)
+
+
+def test_a_gate_label_never_falls_back_to_the_node_id():
+    """Node ids are forbidden on the public surface (FR-9.7): a placed gate
+    with neither a map_label nor a node label is not drawn at all."""
+    nameless = Row(id="gate-car-out", label=None, online=True,
+                   config={"map_xy": [44.5, 29.0], "direction": "exit", "accepts": "car"})
+    assert gate_marker(nameless) is None
+    plan = build_lot_plan([ZONE], [SLOT], [GATE, nameless], [ROAD])
+    assert [g.label for g in plan.gates] == ["Vào · xe máy"]
+    assert "gate-car-out" not in plan.model_dump_json()
+    assert [g.node_id for g in build_lot_map([ZONE], [], [GATE, nameless], [ROAD]).gates] == ["gate-moto-in"]
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"map_xy": [50.0, 29.0], "direction": "in", "accepts": "motorbike", "map_label": "Ra · xe máy"},
+        {"map_xy": [50.0, 29.0], "direction": "exit", "accepts": "truck", "map_label": "Ra · xe máy"},
+        {"map_xy": ["east", 29.0], "direction": "exit", "map_label": "Ra · xe máy"},
+        ["not", "an", "object"],
+    ],
+    ids=["bad-direction", "bad-class", "bad-map-xy", "not-an-object"],
+)
+def test_a_gate_whose_config_does_not_validate_is_skipped_not_a_500(config, caplog):
+    """One hand-edited gate row must cost that gate's marker, not every
+    board's plan: both builders skip it, log it, and draw the rest."""
+    bad = Row(id="gate-moto-out", label="Motorbike exit lane", online=True, config=config)
+    with caplog.at_level(logging.WARNING, logger="app.services.lot_plan"):
+        plan = build_lot_plan([ZONE], [SLOT], [GATE, bad], [ROAD])
+        lot_map = build_lot_map([ZONE], [], [GATE, bad], [ROAD])
+    assert [g.label for g in plan.gates] == ["Vào · xe máy"]
+    assert plan.bounds == (-8.5, -5.0, 42.0, 29.0), "a skipped gate must not stretch the bounds"
+    assert [g.node_id for g in lot_map.gates] == ["gate-moto-in"]
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert [getattr(r, "node_id", None) for r in warnings] == ["gate-moto-out", "gate-moto-out"]
 
 
 def test_a_slot_without_a_map_polygon_is_kept():

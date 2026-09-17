@@ -6,8 +6,10 @@ plate in it. These assertions fail if a future edit adds an identifying field to
 the model, or wires an authenticated router into the public path.
 """
 
+import asyncio
 import inspect
 
+import httpx
 import pytest
 from sp_schemas.api import (
     AvailabilityClass,
@@ -22,6 +24,7 @@ from sp_schemas.api import (
 from sp_schemas.mqtt import BoardDisplay, BoardSlot, BoardZone
 
 from app.api import public
+from app.api.v1 import lot_map
 from app.main import app
 
 #: Anything that could identify a vehicle, a driver or a visit.
@@ -73,6 +76,11 @@ def test_lot_plan_payload_is_minimal():
         assert not _fields(model) & FORBIDDEN, model.__name__
     assert _fields(LotPlanSlot) == {"code", "zone_id", "accepts", "map_polygon"}
     assert _fields(LotPlanGate) == {"label", "direction", "accepts", "map_xy"}
+    # Pinned exactly, not only checked against FORBIDDEN: LotMapZone inherits
+    # from LotPlanZone, so an admin-only field (camera_url, say) put on the
+    # wrong class would otherwise reach the public plan with every test green.
+    assert _fields(LotPlanZone) == {"id", "label", "accepts"}
+    assert _fields(LotFeature) == {"kind", "label", "polygon"}
 
 
 def test_public_module_cannot_reach_the_session_tables():
@@ -126,3 +134,24 @@ def test_public_route_has_no_auth_dependency():
         assert not {n for n in names if n.startswith("_guard")}, (
             f"{route.path} is behind a role gate"
         )
+
+
+def test_the_admin_lot_map_requires_login():
+    """The admin plan is the public plan's twin with node ids and per-source
+    state added, so it must stay behind current_user: no token, 401.
+
+    The request never reaches the database: current_user refuses a missing
+    token before the session is used, and httpx's ASGI transport sends no
+    lifespan events, so MQTT and the scheduler never start."""
+    routes = [r for r in lot_map.router.routes if r.path == "/api/v1/lot-map"]
+    assert routes, "admin lot-map route not registered"
+    for route in routes:
+        assert "current_user" in _dependency_names(route.dependant)
+
+    async def request_without_a_token() -> httpx.Response:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            return await client.get("/api/v1/lot-map")
+
+    response = asyncio.run(request_without_a_token())
+    assert response.status_code == 401, response.text

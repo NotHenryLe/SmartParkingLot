@@ -331,9 +331,11 @@ async def wait_until_seeded(topology: Topology) -> None:
                 if not missing:
                     log.info("lot plan has all %d simulated bays", len(expected))
                     return
+                # A plain seed converges the lot in place. --reset would also
+                # wipe sessions and cards, which a missing bay never calls for.
                 log.error(
                     "the database is not seeded with the current lot (%d of %d bays missing); "
-                    "run: docker compose exec backend python -m scripts.seed --reset",
+                    "run: docker compose exec backend python -m scripts.seed",
                     len(missing), len(expected),
                 )
             except Exception as exc:  # the backend may still be starting

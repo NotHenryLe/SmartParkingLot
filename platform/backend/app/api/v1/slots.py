@@ -4,16 +4,31 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sp_schemas.api import SlotCreate, SlotHistoryPoint, SlotOut, SlotPatch
-from sp_schemas.enums import SlotState, Source
+from sp_schemas.enums import SlotState, Source, VehicleClass
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ...models import Slot, SlotEvent, SlotStateRow
+from ...models import Slot, SlotEvent, SlotStateRow, Zone
 from ...services import availability
 from ...services.config_push import publish_zone_config
 from ..deps import CurrentUser, DbSession, RequireOperator, audit
 
 router = APIRouter(prefix="/api/v1/slots", tags=["slots"])
+
+
+def new_slot_fields(body: SlotCreate, zone: Zone | None) -> dict:
+    """The columns a slot added from the dashboard is created with: the
+    request, plus its zone's vehicle class when the zone declares one.
+
+    SlotCreate has no `accepts` (a settable class waits for plan 2b), so
+    without this every such slot took the model default, car, and the board's
+    per-class counts put a new M1 bay among the cars (spec 2026-09-15 sections
+    3.4 and 3.5). A zone that declares no class leaves the model default.
+    """
+    fields = body.model_dump()
+    if zone is not None and zone.accepts:
+        fields["accepts"] = VehicleClass(zone.accepts)
+    return fields
 
 
 def _to_out(slot: Slot, state: SlotStateRow | None) -> SlotOut:
@@ -63,7 +78,8 @@ async def create_slot(
     body: SlotCreate, session: DbSession, user: RequireOperator, request: Request
 ) -> SlotOut:
     """Adding slot 11 is this call plus a polygon - never a code change (NFR-10)."""
-    slot = Slot(**body.model_dump())
+    zone = await session.get(Zone, body.zone_id)
+    slot = Slot(**new_slot_fields(body, zone))
     session.add(slot)
     try:
         await session.flush()

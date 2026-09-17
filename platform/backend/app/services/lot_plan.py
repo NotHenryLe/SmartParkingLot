@@ -7,7 +7,8 @@ like any other. Everything except load() is pure, and tested without a
 database.
 """
 
-from collections.abc import Iterable, Sequence
+import logging
+from collections.abc import Callable, Iterable, Sequence
 
 from sp_schemas.api import LotFeature as LotFeatureOut
 from sp_schemas.api import (
@@ -26,6 +27,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import LotFeature, Node, Slot, SlotStateRow, Zone
 
+log = logging.getLogger(__name__)
+
 
 def plan_bounds(points: Iterable[Sequence[float]]) -> tuple[float, float, float, float]:
     """(min_x, min_z, max_x, max_z) of the points; all zero for an empty plan."""
@@ -40,18 +43,53 @@ def plan_bounds(points: Iterable[Sequence[float]]) -> tuple[float, float, float,
 
 
 def gate_marker(node) -> dict | None:
-    """A gate node's position, from the nodes.config the seed writes. None for
-    a gate that has no position yet: it is simply not drawn."""
+    """A gate node's position and label, from the nodes.config the seed writes.
+
+    None for a gate that cannot be drawn: it has no position yet, or neither a
+    map_label nor a node label. The label never falls back to the node id,
+    which must not reach the public plan (FR-9.7). A config that is not an
+    object, or a map_xy that is not two numbers, raises ValueError.
+    """
     config = node.config or {}
+    if not isinstance(config, dict):
+        raise ValueError("nodes.config is not an object")
     xy = config.get("map_xy")
     if not isinstance(xy, (list, tuple)) or len(xy) != 2:
         return None
+    label = config.get("map_label") or node.label
+    if not label:
+        return None
+    try:
+        map_xy = (float(xy[0]), float(xy[1]))
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"map_xy is not two numbers: {xy!r}") from error
     return {
-        "label": config.get("map_label") or node.label or node.id,
+        "label": label,
         "direction": config.get("direction"),
         "accepts": config.get("accepts"),
-        "map_xy": (float(xy[0]), float(xy[1])),
+        "map_xy": map_xy,
     }
+
+
+def _gates(gate_nodes, make: Callable[[object, dict], object]) -> list:
+    """make(node, marker) for every gate that can be drawn.
+
+    A gate whose config does not validate - a hand-edited "direction": "in",
+    say - is skipped with a warning. Every board fetches this plan, so one bad
+    row must cost that gate's marker, not every board's plan.
+    """
+    gates = []
+    for node in gate_nodes:
+        try:
+            marker = gate_marker(node)
+            if marker is not None:
+                gates.append(make(node, marker))
+        except ValueError as error:  # pydantic's ValidationError is a ValueError
+            log.warning(
+                "gate not drawn: its config does not validate",
+                extra={"node_id": node.id, "error": str(error)},
+            )
+    return gates
 
 
 def _bounds(slot_polygons, gate_points, features) -> tuple[float, float, float, float]:
@@ -66,25 +104,24 @@ def _features(features) -> list[LotFeatureOut]:
 
 
 def build_lot_plan(zones, slots, gate_nodes, features) -> LotPlan:
-    markers = [m for m in (gate_marker(node) for node in gate_nodes) if m is not None]
+    gates = _gates(gate_nodes, lambda node, marker: LotPlanGate(**marker))
     return LotPlan(
-        bounds=_bounds([s.map_polygon for s in slots], [m["map_xy"] for m in markers], features),
+        bounds=_bounds([s.map_polygon for s in slots], [g.map_xy for g in gates], features),
         zones=[LotPlanZone(id=z.id, label=z.map_label, accepts=z.accepts) for z in zones],
         slots=[
             LotPlanSlot(code=s.code, zone_id=s.zone_id, accepts=s.accepts, map_polygon=s.map_polygon)
             for s in slots
         ],
-        gates=[LotPlanGate(**m) for m in markers],
+        gates=gates,
         features=_features(features),
     )
 
 
 def build_lot_map(zones, slot_outs: list[SlotOut], gate_nodes, features) -> LotMap:
-    gates = [
-        LotMapGate(**marker, node_id=node.id, online=bool(node.online))
-        for node in gate_nodes
-        if (marker := gate_marker(node)) is not None
-    ]
+    gates = _gates(
+        gate_nodes,
+        lambda node, marker: LotMapGate(**marker, node_id=node.id, online=bool(node.online)),
+    )
     return LotMap(
         bounds=_bounds([s.map_polygon for s in slot_outs], [g.map_xy for g in gates], features),
         zones=[

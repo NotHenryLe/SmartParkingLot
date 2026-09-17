@@ -17,6 +17,10 @@ def test_a_replayed_heartbeat_is_ignored_not_an_error():
     sql = str(statement.compile(dialect=postgresql.dialect()))
     assert "INSERT INTO node_health" in sql
     assert "ON CONFLICT (ts, node_id) DO NOTHING" in sql
+    # record_health calls .first() on the result to tell a new row from a
+    # replay. Without RETURNING that raises ResourceClosedError, so every
+    # heartbeat would fail - and the fake-session test below cannot see it.
+    assert "RETURNING" in sql
 
 
 class _NoRowResult:
