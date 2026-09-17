@@ -57,8 +57,8 @@ const STATUS = {
 } as const;
 /**
  * The plan's labels at 2.2 times their /admin size. On a 1920x1080 board that
- * puts the smallest label, a gate's, at about 35 px; any larger and the two
- * gate labels in each plaza, 5.5 m apart, would touch.
+ * puts the smallest label, a gate's, at about 35 px. Much larger, and a
+ * finger's two-line label would outgrow the 6 m central road it stands on.
  */
 const PLAN_LABEL_SCALE = 2.2;
 

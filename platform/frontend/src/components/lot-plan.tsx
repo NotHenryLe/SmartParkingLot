@@ -15,7 +15,9 @@
  * board enlarges them with labelScale for reading at kiosk distance. A scaled
  * label is set on two lines, split at its " · " (finger over free count,
  * direction over vehicle class): on one line it would run into the next
- * finger's label 8.4 m away, or the next lane's 5.5 m away.
+ * finger's label 8.4 m away, or the next lane's 5.5 m away. Even on two lines
+ * the two lanes of a plaza sit too close for their labels to share baselines,
+ * so one of the pair is raised by a line (gateLabelBaselines).
  */
 
 import { useId, useMemo } from "react";
@@ -38,6 +40,12 @@ const DESCENT_EM = 0.25;
 const ASCENT_EM = 0.8;
 /** The gap a two-line label keeps from the bays, the barrier or the plan's edge. */
 const LABEL_CLEAR_M = 0.3;
+/**
+ * Two gates' two-line labels are crowded when their barriers stand on one line
+ * closer than this many label-font sizes apart, as a plaza's two lanes do:
+ * their widest lines would touch, or read across as one phrase.
+ */
+const CROWDED_EM = 4;
 
 const PALETTE = {
   light: {
@@ -101,6 +109,28 @@ function stackedLines(lines: string[], x: number, baselineZ: number, fontSize: n
   ));
 }
 
+/**
+ * The last-line baseline of each gate's two-line label, in metres: clear of the
+ * barrier's cap, with room for descenders. In each crowded pair of gates, the
+ * label whose last line is shorter is raised by one line, so the pair shares
+ * at most one baseline, and on it a short line stands beside a short line.
+ */
+function gateLabelBaselines(gates: LotGeometry["gates"], fontSize: number): number[] {
+  const baselines = gates.map(
+    (gate) => gate.map_xy[1] + GATE_CAP_M + LABEL_CLEAR_M + DESCENT_EM * fontSize,
+  );
+  const lastLineLength = (index: number) => gates[index].label.split(" · ").at(-1)?.length ?? 0;
+  const byX = gates.map((_, index) => index).sort((a, b) => gates[a].map_xy[0] - gates[b].map_xy[0]);
+  for (let k = 0; k + 1 < byX.length; k += 1) {
+    const [a, b] = [byX[k], byX[k + 1]];
+    const sameLine = Math.abs(gates[a].map_xy[1] - gates[b].map_xy[1]) < 1e-6;
+    if (!sameLine || gates[b].map_xy[0] - gates[a].map_xy[0] >= CROWDED_EM * fontSize) continue;
+    baselines[lastLineLength(a) < lastLineLength(b) ? a : b] += LINE_EM * fontSize;
+    k += 1; // a gate belongs to one pair at most
+  }
+  return baselines;
+}
+
 export function LotPlan({
   plan,
   states,
@@ -117,16 +147,14 @@ export function LotPlan({
   const zoneFont = ZONE_LABEL_M * labelScale;
   const gateFont = GATE_LABEL_M * labelScale;
   const [minX, minZ, maxX, maxZ] = plan.bounds;
-  // Where a two-line gate label's bottom baseline sits: clear of the barrier's
-  // cap, with room for descenders.
-  const gateBaseline = (z: number) => z + GATE_CAP_M + LABEL_CLEAR_M + DESCENT_EM * gateFont;
+  const gateBaselines = stacked ? gateLabelBaselines(plan.gates, gateFont) : [];
   // How far the tallest two-line gate label would reach past the top margin.
   const extraTop = stacked
     ? Math.max(
         0,
-        ...plan.gates.map((gate) => {
+        ...plan.gates.map((gate, index) => {
           const lines = gate.label.split(" · ").length;
-          const labelTop = gateBaseline(gate.map_xy[1]) + ((lines - 1) * LINE_EM + ASCENT_EM) * gateFont;
+          const labelTop = gateBaselines[index] + ((lines - 1) * LINE_EM + ASCENT_EM) * gateFont;
           return labelTop + LABEL_CLEAR_M - (maxZ + MARGIN_M);
         }),
       )
@@ -216,7 +244,7 @@ export function LotPlan({
         ) : null,
       )}
 
-      {plan.gates.map((gate) => {
+      {plan.gates.map((gate, index) => {
         const [x, z] = gate.map_xy;
         return (
           <g key={gate.label}>
@@ -229,7 +257,7 @@ export function LotPlan({
               fontSize={gateFont}
               fill={colours.gate}
             >
-              {stacked ? stackedLines(gate.label.split(" · "), x, gateBaseline(z), gateFont) : gate.label}
+              {stacked ? stackedLines(gate.label.split(" · "), x, gateBaselines[index], gateFont) : gate.label}
             </text>
           </g>
         );
