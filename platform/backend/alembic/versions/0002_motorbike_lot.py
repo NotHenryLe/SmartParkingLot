@@ -29,44 +29,37 @@ NIGHT_BASIS = sa.Enum("entry", "exit", "overlap", name="nightbasis", native_enum
 # ---------------------------------------------------------------------------
 # Convergence guards.
 #
-# Migration 0001 does NOT create tables with explicit op.create_table() calls
-# - its upgrade() is a single `SQLModel.metadata.create_all(connection)`,
-# which builds every table from whatever columns are declared on the LIVE
-# SQLModel classes at the moment 0001 actually *runs*, not from a snapshot
-# frozen when 0001 was written. 0001 is therefore NOT immutable: its output
-# changes whenever app/models/core.py changes.
+# Until plan 2a, migration 0001 did not create tables with explicit DDL: its
+# upgrade() was a single `SQLModel.metadata.create_all(connection)`, which
+# built every table from the columns declared on the LIVE SQLModel classes at
+# the moment 0001 ran, so its output changed whenever app/models/core.py
+# changed. Plan 2a froze 0001: it now runs the DDL captured from the models of
+# commit a721d07, which predate this migration's columns (see 0001_initial.py).
 #
-# This migration adds vehicle_class / registered-card / flat-fee columns to
-# the models. Those columns are now part of the live metadata, so on a FRESH
-# database `alembic upgrade 0001` already creates every table containing
-# them (plus the indexes create_all() derives from each column's
-# index=True, plus the cards->vehicles FK) - and a bare op.add_column /
-# op.create_index in this migration would then try to create the same thing
-# a second time and fail (e.g. DuplicateColumn: column "accepts" of relation
-# "slots" already exists). A bare op.create_foreign_key is a DIFFERENT kind
-# of danger, not a fail-safe one: PostgreSQL does not error on a second FK
-# over the same columns, it silently creates a second, differently-named
-# constraint (create_all's is the unnamed FK's default
-# `cards_vehicle_id_fkey`; an unguarded op.create_foreign_key here would add
-# a second one). That is exactly why the FK is named explicitly on the model
-# (`fk_cards_vehicle_id`) - naming it is what lets the guard below find it by
-# that name and skip, on both a fresh database and one migrated from before
-# this feature existed. On a database created BEFORE these model changes,
-# 0001's create_all() did NOT produce these columns, so 0002 must still
-# create them normally.
+# The databases that unfrozen 0001 created after this migration's model
+# changes landed - a dev or CI database from plan 1, say - still exist. Their
+# tables already hold this migration's vehicle_class / registered-card /
+# flat-fee columns, the indexes create_all() derived from each column's
+# index=True, and the cards->vehicles FK. A bare op.add_column /
+# op.create_index here would try to create the same thing a second time and
+# fail on them (e.g. DuplicateColumn: column "accepts" of relation "slots"
+# already exists). A bare op.create_foreign_key is a DIFFERENT kind of danger,
+# not a fail-safe one: PostgreSQL does not error on a second FK over the same
+# columns, it silently creates a second, differently-named constraint. That is
+# exactly why the FK is named explicitly on the model (`fk_cards_vehicle_id`):
+# naming it is what lets the guard below find the FK create_all() made, by
+# that name, and skip.
 #
-# Both starting states are real - a fresh dev/CI database vs. one migrated
-# before this feature existed - and this migration has to converge from
-# EITHER one. So every mutating call below is routed through one of these
-# "if missing" / "if exists" helpers, which check the live connection via
-# SQLAlchemy's inspector before acting, instead of calling `op` directly.
+# A fresh database, whose frozen 0001 creates none of these, and a database
+# created before these model changes both take the guards' other path, where
+# each helper creates its column, index or FK normally.
 #
-# These are not superstition - delete them and `alembic upgrade head` breaks
-# on any fresh database. The real long-term fix is rewriting 0001 with
-# explicit op.create_table() calls so it stops depending on live model
-# state; that's a tracked follow-up, not done here because it means
-# hand-writing ~12 table definitions that cannot be verified without a live
-# database, which is riskier than guarding 0002.
+# All of these starting states are real, and this migration has to converge
+# from any of them. So every mutating call below is routed through one of
+# these "if missing" / "if exists" helpers, which check the live connection
+# via SQLAlchemy's inspector before acting, instead of calling `op` directly.
+# They are not superstition: delete them and `alembic upgrade head` breaks on
+# every database the unfrozen 0001 created after these model changes.
 # ---------------------------------------------------------------------------
 
 
@@ -125,9 +118,11 @@ def _drop_constraint_if_exists(constraint_name: str, table: str, type_: str) -> 
 def upgrade() -> None:
     # See the "Convergence guards" comment above the helpers for why every
     # call below goes through a guard instead of calling `op` directly: on a
-    # fresh database, migration 0001's create_all() already created these
-    # columns/indexes/FK, so an unguarded call here would raise
-    # DuplicateColumn (or the index/FK equivalent).
+    # database the unfrozen 0001 created after these model changes, its
+    # create_all() already created these columns/indexes/FK, so an unguarded
+    # call here would raise DuplicateColumn (or the index/FK equivalent). On a
+    # fresh database the frozen 0001 created none of them, and each guard
+    # creates its object.
     _add_column_if_missing("slots", sa.Column("accepts", VEHICLE_CLASS, nullable=False, server_default="car"))
     _create_index_if_missing("ix_slots_accepts", "slots", ["accepts"])
     _add_column_if_missing("slots", sa.Column("map_polygon", JSONB(), nullable=True))
@@ -173,10 +168,11 @@ def upgrade() -> None:
 def downgrade() -> None:
     # Symmetrical to upgrade(): downgrade() can also run against a database
     # that never had some of these indexes/columns actually created by THIS
-    # migration's upgrade() (e.g. a fresh database's 0001 already made them,
-    # upgrade() therefore skipped them, so a bare drop here would fail on
-    # "does not exist" just as the bare add would have failed on "already
-    # exists"). Every drop below is guarded the same way.
+    # migration's upgrade() (e.g. one the unfrozen 0001 created after these
+    # model changes: its create_all() already made them, so upgrade() skipped
+    # them), or against one where an object is already gone, where a bare drop
+    # would fail on "does not exist" just as a bare add fails on "already
+    # exists". Every drop below is guarded the same way.
     for index, table in [
         ("ix_fee_policy_vehicle_class", "fee_policy"),
         ("ix_sessions_vehicle_class", "sessions"),

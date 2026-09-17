@@ -19,19 +19,22 @@ Done in plan 2a task 1: 0001 runs frozen DDL (`0001_initial_schema.sql`)
 captured from the models at `a721d07`, proven equal to the old chain by schema
 fingerprint. The history below explains why it was needed.
 
-`platform/backend/alembic/versions/0001_initial.py` builds the tables with
-`SQLModel.metadata.create_all()` from the **live** models. So every model change
-reaches a fresh database twice: once through 0001, and again through the
-migration that introduces it.
+Until then, `platform/backend/alembic/versions/0001_initial.py` built the tables
+with `SQLModel.metadata.create_all()` from the **live** models. So every model
+change reached a fresh database twice: once through 0001, and again through the
+migration that introduced it.
 
-Migration 0002 survives only because every statement sits behind an inspector
+Migration 0002 survived only because every statement sat behind an inspector
 guard, and those guards match on names alone. That is how a fresh database once
-got a duplicate foreign key on `cards.vehicle_id` (fixed on this branch by naming
-the key on the model).
+got a duplicate foreign key on `cards.vehicle_id` (fixed in plan 1 by naming the
+key on the model). The guards stay after the freeze, because the databases the
+old 0001 created after plan 1's model changes already hold 0002's columns.
 
-Replace 0001's `create_all()` with frozen DDL for the 0001-era schema before
-plan 2 adds any migration. Until then, `tests/test_migration_matches_models.py`
-is the only guard, and it watches six tables by column name.
+This follow-up asked for 0001's `create_all()` to be replaced with frozen DDL
+for the 0001-era schema before plan 2 added any migration. Until the freeze,
+`tests/test_migration_matches_models.py` was the only guard, and it watched six
+tables by column name. It now also checks every model table against the
+columns the migrations create.
 
 ## 3. Plan 2 scope surfaced by plan 1
 

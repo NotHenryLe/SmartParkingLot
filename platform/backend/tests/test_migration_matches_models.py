@@ -3,11 +3,12 @@
 Runs with no database. Migration 0002 (fix round 2) names every column it
 adds via ``_add_column_if_missing("<table>", sa.Column("<name>", ...))``
 calls - a guard helper that wraps ``op.add_column`` with an inspector check,
-see 0002's own module comment for why the guards exist (0001's
-``upgrade()`` builds tables from LIVE model metadata, so a fresh database
-already has these columns and a bare ``op.add_column`` would raise
-DuplicateColumn). ``_add_column_if_missing`` keeps the exact same
-``(table, column)`` positional shape ``op.add_column`` had, so this is
+see 0002's own module comment for why the guards exist (until plan 2a froze
+it, 0001's ``upgrade()`` built tables from LIVE model metadata, so a database
+it created after plan 1's model changes already has these columns and a bare
+``op.add_column`` would raise DuplicateColumn there).
+``_add_column_if_missing`` keeps the exact same ``(table, column)``
+positional shape ``op.add_column`` had, so this is
 still checkable statically: this test parses ``upgrade()`` with ``ast``
 rather than a regex, since each call is a plain ``ast.Call`` node with
 positional, string-literal arguments - walking the parsed tree finds every
@@ -20,8 +21,9 @@ Migration 0001 was frozen in plan 2a: its tables come from
 tests at the end of this file parse that DDL. PRE_EXISTING_COLUMNS_BY_TABLE
 predates the freeze; it is kept because the parsed DDL must agree with it.
 
-That means "every column is in 0001 or 0002" cannot be verified end-to-end by
-source inspection alone. An earlier version of this test worked around that
+Before the freeze, "every column is in 0001 or 0002" could not be verified
+end-to-end by source inspection alone: 0001 had no column list to parse, only
+a create_all() call. An earlier version of this test worked around that
 gap by treating anything outside a hardcoded new-columns set as "presumed
 pre-existing", which silently absorbed any column at all, including one on
 the model that no migration actually creates (a mutation test proved this -
@@ -137,12 +139,14 @@ NEW_COLUMNS_BY_TABLE: dict[str, set[str]] = {
 }
 
 #: Columns each of these six tables already had immediately before this task,
-#: i.e. exactly what migration 0001's create_all() produces for them. Pinned
-#: as a literal rather than computed as "the live model minus
-#: NEW_COLUMNS_BY_TABLE": 0001 cannot be parsed for its column list (see the
-#: module docstring), and computing this set from the live model would
-#: silently re-absorb any stray column added later - exactly the blind spot
-#: this test used to have. Verified with
+#: i.e. exactly what the frozen migration 0001 creates for them
+#: (test_frozen_0001_agrees_with_the_pinned_pre_plan_1_columns checks that).
+#: Pinned as a literal rather than computed as "the live model minus
+#: NEW_COLUMNS_BY_TABLE": when this was written, 0001 built its tables with
+#: create_all() and had no column list to parse (see the module docstring),
+#: and computing this set from the live model would silently re-absorb any
+#: stray column added later - exactly the blind spot this test used to have.
+#: Verified with
 #: ``git diff 2f7b3d9 1a7eb42 -- app/models/core.py`` (2f7b3d9 is the commit
 #: this task started from): these are precisely the columns core.py already
 #: declared on each of these tables at that commit.
@@ -268,16 +272,18 @@ def test_migration_0002_fk_names_match_the_model(fks_created_by_0002):
     """I2 fix-round regression: the model's FK must be named EXACTLY what
     0002's guard looks for - not merely present.
 
-    core.py's cards.vehicle_id FK has no name on the model, so 0001's
-    create_all() (which builds a fresh database from the LIVE model) let
-    PostgreSQL default it to `cards_vehicle_id_fkey`, while 0002's
-    `_create_fk_if_missing("fk_cards_vehicle_id", ...)` guard looked for
-    `fk_cards_vehicle_id` by that exact name, missed the differently-named
+    core.py's cards.vehicle_id FK once had no name on the model, so the
+    unfrozen 0001's create_all() (which then built a fresh database from the
+    LIVE model) let PostgreSQL default it to `cards_vehicle_id_fkey`, while
+    0002's `_create_fk_if_missing("fk_cards_vehicle_id", ...)` guard looked
+    for `fk_cards_vehicle_id` by that exact name, missed the differently-named
     one, and created a second FK - PostgreSQL does not error on a duplicate
     FK over the same columns the way it does for a duplicate column. Naming
-    the FK on the model is what lets 0001's create_all() and 0002's guard
-    agree on fresh AND upgraded databases. This test pins that agreement so
-    an unnamed (or renamed) model FK cannot diverge from 0002 silently again:
+    the FK on the model is what let that create_all() and 0002's guard agree.
+    The frozen 0001 creates no such FK (0002 does, under the guard's name),
+    but the databases the unfrozen 0001 built hold the model's name, and the
+    guard can only skip an FK it finds by name. This test pins that agreement
+    so an unnamed (or renamed) model FK cannot diverge from 0002 silently again:
     unlike a column, a missing/mismatched FK name is invisible to
     test_every_model_column_is_in_migration_0001_or_0002 above, which only
     ever looks at column names.
@@ -297,8 +303,8 @@ def test_migration_0002_fk_names_match_the_model(fks_created_by_0002):
                     f"{table}.{fk.parent.name}: migration 0002's guard creates/looks for "
                     f"the FK named {fk_name!r}, but the model's ForeignKey is named "
                     f"{fk.constraint.name if fk.constraint else None!r} - give it "
-                    f"`name={fk_name!r}` on the model's sa.ForeignKey(...), or 0001's "
-                    "create_all() and 0002's guard will diverge on a fresh database"
+                    f"`name={fk_name!r}` on the model's sa.ForeignKey(...), or the model "
+                    "and 0002's guard will disagree on the FK's name"
                 )
 
 
@@ -334,8 +340,8 @@ def test_migration_0002_adds_exactly_the_new_columns(table, added_by_0002):
 def test_every_model_column_is_in_migration_0001_or_0002(table, added_by_0002):
     """The check the task brief asks for directly: every column the SQLModel
     declares for this table is either pre-existing (pinned in
-    PRE_EXISTING_COLUMNS_BY_TABLE - migration 0001's create_all already
-    covers it) or is one of the columns migration 0002 explicitly adds.
+    PRE_EXISTING_COLUMNS_BY_TABLE - the frozen migration 0001 creates it) or
+    is one of the columns migration 0002 explicitly adds.
     Nothing on the model is left unexplained, and nothing expected is left
     dangling.
 
@@ -367,13 +373,14 @@ def test_every_model_column_is_in_migration_0001_or_0002(table, added_by_0002):
 # _drop_column_if_exists, _drop_index_if_exists, _drop_constraint_if_exists)
 # instead of calling `op` directly. Directly calling e.g. op.add_column would
 # reintroduce the DuplicateColumn failure this fix round exists to close: on
-# a fresh database, migration 0001's create_all() already created these
-# columns/indexes/FK from the live SQLModel metadata (0001 is not immutable
-# - see 0002's own module comment), so an unguarded op.add_column /
+# a database the unfrozen 0001 created after plan 1's model changes, its
+# create_all() already created these columns/indexes/FK from the live
+# SQLModel metadata (plan 2a froze 0001, but those databases remain - see
+# 0002's own module comment), so an unguarded op.add_column /
 # op.create_index / op.create_foreign_key in 0002 fails with "already
-# exists", and an unguarded op.drop_column / op.drop_index / op.drop_constraint
-# in downgrade() fails with "does not exist" on that same fresh database
-# once upgrade() has (correctly) skipped creating them.
+# exists" there, and an unguarded op.drop_column / op.drop_index /
+# op.drop_constraint in downgrade() fails with "does not exist" on a
+# database where the thing is already gone.
 #
 # These two tests are what stops someone "simplifying" a call back to a bare
 # op.* statement later - they parse the migration source with ast and fail,
@@ -435,9 +442,10 @@ def test_upgrade_never_calls_op_mutation_methods_directly():
     assert not offenders, (
         "upgrade() must route every add_column/create_index/create_foreign_key call "
         "through a guard helper (_add_column_if_missing / _create_index_if_missing / "
-        "_create_fk_if_missing) instead of calling op directly - on a fresh database "
-        "migration 0001 already created these, so a bare call here raises "
-        "DuplicateColumn (or the index/FK equivalent). Unguarded call(s) found:\n"
+        "_create_fk_if_missing) instead of calling op directly - on a database the "
+        "unfrozen migration 0001 created after plan 1's model changes these already "
+        "exist, so a bare call here raises DuplicateColumn (or the index/FK "
+        "equivalent). Unguarded call(s) found:\n"
         + "\n".join(offenders)
     )
 
@@ -447,9 +455,8 @@ def test_downgrade_never_calls_op_drop_methods_directly():
     every op.drop_column / op.drop_index / op.drop_constraint call in
     downgrade() must go through a guard helper (_drop_column_if_exists /
     _drop_index_if_exists / _drop_constraint_if_exists), never call `op`
-    directly - a bare drop can be reached from a fresh database where
-    upgrade() correctly skipped creating the thing in the first place, and
-    would fail with "does not exist". Fails naming the exact offending
+    directly - a bare drop can be reached on a database where the thing is
+    already gone, and would fail with "does not exist". Fails naming the exact offending
     statement and line if a bare call is found."""
     module = _load_migration_0002()
     offenders = _bare_op_calls(module.downgrade, BANNED_BARE_CALLS_IN_DOWNGRADE)
