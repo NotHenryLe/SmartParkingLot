@@ -131,14 +131,17 @@ function ClassCounter({ view, stale }: { view: ClassView; stale: boolean }) {
 
   // The labels above the count and its total on a phone and a landscape board.
   // On a portrait board the count stands left of the labels and the total, so
-  // the two counters leave the plan as much height as they can.
+  // the two counters leave the plan as much height as they can. Its column is
+  // at least two digits wide (1.15 em of the 30vmin count) and the count sits
+  // right-aligned in it, so both counters' labels start at the same x.
   return (
     <div
       className={[
         "grid flex-1 grid-cols-[auto_1fr] content-center items-baseline gap-x-2 rounded-2xl px-4 py-3",
         "transition-colors duration-500",
         "md:gap-x-[1.5vmin] md:px-[2vmin] md:py-[1vmin]",
-        "md:portrait:grid-rows-[auto_auto_1fr] md:portrait:items-start md:portrait:gap-x-[2vmin]",
+        "md:portrait:grid-cols-[minmax(34.5vmin,auto)_1fr] md:portrait:grid-rows-[auto_auto_1fr]",
+        "md:portrait:items-start md:portrait:gap-x-[2vmin]",
       ].join(" ")}
       style={{ backgroundColor: full ? "#EF4444" : "rgba(255,255,255,0.05)" }}
     >
@@ -152,7 +155,8 @@ function ClassCounter({ view, stale }: { view: ClassView; stale: boolean }) {
         className={[
           "text-[clamp(64px,17vh,320px)] font-bold leading-none tabular-nums transition-colors duration-500",
           "md:text-[30vmin] md:leading-[0.9]",
-          "md:portrait:col-start-1 md:portrait:row-span-3 md:portrait:row-start-1 md:portrait:self-center",
+          "md:portrait:col-start-1 md:portrait:row-span-3 md:portrait:row-start-1",
+          "md:portrait:self-center md:portrait:justify-self-end",
         ].join(" ")}
         style={{ color: colour }}
       >
