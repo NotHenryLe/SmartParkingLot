@@ -378,7 +378,7 @@ from identification into **verification**:
 | Situation | Action |
 |---|---|
 | Entry, plate differs from the tag's vehicle | `mismatch_flag`, `needs_review`, **barrier still opens** — doc `01` §6: never let a model's confidence gate a physical barrier |
-| Exit, plate differs | **barrier held**, alert raised. This is the anti-theft case |
+| Exit, plate differs from the entry plate, or from the tag's vehicle when no entry plate was read | **barrier held**, alert raised. This is the anti-theft case (amended 2026-09-17: see `2026-09-17-sessions-rfid-2b-design.md`, decision B4) |
 | Tag already inside an open session | rejected — existing anti-passback |
 
 ---
