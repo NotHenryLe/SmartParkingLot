@@ -6,29 +6,18 @@ whole-branch review, the re-review of its fix round, and the controller's own
 checks. The execution ledger that recorded them lived in a git-ignored
 workspace; this file is where they survive.
 
-## 1. Open at merge: re-seeding retires slots added in the dashboard
+## 1. Re-seeding retired slots added in the dashboard (resolved in plan 2a)
 
-To converge an old-seeded database onto the current lot, `seed_lot`
-(`platform/backend/scripts/seed.py`) sets `is_active = False` on every slot
-whose code `scripts/lot_geometry.py` does not declare. That is meant for the old
-seed's A1-A5 and B1-B5. It also catches a slot an operator added through
-`POST /api/v1/slots`, which is the documented way to add a slot without a code
-change (NFR-10). So re-running the seed without `--reset` silently takes such a
-slot off the board.
+The seed now retires only the ten codes the pre-plan-1 seed created (A1-A5,
+B1-B5); a slot an operator adds in the dashboard (NFR-10) survives a re-seed.
+`tests/test_seed_retire.py` pins this. A re-seed still rewrites the seven zones
+and sixty bays that `lot_geometry.py` declares, by design.
 
-- Nothing runs the seed automatically. `entrypoint.sh` runs only the migrations
-  and `scripts.create_admin`, so the risk is a manual re-seed of a database that
-  has operator-added slots.
-- It is reversible and loses nothing: the row is kept, and
-  `PATCH /api/v1/slots/{id}` with `is_active: true` restores it.
-- Fix: retire only the codes the pre-plan-1 seed created (A1-A5, B1-B5), or put
-  the wider retirement behind an explicit flag. Add a test that an
-  operator-added slot survives a re-seed.
-- Related, and intended: a re-seed also rewrites the 7 declared zones and the 60
-  declared slots from `lot_geometry.py`, so dashboard edits to those revert.
-  Say so next to the seed command in `platform/README.md`.
+## 2. Freeze migration 0001 (done in plan 2a)
 
-## 2. Plan 2's first task: freeze migration 0001
+Done in plan 2a task 1: 0001 runs frozen DDL (`0001_initial_schema.sql`)
+captured from the models at `a721d07`, proven equal to the old chain by schema
+fingerprint. The history below explains why it was needed.
 
 `platform/backend/alembic/versions/0001_initial.py` builds the tables with
 `SQLModel.metadata.create_all()` from the **live** models. So every model change
@@ -46,17 +35,15 @@ is the only guard, and it watches six tables by column name.
 
 ## 3. Plan 2 scope surfaced by plan 1
 
-- **Rebuild the simulator for the new lot.** `platform/sim/mock_publisher.py`
-  (lines 64-67) and Unity's `SimConfig.cs` (lines 28-31) still publish as the
-  retired node ids: `gate-in-01`, `gate-out-01`, `zone-a-node` and `sonar-a`.
-  - The new broker ACL denies their gate events, card taps, sonar readings and
-    health messages.
-  - Only zone slot writes (`spl/v1/zone/<id>/slots`) pass. Those stop matching
-    once a database is reseeded into the 60-slot layout, where zones 1-2 become
-    motorbike rows M1 and M2.
-- **The live mock's gate and health traffic.** In the development stack, no gate
-  detection or node-health row has reached the database since 2026-09-08, before
-  plan 1 began. Investigate alongside the rebuild.
+- **Simulator.** Plan 2a rebuilt `platform/sim/mock_publisher.py` for the 60-bay
+  lot: both sources and retained heartbeats for all 14 gate, zone and sonar
+  nodes, with ids read from `nodes.yaml` and `lot_geometry.py`, and a supervisor
+  that survives broker restarts. Gate and card traffic on the four lanes is plan
+  2b. Unity's `SimConfig.cs` still names the retired ids until plan 3.
+- **The live mock's gate and health traffic.** Plan 2a replaced the mock that
+  produced it. The new mock publishes as the real node ids and survives broker
+  restarts, and task 8 confirmed node_health rows from all 14 simulated nodes.
+  Gate detections return with the gate traffic of plan 2b.
 - **Retire nodes.** `Node` has no `is_active` column, so reseeding an old
   database leaves the retired node rows in place, although nothing points at
   them any more. Add a retirement flag, or delete them once no history refers to
@@ -68,8 +55,6 @@ is the only guard, and it watches six tables by column name.
   settings page likewise previews the class-less policy only. Add the fields and
   a vehicle-class selector. Once policies can use them, add tests for
   `NightBasis.ENTRY` and `NightBasis.EXIT`.
-- **Round `map_polygon` coordinates** to 3 decimal places where the lot-map API
-  payload is shaped. Today they carry float noise such as `10.600000000000001`.
 - **Synthetic motorbike sessions in the seed.** Every seeded session is a car,
   and cars are priced at 0, so seeded revenue is 0.
 
