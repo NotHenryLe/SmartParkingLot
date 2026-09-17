@@ -10,6 +10,12 @@
  * Bays are labelled by finger, with the finger's free count ("M2 · 7/10"),
  * because a 1.0 m x 2.2 m motorbike bay is too small to carry a readable code
  * (decision D7). A bay's code is in its SVG <title>, so hovering shows it.
+ *
+ * Labels are sized in metres as well, so they scale with the drawing. The
+ * board enlarges them with labelScale for reading at kiosk distance. A scaled
+ * label is set on two lines, split at its " · " (finger over free count,
+ * direction over vehicle class): on one line it would run into the next
+ * finger's label 8.4 m away, or the next lane's 5.5 m away.
  */
 
 import { useId, useMemo } from "react";
@@ -17,6 +23,21 @@ import { useId, useMemo } from "react";
 import type { LotGeometry, Point, SlotState } from "@/lib/types";
 
 const MARGIN_M = 1.5;
+/** Label font sizes at labelScale 1 (the /admin sizes), in metres. */
+const ZONE_LABEL_M = 1.1;
+const GATE_LABEL_M = 0.9;
+/** Radius of the round cap drawn at one end of each barrier. */
+const GATE_CAP_M = 0.45;
+/**
+ * Two-line labels, in units of the label's own font size: the spacing between
+ * baselines, the room kept under the bottom line for descenders ("y", "/"),
+ * and the room kept over the top line for Vietnamese diacritics.
+ */
+const LINE_EM = 1.05;
+const DESCENT_EM = 0.25;
+const ASCENT_EM = 0.8;
+/** The gap a two-line label keeps from the bays, the barrier or the plan's edge. */
+const LABEL_CLEAR_M = 0.3;
 
 const PALETTE = {
   light: {
@@ -56,11 +77,28 @@ export interface LotPlanProps {
   /** When given, bays are clickable and report their code. */
   onSelect?: (code: string) => void;
   theme?: "light" | "dark";
+  /**
+   * Multiplies every label's size; 1, the default, is what /admin draws.
+   * Above 1 each label is set on two lines (see the module comment) and the
+   * top margin grows until the gate labels, which stand above their barriers
+   * near the top of the plan, fit inside the drawing.
+   */
+  labelScale?: number;
   className?: string;
 }
 
 function toPoints(polygon: Point[]): string {
   return polygon.map(([x, z]) => `${x},${-z}`).join(" ");
+}
+
+/** A two-line label's lines as tspans: the last line's baseline at `baselineZ`
+ *  metres, each earlier line LINE_EM above the one after it. */
+function stackedLines(lines: string[], x: number, baselineZ: number, fontSize: number) {
+  return lines.map((line, index) => (
+    <tspan key={index} x={x} y={-(baselineZ + (lines.length - 1 - index) * LINE_EM * fontSize)}>
+      {line}
+    </tspan>
+  ));
 }
 
 export function LotPlan({
@@ -69,17 +107,35 @@ export function LotPlan({
   highlight,
   onSelect,
   theme = "light",
+  labelScale = 1,
   className,
 }: LotPlanProps) {
   const colours = PALETTE[theme];
   // useId() returns ":r0:"-style ids; a colon is not valid inside url(#...).
   const hatchId = `lotplan-hatch-${useId().replace(/:/g, "")}`;
+  const stacked = labelScale > 1;
+  const zoneFont = ZONE_LABEL_M * labelScale;
+  const gateFont = GATE_LABEL_M * labelScale;
   const [minX, minZ, maxX, maxZ] = plan.bounds;
+  // Where a two-line gate label's bottom baseline sits: clear of the barrier's
+  // cap, with room for descenders.
+  const gateBaseline = (z: number) => z + GATE_CAP_M + LABEL_CLEAR_M + DESCENT_EM * gateFont;
+  // How far the tallest two-line gate label would reach past the top margin.
+  const extraTop = stacked
+    ? Math.max(
+        0,
+        ...plan.gates.map((gate) => {
+          const lines = gate.label.split(" · ").length;
+          const labelTop = gateBaseline(gate.map_xy[1]) + ((lines - 1) * LINE_EM + ASCENT_EM) * gateFont;
+          return labelTop + LABEL_CLEAR_M - (maxZ + MARGIN_M);
+        }),
+      )
+    : 0;
   const viewBox = [
     minX - MARGIN_M,
-    -(maxZ + MARGIN_M),
+    -(maxZ + MARGIN_M + extraTop),
     maxX - minX + 2 * MARGIN_M,
-    maxZ - minZ + 2 * MARGIN_M,
+    maxZ - minZ + 2 * MARGIN_M + extraTop,
   ].join(" ");
 
   // One label per zone, just north of its bays: on the central road for the
@@ -98,9 +154,10 @@ export function LotPlan({
         return [
           {
             id: zone.id,
-            text: `${zone.label ?? zone.id} · ${free}/${codes.length}`,
+            lines: [`${zone.label ?? zone.id}`, `${free}/${codes.length}`],
             x: (Math.min(...xs) + Math.max(...xs)) / 2,
-            z: Math.max(...zs) + 1.2,
+            /** The northern edge of the zone's bays. */
+            top: Math.max(...zs),
           },
         ];
       }),
@@ -164,9 +221,15 @@ export function LotPlan({
         return (
           <g key={gate.label}>
             <line x1={x - 2} y1={-z} x2={x + 2} y2={-z} stroke={colours.gate} strokeWidth={0.35} strokeLinecap="round" />
-            <circle cx={x - 2} cy={-z} r={0.45} fill={colours.gate} />
-            <text x={x} y={-z - 0.9} textAnchor="middle" fontSize={0.9} fill={colours.gate}>
-              {gate.label}
+            <circle cx={x - 2} cy={-z} r={GATE_CAP_M} fill={colours.gate} />
+            <text
+              x={x}
+              y={stacked ? undefined : -z - 0.9}
+              textAnchor="middle"
+              fontSize={gateFont}
+              fill={colours.gate}
+            >
+              {stacked ? stackedLines(gate.label.split(" · "), x, gateBaseline(z), gateFont) : gate.label}
             </text>
           </g>
         );
@@ -176,13 +239,15 @@ export function LotPlan({
         <text
           key={`zone-${label.id}`}
           x={label.x}
-          y={-label.z}
+          y={stacked ? undefined : -(label.top + 1.2)}
           textAnchor="middle"
-          fontSize={1.1}
+          fontSize={zoneFont}
           fontWeight={700}
           fill={colours.label}
         >
-          {label.text}
+          {stacked
+            ? stackedLines(label.lines, label.x, label.top + LABEL_CLEAR_M + DESCENT_EM * zoneFont, zoneFont)
+            : label.lines.join(" · ")}
         </text>
       ))}
     </svg>

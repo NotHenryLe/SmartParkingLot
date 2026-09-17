@@ -13,6 +13,8 @@
  *     board that admits it does not know.
  *   - FULL requires knowing a class is full: no free bay AND no unknown one,
  *     on fresh data. "No free slots" and "no idea" must never render the same.
+ *     A full class turns its own counter red; when every class is full, the
+ *     whole screen turns red (doc 06 section 8.2).
  *   - The freshness stamp is always visible, and past 30 s the numbers and the
  *     plan desaturate and a chip appears. Never show a confident number over
  *     stale data.
@@ -20,9 +22,17 @@
  *     reloads itself every 6 h so a long-lived leak cannot accumulate.
  *   - Dark only. It does not inherit the admin theme switcher.
  *
- * Layout A: one large counter per vehicle class on the left, readable across
- * the plaza; the lot plan on the right, which says where to go. The plan is
- * static geometry fetched once; slot states arrive with the counts.
+ * Layout A: one large counter per vehicle class, readable across the plaza,
+ * beside the lot plan on a landscape screen and above it on a portrait one;
+ * the plan says where to go. The plan is static geometry fetched once; slot
+ * states arrive with the counts.
+ *
+ * The kiosk layout (md and up) is sized in vmin, so the 1080x1920 portrait
+ * board gets the same counters as the 1920x1080 landscape one, and any other
+ * screen gets a proportional copy of one of the two. At both kiosk resolutions
+ * each count is 30vmin = 324 px, meeting FR-9.2's 320 px, and no text is
+ * below 32 px (doc 06 section 8.2). Below md, a phone gets a stacked,
+ * scrollable layout with smaller type.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -35,7 +45,22 @@ import type { AvailabilityClass, SlotState, VehicleClass } from "@/lib/types";
 const STALE_AFTER_S = 30;
 const RELOAD_AFTER_MS = 6 * 60 * 60 * 1000;
 const CLASSES: VehicleClass[] = ["motorbike", "car"];
-const CLASS_LABEL: Record<VehicleClass, string> = { motorbike: "XE MÁY", car: "Ô TÔ" };
+/** Bilingual: Vietnamese first, English second, one line each (doc 06 section 8.2). */
+const CLASS_NAME: Record<VehicleClass, { vi: string; en: string }> = {
+  motorbike: { vi: "XE MÁY", en: "MOTORBIKES" },
+  car: { vi: "Ô TÔ", en: "CARS" },
+};
+const STATUS = {
+  available: { vi: "CÒN TRỐNG", en: "AVAILABLE" },
+  full: { vi: "HẾT CHỖ", en: "FULL" },
+  blind: { vi: "CHƯA XÁC ĐỊNH", en: "UNAVAILABLE" },
+} as const;
+/**
+ * The plan's labels at 2.2 times their /admin size. On a 1920x1080 board that
+ * puts the smallest label, a gate's, at about 35 px; any larger and the two
+ * gate labels in each plaza, 5.5 m apart, would touch.
+ */
+const PLAN_LABEL_SCALE = 2.2;
 
 /** Animates a count over 400 ms. The only moving thing on the page. */
 function useAnimatedNumber(target: number, durationMs = 400): number {
@@ -65,43 +90,62 @@ function useAnimatedNumber(target: number, durationMs = 400): number {
   return value;
 }
 
-function ClassCounter({
-  vehicleClass,
-  counts,
-  stale,
-  hasData,
-}: {
+interface ClassView {
   vehicleClass: VehicleClass;
+  /** Undefined when the payload has no counts for this class. */
   counts: AvailabilityClass | undefined;
-  stale: boolean;
-  hasData: boolean;
-}) {
-  const free = counts?.free ?? 0;
+  /** Every bay of this class is UNKNOWN: the platform cannot see it at all. */
+  blind: boolean;
+  /** Known to be full: no free bay AND no unknown one, on fresh data. */
+  full: boolean;
+}
+
+function classView(
+  vehicleClass: VehicleClass,
+  counts: AvailabilityClass | undefined,
+  stale: boolean,
+): ClassView {
   const total = counts?.total ?? 0;
-  const unknown = counts?.unknown ?? 0;
-  const animated = useAnimatedNumber(free);
-  // Every bay of this class is UNKNOWN: the platform cannot see it at all.
-  const blind = total > 0 && unknown === total;
-  const full = hasData && total > 0 && free === 0 && unknown === 0 && !stale;
-  const colour = full ? "#FFFFFF" : stale || blind ? "#64748B" : "#22C55E";
+  return {
+    vehicleClass,
+    counts,
+    blind: total > 0 && counts?.unknown === total,
+    full: !stale && total > 0 && counts?.free === 0 && counts?.unknown === 0,
+  };
+}
+
+function ClassCounter({ view, stale }: { view: ClassView; stale: boolean }) {
+  const { vehicleClass, counts, blind, full } = view;
+  const animated = useAnimatedNumber(counts?.free ?? 0);
+  const status = STATUS[full ? "full" : blind ? "blind" : "available"];
+  // A class the payload has no counts for (a frontend deployed ahead of its
+  // backend, say) reads "—" in grey, never a confident green 0.
+  const colour = full ? "#FFFFFF" : !counts || stale || blind ? "#64748B" : "#22C55E";
+  const label = [
+    "text-[13px] font-semibold uppercase tracking-[0.18em]",
+    "md:whitespace-nowrap md:text-[3.2vmin] md:leading-[1.2] md:tracking-[0.06em]",
+  ].join(" ");
 
   return (
     <div
-      className="flex flex-1 flex-col justify-center rounded-2xl px-4 py-3 transition-colors duration-500 md:px-[2vw]"
+      className="flex flex-1 flex-col justify-center rounded-2xl px-4 py-3 transition-colors duration-500 md:px-[2vmin] md:py-[1vmin]"
       style={{ backgroundColor: full ? "#EF4444" : "rgba(255,255,255,0.05)" }}
     >
-      <p className="text-[13px] font-semibold uppercase tracking-[0.18em] text-white/80 md:text-[clamp(18px,2vmax,40px)]">
-        {CLASS_LABEL[vehicleClass]} · {full ? "HẾT CHỖ" : blind ? "CHƯA XÁC ĐỊNH" : "CÒN TRỐNG"}
+      <p className={`${label} ${full ? "text-white" : "text-white/85"}`}>
+        {CLASS_NAME[vehicleClass].vi} · {status.vi}
       </p>
-      <div className="flex items-baseline gap-2 md:gap-[1vw]">
+      <p className={`${label} ${full ? "text-white" : "text-white/70"}`}>
+        {CLASS_NAME[vehicleClass].en} · {status.en}
+      </p>
+      <div className="flex items-baseline gap-2 md:gap-[1.5vmin]">
         <span
-          className="text-[clamp(64px,17vh,320px)] font-bold leading-none tabular-nums transition-colors duration-500"
+          className="text-[clamp(64px,17vh,320px)] font-bold leading-none tabular-nums transition-colors duration-500 md:text-[30vmin] md:leading-[0.9]"
           style={{ color: colour }}
         >
-          {!hasData || blind ? "—" : animated}
+          {!counts || blind ? "—" : animated}
         </span>
-        <span className="text-[clamp(24px,4vmax,80px)] font-semibold tabular-nums text-white/45">
-          / {total || "—"}
+        <span className="text-[clamp(24px,4vmax,80px)] font-semibold tabular-nums text-white/45 md:text-[7vmin] md:leading-none">
+          / {counts?.total || "—"}
         </span>
       </div>
     </div>
@@ -128,6 +172,17 @@ export default function BoardPage() {
   const blind = total > 0 && unknown === total;
   const degraded = stale || blind;
 
+  const views = CLASSES.map((vehicleClass) =>
+    classView(
+      vehicleClass,
+      (data?.classes ?? []).find((c) => c.vehicle_class === vehicleClass),
+      stale,
+    ),
+  );
+  // Doc 06 section 8.2's whole-screen FULL, for the lot as a whole: only when
+  // every class is known to be full.
+  const lotFull = views.every((view) => view.full);
+
   const states = useMemo(
     () =>
       Object.fromEntries((data?.slots ?? []).map((slot) => [slot.code, slot.state])) as Record<
@@ -153,11 +208,12 @@ export default function BoardPage() {
     <main
       className={[
         "flex min-h-screen flex-col select-none font-sans antialiased",
+        "transition-colors duration-500",
         // The kiosk layout is fixed and unscrollable; the phone layout is an
         // ordinary document that may scroll.
         "md:fixed md:inset-0 md:min-h-0 md:overflow-hidden md:cursor-none",
       ].join(" ")}
-      style={{ backgroundColor: "#0A0E14" }}
+      style={{ backgroundColor: lotFull ? "#EF4444" : "#0A0E14" }}
       aria-live="polite"
       data-kiosk="true"
     >
@@ -172,31 +228,42 @@ export default function BoardPage() {
         </time>
       </header>
 
-      {/* counters and plan - 85 % on the board, stacked on a phone */}
-      <section className="flex flex-1 flex-col gap-3 px-4 py-3 md:h-[85%] md:flex-none md:flex-row md:gap-[2vw] md:px-[3vw] md:py-[1.5vh]">
-        <div className="flex flex-col gap-3 md:w-[34%] md:gap-[2vh]">
-          {CLASSES.map((vehicleClass) => (
-            <ClassCounter
-              key={vehicleClass}
-              vehicleClass={vehicleClass}
-              counts={(data?.classes ?? []).find((c) => c.vehicle_class === vehicleClass)}
-              stale={stale}
-              hasData={Boolean(data)}
-            />
+      {/* counters and plan - 85 % on the board: side by side on a landscape
+          screen, counters above the plan on a portrait one, stacked on a phone */}
+      <section className="flex flex-1 flex-col gap-3 px-4 py-3 md:h-[85%] md:flex-none md:gap-[2vmin] md:px-[3vw] md:py-[1vmin] md:landscape:flex-row">
+        {/* At least 56vmin wide on a landscape board, and wider rather than
+            overflowing if a font sets the count or a label wider. */}
+        <div className="flex flex-col gap-3 md:flex-none md:gap-[1vmin] md:landscape:w-max md:landscape:min-w-[56vmin]">
+          {views.map((view) => (
+            <ClassCounter key={view.vehicleClass} view={view} stale={stale} />
           ))}
-          {unknown > 0 && !blind && (
-            <p className="text-center text-[13px] text-amber-400/90 md:text-[clamp(16px,1.6vmax,30px)]">
-              +{unknown} chưa xác định · unconfirmed
-            </p>
-          )}
+          <p
+            className={[
+              "text-center text-[13px] text-amber-400/90",
+              "md:whitespace-nowrap md:text-[3.2vmin] md:leading-[1.2]",
+              // The board keeps this line's space when there is nothing to
+              // say, so the counters do not jump as unknown bays come and go.
+              unknown > 0 && !blind ? "" : "hidden md:invisible md:block",
+            ].join(" ")}
+          >
+            +{unknown} chưa xác định · unconfirmed
+          </p>
         </div>
         <div
           className={[
-            "min-h-[45vh] flex-1 transition duration-500 md:min-h-0",
+            "min-h-[45vh] min-w-0 flex-1 transition duration-500 md:min-h-0",
             degraded ? "opacity-40 grayscale" : "",
           ].join(" ")}
         >
-          {plan && <LotPlan plan={plan} states={states} theme="dark" className="h-full w-full" />}
+          {plan && (
+            <LotPlan
+              plan={plan}
+              states={states}
+              theme="dark"
+              labelScale={PLAN_LABEL_SCALE}
+              className="h-full w-full"
+            />
+          )}
         </div>
       </section>
 
