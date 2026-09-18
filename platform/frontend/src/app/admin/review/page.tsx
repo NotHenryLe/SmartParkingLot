@@ -31,6 +31,19 @@ export default function ReviewPage() {
   const items = queue.data?.items ?? [];
   const current = items[index];
 
+  // mismatch_flag is set in two places (session_engine.py): a registered tag
+  // entering on another vehicle's plate (the barrier still opens, session
+  // stays open with no plate_out), and an exit plate that mismatches (the
+  // barrier is held, session stays open with plate_out set, until a manual
+  // release closes it and the flag stays).
+  const barrierHeld = Boolean(current?.mismatch_flag) && current?.status === "open" && Boolean(current?.plate_out);
+  const tagOnAnotherVehicle =
+    current?.card_kind === "registered" &&
+    Boolean(current?.registered_plate) &&
+    Boolean(current?.plate_in) &&
+    current?.plate_in !== current?.registered_plate;
+  const plainMismatch = Boolean(current?.mismatch_flag) && !barrierHeld && !tagOnAnotherVehicle;
+
   useEffect(() => {
     setValue(current?.plate_in ?? "");
   }, [current]);
@@ -108,9 +121,11 @@ export default function ReviewPage() {
 
                 <div className="flex flex-wrap gap-2">
                   {current.needs_review && <Badge tone="amber">needs review</Badge>}
-                  {current.mismatch_flag && <Badge tone="red">plate mismatch — barrier held</Badge>}
+                  {barrierHeld && <Badge tone="red">plate mismatch — barrier held</Badge>}
+                  {tagOnAnotherVehicle && <Badge tone="amber">tag on another vehicle</Badge>}
+                  {plainMismatch && <Badge tone="red">plate mismatch</Badge>}
                   {current.sim && <Badge tone="violet">simulated</Badge>}
-                  {current.vehicle_class && <Badge tone="sky">{current.vehicle_class}</Badge>}
+                  {current.vehicle_class && <Badge tone="sky">{labelise(current.vehicle_class)}</Badge>}
                   {current.card_kind === "registered" && <Badge tone="violet">registered tag</Badge>}
                   <Badge>{labelise(current.status)}</Badge>
                 </div>
