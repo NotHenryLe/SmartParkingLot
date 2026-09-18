@@ -84,6 +84,12 @@ export function fmtFee(amount: number | null | undefined, currency = "VND"): str
   return `${vnd.format(amount)} ${currency}`;
 }
 
+/** Money on the KPI row: "26.000 ₫". */
+export function fmtDong(amount: number | null | undefined): string {
+  if (amount === null || amount === undefined) return "—";
+  return `${vnd.format(amount)} ₫`;
+}
+
 export function fmtPercent(value: number | null | undefined, digits = 1): string {
   if (value === null || value === undefined) return "—";
   return `${value.toFixed(digits)} %`;

@@ -14,8 +14,8 @@ export type PrimarySource = "camera" | "ultrasonic";
 export type SessionStatus = "pending" | "open" | "closed" | "abandoned" | "force_closed";
 export type CardStatus = "available" | "in_use" | "blocked" | "lost";
 export type VehicleType =
-  | "sedan" | "suv_crossover" | "hatchback" | "pickup"
-  | "van_minibus" | "truck" | "other";
+  | "sedan" | "suv_crossover" | "hatchback" | "pickup" | "van_minibus" | "truck"
+  | "scooter" | "underbone" | "manual_moto" | "big_bike" | "electric_moto" | "other";
 export type ColorName =
   | "white" | "black" | "silver" | "grey" | "red" | "blue"
   | "green" | "yellow" | "orange" | "brown_beige" | "other";
@@ -127,6 +127,10 @@ export interface ParkingSession {
   plate_crop_in_ref: string | null;
   plate_crop_out_ref: string | null;
   created_at: string;
+  vehicle_class: VehicleClass | null;
+  card_kind: CardKind | null;
+  /** A registered tag's plate: what an exit plate is checked against. */
+  registered_plate: string | null;
 }
 
 export interface Vehicle {
@@ -330,9 +334,23 @@ export interface SlotHistoryPoint {
   sim: boolean;
 }
 
+export type FeeMode = "flat" | "block";
+export type NightBasis = "entry" | "exit" | "overlap";
+
 export interface FeePolicy {
   id: number;
   name: string;
+  vehicle_class: VehicleClass | null;
+  mode: FeeMode;
+  flat_fee: number;
+  night_flat_fee: number | null;
+  /** "HH:MM:SS", lot time. */
+  night_from: string | null;
+  night_basis: NightBasis;
+  curfew_at: string | null;
+  overtime_block_minutes: number;
+  overtime_block_fee: number;
+  overnight_fee: number | null;
   free_minutes: number;
   first_block_minutes: number;
   first_block_fee: number;
@@ -341,6 +359,25 @@ export interface FeePolicy {
   daily_cap: number | null;
   currency: string;
   is_active: boolean;
+}
+
+/** The body of POST and PATCH /api/v1/settings/fee_policy. */
+export type FeePolicyInput = Omit<FeePolicy, "id">;
+
+export interface FeeQuote {
+  duration_s: number;
+  fee: number;
+  currency: string;
+  policy_id: number | null;
+  breakdown: string;
+}
+
+/** GET /api/v1/stats/summary. */
+export interface StatsSummary {
+  vehicles_inside: number;
+  needs_review: number;
+  entries_today: number;
+  revenue_today: { motorbike: number; car: number };
 }
 
 export interface User {

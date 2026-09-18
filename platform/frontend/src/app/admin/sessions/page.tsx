@@ -28,7 +28,10 @@ import { SessionSheet } from "@/components/session-sheet";
 import type { Page, ParkingSession } from "@/lib/types";
 
 const STATUSES = ["", "pending", "open", "closed", "abandoned", "force_closed"];
-const TYPES = ["", "sedan", "suv_crossover", "hatchback", "pickup", "van_minibus", "truck", "other"];
+const TYPES = [
+  "", "scooter", "underbone", "manual_moto", "big_bike", "electric_moto",
+  "sedan", "suv_crossover", "hatchback", "pickup", "van_minibus", "truck", "other",
+];
 const COLORS = [
   "", "white", "black", "silver", "grey", "red", "blue",
   "green", "yellow", "orange", "brown_beige", "other",
@@ -36,7 +39,7 @@ const COLORS = [
 
 export default function SessionsPage() {
   const [filters, setFilters] = useState({
-    from: "", to: "", status: "", plate: "", card: "", type: "", color: "", flag: "",
+    from: "", to: "", status: "", vehicle_class: "", plate: "", card: "", type: "", color: "", flag: "",
   });
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<ParkingSession | null>(null);
@@ -116,6 +119,14 @@ export default function SessionsPage() {
               {STATUSES.map((s) => <option key={s} value={s}>{s ? labelise(s) : "Any"}</option>)}
             </select>
           </Field>
+          <Field label="Vehicle class">
+            <select className={inputClass} value={filters.vehicle_class}
+              onChange={(e) => update("vehicle_class", e.target.value)}>
+              <option value="">Any</option>
+              <option value="motorbike">Motorbike</option>
+              <option value="car">Car</option>
+            </select>
+          </Field>
           <Field label="Vehicle type">
             <select className={inputClass} value={filters.type}
               onChange={(e) => update("type", e.target.value)}>
@@ -149,7 +160,7 @@ export default function SessionsPage() {
           <>
             <Table
               empty={(sessions.data?.items.length ?? 0) === 0}
-              head={["Plate", "Type", "Colour", "Card", "Entry", "Exit", "Duration", "Fee", "Slot", "Flags"]}
+              head={["Plate", "Class", "Type", "Colour", "Card", "Entry", "Exit", "Duration", "Fee", "Slot", "Flags"]}
             >
               {(sessions.data?.items ?? []).map((row) => (
                 <tr
@@ -160,11 +171,17 @@ export default function SessionsPage() {
                   <td className="px-3 py-2 font-mono font-medium">
                     {row.plate_in ?? <span className="text-amber-600">UNKNOWN</span>}
                   </td>
+                  <td className="px-3 py-2">{labelise(row.vehicle_class)}</td>
                   <td className="px-3 py-2">{labelise(row.vehicle_type)}</td>
                   <td className="px-3 py-2">
                     <ColorSwatch hex={row.color_hex} name={row.color_name} />
                   </td>
-                  <td className="px-3 py-2 font-mono text-xs">{row.card_uid ?? "—"}</td>
+                  <td className="px-3 py-2 font-mono text-xs">
+                    {row.card_uid ?? "—"}
+                    {row.card_kind === "registered" && (
+                      <span className="ml-1.5"><Badge tone="violet">tag</Badge></span>
+                    )}
+                  </td>
                   <td className="px-3 py-2 whitespace-nowrap">{fmtDateTime(row.entry_ts)}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{fmtDateTime(row.exit_ts)}</td>
                   <td className="px-3 py-2">{fmtDuration(row.duration_s)}</td>

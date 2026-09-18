@@ -1,23 +1,15 @@
 "use client";
 
-/** Settings - doc 06 section 7.9: fee policy, thresholds, retention, users, audit. */
+/** Settings - doc 06 section 7.9: fee policies per class, thresholds, retention, users, audit. */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { api, can, qs, tokens } from "@/lib/api";
-import { fmtDateTime, fmtDuration, fmtFee } from "@/lib/format";
-import {
-  Badge,
-  Button,
-  Card,
-  ErrorNote,
-  Field,
-  Spinner,
-  Table,
-  inputClass,
-} from "@/components/ui";
-import type { AuditEntry, FeePolicy, Page, User } from "@/lib/types";
+import { fmtDateTime } from "@/lib/format";
+import { Badge, Button, Card, Field, Spinner, Table, inputClass } from "@/components/ui";
+import { FeePolicyEditor } from "@/components/fee-policy-editor";
+import type { AuditEntry, Page, User } from "@/lib/types";
 
 export default function SettingsPage() {
   const user = tokens.user();
@@ -28,11 +20,11 @@ export default function SettingsPage() {
       <header>
         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Settings</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Fee policy, platform thresholds, retention, accounts and the audit log.
+          Fee policies per vehicle class, platform thresholds, retention, accounts and the audit log.
         </p>
       </header>
 
-      <FeeSection editable={isAdmin} />
+      <FeePolicyEditor editable={isAdmin} />
       <ThresholdsSection />
       {isAdmin ? (
         <>
@@ -47,159 +39,6 @@ export default function SettingsPage() {
         </Card>
       )}
     </div>
-  );
-}
-
-function FeeSection({ editable }: { editable: boolean }) {
-  const queryClient = useQueryClient();
-  const policies = useQuery({
-    queryKey: ["fee-policies"],
-    queryFn: () => api.get<FeePolicy[]>("/api/v1/settings/fee_policy"),
-  });
-  const active = policies.data?.find((p) => p.is_active);
-  const [draft, setDraft] = useState<FeePolicy | null>(null);
-  const [preview, setPreview] = useState(7200);
-  const [note, setNote] = useState<string | null>(null);
-
-  const quote = useQuery({
-    queryKey: ["fee-quote", preview],
-    queryFn: () => {
-      // The tariff depends on time of day, not only duration, so the preview
-      // needs two instants, not a single duration - hence the fixed 08:00
-      // start below. But this call passes no vehicle_class, so fee_quote
-      // always resolves the class-less DEFAULT policy (0001's "Default
-      // hourly", BLOCK mode) - never the per-class FLAT policies (Motorbike,
-      // Car) this branch seeds, which are the ones with a night rate, a
-      // curfew and an overnight flat fee. The class-less policy has none of
-      // those tiers, so this preview only ever sweeps its plain block
-      // pricing (free/first/additional block, daily cap) across duration. A
-      // per-class preview is plan 2's UI - there is no vehicle_class
-      // selector on this page yet. The 08:00 anchor is also the BROWSER's
-      // local time, not necessarily the lot's (Asia/Ho_Chi_Minh).
-      const entry = new Date();
-      entry.setHours(8, 0, 0, 0);
-      const exit = new Date(entry.getTime() + preview * 1000);
-      return api.get<{ fee: number; currency: string; breakdown: string }>(
-        `/api/v1/settings/fee_quote${qs({
-          entry_ts: entry.toISOString(),
-          exit_ts: exit.toISOString(),
-        })}`,
-      );
-    },
-  });
-
-  const current = draft ?? active;
-
-  const save = async () => {
-    if (!current) return;
-    try {
-      const body = {
-        name: current.name,
-        free_minutes: current.free_minutes,
-        first_block_minutes: current.first_block_minutes,
-        first_block_fee: current.first_block_fee,
-        additional_block_minutes: current.additional_block_minutes,
-        additional_block_fee: current.additional_block_fee,
-        daily_cap: current.daily_cap,
-        currency: current.currency,
-        is_active: true,
-      };
-      await api.patch(`/api/v1/settings/fee_policy/${current.id}`, body);
-      setNote("Fee policy saved. It applies to sessions closed from now on.");
-      setDraft(null);
-      await queryClient.invalidateQueries({ queryKey: ["fee-policies"] });
-      await quote.refetch();
-    } catch (exc) {
-      setNote(exc instanceof Error ? exc.message : "Save failed");
-    }
-  };
-
-  if (policies.isLoading) return <Spinner />;
-  if (policies.error) return <ErrorNote error={policies.error} />;
-  if (!current) return <Card title="Fee policy"><p className="text-sm">No policy defined.</p></Card>;
-
-  const numeric = (key: keyof FeePolicy, label: string, hint?: string) => (
-    <Field label={label} hint={hint}>
-      <input
-        type="number"
-        min={0}
-        className={inputClass}
-        disabled={!editable}
-        value={(current[key] as number) ?? 0}
-        onChange={(e) =>
-          setDraft({ ...current, [key]: Number(e.target.value) } as FeePolicy)
-        }
-      />
-    </Field>
-  );
-
-  return (
-    <Card title="Fee policy (OD-4)">
-      <p className="mb-3 text-xs text-slate-500">
-        Block-based. A flat hourly rate is the special case where both block sizes
-        are 60 minutes with the same fee — which is exactly what OD-4 describes.
-      </p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Name">
-          <input
-            className={inputClass}
-            disabled={!editable}
-            value={current.name}
-            onChange={(e) => setDraft({ ...current, name: e.target.value })}
-          />
-        </Field>
-        {numeric("free_minutes", "Free minutes", "A stay within this is free")}
-        {numeric("first_block_minutes", "First block (minutes)")}
-        {numeric("first_block_fee", "First block fee")}
-        {numeric("additional_block_minutes", "Additional block (minutes)")}
-        {numeric("additional_block_fee", "Additional block fee")}
-        {numeric("daily_cap", "Daily cap", "Per started 24 h period")}
-        <Field label="Currency">
-          <input
-            className={inputClass}
-            disabled={!editable}
-            maxLength={3}
-            value={current.currency}
-            onChange={(e) => setDraft({ ...current, currency: e.target.value.toUpperCase() })}
-          />
-        </Field>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
-        <Field label="Preview a stay of">
-          <select
-            className={inputClass}
-            value={preview}
-            onChange={(e) => setPreview(Number(e.target.value))}
-          >
-            {/* This quotes the class-less DEFAULT (BLOCK-mode) policy, not a
-                per-class one - see the comment above the fee_quote call. It
-                has no night rate, curfew or overnight tier to sweep through,
-                so this range is just a spread of durations relevant to ITS
-                block pricing. A per-class preview is plan 2's UI. */}
-            {[600, 1800, 3600, 7200, 14400, 28800, 36000, 39600, 43200, 46800, 50400, 54000, 86400, 172800].map(
-              (s) => (
-                <option key={s} value={s}>
-                  {fmtDuration(s)}
-                </option>
-              ),
-            )}
-          </select>
-        </Field>
-        <div className="text-sm">
-          <p className="font-semibold">
-            {quote.data ? fmtFee(quote.data.fee, quote.data.currency) : "—"}
-          </p>
-          <p className="text-xs text-slate-500">{quote.data?.breakdown}</p>
-        </div>
-        {editable && (
-          <Button variant="primary" onClick={save} disabled={!draft}>
-            Save policy
-          </Button>
-        )}
-        {note && <span className="text-xs text-slate-500">{note}</span>}
-      </div>
-    </Card>
   );
 }
 

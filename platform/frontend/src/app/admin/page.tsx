@@ -15,7 +15,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import { api, can, qs, tokens } from "@/lib/api";
 import { useAdminEvents, useAvailability } from "@/lib/live";
-import { ageSeconds, fmtAge, fmtDateTime, fmtTime, labelise } from "@/lib/format";
+import { ageSeconds, fmtAge, fmtDateTime, fmtDong, fmtTime, labelise } from "@/lib/format";
 import {
   Badge,
   Button,
@@ -37,6 +37,7 @@ import type {
   Slot,
   SlotHistoryPoint,
   SlotState,
+  StatsSummary,
   VehicleClass,
 } from "@/lib/types";
 
@@ -99,12 +100,10 @@ export default function OverviewPage() {
   });
   const summary = useQuery({
     queryKey: ["summary"],
-    queryFn: () =>
-      api.get<{ vehicles_inside: number; needs_review: number; entries_today: number }>(
-        "/api/v1/stats/summary",
-      ),
+    queryFn: () => api.get<StatsSummary>("/api/v1/stats/summary"),
     refetchInterval: 30_000,
   });
+  const revenue = summary.data?.revenue_today;
 
   const counts = useMemo(() => {
     const list = lotMap.data?.slots ?? [];
@@ -223,7 +222,7 @@ export default function OverviewPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-10">
         <Kpi label="Total slots" value={counts.total} />
         <Kpi label="Free" value={counts.free} tone="green" />
         <Kpi
@@ -249,6 +248,14 @@ export default function OverviewPage() {
           value={summary.data?.vehicles_inside ?? "—"}
           hint={`${summary.data?.entries_today ?? 0} entries today`}
         />
+        {/* Two columns wide: a day's takings in dong do not fit one. */}
+        <div className="col-span-2">
+          <Kpi
+            label="Revenue today"
+            value={revenue ? fmtDong(revenue.motorbike + revenue.car) : "—"}
+            hint={revenue ? `Motorbike ${fmtDong(revenue.motorbike)} · Car ${fmtDong(revenue.car)}` : undefined}
+          />
+        </div>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
@@ -415,17 +422,26 @@ export default function OverviewPage() {
   );
 }
 
+/** " · motorbike, registered tag", from what the event carries. */
+function tags(data: Record<string, unknown>): string {
+  const parts = [
+    typeof data.vehicle_class === "string" ? data.vehicle_class : null,
+    data.card_kind === "registered" ? "registered tag" : null,
+  ].filter(Boolean);
+  return parts.length ? ` · ${parts.join(", ")}` : "";
+}
+
 function describe(event: LiveEvent): string {
   const data = (event.data ?? {}) as Record<string, unknown>;
   switch (event.type) {
     case "session_pending":
-      return `Capture at ${data.gate_id}: ${data.plate ?? "UNKNOWN plate"}`;
+      return `Capture at ${data.gate_id}: ${data.plate ?? "UNKNOWN plate"}${tags(data)}`;
     case "session_open":
-      return `Session ${data.session_id} opened with card ${data.card_uid}`;
+      return `Session ${data.session_id} opened with card ${data.card_uid}${tags(data)}`;
     case "session_closed":
-      return `Session ${data.session_id} closed · fee ${data.fee ?? "—"}`;
+      return `Session ${data.session_id} closed · fee ${data.fee ?? "—"}${tags(data)}`;
     case "session_mismatch":
-      return `Plate mismatch: in ${data.plate_in}, out ${data.plate_out} — barrier held`;
+      return `Plate mismatch: expected ${data.expected_plate ?? data.plate_in}, out ${data.plate_out} — barrier held${tags(data)}`;
     case "gate_reject":
       return `Rejected at ${data.gate_id}: ${data.reason}`;
     case "alert":

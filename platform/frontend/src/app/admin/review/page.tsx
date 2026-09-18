@@ -110,6 +110,8 @@ export default function ReviewPage() {
                   {current.needs_review && <Badge tone="amber">needs review</Badge>}
                   {current.mismatch_flag && <Badge tone="red">plate mismatch — barrier held</Badge>}
                   {current.sim && <Badge tone="violet">simulated</Badge>}
+                  {current.vehicle_class && <Badge tone="sky">{current.vehicle_class}</Badge>}
+                  {current.card_kind === "registered" && <Badge tone="violet">registered tag</Badge>}
                   <Badge>{labelise(current.status)}</Badge>
                 </div>
 
@@ -130,6 +132,12 @@ export default function ReviewPage() {
                     </span>{" "}
                     (confidence {current.plate_in_conf?.toFixed(3) ?? "—"}). Exit read:{" "}
                     <span className="font-mono">{current.plate_out ?? "—"}</span>
+                    {current.registered_plate && (
+                      <>
+                        . Tag registered to:{" "}
+                        <span className="font-mono">{current.registered_plate}</span>
+                      </>
+                    )}
                   </p>
                 </div>
 
