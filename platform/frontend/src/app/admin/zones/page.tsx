@@ -13,7 +13,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 
-import { API_URL, api, can, tokens } from "@/lib/api";
+import { api, can, tokens } from "@/lib/api";
 import { Badge, Button, Card, ErrorNote, Field, Spinner, StateDot, inputClass } from "@/components/ui";
 import type { Node, Slot, Zone } from "@/lib/types";
 
@@ -43,11 +43,8 @@ export default function ZonesPage() {
   const [frameKey, setFrameKey] = useState(0);
   const svgRef = useRef<SVGSVGElement>(null);
 
-  const frameUrl = useMemo(
-    () =>
-      activeZone
-        ? `${API_URL}/api/v1/zones/${activeZone.id}/frame?k=${frameKey}`
-        : null,
+  const framePath = useMemo(
+    () => (activeZone ? `/api/v1/zones/${activeZone.id}/frame?k=${frameKey}` : null),
     [activeZone, frameKey],
   );
 
@@ -55,14 +52,8 @@ export default function ZonesPage() {
   // rather than being an <img src> the browser would request unauthenticated.
   const frame = useQuery({
     queryKey: ["zone-frame", activeZone?.id, frameKey],
-    enabled: Boolean(frameUrl),
-    queryFn: async () => {
-      const response = await fetch(frameUrl!, {
-        headers: { Authorization: `Bearer ${tokens.access()}` },
-      });
-      if (!response.ok) throw new Error("Could not load the calibration frame");
-      return URL.createObjectURL(await response.blob());
-    },
+    enabled: Boolean(framePath),
+    queryFn: async () => URL.createObjectURL(await api.blob(framePath!)),
   });
 
   const toNormalised = (event: React.MouseEvent<SVGSVGElement>): Point => {
@@ -145,6 +136,10 @@ export default function ZonesPage() {
         <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800 dark:bg-sky-950/40 dark:text-sky-300">
           {status}
         </p>
+      )}
+
+      {frame.error && (
+        <ErrorNote error={`Could not load the calibration frame: ${frame.error.message}`} />
       )}
 
       <div className="grid gap-4 xl:grid-cols-3">

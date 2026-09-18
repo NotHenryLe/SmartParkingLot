@@ -85,8 +85,8 @@ function expiresAt(token: string): number | null {
 /**
  * The access token to send right now: the stored one, or a refreshed one when
  * it has expired, is about to, cannot be read, or `force` is set. For callers
- * that cannot replay on 401 the way `request` does - a WebSocket authenticates
- * once, at the handshake.
+ * outside `request`: a WebSocket, which authenticates once at the handshake,
+ * and `requestBlob`, whose body must not be an error saved as a file.
  *
  * Resolves null when there is no session left to refresh, and rejects when the
  * refresh request itself fails, so a caller can tell "the session is over"
@@ -99,6 +99,27 @@ export async function freshAccessToken(force = false): Promise<string | null> {
     return access;
   }
   return (await refreshTokens()) ? tokens.access() : null;
+}
+
+/** No session is left to refresh: forget it and send the user to sign in again. */
+function sessionExpired(): never {
+  tokens.clear();
+  if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+    window.location.href = "/login";
+  }
+  throw new ApiError(401, "Session expired");
+}
+
+/** A failed response as an ApiError carrying the API's `detail`. */
+async function errorFrom(response: Response): Promise<ApiError> {
+  let detail = response.statusText;
+  try {
+    const body = await response.json();
+    detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+  } catch {
+    /* a non-JSON error body is still an error; keep the status text */
+  }
+  return new ApiError(response.status, detail);
 }
 
 async function request<T>(
@@ -117,26 +138,33 @@ async function request<T>(
 
   if (response.status === 401 && retry) {
     if (await refreshTokens()) return request<T>(path, init, false);
-    tokens.clear();
-    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
-      window.location.href = "/login";
-    }
-    throw new ApiError(401, "Session expired");
+    sessionExpired();
   }
 
-  if (!response.ok) {
-    let detail = response.statusText;
-    try {
-      const body = await response.json();
-      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
-    } catch {
-      /* a non-JSON error body is still an error; keep the status text */
-    }
-    throw new ApiError(response.status, detail);
-  }
+  if (!response.ok) throw await errorFrom(response);
 
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+/**
+ * GET a body that is not JSON - a CSV export, a camera frame - for the page to
+ * turn into a download or an object URL. An error body must never get that
+ * far, so a failed response rejects with the same ApiError as `request`. The
+ * token comes from freshAccessToken, and a 401 on a token that looked valid
+ * forces one refresh and one replay.
+ */
+async function requestBlob(path: string, retry = true): Promise<Blob> {
+  const access = await freshAccessToken(!retry);
+  if (!access) sessionExpired();
+
+  const response = await fetch(`${API_URL}${path}`, {
+    headers: { Authorization: `Bearer ${access}` },
+  });
+
+  if (response.status === 401 && retry) return requestBlob(path, false);
+  if (!response.ok) throw await errorFrom(response);
+  return response.blob();
 }
 
 export const api = {
@@ -148,6 +176,7 @@ export const api = {
   put: <T>(path: string, body: unknown) =>
     request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  blob: (path: string) => requestBlob(path),
 };
 
 export async function login(username: string, password: string): Promise<SessionUser> {
