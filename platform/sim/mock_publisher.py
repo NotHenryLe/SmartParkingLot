@@ -1,24 +1,33 @@
 #!/usr/bin/env python3
-"""Fake nodes for the 60-bay lot - plan 2a, spec 2026-09-15 section 5.
+"""Fake nodes for the 60-bay lot - plan 2a (spec 2026-09-15 section 5), with plan
+2b's gate journeys (spec 2026-09-17 section 6).
 
 Publishes real MQTT on the real topics, with the real sp_schemas models and the
 15 real node ids, so the platform cannot tell the difference between this and
 hardware:
 
-  * vehicles arriving and leaving at bay level, per class (50 motorbike bays,
-    10 car bays); no gate or card traffic until plan 2b (decision D5)
+  * vehicles on journeys through the four lanes: a capture, a card tap, the
+    barrier command the backend answers with, a bay, and the way out. The
+    decisions are journeys.py's, which is pure; this file publishes them
   * both sensing sources, independently: each zone camera node publishes its
     zones' slots, each sonar node its ten readings
   * deliberate disagreements, non-vehicle obstacles and node dropouts, so the
     UNKNOWN path is exercised rather than assumed
-  * retained heartbeats for every gate, zone and sonar node, as the MQTT
-    contract specifies for real nodes
+  * retained heartbeats for every gate, zone and sonar node, and a retained
+    barrier status for every gate, as the MQTT contract specifies for real nodes
 
-Nothing here types a node id or a slot code: the topology comes from nodes.yaml
-(scripts.gen_nodes) and lot_geometry.py (scripts.lot_geometry), which is why the
-compose service runs this with PYTHONPATH=/app. Every heartbeat and observation
-carries sim=true, so every evaluation query filters it out; a dropout publishes
-the bare LWT payload {"online": false}, exactly what the broker would send.
+Nothing here types a node id, a slot code or a plate: the topology comes from
+nodes.yaml (scripts.gen_nodes) and lot_geometry.py (scripts.lot_geometry), and
+the registered fleet from scripts.demo_fleet, which is why the compose service
+runs this with PYTHONPATH=/app. Every heartbeat, observation, capture, tap and
+barrier status carries sim=true, so every evaluation query filters it out; a
+dropout publishes the bare LWT payload {"online": false}, exactly what the
+broker would send.
+
+The lot starts empty: only journeys park vehicles, so open sessions, occupied
+bays and "vehicles inside" agree. Journeys live on the Topology, not on the
+connection, so a broker reconnect keeps them; a process restart does not
+(spec section 6.4).
 
     python sim/mock_publisher.py
 """
@@ -34,12 +43,33 @@ from datetime import datetime, timezone
 import aiomqtt
 import httpx
 from sp_schemas import topics
-from sp_schemas.enums import SlotState, VehicleClass
+from sp_schemas.enums import (
+    BarrierState,
+    ColorName,
+    Direction,
+    GateAction,
+    SlotState,
+    VehicleClass,
+    VehicleType,
+)
 from sp_schemas.ids import uuid7
-from sp_schemas.mqtt import NodeHealth, SensorReading, SensorReadings, SlotObservation, ZoneSlots
+from sp_schemas.mqtt import (
+    CardEvent,
+    GateCommand,
+    GateEvent,
+    GateStatus,
+    NodeHealth,
+    SensorReading,
+    SensorReadings,
+    SlotObservation,
+    ZoneSlots,
+)
+from sp_schemas.plate import format_plate
 
+import journeys
+from scripts import demo_fleet
 from scripts.gen_nodes import NodeSpec, load_nodes
-from scripts.lot_geometry import ZONES, ZoneSpec, slots_for
+from scripts.lot_geometry import GATES, ZONES, GateSpec, ZoneSpec, slots_for
 
 logging.basicConfig(
     level=os.environ.get("LOG_LEVEL", "INFO"),
@@ -59,11 +89,7 @@ KEEPALIVE_S = 60.0
 HEARTBEAT_S = 5.0
 RECONNECT_S = 5.0
 SEED_CHECK_S = 10.0
-#: Steady occupancy is arrival rate x mean dwell: 360 s / 12 s = 30 of the 50
-#: motorbike bays, 540 s / 90 s = 6 of the 10 car bays - about 60 % of each.
-ARRIVAL_MEAN_S = {VehicleClass.MOTORBIKE: 12.0, VehicleClass.CAR: 90.0}
-DWELL_S = {VehicleClass.MOTORBIKE: (120.0, 600.0), VehicleClass.CAR: (240.0, 840.0)}
-INITIAL_OCCUPANCY = 0.6
+JOURNEY_TICK_S = 1.0
 DISAGREE_P = 0.04
 DROPOUT_EVERY_S = (240.0, 420.0)
 DROPOUT_FOR_S = (40.0, 70.0)
@@ -88,8 +114,8 @@ class Bay:
     sonar_node: str
     sonar_index: int
     occupied: bool = False
-    #: Loop time at which the vehicle in the bay leaves.
-    leaves_at: float | None = None
+    #: Promised to a vehicle on its way in (journeys.Traffic.arrive).
+    reserved: bool = False
     #: A bin or a stray trolley: an echo for the sonar, no vehicle mask for the
     #: camera - neither source is malfunctioning (doc 01 section 7).
     obstacle: bool = False
@@ -117,10 +143,27 @@ class Topology:
     bays: list[Bay]
     #: Every gate, zone and sonar node. board-1 is a screen, not simulated here.
     heartbeat_nodes: list[str]
+    gates: list[str]
+    #: Here, not on the MQTT connection, so a reconnect keeps every journey.
+    traffic: journeys.Traffic
 
 
-def build_topology(nodes: list[NodeSpec], zones: list[ZoneSpec] = ZONES) -> Topology:
-    """The mock's whole world, derived from the two single sources."""
+def new_vehicle(vehicle_class: VehicleClass, generator: random.Random) -> tuple[str, VehicleType, ColorName]:
+    """A vehicle outside the registered fleet, in the demo mix."""
+    return (
+        demo_fleet.random_plate(vehicle_class, generator),
+        demo_fleet.weighted(demo_fleet.TYPE_WEIGHTS[vehicle_class], generator),
+        demo_fleet.weighted(demo_fleet.COLOR_WEIGHTS, generator),
+    )
+
+
+def build_topology(
+    nodes: list[NodeSpec],
+    zones: list[ZoneSpec] = ZONES,
+    gates: list[GateSpec] = GATES,
+    fleet: list[demo_fleet.FleetVehicle] = demo_fleet.FLEET,
+) -> Topology:
+    """The mock's whole world, derived from the single sources."""
     bays = [
         Bay(
             code=spec.code, zone_id=zone.id, accepts=zone.accepts, zone_node=zone.node_id,
@@ -129,21 +172,25 @@ def build_topology(nodes: list[NodeSpec], zones: list[ZoneSpec] = ZONES) -> Topo
         for zone in zones
         for spec in slots_for(zone)
     ]
-    referenced = {bay.zone_node for bay in bays} | {bay.sonar_node for bay in bays}
+    referenced = (
+        {bay.zone_node for bay in bays}
+        | {bay.sonar_node for bay in bays}
+        | {gate.node_id for gate in gates}
+    )
     missing = referenced - {node.id for node in nodes}
     if missing:
         raise ValueError(f"lot_geometry names nodes that nodes.yaml does not: {sorted(missing)}")
     heartbeat = [node.id for node in nodes if node.kind in ("gate", "zone", "sonar")]
-    return Topology(bays=bays, heartbeat_nodes=heartbeat)
-
-
-def occupy_initially(bays: list[Bay], clock: float) -> None:
-    """Start with a plausibly busy lot, each vehicle leaving at its own time.
-    Called once: the bays persist across reconnects, as physical truth does."""
-    for bay in bays:
-        if rng.random() < INITIAL_OCCUPANCY:
-            bay.occupied = True
-            bay.leaves_at = clock + rng.uniform(*DWELL_S[bay.accepts])
+    lanes = journeys.Lanes(
+        entry={gate.accepts: gate.node_id for gate in gates if gate.direction is Direction.ENTRY},
+        exit={gate.accepts: gate.node_id for gate in gates if gate.direction is Direction.EXIT},
+    )
+    return Topology(
+        bays=bays,
+        heartbeat_nodes=heartbeat,
+        gates=[gate.node_id for gate in gates],
+        traffic=journeys.Traffic(bays, lanes, fleet, new_vehicle, rng=rng),
+    )
 
 
 async def run_until_first_failure(tasks: list[asyncio.Task], stop: asyncio.Event) -> BaseException | None:
@@ -173,11 +220,13 @@ class Mock:
         self.client = client
         self.bays = topology.bays
         self.heartbeat_nodes = topology.heartbeat_nodes
+        self.gates = topology.gates
+        self.traffic = topology.traffic
         self.offline: set[str] = set()
 
     def start(self) -> list[asyncio.Task]:
-        loops = [self.heartbeats, self.zone_loop, self.sonar_loop,
-                 self.traffic_loop, self.dropout_loop, self.obstacle_loop]
+        loops = [self.heartbeats, self.zone_loop, self.sonar_loop, self.journey_loop,
+                 self.command_loop, self.dropout_loop, self.obstacle_loop]
         return [asyncio.create_task(loop(), name=loop.__name__) for loop in loops]
 
     async def publish(self, topic: str, model, qos: int = 1, retain: bool = False) -> None:
@@ -253,30 +302,68 @@ class Mock:
                     qos=0,
                 )
 
-    # --- traffic -------------------------------------------------------------
-    async def traffic_loop(self) -> None:
-        """Arrivals and departures at bay level. A vehicle occupies its bay the
-        moment it arrives and leaves at a drawn time, so there is no in-flight
-        journey a reconnect could orphan (the old mock's reservations leaked)."""
+    # --- gate journeys (spec 2026-09-17 section 6) -------------------------------
+    async def perform(self, action: journeys.Action) -> None:
+        """Publish what a journey did, as the gate node that saw it would."""
+        if isinstance(action, journeys.PublishGateEvent):
+            await self.publish(
+                topics.gate_event(action.gate_id),
+                GateEvent(
+                    event_id=uuid7(), node_id=action.gate_id, ts=now(), sim=True,
+                    direction=action.direction,
+                    plate_text=format_plate(action.plate), plate_norm=action.plate,
+                    plate_conf=round(rng.uniform(0.86, 0.99), 3) if action.plate else None,
+                    vehicle_type=action.vehicle_type, vehicle_class=action.vehicle_class,
+                    color_name=action.color_name, color_hex=demo_fleet.COLOR_HEX[action.color_name],
+                    needs_review=action.plate is None,
+                ),
+            )
+        elif isinstance(action, journeys.PublishCardTap):
+            await self.publish(
+                topics.gate_card(action.gate_id),
+                CardEvent(
+                    event_id=uuid7(), node_id=action.gate_id, ts=now(), sim=True,
+                    card_uid=action.card_uid, direction=action.direction, session_id=action.session_id,
+                ),
+            )
+        elif isinstance(action, journeys.PublishBarrier):
+            await self.publish(
+                topics.gate_status(action.gate_id),
+                GateStatus(
+                    event_id=uuid7(), node_id=action.gate_id, ts=now(), sim=True, online=True,
+                    barrier=BarrierState.OPEN if action.is_open else BarrierState.CLOSED,
+                    last_action=action.action, last_reason=action.reason,
+                ),
+                retain=True,
+            )
+
+    async def journey_loop(self) -> None:
+        """Advance every journey once a second (spec section 6.1)."""
         loop = asyncio.get_running_loop()
         while True:
-            await asyncio.sleep(1.0)
-            clock = loop.time()
-            for bay in self.bays:
-                if bay.occupied and bay.leaves_at is not None and clock >= bay.leaves_at:
-                    bay.occupied, bay.leaves_at = False, None
-                    log.info("left %s", bay.code)
-            for vehicle_class, mean_s in ARRIVAL_MEAN_S.items():
-                if rng.random() >= 1.0 / mean_s:
-                    continue
-                free = [b for b in self.bays if b.accepts is vehicle_class and not b.occupied and not b.obstacle]
-                if not free:
-                    log.info("%s bays full, arrival turned away", vehicle_class.value)
-                    continue
-                bay = rng.choice(free)
-                bay.occupied = True
-                bay.leaves_at = clock + rng.uniform(*DWELL_S[vehicle_class])
-                log.info("parked in %s", bay.code)
+            await asyncio.sleep(JOURNEY_TICK_S)
+            for action in self.traffic.tick(loop.time()):
+                await self.perform(action)
+
+    async def command_loop(self) -> None:
+        """Barrier commands for the four lanes. The simulator's ACL may read
+        spl/v1/gate/+/cmd; every gate first reports its barrier closed."""
+        loop = asyncio.get_running_loop()
+        for gate_id in self.gates:
+            await self.perform(journeys.PublishBarrier(gate_id, False, GateAction.CLOSE, "simulator connected"))
+        await self.client.subscribe(topics.gate_cmd("+"), qos=1)
+        async for message in self.client.messages:
+            gate_id = topics.parse_node_id(str(message.topic))
+            try:
+                command = GateCommand.model_validate_json(message.payload)
+            except ValueError as exc:
+                log.warning("unreadable gate command on %s (%s)", message.topic, exc)
+                continue
+            for action in self.traffic.on_command(
+                gate_id, command.action, command.session_id, command.auto_close_s,
+                command.reason, loop.time(),
+            ):
+                await self.perform(action)
 
     # --- fault injection ---------------------------------------------------------
     async def dropout_loop(self) -> None:
@@ -300,7 +387,8 @@ class Mock:
     async def obstacle_loop(self) -> None:
         while True:
             await asyncio.sleep(rng.uniform(*OBSTACLE_EVERY_S))
-            free = [b for b in self.bays if not b.occupied and not b.obstacle]
+            # Never a bay a vehicle is heading for.
+            free = [b for b in self.bays if not (b.occupied or b.reserved or b.obstacle)]
             if not free:
                 continue
             bay = rng.choice(free)
@@ -346,7 +434,6 @@ async def wait_until_seeded(topology: Topology) -> None:
 async def main() -> int:
     topology = build_topology(load_nodes())
     await wait_until_seeded(topology)
-    occupy_initially(topology.bays, asyncio.get_running_loop().time())
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

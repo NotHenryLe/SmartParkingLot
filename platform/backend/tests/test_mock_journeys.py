@@ -1,0 +1,228 @@
+"""The mock's gate journeys - spec 2026-09-17 section 6.
+
+journeys.py is pure, so every case runs on an explicit clock: tick(now) and
+on_command(..., now) are called with the times a test chooses.
+"""
+
+import random
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from sp_schemas.enums import ColorName, Direction, GateAction, VehicleClass, VehicleType
+
+SIM_DIR = Path(__file__).resolve().parents[2] / "sim"
+if not SIM_DIR.exists():
+    # Inside the backend image platform/sim is absent (see test_mock_topology.py).
+    pytest.skip("platform/sim is not in this tree", allow_module_level=True)
+sys.path.insert(0, str(SIM_DIR))
+
+import journeys  # noqa: E402
+from journeys import Phase, PublishBarrier, PublishCardTap, PublishGateEvent  # noqa: E402
+
+MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
+LANES = journeys.Lanes(
+    entry={MOTO: "gate-moto-in", CAR: "gate-car-in"},
+    exit={MOTO: "gate-moto-out", CAR: "gate-car-out"},
+)
+
+
+@dataclass
+class FakeBay:
+    code: str
+    accepts: VehicleClass
+    occupied: bool = False
+    obstacle: bool = False
+    reserved: bool = False
+
+
+@dataclass(frozen=True)
+class Member:
+    tag_uid: str
+    plate_norm: str
+    vehicle_class: VehicleClass
+    vehicle_type: VehicleType = VehicleType.SCOOTER
+    color_name: ColorName = ColorName.BLACK
+
+
+def plate_factory():
+    numbers = iter(range(100001, 999999))
+
+    def new_vehicle(vehicle_class, rng):
+        return f"59K{next(numbers)}", VehicleType.SCOOTER, ColorName.RED
+
+    return new_vehicle
+
+
+def traffic(bays=None, fleet=()):
+    if bays is None:
+        bays = [FakeBay("M1-01", MOTO), FakeBay("M1-02", MOTO), FakeBay("C1-1", CAR)]
+    return journeys.Traffic(bays, LANES, list(fleet), plate_factory(), rng=random.Random(5), random_arrivals=False)
+
+
+def run(t, start, end):
+    """Tick once a second from start to end inclusive; every action, in order."""
+    actions = []
+    now = start
+    while now <= end:
+        actions.extend(t.tick(now))
+        now += 1.0
+    return actions
+
+
+@pytest.fixture(autouse=True)
+def plain_mix(monkeypatch):
+    """Guests only, every plate read, no mismatch - unless a test says otherwise."""
+    monkeypatch.setattr(journeys, "FLEET_SHARE", 0.0)
+    monkeypatch.setattr(journeys, "ENTRY_READ_FAILURE", 0.0)
+    monkeypatch.setattr(journeys, "TAG_ON_OTHER_VEHICLE", 0.0)
+    monkeypatch.setattr(journeys, "EXIT_PLATE_MISMATCH", 0.0)
+
+
+def to_exit_wait(t, journey, session_id=7):
+    """Drive one motorbike from arrival to waiting at the exit barrier."""
+    actions = run(t, 0.0, 8.0)
+    actions += t.on_command("gate-moto-in", GateAction.OPEN, session_id, 15, "session_opened", now=8.5)
+    actions += run(t, 9.0, 40.0)
+    assert journey.phase is Phase.PARKED
+    journey.due = 41.0  # dwell over
+    actions += run(t, 41.0, 100.0)
+    assert journey.phase is Phase.EXIT_WAIT
+    return actions
+
+
+def test_a_vehicle_is_captured_taps_waits_for_open_and_parks():
+    t = traffic()
+    journey = t.arrive(MOTO, now=0.0)
+    assert journey.bay.reserved
+    assert t.tick(0.0) == [
+        PublishGateEvent("gate-moto-in", Direction.ENTRY, journey.entry_plate, MOTO, VehicleType.SCOOTER, ColorName.RED)
+    ]
+    assert run(t, 1.0, 8.0) == [PublishCardTap("gate-moto-in", Direction.ENTRY, "SIMG0001", None)]
+    assert t.on_command("gate-moto-in", GateAction.OPEN, 41, 15, "session_opened", now=9.0) == [
+        PublishBarrier("gate-moto-in", True, GateAction.OPEN, "session_opened")
+    ]
+    assert journey.session_id == 41
+    run(t, 10.0, 11.0)
+    assert journey.phase is Phase.DRIVING_IN and not t.queues["gate-moto-in"]
+    run(t, 12.0, 40.0)
+    assert journey.phase is Phase.PARKED and journey.bay.occupied and not journey.bay.reserved
+
+
+def test_no_open_within_ten_seconds_turns_the_vehicle_away_and_rests_its_card():
+    t = traffic()
+    journey = t.arrive(MOTO, now=0.0)
+    run(t, 0.0, 30.0)
+    assert journey.phase is Phase.DONE and journey not in t.journeys
+    assert not journey.bay.reserved and not t.queues["gate-moto-in"]
+    assert "SIMG0001" in t.guest_cards.resting_until
+    assert t.guest_cards.take(now=31.0) == "SIMG0002"
+
+
+def test_one_vehicle_at_a_time_at_each_barrier():
+    t = traffic()
+    t.arrive(MOTO, 0.0)
+    second = t.arrive(MOTO, 0.0)
+    events = [a for a in run(t, 0.0, 9.0) if isinstance(a, PublishGateEvent)]
+    assert len(events) == 1, "the second vehicle waits behind the first"
+    t.on_command("gate-moto-in", GateAction.OPEN, 1, 15, "session_opened", now=9.5)
+    events = [a for a in run(t, 10.0, 13.0) if isinstance(a, PublishGateEvent)]
+    assert [event.plate for event in events] == [second.entry_plate]
+
+
+def test_no_arrival_when_every_bay_of_the_class_is_taken_or_promised():
+    t = traffic(bays=[FakeBay("M1-01", MOTO, occupied=True), FakeBay("M1-02", MOTO, reserved=True), FakeBay("C1-1", CAR)])
+    assert t.arrive(MOTO, 0.0) is None
+    assert t.arrive(CAR, 0.0) is not None
+
+
+def test_an_open_for_its_session_lets_it_out_and_frees_its_card():
+    t = traffic()
+    journey = t.arrive(MOTO, 0.0)
+    actions = to_exit_wait(t, journey, session_id=7)
+    assert PublishCardTap("gate-moto-out", Direction.EXIT, "SIMG0001", 7) in actions
+    assert not journey.bay.occupied
+    t.on_command("gate-moto-out", GateAction.OPEN, 7, 15, "session_closed", now=101.0)
+    run(t, 102.0, 104.0)
+    assert journey.phase is Phase.DONE
+    assert t.guest_cards.take(now=105.0) == "SIMG0001"
+
+
+def test_an_open_for_another_session_leaves_it_waiting():
+    t = traffic()
+    journey = t.arrive(MOTO, 0.0)
+    to_exit_wait(t, journey, session_id=7)
+    t.on_command("gate-moto-out", GateAction.OPEN, 99, 15, "session_closed", now=101.0)
+    run(t, 102.0, 110.0)
+    assert journey.phase is Phase.EXIT_WAIT
+
+
+def test_a_manual_open_releases_a_held_vehicle_and_rests_its_card():
+    t = traffic()
+    journey = t.arrive(MOTO, 0.0)
+    to_exit_wait(t, journey)
+    t.on_command("gate-moto-out", GateAction.OPEN, None, 15, "manual: release", now=101.0)
+    run(t, 102.0, 104.0)
+    assert journey.phase is Phase.DONE
+    assert "SIMG0001" in t.guest_cards.resting_until
+
+
+def test_a_held_vehicle_leaves_after_three_minutes_and_rests_its_card(caplog):
+    t = traffic()
+    journey = t.arrive(MOTO, 0.0)
+    to_exit_wait(t, journey)
+    run(t, 101.0, 100.0 + journeys.EXIT_HOLD_TIMEOUT_S + 5)
+    assert journey.phase is Phase.DONE and not t.queues["gate-moto-out"]
+    assert "leaving anyway" in caplog.text
+    assert "SIMG0001" in t.guest_cards.resting_until
+
+
+def test_guest_cards_are_the_lowest_free_uid_and_rest_for_three_hours():
+    cards = journeys.GuestCards(count=3)
+    assert [cards.take(0.0), cards.take(0.0)] == ["SIMG0001", "SIMG0002"]
+    cards.rest("SIMG0001", now=10.0)
+    cards.release("SIMG0002")
+    assert [cards.take(20.0), cards.take(20.0), cards.take(20.0)] == ["SIMG0002", "SIMG0003", None]
+    assert cards.take(10.0 + journeys.CARD_REST_S) == "SIMG0001"
+
+
+def test_a_fleet_vehicle_uses_its_tag_and_sits_out_while_the_tag_rests(monkeypatch):
+    monkeypatch.setattr(journeys, "FLEET_SHARE", 1.0)
+    t = traffic(fleet=[Member("REG0001", "59F123456", MOTO)])
+    journey = t.arrive(MOTO, 0.0)
+    assert (journey.card_uid, journey.entry_plate, journey.fleet_tag) == ("REG0001", "59F123456", True)
+    run(t, 0.0, 30.0)  # no OPEN: turned away, and the tag rests
+    again = t.arrive(MOTO, 31.0)
+    assert (again.card_uid, again.fleet_tag) == ("SIMG0001", False)
+
+
+def test_a_tag_on_another_vehicle_keeps_the_tag_and_leaves_on_its_own_plate(monkeypatch):
+    monkeypatch.setattr(journeys, "FLEET_SHARE", 1.0)
+    monkeypatch.setattr(journeys, "TAG_ON_OTHER_VEHICLE", 1.0)
+    t = traffic(fleet=[Member("REG0001", "59F123456", MOTO)])
+    journey = t.arrive(MOTO, 0.0)
+    assert journey.card_uid == "REG0001" and journey.entry_plate != "59F123456"
+    assert journey.exit_plate == journey.entry_plate
+
+
+def test_a_failed_read_and_an_exit_mismatch_change_only_what_the_cameras_see(monkeypatch):
+    monkeypatch.setattr(journeys, "ENTRY_READ_FAILURE", 1.0)
+    monkeypatch.setattr(journeys, "EXIT_PLATE_MISMATCH", 1.0)
+    journey = traffic().arrive(MOTO, 0.0)
+    assert journey.entry_plate is None and journey.exit_plate is not None
+
+
+def test_the_barrier_closes_after_auto_close_and_a_later_open_restarts_the_timer():
+    t = traffic()
+    t.on_command("gate-car-in", GateAction.OPEN, None, 15, "manual: test", now=0.0)
+    t.on_command("gate-car-in", GateAction.OPEN, None, 15, "manual: test", now=10.0)
+    assert not [a for a in run(t, 0.0, 24.0) if isinstance(a, PublishBarrier)]
+    assert [a for a in run(t, 25.0, 30.0) if isinstance(a, PublishBarrier)] == [
+        PublishBarrier("gate-car-in", False, GateAction.CLOSE, "auto_close")
+    ]
+
+
+def test_a_command_for_a_gate_that_is_not_a_lane_is_ignored():
+    assert traffic().on_command("board-1", GateAction.OPEN, None, 15, "manual", now=0.0) == []

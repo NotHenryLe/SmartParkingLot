@@ -7,6 +7,7 @@ in the container.
 
 import asyncio
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,9 @@ if not MOCK_PATH.exists():
     # Inside the backend image the tests sit at /app/tests and platform/sim is
     # absent: the compose file mounts it into the mock container only.
     pytest.skip("platform/sim is not in this tree", allow_module_level=True)
+
+# mock_publisher imports its sibling module journeys, as it does in the container.
+sys.path.insert(0, str(MOCK_PATH.parent))
 
 
 def _load_mock():
@@ -56,14 +60,6 @@ def test_a_node_missing_from_nodes_yaml_is_refused():
     nodes = [n for n in load_nodes() if n.id != "sonar-m3"]
     with pytest.raises(ValueError, match="sonar-m3"):
         mock.build_topology(nodes)
-
-
-def test_initial_occupancy_leaves_at_a_future_time():
-    topology = mock.build_topology(load_nodes())
-    mock.occupy_initially(topology.bays, clock=100.0)
-    occupied = [b for b in topology.bays if b.occupied]
-    assert occupied, "about 60 % of bays start occupied"
-    assert all(b.leaves_at is not None and b.leaves_at > 100.0 for b in occupied)
 
 
 def test_the_supervisor_returns_the_first_task_failure():
@@ -128,3 +124,63 @@ def test_a_reconnect_clears_an_obstacle_in_place(monkeypatch):
         assert not any(bay.obstacle for bay in topology.bays)
 
     asyncio.run(scenario())
+
+
+def test_each_class_has_one_entry_and_one_exit_lane():
+    lanes = mock.build_topology(load_nodes()).traffic.lanes
+    assert lanes.entry == {mock.VehicleClass.MOTORBIKE: "gate-moto-in", mock.VehicleClass.CAR: "gate-car-in"}
+    assert lanes.exit == {mock.VehicleClass.MOTORBIKE: "gate-moto-out", mock.VehicleClass.CAR: "gate-car-out"}
+
+
+def test_a_gate_missing_from_nodes_yaml_is_refused():
+    nodes = [n for n in load_nodes() if n.id != "gate-car-out"]
+    with pytest.raises(ValueError, match="gate-car-out"):
+        mock.build_topology(nodes)
+
+
+def test_the_lot_starts_empty():
+    topology = mock.build_topology(load_nodes())
+    assert not any(bay.occupied or bay.reserved for bay in topology.bays)
+    assert topology.traffic.journeys == []
+
+
+def test_journeys_live_on_the_topology_so_a_reconnect_keeps_them():
+    topology = mock.build_topology(load_nodes())
+    journey = topology.traffic.arrive(mock.VehicleClass.CAR, now=0.0)
+    first, second = mock.Mock(None, topology), mock.Mock(None, topology)
+    assert first.traffic is second.traffic and journey in second.traffic.journeys
+
+
+def test_actions_become_valid_mqtt_messages():
+    class Client:
+        def __init__(self):
+            self.sent = []
+
+        async def publish(self, topic, payload, qos=1, retain=False):
+            self.sent.append((topic, payload, retain))
+
+    client = Client()
+    instance = mock.Mock(client, mock.build_topology(load_nodes()))
+    journeys = mock.journeys
+    actions = [
+        journeys.PublishGateEvent(
+            "gate-moto-in", mock.Direction.ENTRY, None, mock.VehicleClass.MOTORBIKE,
+            mock.VehicleType.SCOOTER, mock.ColorName.RED,
+        ),
+        journeys.PublishCardTap("gate-moto-out", mock.Direction.EXIT, "SIMG0001", 7),
+        journeys.PublishBarrier("gate-car-in", True, mock.GateAction.OPEN, "session_opened"),
+    ]
+
+    async def scenario():
+        for action in actions:
+            await instance.perform(action)
+
+    asyncio.run(scenario())
+    (event_topic, event, _), (tap_topic, tap, _), (status_topic, status, retained) = client.sent
+    event = mock.GateEvent.model_validate_json(event)
+    assert event_topic == "spl/v1/gate/gate-moto-in/event"
+    assert event.sim and event.plate_norm is None and event.needs_review
+    assert tap_topic == "spl/v1/gate/gate-moto-out/card"
+    assert mock.CardEvent.model_validate_json(tap).session_id == 7
+    assert status_topic == "spl/v1/gate/gate-car-in/status" and retained
+    assert mock.GateStatus.model_validate_json(status).barrier is mock.BarrierState.OPEN
