@@ -68,6 +68,39 @@ async function refreshTokens(): Promise<boolean> {
   return true;
 }
 
+/** An access token with less life left than this is refreshed before it is sent. */
+const EXPIRY_MARGIN_S = 60;
+
+/** A JWT's `exp` claim, in seconds since the epoch, or null when it cannot be read. */
+function expiresAt(token: string): number | null {
+  try {
+    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const { exp } = JSON.parse(atob(payload)) as { exp?: unknown };
+    return typeof exp === "number" ? exp : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The access token to send right now: the stored one, or a refreshed one when
+ * it has expired, is about to, cannot be read, or `force` is set. For callers
+ * that cannot replay on 401 the way `request` does - a WebSocket authenticates
+ * once, at the handshake.
+ *
+ * Resolves null when there is no session left to refresh, and rejects when the
+ * refresh request itself fails, so a caller can tell "the session is over"
+ * from "try again later".
+ */
+export async function freshAccessToken(force = false): Promise<string | null> {
+  const access = tokens.access();
+  const exp = access ? expiresAt(access) : null;
+  if (!force && access && exp !== null && exp - Date.now() / 1000 > EXPIRY_MARGIN_S) {
+    return access;
+  }
+  return (await refreshTokens()) ? tokens.access() : null;
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {},

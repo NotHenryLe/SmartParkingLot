@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { API_URL, WS_URL, tokens } from "./api";
+import { API_URL, WS_URL, freshAccessToken } from "./api";
 import type { Availability, LiveEvent, LotPlan } from "./types";
 
 const MAX_BACKOFF_MS = 15_000;
@@ -140,24 +140,48 @@ export function useAdminEvents(onEvent: (event: LiveEvent) => void): ConnectionS
   handlerRef.current = onEvent;
 
   useEffect(() => {
-    const token = tokens.access();
-    if (!token) {
-      setConnection("closed");
-      return;
-    }
-
     let closed = false;
     let attempt = 0;
     let socket: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // A handshake the server refused (403) closes exactly like one that never
+    // reached it (1006, no status), so after either the next attempt refreshes
+    // the token rather than resend one the server may have rejected.
+    let handshakeFailed = false;
 
-    const connect = () => {
+    const retry = () => {
+      setConnection("polling");
+      attempt += 1;
+      timer = setTimeout(connect, Math.min(MAX_BACKOFF_MS, 500 * 2 ** Math.min(attempt, 5)));
+    };
+
+    const connect = async () => {
       if (closed) return;
+      // Read on every attempt, never captured once: an open tab outlives the
+      // access token, and another tab may have refreshed it in the meantime.
+      let token: string | null;
+      try {
+        token = await freshAccessToken(handshakeFailed);
+      } catch {
+        // The refresh request itself failed (API unreachable): try again later.
+        if (!closed) retry();
+        return;
+      }
+      if (closed) return;
+      if (!token) {
+        // No session left to refresh. The REST client's own 401 handling sends
+        // the user to /login; reconnecting here could only be refused.
+        setConnection("closed");
+        return;
+      }
+
+      let opened = false;
       // The browser WebSocket API cannot set an Authorization header, so the
       // token travels as a query parameter. It is verified before the socket is
       // accepted, and the connection is same-origin over the LAN.
       socket = new WebSocket(`${WS_URL}/ws/admin?token=${encodeURIComponent(token)}`);
       socket.onopen = () => {
+        opened = true;
         attempt = 0;
         setConnection("open");
       };
@@ -169,13 +193,12 @@ export function useAdminEvents(onEvent: (event: LiveEvent) => void): ConnectionS
       socket.onerror = () => socket?.close();
       socket.onclose = () => {
         if (closed) return;
-        setConnection("polling");
-        attempt += 1;
-        timer = setTimeout(connect, Math.min(MAX_BACKOFF_MS, 500 * 2 ** Math.min(attempt, 5)));
+        handshakeFailed = !opened;
+        retry();
       };
     };
 
-    connect();
+    void connect();
     return () => {
       closed = true;
       clearTimeout(timer);
