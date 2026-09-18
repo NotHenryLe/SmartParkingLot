@@ -194,9 +194,10 @@ def test_zone_node_ids_exist_in_nodes_yaml():
 
 
 def test_seed_car_gate_ids_exist_in_nodes_yaml():
-    """seed.py's CAR_ENTRY_GATE/CAR_EXIT_GATE (seed.py:80-81) are retyped node
-    ids, unlike the neighbouring CAR_CAMERA_NODE_ID, which is derived from
-    ZONES. A typo there would silently attribute every synthetic car
+    """seed.py's CAR_ENTRY_GATE/CAR_EXIT_GATE (seed.py:90-91) are derived from
+    lot_geometry.GATES via _gate(), not nodes.yaml directly. This cross-checks
+    that derivation against nodes.yaml's own gate nodes, so a drift between
+    GATES and nodes.yaml would silently attribute every synthetic car
     detection to a non-existent gate, with nothing to catch it (M4)."""
     from scripts.gen_nodes import load_nodes
     from scripts.seed import CAR_ENTRY_GATE, CAR_EXIT_GATE

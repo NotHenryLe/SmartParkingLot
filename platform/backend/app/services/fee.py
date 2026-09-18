@@ -7,7 +7,8 @@ mode is the original duration-based model, kept as _compute_block and reached
 only through FeeMode.BLOCK.
 
 No database, no real clock, no I/O, so the table-driven tests in
-tests/test_fee.py are the whole specification.
+tests/test_fee.py are the specification for FLAT and BLOCK computation;
+choose_policy's own rules are specified in tests/test_session_rules.py.
 """
 
 import math
