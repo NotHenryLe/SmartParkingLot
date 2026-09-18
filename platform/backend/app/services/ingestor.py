@@ -46,11 +46,14 @@ async def _slots_by_code(session: AsyncSession, codes: list[str]) -> dict[str, S
     return {slot.code: slot for slot in rows}
 
 
-async def _free_slot_count(session: AsyncSession) -> int:
+async def _availability(session: AsyncSession) -> dict:
+    """The availability snapshot the entry capacity check reads. Per class since
+    plan 2b (spec 2026-09-17 section 3.2), so the whole snapshot is passed, not
+    one count."""
     snapshot = await bus.get_snapshot()
     if snapshot is not None:
-        return int(snapshot.get("free", 0))
-    return int((await availability.build_snapshot(session)).get("free", 0))
+        return snapshot
+    return await availability.build_snapshot(session)
 
 
 async def handle(topic: str, payload: bytes) -> None:
@@ -90,16 +93,16 @@ async def _on_gate_event(session: AsyncSession, payload: bytes) -> None:
     ev = GateEvent.model_validate_json(payload)
     if await bus.seen_before(str(ev.event_id)):
         return
-    free = await _free_slot_count(session)
-    await session_engine.on_gate_event(session, ev, free)
+    snapshot = await _availability(session)
+    await session_engine.on_gate_event(session, ev, snapshot)
 
 
 async def _on_card_event(session: AsyncSession, payload: bytes) -> None:
     ev = CardEvent.model_validate_json(payload)
     if await bus.seen_before(str(ev.event_id)):
         return
-    free = await _free_slot_count(session)
-    await session_engine.on_card_event(session, ev, free)
+    snapshot = await _availability(session)
+    await session_engine.on_card_event(session, ev, snapshot)
 
 
 async def _on_gate_status(session: AsyncSession, gate_id: str, payload: bytes) -> None:

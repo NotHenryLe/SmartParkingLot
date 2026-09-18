@@ -80,6 +80,15 @@ class Settings(BaseSettings):
     pending_session_timeout_s: int = Field(default=60, description="FR-4.3.")
     barrier_auto_close_s: int = Field(default=15, description="FR-1.3.")
     card_not_returned_after_h: int = Field(default=24, description="FR-2.4.")
+    sim_open_session_max_h: int = Field(
+        default=2,
+        description=(
+            "Spec 2026-09-17 section 3.5: an OPEN simulated session older than "
+            "this is closed with no fee. Longer than any mock journey, and well "
+            "under card_not_returned_after_h, so a simulated card is released "
+            "before that sweep would block it."
+        ),
+    )
     link_window_min_s: int = Field(default=5, description="Doc 01 section 5.3.")
     link_window_max_s: int = Field(default=120, description="Doc 01 section 5.3.")
     unlink_grace_s: int = Field(default=180, description="Doc 01 section 5.3.")

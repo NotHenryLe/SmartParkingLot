@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 #: Offline detection lives on this loop, so the tick is part of the FR-5.7
 #: budget: worst-case UNKNOWN latency is node_offline_after_s + FAST_TICK_S.
 FAST_TICK_S = 5.0   # abandonment, offline detection, stale sources
-SLOW_TICK_S = 3600.0  # cards not returned
+SLOW_TICK_S = 3600.0  # simulated sessions left open, cards not returned
 
 
 #: Consecutive failures per job. A job that fails once is noise; a job that
@@ -66,6 +66,9 @@ async def fast_loop() -> None:
 async def slow_loop() -> None:
     while True:
         await asyncio.sleep(SLOW_TICK_S)
+        # Simulated sessions first: their cards are released before the next job
+        # could block them (spec 2026-09-17 section 3.5).
+        await _guarded("sweep_open_sim_sessions", session_engine.sweep_open_sim_sessions)
         await _guarded("sweep_cards_not_returned", session_engine.sweep_cards_not_returned)
 
 

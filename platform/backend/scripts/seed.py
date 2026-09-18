@@ -45,7 +45,7 @@ from app.models import (
     Vehicle,
     Zone,
 )
-from app.services.fee import compute_fee
+from app.services.fee import choose_policy, compute_fee
 from scripts.gen_nodes import load_nodes
 from scripts.lot_geometry import FEATURES, GATES, ZONES, slots_for
 from sp_schemas import FeeMode, NightBasis, NodeKind, PrimarySource, VehicleClass
@@ -283,22 +283,12 @@ def seed_fee_policies(session: Session) -> None:
 
 
 def active_policy_for(session: Session, vehicle_class: VehicleClass) -> FeePolicy | None:
-    """Sync mirror of app.services.session_engine.get_active_policy's exact
-    selection rule - "the active policy for this class, else the class-less
-    default" - kept as a separate, small function rather than imported,
-    because that one is async and this script's Session is sync. If its
-    selection rule ever changes, mirror the change here too.
-    """
+    """get_active_policy's rule (app.services.fee.choose_policy), over the sync
+    session this script uses."""
     policies = session.execute(
-        select(FeePolicy).where(FeePolicy.is_active.is_(True)).order_by(FeePolicy.id)
+        select(FeePolicy).where(FeePolicy.is_active.is_(True))
     ).scalars().all()
-    for policy in policies:
-        if policy.vehicle_class == vehicle_class:
-            return policy
-    for policy in policies:
-        if policy.vehicle_class is None:
-            return policy
-    return policies[0] if policies else None
+    return choose_policy(policies, vehicle_class)
 
 
 def ensure_topology(session: Session) -> list[Slot]:

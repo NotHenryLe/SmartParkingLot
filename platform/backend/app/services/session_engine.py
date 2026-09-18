@@ -12,6 +12,11 @@ Two rules dominate this file:
     failed still ends with the arm going up and needs_review set.
   * The session is created BEFORE the card is read, then bound (AD-8). The card
     UID does not exist at capture time, so a single insert is impossible.
+
+Plan 2b (spec 2026-09-17 section 3): a session takes its class from its gate
+lane, entry is checked against that class's free bays, and a registered tag
+verifies the vehicle at both barriers. The decisions are pure functions in
+session_rules; this module gathers the facts and acts on the answers.
 """
 
 import logging
@@ -20,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from sp_schemas.enums import (
     AlertKind,
     AlertSeverity,
+    CardKind,
     CardStatus,
     Direction,
     GateAction,
@@ -29,7 +35,7 @@ from sp_schemas.enums import (
 )
 from sp_schemas.ids import uuid7
 from sp_schemas.mqtt import CardEvent, GateCommand, GateEvent
-from sp_schemas.plate import format_plate, normalise_plate, plates_match
+from sp_schemas.plate import format_plate, normalise_plate
 from sp_schemas import topics
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -38,9 +44,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import settings
 from ..core import bus
 from ..core.mqtt import mqtt
-from ..models import Card, Detection, FeePolicy, ParkingSession, Vehicle
+from ..models import Card, Detection, FeePolicy, Node, ParkingSession, Vehicle
+from . import linker
 from .alerts import raise_alert
-from .fee import compute_fee
+from .fee import choose_policy, compute_fee
+from .session_rules import (
+    class_needs_review,
+    exit_comparison_plate,
+    exit_mismatch,
+    free_for_class,
+    lane_class,
+    tag_mismatch_at_entry,
+)
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +64,11 @@ def _utc(ts: datetime | None) -> datetime:
     if ts is None:
         return datetime.now(timezone.utc)
     return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+
+
+def _value(member: VehicleClass | CardKind | None) -> str | None:
+    """An enum's value for an admin event, or None."""
+    return member.value if member is not None else None
 
 
 async def send_gate_command(
@@ -72,27 +92,46 @@ async def send_gate_command(
 async def get_active_policy(
     session: AsyncSession, vehicle_class: VehicleClass | None = None
 ) -> FeePolicy | None:
-    """The active policy for this class, else the class-less default."""
+    """The active policy for this class, else the class-less default, else none.
+
+    Never another class's policy: with the car policy switched off, a car used to
+    be billed on the motorbike tariff (spec 2026-09-17 section 3.1).
+    """
     rows = (
-        await session.execute(
-            select(FeePolicy).where(FeePolicy.is_active.is_(True)).order_by(FeePolicy.id)
-        )
+        await session.execute(select(FeePolicy).where(FeePolicy.is_active.is_(True)))
     ).scalars().all()
-    for policy in rows:
-        if vehicle_class is not None and policy.vehicle_class == vehicle_class:
-            return policy
-    for policy in rows:
-        if policy.vehicle_class is None:
-            return policy
-    return rows[0] if rows else None
+    return choose_policy(rows, vehicle_class)
 
 
-async def _upsert_vehicle(session: AsyncSession, ev: GateEvent) -> int | None:
+async def _lane(session: AsyncSession, gate_id: str) -> VehicleClass | None:
+    """The class this gate lane admits (decision B6). The seed copies it into
+    nodes.config from lot_geometry.GATES."""
+    node = await session.get(Node, gate_id)
+    return lane_class(node.config if node is not None else None)
+
+
+async def _tag_plate(session: AsyncSession, card: Card | None) -> str | None:
+    """A registered tag's plate, or None for a guest card or no card."""
+    if card is None or card.kind is not CardKind.REGISTERED or card.vehicle_id is None:
+        return None
+    vehicle = await session.get(Vehicle, card.vehicle_id)
+    return vehicle.plate_norm if vehicle is not None else None
+
+
+def _full_message(gate_id: str, lane: VehicleClass | None) -> str:
+    what = f"no free {lane.value} bay" if lane is not None else "lot full"
+    return f"Entry refused at {gate_id}: {what}"
+
+
+async def _upsert_vehicle(
+    session: AsyncSession, ev: GateEvent, lane: VehicleClass | None
+) -> int | None:
     """Maintain the vehicle registry (FR-8.4).
 
     Flags a vehicle whose type or colour has changed between visits. That is a
     data-quality signal for the report, not a fraud alarm: a silver car in
-    evening light genuinely reads as grey.
+    evening light genuinely reads as grey. A vehicle with no class takes its
+    lane's (spec 2026-09-17 section 3.1).
     """
     plate_norm = normalise_plate(ev.plate_norm or ev.plate_text)
     if not plate_norm:
@@ -107,6 +146,7 @@ async def _upsert_vehicle(session: AsyncSession, ev: GateEvent) -> int | None:
         vehicle = Vehicle(
             plate_norm=plate_norm,
             plate_text=ev.plate_text or format_plate(plate_norm),
+            vehicle_class=lane,
             vehicle_type=ev.vehicle_type,
             color_name=ev.color_name,
             color_hex=ev.color_hex,
@@ -121,6 +161,8 @@ async def _upsert_vehicle(session: AsyncSession, ev: GateEvent) -> int | None:
     if ev.direction is Direction.ENTRY:
         vehicle.visit_count += 1
     vehicle.last_seen = now
+    if vehicle.vehicle_class is None:
+        vehicle.vehicle_class = lane
     if ev.vehicle_type and vehicle.vehicle_type and ev.vehicle_type != vehicle.vehicle_type:
         vehicle.inconsistent = True
     if ev.color_name and vehicle.color_name and ev.color_name != vehicle.color_name:
@@ -161,8 +203,9 @@ async def record_detection(session: AsyncSession, ev: GateEvent) -> bool:
     return (await session.execute(stmt)).first() is not None
 
 
-async def on_gate_event(session: AsyncSession, ev: GateEvent, free_slots: int) -> None:
-    """A capture burst finished at a gate."""
+async def on_gate_event(session: AsyncSession, ev: GateEvent, snapshot: dict) -> None:
+    """A capture burst finished at a gate. `snapshot` is the availability
+    snapshot the capacity check reads."""
     fresh = await record_detection(session, ev)
     if not fresh:
         log.info("duplicate gate event dropped", extra={"event_id": str(ev.event_id)})
@@ -174,19 +217,23 @@ async def on_gate_event(session: AsyncSession, ev: GateEvent, free_slots: int) -
         await session.commit()
         return
 
-    await _create_pending(session, ev, free_slots)
+    await _create_pending(session, ev, snapshot)
 
 
-async def _create_pending(session: AsyncSession, ev: GateEvent, free_slots: int) -> None:
+async def _create_pending(session: AsyncSession, ev: GateEvent, snapshot: dict) -> None:
+    lane = await _lane(session, ev.node_id)
     plate_norm = normalise_plate(ev.plate_norm or ev.plate_text)
-    needs_review = ev.needs_review or plate_norm is None
+    needs_review = (
+        ev.needs_review or plate_norm is None or class_needs_review(lane, ev.vehicle_class)
+    )
 
-    vehicle_id = await _upsert_vehicle(session, ev)
+    vehicle_id = await _upsert_vehicle(session, ev, lane)
     ps = ParkingSession(
         vehicle_id=vehicle_id,
         plate_in=plate_norm,
         plate_in_conf=ev.plate_conf,
         plate_in_original=plate_norm,
+        vehicle_class=lane,
         vehicle_type=ev.vehicle_type,
         color_name=ev.color_name,
         color_hex=ev.color_hex,
@@ -207,20 +254,20 @@ async def _create_pending(session: AsyncSession, ev: GateEvent, free_slots: int)
         .values(session_id=ps.id)
     )
 
-    # Capacity gate (doc 01 section 4.2 item 5): refuse entry rather than admit a
-    # car that then circles the lot forever.
-    if free_slots <= 0:
+    # Capacity gate (doc 01 section 4.2 item 5), per class since plan 2b: refuse
+    # entry rather than admit a vehicle that then circles the lot forever.
+    if free_for_class(snapshot, lane) <= 0:
         ps.status = SessionStatus.ABANDONED
         await raise_alert(
             session,
             AlertKind.REJECTED_FULL,
             AlertSeverity.WARNING,
-            f"Entry refused at {ev.node_id}: lot full",
+            _full_message(ev.node_id, lane),
             entity="session",
             entity_id=str(ps.id),
         )
         await session.commit()
-        log.info("entry rejected, lot full", extra={"gate_id": ev.node_id})
+        log.info("entry rejected, full", extra={"gate_id": ev.node_id})
         return
 
     await session.commit()
@@ -241,6 +288,8 @@ async def _create_pending(session: AsyncSession, ev: GateEvent, free_slots: int)
                 "session_id": ps.id,
                 "gate_id": ev.node_id,
                 "plate": format_plate(plate_norm),
+                "vehicle_class": _value(lane),
+                "card_kind": None,
                 "vehicle_type": ev.vehicle_type.value if ev.vehicle_type else None,
                 "color_name": ev.color_name.value if ev.color_name else None,
                 "color_hex": ev.color_hex,
@@ -252,9 +301,9 @@ async def _create_pending(session: AsyncSession, ev: GateEvent, free_slots: int)
     )
 
 
-async def on_card_event(session: AsyncSession, ev: CardEvent, free_slots: int) -> None:
+async def on_card_event(session: AsyncSession, ev: CardEvent, snapshot: dict) -> None:
     if ev.direction is Direction.ENTRY:
-        await _bind_entry(session, ev, free_slots)
+        await _bind_entry(session, ev, snapshot)
     else:
         await _close_exit(session, ev)
 
@@ -279,7 +328,8 @@ async def _reject(
     log.info("gate rejected", extra={"reason": reason.value, "card_uid": ev.card_uid})
 
 
-async def _bind_entry(session: AsyncSession, ev: CardEvent, free_slots: int) -> None:
+async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> None:
+    lane = await _lane(session, ev.node_id)
     card = (
         await session.execute(select(Card).where(Card.uid == ev.card_uid))
     ).scalars().first()
@@ -308,10 +358,10 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, free_slots: int) -> 
         )
         return
 
-    if free_slots <= 0:
+    if free_for_class(snapshot, lane) <= 0:
         await _reject(
             session, ev, RejectReason.LOT_FULL, AlertKind.REJECTED_FULL,
-            f"Entry refused at {ev.node_id}: lot full",
+            _full_message(ev.node_id, lane),
         )
         return
 
@@ -319,8 +369,10 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, free_slots: int) -> 
     if ps is None:
         # No capture matched - the plate pipeline may be down entirely. FR-1.5
         # still requires the driver to get in, so open a session with no plate.
+        # The lane still gives it a class: a card event carries none.
         ps = ParkingSession(
             entry_gate=ev.node_id,
+            vehicle_class=lane,
             status=SessionStatus.PENDING,
             needs_review=True,
             sim=ev.sim,
@@ -334,6 +386,8 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, free_slots: int) -> 
         )
 
     if card is None:
+        # An unknown UID is a guest card; registered tags come only from the
+        # admin API (spec 2026-09-17 section 3.3).
         card = Card(uid=ev.card_uid, status=CardStatus.AVAILABLE)
         session.add(card)
 
@@ -341,6 +395,21 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, free_slots: int) -> 
     ps.status = SessionStatus.OPEN
     ps.entry_ts = _utc(ev.ts)
     card.status = CardStatus.IN_USE
+
+    tag_plate = await _tag_plate(session, card)
+    if tag_mismatch_at_entry(card.kind, tag_plate, ps.plate_in):
+        # Flagged for review, and the barrier still opens (FR-1.5).
+        ps.mismatch_flag = True
+        ps.needs_review = True
+        await raise_alert(
+            session,
+            AlertKind.TAG_VEHICLE_MISMATCH,
+            AlertSeverity.WARNING,
+            f"Registered tag {card.uid} belongs to {format_plate(tag_plate)} "
+            f"but entered on {format_plate(ps.plate_in)} (session {ps.id})",
+            "session",
+            str(ps.id),
+        )
     await session.commit()
 
     await send_gate_command(ev.node_id, GateAction.OPEN, "session_opened", ps.id)
@@ -353,6 +422,8 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, free_slots: int) -> 
                 "card_uid": ev.card_uid,
                 "gate_id": ev.node_id,
                 "plate": format_plate(ps.plate_in),
+                "vehicle_class": _value(ps.vehicle_class),
+                "card_kind": _value(card.kind),
                 "needs_review": ps.needs_review,
                 "ts": _utc(ev.ts).isoformat(),
             },
@@ -439,18 +510,25 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
 
     ps.exit_gate = ev.node_id
 
-    # FR-4.5: a mismatch holds the barrier and requires a manual release. A
-    # missing exit plate is not a mismatch - it is an unknown, and treating it as
-    # a mismatch would strand every driver whenever the exit camera is dirty.
-    if ps.plate_in and ps.plate_out and not plates_match(ps.plate_in, ps.plate_out):
+    card = await session.get(Card, ps.card_uid)
+    card_kind = card.kind if card is not None else None
+    expected = exit_comparison_plate(ps.plate_in, card_kind, await _tag_plate(session, card))
+
+    # FR-4.5 with decision B4: an exit plate that differs from the entry plate -
+    # or, when no entry plate was read, from a registered tag's plate - holds the
+    # barrier for a manual release. A missing plate on either side is an unknown,
+    # not a mismatch: treating it as one would strand every driver whenever a
+    # camera is dirty.
+    if exit_mismatch(expected, ps.plate_out):
         ps.mismatch_flag = True
         ps.needs_review = True
+        source = "entered as" if ps.plate_in else "its tag is registered to"
         await raise_alert(
             session,
             AlertKind.PLATE_MISMATCH,
             AlertSeverity.CRITICAL,
-            f"Plate mismatch on session {ps.id}: entered as "
-            f"{format_plate(ps.plate_in)}, leaving as {format_plate(ps.plate_out)}",
+            f"Plate mismatch on session {ps.id}: {source} {format_plate(expected)}, "
+            f"leaving as {format_plate(ps.plate_out)}",
             "session",
             str(ps.id),
         )
@@ -463,7 +541,10 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
                     "session_id": ps.id,
                     "gate_id": ev.node_id,
                     "plate_in": format_plate(ps.plate_in),
+                    "expected_plate": format_plate(expected),
                     "plate_out": format_plate(ps.plate_out),
+                    "vehicle_class": _value(ps.vehicle_class),
+                    "card_kind": _value(card_kind),
                     "ts": now.isoformat(),
                 },
             },
@@ -480,23 +561,30 @@ async def finalise(
     ps: ParkingSession,
     at: datetime,
     status: SessionStatus,
+    *,
+    charge: bool = True,
 ) -> None:
     """Close a session: duration, fee, card released. Shared by the normal exit
-    path, the operator's manual release and force-close."""
+    path, the operator's manual release and force-close, and the sweep for
+    simulated sessions left open, which charges nothing (charge=False)."""
     entry = _utc(ps.entry_ts or ps.created_at)
     duration = max(0, int((at - entry).total_seconds()))
     ps.exit_ts = at
     ps.duration_s = duration
     ps.status = status
 
-    policy = await get_active_policy(session, ps.vehicle_class)
-    if policy is not None:
-        ps.fee = compute_fee(entry, at, policy).fee
+    if charge:
+        policy = await get_active_policy(session, ps.vehicle_class)
+        if policy is not None:
+            ps.fee = compute_fee(entry, at, policy).fee
 
+    card_kind = None
     if ps.card_uid:
         card = await session.get(Card, ps.card_uid)
-        if card is not None and card.status is CardStatus.IN_USE:
-            card.status = CardStatus.AVAILABLE
+        if card is not None:
+            card_kind = card.kind
+            if card.status is CardStatus.IN_USE:
+                card.status = CardStatus.AVAILABLE
 
     await session.commit()
     await bus.publish(
@@ -507,6 +595,8 @@ async def finalise(
                 "session_id": ps.id,
                 "card_uid": ps.card_uid,
                 "plate": format_plate(ps.plate_in),
+                "vehicle_class": _value(ps.vehicle_class),
+                "card_kind": _value(card_kind),
                 "duration_s": duration,
                 "fee": ps.fee,
                 "status": status.value,
@@ -548,6 +638,34 @@ async def sweep_abandoned(session: AsyncSession) -> int:
     if stale:
         await session.commit()
         log.info("abandoned sessions swept", extra={"count": len(stale)})
+    return len(stale)
+
+
+async def sweep_open_sim_sessions(session: AsyncSession) -> int:
+    """Spec 2026-09-17 section 3.5: close simulated sessions whose vehicle is gone.
+
+    A held exit released from the Gates card, a mock that gave up on a hold, or a
+    mock restart leaves the session OPEN. Unattended, sweep_cards_not_returned
+    would then block each of those cards a day later. Closed the way an
+    operator's force-close is, with no fee: nobody knows when the vehicle left.
+    Real sessions (sim = false) are never touched.
+    """
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=settings.sim_open_session_max_h)
+    stale = (
+        await session.execute(
+            select(ParkingSession).where(
+                ParkingSession.status == SessionStatus.OPEN,
+                ParkingSession.sim.is_(True),
+                ParkingSession.entry_ts < cutoff,
+            )
+        )
+    ).scalars().all()
+    for ps in stale:
+        await linker.on_session_closed(session, ps)
+        await finalise(session, ps, now, SessionStatus.FORCE_CLOSED, charge=False)
+    if stale:
+        log.info("open simulated sessions closed", extra={"count": len(stale)})
     return len(stale)
 
 

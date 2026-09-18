@@ -11,10 +11,11 @@ tests/test_fee.py are the whole specification.
 """
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
-from sp_schemas import FeeMode, NightBasis
+from sp_schemas import FeeMode, NightBasis, VehicleClass
 from sp_schemas.api import FeePolicyIn
 
 from ..models import FeePolicy
@@ -69,6 +70,21 @@ def overnight_fee_error(policy: FeePolicy) -> str | None:
             f"overnight_fee: must be more than {ceiling}, the most a stay that ends "
             "the same day can cost"
         )
+    return None
+
+
+def choose_policy(active: Iterable[FeePolicy], vehicle_class: VehicleClass | None) -> FeePolicy | None:
+    """Which active policy bills a session: its class's own, else the class-less
+    default, else none - never another class's (spec 2026-09-17 section 3.1).
+    The lowest id wins a tie; migration 0004 leaves at most one per class."""
+    ordered = sorted(active, key=lambda policy: policy.id or 0)
+    if vehicle_class is not None:
+        for policy in ordered:
+            if policy.vehicle_class == vehicle_class:
+                return policy
+    for policy in ordered:
+        if policy.vehicle_class is None:
+            return policy
     return None
 
 
