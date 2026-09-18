@@ -11,7 +11,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
-import { API_URL, api, qs, tokens } from "@/lib/api";
+import { api, qs } from "@/lib/api";
 import { fmtDateTime, fmtDuration, fmtFee, labelise } from "@/lib/format";
 import {
   Badge,
@@ -43,6 +43,7 @@ export default function SessionsPage() {
   });
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<ParkingSession | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   // The Cards page links an open session here as /admin/sessions?card=<uid>.
   useEffect(() => {
@@ -68,17 +69,20 @@ export default function SessionsPage() {
   const exportCsv = async () => {
     // The download needs the bearer token, so it is fetched and turned into a
     // blob rather than being a plain link the browser would send unauthenticated.
-    const response = await fetch(
-      `${API_URL}/api/v1/export/sessions.csv${qs({ from: filters.from, to: filters.to })}`,
-      { headers: { Authorization: `Bearer ${tokens.access()}` } },
-    );
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "sessions.csv";
-    anchor.click();
-    URL.revokeObjectURL(url);
+    setExportError(null);
+    try {
+      const blob = await api.blob(
+        `/api/v1/export/sessions.csv${qs({ from: filters.from, to: filters.to })}`,
+      );
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "sessions.csv";
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (exc) {
+      setExportError(`Export failed: ${exc instanceof Error ? exc.message : String(exc)}`);
+    }
   };
 
   const pages = Math.max(1, Math.ceil((sessions.data?.total ?? 0) / 50));
@@ -94,6 +98,8 @@ export default function SessionsPage() {
         </div>
         <Button onClick={exportCsv}>Export CSV</Button>
       </header>
+
+      {exportError && <ErrorNote error={exportError} />}
 
       <Card title="Filters">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
