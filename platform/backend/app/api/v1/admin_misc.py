@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
+from pydantic import ValidationError
 from sp_schemas import VehicleClass
 from sp_schemas.api import (
     AlertOut,
@@ -15,6 +16,7 @@ from sp_schemas.api import (
     FeePolicyIn,
     FeePolicyOut,
     FeeQuote,
+    FeeQuoteDraft,
     Message,
     Page,
     RetentionSettings,
@@ -29,7 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from ...config import settings as app_settings
 from ...core.security import hash_password
 from ...models import Alert, AuditLog, FeePolicy, User
-from ...services.fee import compute_fee
+from ...services.fee import compute_fee, overnight_fee_error, policy_row
 from ...services.session_engine import get_active_policy
 from ..deps import CurrentUser, DbSession, RequireAdmin, RequireOperator, audit
 
@@ -230,12 +232,33 @@ def policies_to_deactivate(
 
 async def _deactivate_same_class_policies(
     session: DbSession, vehicle_class: VehicleClass | None, keep_id: int | None
-) -> None:
+) -> list[int]:
+    """Switch off the other active policy of this class, and return the ids.
+
+    Flushed on its own, before the saved policy is made active: migration 0004's
+    unique index allows one active policy per class at every statement, and one
+    flush would order the two UPDATEs by id.
+    """
     active = (
         await session.execute(select(FeePolicy).where(FeePolicy.is_active.is_(True)))
     ).scalars().all()
-    for policy in policies_to_deactivate(active, vehicle_class, keep_id):
+    switched_off = policies_to_deactivate(active, vehicle_class, keep_id)
+    for policy in switched_off:
         policy.is_active = False
+    await session.flush()
+    return [policy.id for policy in switched_off]
+
+
+def _unprocessable(errors: list[dict]) -> HTTPException:
+    """A 422 shaped like FastAPI's own validation errors, so the settings page
+    reads both the same way."""
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, errors)
+
+
+def _check_overnight_fee(policy: FeePolicy) -> None:
+    error = overnight_fee_error(policy)
+    if error:
+        raise _unprocessable([{"loc": ["body", "overnight_fee"], "msg": error, "type": "value_error"}])
 
 
 @router.get("/settings/fee_policy", response_model=list[FeePolicyOut])
@@ -248,20 +271,18 @@ async def list_fee_policies(session: DbSession, user: CurrentUser) -> list[FeePo
 async def create_fee_policy(
     body: FeePolicyIn, session: DbSession, user: RequireAdmin, request: Request
 ) -> FeePolicyOut:
-    # FeePolicyIn has no vehicle_class field - choosing one is plan 2's UI - so
-    # a policy created here always gets the model's default (class-less, i.e.
-    # None). Build `policy` first and read ITS vehicle_class, rather than
-    # hardcoding None, so this keeps working unmodified if FeePolicyIn ever
-    # grows that field.
-    policy = FeePolicy(**body.model_dump())
+    policy = policy_row(body)
+    _check_overnight_fee(policy)
+    switched_off: list[int] = []
     if policy.is_active:
         # Exactly one ACTIVE policy per vehicle class; get_active_policy reads
         # "the" active one for a class, falling back to the class-less default.
-        await _deactivate_same_class_policies(session, policy.vehicle_class, keep_id=None)
+        switched_off = await _deactivate_same_class_policies(session, policy.vehicle_class, keep_id=None)
     session.add(policy)
     await session.flush()
     await audit(
-        session, user, "fee_policy.create", "fee_policy", policy.id, body.model_dump(), request
+        session, user, "fee_policy.create", "fee_policy", policy.id,
+        {**body.model_dump(mode="json"), "switched_off": switched_off}, request,
     )
     await session.commit()
     return FeePolicyOut.model_validate(policy)
@@ -275,21 +296,32 @@ async def patch_fee_policy(
     user: RequireAdmin,
     request: Request,
 ) -> FeePolicyOut:
+    """Fields the body leaves out keep their saved values, and the merged policy
+    is validated whole. So an older client that sends only the block fields
+    cannot turn a flat policy back into a block one."""
     policy = await session.get(FeePolicy, policy_id)
     if policy is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Fee policy not found")
-    if body.is_active:
-        # Exactly one ACTIVE policy per vehicle class - see create_fee_policy.
-        # FeePolicyIn cannot change a policy's class (no vehicle_class field),
-        # so "the saved class" is this row's EXISTING vehicle_class, read
-        # before the body's fields are applied below (though the body's keys
-        # never include vehicle_class anyway). keep_id=policy_id: patching a
-        # policy active must never deactivate itself.
-        await _deactivate_same_class_policies(session, policy.vehicle_class, keep_id=policy_id)
-    for key, value in body.model_dump().items():
+    saved = {name: getattr(policy, name) for name in FeePolicyIn.model_fields}
+    try:
+        merged = FeePolicyIn.model_validate({**saved, **body.model_dump(exclude_unset=True)})
+    except ValidationError as exc:
+        raise _unprocessable([
+            {"loc": ["body", *error["loc"]], "msg": error["msg"], "type": error["type"]}
+            for error in exc.errors()
+        ]) from exc
+    candidate = policy_row(merged)
+    _check_overnight_fee(candidate)
+    switched_off: list[int] = []
+    if merged.is_active:
+        # The class the policy is saved WITH, which a PATCH may have changed.
+        switched_off = await _deactivate_same_class_policies(session, merged.vehicle_class, keep_id=policy_id)
+    for key, value in merged.model_dump().items():
         setattr(policy, key, value)
+    policy.flat_fee = candidate.flat_fee
     await audit(
-        session, user, "fee_policy.patch", "fee_policy", policy_id, body.model_dump(), request
+        session, user, "fee_policy.patch", "fee_policy", policy_id,
+        {**body.model_dump(mode="json", exclude_unset=True), "switched_off": switched_off}, request,
     )
     await session.commit()
     return FeePolicyOut.model_validate(policy)
@@ -320,6 +352,24 @@ async def fee_quote(
         fee=result.fee,
         currency=result.currency,
         policy_id=policy.id,
+        breakdown=result.breakdown,
+    )
+
+
+@router.post("/settings/fee_quote", response_model=FeeQuote)
+async def fee_quote_draft(body: FeeQuoteDraft, user: CurrentUser) -> FeeQuote:
+    """What an UNSAVED policy would charge, so the editor can preview a change
+    before saving it (spec 2026-09-17 section 4.5). Nothing is written."""
+    policy = policy_row(body.policy)
+    try:
+        result = compute_fee(body.entry_ts, body.exit_ts, policy)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    return FeeQuote(
+        duration_s=max(0, int((body.exit_ts - body.entry_ts).total_seconds())),
+        fee=result.fee,
+        currency=result.currency,
+        policy_id=None,
         breakdown=result.breakdown,
     )
 

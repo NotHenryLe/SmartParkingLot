@@ -617,7 +617,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Fee Policy */
+        /**
+         * Patch Fee Policy
+         * @description Fields the body leaves out keep their saved values, and the merged policy
+         *     is validated whole. So an older client that sends only the block fields
+         *     cannot turn a flat policy back into a block one.
+         */
         patch: operations["patch_fee_policy_api_v1_settings_fee_policy__policy_id__patch"];
         trace?: never;
     };
@@ -635,7 +640,12 @@ export interface paths {
          */
         get: operations["fee_quote_api_v1_settings_fee_quote_get"];
         put?: never;
-        post?: never;
+        /**
+         * Fee Quote Draft
+         * @description What an UNSAVED policy would charge, so the editor can preview a change
+         *     before saving it (spec 2026-09-17 section 4.5). Nothing is written.
+         */
+        post: operations["fee_quote_draft_api_v1_settings_fee_quote_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1081,7 +1091,7 @@ export interface components {
          * AlertKind
          * @enum {string}
          */
-        AlertKind: "node_offline" | "camera_degraded" | "duplicate_card" | "card_blocked" | "card_not_returned" | "plate_mismatch" | "rejected_full" | "unknown_card" | "link_ambiguous" | "session_abandoned";
+        AlertKind: "node_offline" | "camera_degraded" | "duplicate_card" | "card_blocked" | "card_not_returned" | "plate_mismatch" | "rejected_full" | "unknown_card" | "link_ambiguous" | "session_abandoned" | "tag_vehicle_mismatch";
         /** AlertOut */
         AlertOut: {
             /** Acknowledged At */
@@ -1182,9 +1192,18 @@ export interface components {
         CardCreate: {
             /** Label */
             label?: string | null;
+            /** @description Issue a registered tag instead of a guest card. */
+            registration?: components["schemas"]["CardRegistration"] | null;
             /** Uid */
             uid: string;
         };
+        /**
+         * CardKind
+         * @description GUEST is dispensed at entry and returned at exit (doc 01 AD-8).
+         *     REGISTERED is bound permanently to one vehicle.
+         * @enum {string}
+         */
+        CardKind: "guest" | "registered";
         /** CardOut */
         CardOut: {
             /** Blocked Reason */
@@ -1194,6 +1213,8 @@ export interface components {
              * Format: date-time
              */
             issued_at: string;
+            /** @default guest */
+            kind: components["schemas"]["CardKind"];
             /** Label */
             label: string | null;
             /** Open Session Id */
@@ -1201,6 +1222,7 @@ export interface components {
             status: components["schemas"]["CardStatus"];
             /** Uid */
             uid: string;
+            vehicle?: components["schemas"]["CardVehicle"] | null;
         };
         /** CardPatch */
         CardPatch: {
@@ -1211,10 +1233,42 @@ export interface components {
             status?: components["schemas"]["CardStatus"] | null;
         };
         /**
+         * CardRegistration
+         * @description Bind a tag to a vehicle. The vehicle is found by its normalised plate, or
+         *     created (spec 2026-09-17 section 4.2).
+         */
+        CardRegistration: {
+            /** Owner Name */
+            owner_name?: string | null;
+            /**
+             * Owner Ref
+             * @description For example a student ID.
+             */
+            owner_ref?: string | null;
+            /** Plate */
+            plate: string;
+            vehicle_class: components["schemas"]["VehicleClass"];
+        };
+        /**
          * CardStatus
          * @enum {string}
          */
         CardStatus: "available" | "in_use" | "blocked" | "lost";
+        /**
+         * CardVehicle
+         * @description The vehicle a registered tag is bound to.
+         */
+        CardVehicle: {
+            /** Id */
+            id: number;
+            /** Owner Name */
+            owner_name?: string | null;
+            /** Owner Ref */
+            owner_ref?: string | null;
+            /** Plate Text */
+            plate_text?: string | null;
+            vehicle_class?: components["schemas"]["VehicleClass"] | null;
+        };
         /**
          * ColorName
          * @description Doc 02 §4.2 — fixed eleven-class taxonomy.
@@ -1320,12 +1374,26 @@ export interface components {
          * @enum {string}
          */
         FeeMode: "flat" | "block";
-        /** FeePolicyIn */
+        /**
+         * FeePolicyIn
+         * @description Create or patch a fee policy (spec 2026-09-17 section 4.5).
+         *
+         *     A PATCH merges the fields it sends onto the saved policy and validates the
+         *     result as a whole, which is why every field has a default.
+         */
         FeePolicyIn: {
-            /** Additional Block Fee */
+            /**
+             * Additional Block Fee
+             * @default 10000
+             */
             additional_block_fee: number;
-            /** Additional Block Minutes */
+            /**
+             * Additional Block Minutes
+             * @default 60
+             */
             additional_block_minutes: number;
+            /** Curfew At */
+            curfew_at?: string | null;
             /**
              * Currency
              * @default VND
@@ -1333,19 +1401,52 @@ export interface components {
             currency: string;
             /** Daily Cap */
             daily_cap?: number | null;
-            /** First Block Fee */
+            /**
+             * First Block Fee
+             * @default 10000
+             */
             first_block_fee: number;
-            /** First Block Minutes */
+            /**
+             * First Block Minutes
+             * @default 60
+             */
             first_block_minutes: number;
-            /** Free Minutes */
+            /** Flat Fee */
+            flat_fee?: number | null;
+            /**
+             * Free Minutes
+             * @default 15
+             */
             free_minutes: number;
             /**
              * Is Active
              * @default true
              */
             is_active: boolean;
+            /** @default block */
+            mode: components["schemas"]["FeeMode"];
             /** Name */
             name: string;
+            /** @default overlap */
+            night_basis: components["schemas"]["NightBasis"];
+            /** Night Flat Fee */
+            night_flat_fee?: number | null;
+            /** Night From */
+            night_from?: string | null;
+            /** Overnight Fee */
+            overnight_fee?: number | null;
+            /**
+             * Overtime Block Fee
+             * @default 0
+             */
+            overtime_block_fee: number;
+            /**
+             * Overtime Block Minutes
+             * @default 60
+             */
+            overtime_block_minutes: number;
+            /** @description Null is the class-less default policy. */
+            vehicle_class?: components["schemas"]["VehicleClass"] | null;
         };
         /** FeePolicyOut */
         FeePolicyOut: {
@@ -1409,7 +1510,26 @@ export interface components {
             /** Fee */
             fee: number;
             /** Policy Id */
-            policy_id: number;
+            policy_id?: number | null;
+        };
+        /**
+         * FeeQuoteDraft
+         * @description POST /api/v1/settings/fee_quote: what an unsaved policy would charge.
+         */
+        FeeQuoteDraft: {
+            /**
+             * Entry Ts
+             * Format: date-time
+             * @description Stay start, ISO 8601 with timezone
+             */
+            entry_ts: string;
+            /**
+             * Exit Ts
+             * Format: date-time
+             * @description Stay end, ISO 8601 with timezone
+             */
+            exit_ts: string;
+            policy: components["schemas"]["FeePolicyIn"];
         };
         /** GateActionRequest */
         GateActionRequest: {
@@ -1863,6 +1983,7 @@ export interface components {
         };
         /** SessionOut */
         SessionOut: {
+            card_kind?: components["schemas"]["CardKind"] | null;
             /** Card Uid */
             card_uid: string | null;
             /** Color Hex */
@@ -1913,6 +2034,8 @@ export interface components {
             plate_out: string | null;
             /** Plate Out Conf */
             plate_out_conf: number | null;
+            /** Registered Plate */
+            registered_plate?: string | null;
             /** Sim */
             sim: boolean;
             /** Slot Code */
@@ -1920,6 +2043,7 @@ export interface components {
             /** Slot Id */
             slot_id: number | null;
             status: components["schemas"]["SessionStatus"];
+            vehicle_class?: components["schemas"]["VehicleClass"] | null;
             /** Vehicle Id */
             vehicle_id: number | null;
             vehicle_type: components["schemas"]["VehicleType"] | null;
@@ -2276,10 +2400,17 @@ export interface components {
              * Format: date-time
              */
             last_seen: string;
+            /** Owner Name */
+            owner_name?: string | null;
+            /** Owner Ref */
+            owner_ref?: string | null;
             /** Plate Norm */
             plate_norm: string;
             /** Plate Text */
             plate_text: string | null;
+            /** Registered Card Uid */
+            registered_card_uid?: string | null;
+            vehicle_class?: components["schemas"]["VehicleClass"] | null;
             vehicle_type: components["schemas"]["VehicleType"] | null;
             /** Visit Count */
             visit_count: number;
@@ -3431,6 +3562,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeQuote"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fee_quote_draft_api_v1_settings_fee_quote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeeQuoteDraft"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -222,6 +222,9 @@ class AlertKind(StrEnum):
     UNKNOWN_CARD = "unknown_card"
     LINK_AMBIGUOUS = "link_ambiguous"
     SESSION_ABANDONED = "session_abandoned"
+    #: A registered tag presented at entry on a vehicle whose plate is not the
+    #: tag's (spec 2026-09-17 section 3.3). A WARNING: the barrier still opens.
+    TAG_VEHICLE_MISMATCH = "tag_vehicle_mismatch"
 
 
 class RejectReason(StrEnum):

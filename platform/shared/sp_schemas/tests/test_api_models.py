@@ -12,7 +12,12 @@ against the columns its table actually has - lives in the backend suite,
 which can import both halves. Here we pin the specific regression.
 """
 
-from sp_schemas import api
+from datetime import time
+
+import pytest
+from pydantic import ValidationError
+
+from sp_schemas import AlertKind, FeeMode, VehicleClass, api
 
 
 def test_audit_out_validates_without_the_joined_username():
@@ -32,3 +37,72 @@ def test_audit_out_validates_without_the_joined_username():
     assert out.username is None
     out.username = "admin"
     assert out.username == "admin"
+
+
+# ---------------------------------------------------------------------------
+# Plan 2b (spec 2026-09-17 sections 4.1, 4.2 and 4.5)
+# ---------------------------------------------------------------------------
+def _flat(**overrides) -> dict:
+    fields = dict(
+        name="Motorbike", vehicle_class=VehicleClass.MOTORBIKE, mode=FeeMode.FLAT,
+        flat_fee=2_000, night_flat_fee=3_000, night_from=time(18, 0),
+        curfew_at=time(21, 0), overtime_block_fee=10_000, overnight_fee=50_000,
+    )
+    fields.update(overrides)
+    return fields
+
+
+def test_the_tag_vehicle_mismatch_alert_kind_exists():
+    assert AlertKind("tag_vehicle_mismatch") is AlertKind.TAG_VEHICLE_MISMATCH
+
+
+def test_a_complete_flat_policy_validates():
+    policy = api.FeePolicyIn(**_flat())
+    assert (policy.mode, policy.overnight_fee) == (FeeMode.FLAT, 50_000)
+
+
+@pytest.mark.parametrize(
+    "missing",
+    ["flat_fee", "night_from", "curfew_at", "overnight_fee"],
+)
+def test_a_flat_policy_names_the_field_it_is_missing(missing):
+    with pytest.raises(ValidationError, match=f"{missing}: "):
+        api.FeePolicyIn(**_flat(**{missing: None}))
+
+
+def test_a_block_policy_needs_only_its_name():
+    policy = api.FeePolicyIn(name="Default hourly")
+    assert policy.mode is FeeMode.BLOCK
+    assert (policy.free_minutes, policy.first_block_fee, policy.flat_fee) == (15, 10_000, None)
+
+
+def test_a_draft_quote_carries_a_whole_policy():
+    draft = api.FeeQuoteDraft(
+        policy=_flat(), entry_ts="2026-09-17T20:00:00+07:00", exit_ts="2026-09-17T23:30:00+07:00"
+    )
+    assert draft.policy.vehicle_class is VehicleClass.MOTORBIKE
+
+
+def test_a_quote_may_have_no_policy_id():
+    quote = api.FeeQuote(duration_s=60, fee=2_000, currency="VND", breakdown="base 2000")
+    assert quote.policy_id is None
+
+
+def test_a_registration_needs_a_plate_and_a_class():
+    with pytest.raises(ValidationError):
+        api.CardRegistration(plate="", vehicle_class=VehicleClass.MOTORBIKE)
+    registration = api.CardRegistration(plate="59F1-234.56", vehicle_class="motorbike", owner_ref="2213456")
+    assert registration.owner_name is None
+
+
+def test_a_guest_card_out_has_no_vehicle():
+    class Row:
+        uid = "0401B7C1"
+        label = None
+        status = "available"
+        kind = "guest"
+        issued_at = "2026-09-17T08:00:00Z"
+        blocked_reason = None
+
+    out = api.CardOut.model_validate(Row())
+    assert (out.kind, out.vehicle, out.open_session_id) == ("guest", None, None)

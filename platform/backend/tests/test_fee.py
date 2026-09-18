@@ -10,7 +10,7 @@ import pytest
 
 from app.models import FeePolicy
 from app.models.base import LOT_TZ
-from app.services.fee import compute_fee
+from app.services.fee import compute_fee, overnight_fee_error, same_day_max_fee
 from sp_schemas import FeeMode, NightBasis, VehicleClass
 
 DAY = date(2026, 9, 10)
@@ -199,3 +199,38 @@ def test_differing_offsets_agree_when_only_one_rendering_crosses_local_midnight(
         compute_fee(entry.astimezone(pst), exit_.astimezone(pst), moto).fee
         == 50_000
     )
+
+
+# ---------------------------------------------------------------------------
+# Plan 2b: NightBasis ENTRY and EXIT (a plan 1 follow-up), and the overnight
+# guard (spec 2026-09-17 section 4.5)
+# ---------------------------------------------------------------------------
+def test_night_basis_entry_looks_only_at_the_arrival(moto):
+    moto.night_basis = NightBasis.ENTRY
+    assert compute_fee(at(time(8, 0)), at(time(18, 30)), moto).fee == 2_000
+    assert compute_fee(at(time(18, 0)), at(time(18, 30)), moto).fee == 3_000
+
+
+def test_night_basis_exit_looks_only_at_the_departure(moto):
+    moto.night_basis = NightBasis.EXIT
+    assert compute_fee(at(time(8, 0)), at(time(18, 0)), moto).fee == 2_000
+    assert compute_fee(at(time(8, 0)), at(time(18, 1)), moto).fee == 3_000
+
+
+def test_the_same_day_maximum_is_a_stay_until_just_before_midnight(moto):
+    # The 3,000 night rate plus three started hours after 21:00 (spec 2026-09-09
+    # section 5.1: 20:00 -> 23:30 is 33,000, and 23:59:59 adds no fourth hour).
+    assert same_day_max_fee(moto) == 33_000
+
+
+def test_an_overnight_fee_above_the_same_day_maximum_passes(moto):
+    assert overnight_fee_error(moto) is None
+
+
+def test_an_overnight_fee_at_or_below_the_same_day_maximum_is_refused(moto):
+    moto.overnight_fee = 33_000
+    assert overnight_fee_error(moto).startswith("overnight_fee: ")
+
+
+def test_a_policy_without_an_overnight_fee_is_not_checked(car):
+    assert overnight_fee_error(car) is None

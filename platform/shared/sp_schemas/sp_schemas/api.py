@@ -8,12 +8,13 @@ from exactly these definitions. There is no second description of the API.
 from datetime import datetime, time
 from typing import Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .enums import (
     AlertKind,
     AlertSeverity,
     BarrierState,
+    CardKind,
     CardStatus,
     ColorName,
     Direction,
@@ -186,6 +187,12 @@ class SessionOut(APIModel):
     plate_crop_in_ref: str | None
     plate_crop_out_ref: str | None
     created_at: datetime
+    vehicle_class: VehicleClass | None = None
+    #: The session's card's kind, null without a card (spec 2026-09-17 section 4.4).
+    card_kind: CardKind | None = None
+    #: A registered tag's plate, read when the session is loaded, so the review
+    #: drawer shows what an exit plate was checked against.
+    registered_plate: str | None = None
 
 
 class SessionPatch(APIModel):
@@ -221,6 +228,12 @@ class VehicleOut(APIModel):
         description="Type or colour has differed across visits - a data-quality "
         "signal, not necessarily an error.",
     )
+    vehicle_class: VehicleClass | None = None
+    #: Owner data is admin-only. tests/test_public_minimisation.py keeps both
+    #: names off every public model (FR-9.7).
+    owner_name: str | None = None
+    owner_ref: str | None = None
+    registered_card_uid: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -378,18 +391,43 @@ class SlotHistoryPoint(APIModel):
 # ---------------------------------------------------------------------------
 # Cards
 # ---------------------------------------------------------------------------
+class CardVehicle(APIModel):
+    """The vehicle a registered tag is bound to."""
+
+    id: int
+    plate_text: str | None = None
+    vehicle_class: VehicleClass | None = None
+    owner_name: str | None = None
+    owner_ref: str | None = None
+
+
 class CardOut(APIModel):
     uid: str
     label: str | None
     status: CardStatus
+    kind: CardKind = CardKind.GUEST
     issued_at: datetime
     blocked_reason: str | None
     open_session_id: int | None = None
+    vehicle: CardVehicle | None = None
+
+
+class CardRegistration(APIModel):
+    """Bind a tag to a vehicle. The vehicle is found by its normalised plate, or
+    created (spec 2026-09-17 section 4.2)."""
+
+    plate: str = Field(min_length=1, max_length=24)
+    vehicle_class: VehicleClass
+    owner_name: str | None = Field(default=None, max_length=128)
+    owner_ref: str | None = Field(default=None, max_length=64, description="For example a student ID.")
 
 
 class CardCreate(APIModel):
     uid: str = Field(min_length=1, max_length=32)
     label: str | None = Field(default=None, max_length=64)
+    registration: CardRegistration | None = Field(
+        default=None, description="Issue a registered tag instead of a guest card."
+    )
 
 
 class CardPatch(APIModel):
@@ -574,6 +612,25 @@ class ThresholdSweepPoint(APIModel):
 
 
 # ---------------------------------------------------------------------------
+# The KPI row (spec 2026-09-17 section 4.6)
+# ---------------------------------------------------------------------------
+class RevenueToday(APIModel):
+    """Fees of sessions that closed today, lot time, per class."""
+
+    motorbike: int = 0
+    car: int = 0
+
+
+class StatsSummary(APIModel):
+    """GET /api/v1/stats/summary."""
+
+    vehicles_inside: int
+    needs_review: int
+    entries_today: int
+    revenue_today: RevenueToday
+
+
+# ---------------------------------------------------------------------------
 # Fee policy (OD-4)
 # ---------------------------------------------------------------------------
 class FeePolicyOut(APIModel):
@@ -602,23 +659,67 @@ class FeePolicyOut(APIModel):
 
 
 class FeePolicyIn(APIModel):
+    """Create or patch a fee policy (spec 2026-09-17 section 4.5).
+
+    A PATCH merges the fields it sends onto the saved policy and validates the
+    result as a whole, which is why every field has a default.
+    """
+
     name: str = Field(min_length=1, max_length=64)
-    free_minutes: int = Field(ge=0, le=1440)
-    first_block_minutes: int = Field(ge=1, le=1440)
-    first_block_fee: int = Field(ge=0)
-    additional_block_minutes: int = Field(ge=1, le=1440)
-    additional_block_fee: int = Field(ge=0)
+    vehicle_class: VehicleClass | None = Field(
+        default=None, description="Null is the class-less default policy."
+    )
+    mode: FeeMode = FeeMode.BLOCK
+    # FLAT: the wall-clock tariff (spec 2026-09-09 section 5).
+    flat_fee: int | None = Field(default=None, ge=0)
+    night_flat_fee: int | None = Field(default=None, ge=0)
+    night_from: time | None = None
+    night_basis: NightBasis = NightBasis.OVERLAP
+    curfew_at: time | None = None
+    overtime_block_minutes: int = Field(default=60, ge=1, le=1440)
+    overtime_block_fee: int = Field(default=0, ge=0)
+    overnight_fee: int | None = Field(default=None, ge=0)
+    # BLOCK: the duration tariff. The defaults are the table's.
+    free_minutes: int = Field(default=15, ge=0, le=1440)
+    first_block_minutes: int = Field(default=60, ge=1, le=1440)
+    first_block_fee: int = Field(default=10_000, ge=0)
+    additional_block_minutes: int = Field(default=60, ge=1, le=1440)
+    additional_block_fee: int = Field(default=10_000, ge=0)
     daily_cap: int | None = Field(default=None, ge=0)
     currency: str = Field(default="VND", min_length=3, max_length=3)
     is_active: bool = True
+
+    @model_validator(mode="after")
+    def _complete_for_its_mode(self) -> "FeePolicyIn":
+        """A flat policy must say what it charges. Every message starts with the
+        field it is about: the settings page shows it under that field."""
+        if self.mode is FeeMode.FLAT:
+            if self.flat_fee is None:
+                raise ValueError("flat_fee: required for a flat policy")
+            if self.night_flat_fee is not None and self.night_from is None:
+                raise ValueError("night_from: required when a night fee is set")
+            if self.overtime_block_fee > 0 and self.curfew_at is None:
+                raise ValueError("curfew_at: required when an overtime fee is set")
+            if self.curfew_at is not None and self.overnight_fee is None:
+                raise ValueError("overnight_fee: required with a curfew, so a stay past midnight is priced")
+        return self
 
 
 class FeeQuote(APIModel):
     duration_s: int
     fee: int
     currency: str
-    policy_id: int
+    #: Null for a draft quote: that policy is not saved.
+    policy_id: int | None = None
     breakdown: str
+
+
+class FeeQuoteDraft(APIModel):
+    """POST /api/v1/settings/fee_quote: what an unsaved policy would charge."""
+
+    policy: FeePolicyIn
+    entry_ts: datetime = Field(description="Stay start, ISO 8601 with timezone")
+    exit_ts: datetime = Field(description="Stay end, ISO 8601 with timezone")
 
 
 # ---------------------------------------------------------------------------

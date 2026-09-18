@@ -12,9 +12,10 @@ tests/test_fee.py are the whole specification.
 
 import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 
 from sp_schemas import FeeMode, NightBasis
+from sp_schemas.api import FeePolicyIn
 
 from ..models import FeePolicy
 from ..models.base import LOT_TZ
@@ -27,6 +28,48 @@ class FeeResult:
     fee: int
     currency: str
     breakdown: str
+
+
+#: Any fixed day serves: the tariff has no date or weekday rules, and Vietnam has
+#: no daylight saving.
+_REFERENCE_DAY = date(2026, 1, 5)
+
+
+def policy_row(body: FeePolicyIn) -> FeePolicy:
+    """An unsaved FeePolicy from a validated request. A block policy's flat_fee
+    is stored as 0, because the column is NOT NULL."""
+    fields = body.model_dump()
+    fields["flat_fee"] = fields["flat_fee"] or 0
+    return FeePolicy(**fields)
+
+
+def same_day_max_fee(policy: FeePolicy) -> int:
+    """The most a policy charges for a stay that does not cross midnight.
+
+    Fees never fall as the exit moves later, so the maximum is a stay that leaves
+    at 23:59:59 lot time; this tries every entry minute of the day.
+    """
+    last_exit = datetime.combine(_REFERENCE_DAY, time(23, 59, 59), tzinfo=LOT_TZ)
+    midnight = datetime.combine(_REFERENCE_DAY, time(0, 0), tzinfo=LOT_TZ)
+    return max(
+        compute_fee(midnight + timedelta(minutes=minute), last_exit, policy).fee
+        for minute in range(24 * 60)
+    )
+
+
+def overnight_fee_error(policy: FeePolicy) -> str | None:
+    """Spec 2026-09-09 section 5.1: leaving a vehicle overnight must cost more than
+    collecting it late the same evening, or the pricing works against its own
+    curfew. None when the policy is fine or has no overnight fee."""
+    if policy.mode is not FeeMode.FLAT or policy.overnight_fee is None:
+        return None
+    ceiling = same_day_max_fee(policy)
+    if policy.overnight_fee <= ceiling:
+        return (
+            f"overnight_fee: must be more than {ceiling}, the most a stay that ends "
+            "the same day can cost"
+        )
+    return None
 
 
 def compute_fee(entry_ts: datetime, exit_ts: datetime, policy: FeePolicy) -> FeeResult:

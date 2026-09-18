@@ -34,6 +34,8 @@ FORBIDDEN = {
     "vehicle_id", "vehicle_type", "image", "image_ref", "image_in_ref",
     "plate_crop_ref", "color_name", "color_hex", "fee", "duration_s",
     "entry_ts", "exit_ts", "node_id", "user", "username",
+    # Plan 2b: registered tags and their owners (spec 2026-09-17 section 4.3).
+    "owner_name", "owner_ref", "registered_card_uid", "registered_plate", "card_kind",
 }
 
 

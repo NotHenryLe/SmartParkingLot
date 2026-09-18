@@ -132,8 +132,10 @@ def reset(session: Session) -> None:
     session.execute(delete(SlotStateRow))
     session.execute(delete(Slot))
     session.execute(delete(Zone))
-    session.execute(delete(Vehicle))
+    # Cards first: deleting a vehicle nulls its tag's vehicle_id, which migration
+    # 0004's CHECK refuses for a registered tag.
     session.execute(delete(Card))
+    session.execute(delete(Vehicle))
     session.execute(delete(LotFeature))
     session.execute(delete(Node))
     session.commit()
