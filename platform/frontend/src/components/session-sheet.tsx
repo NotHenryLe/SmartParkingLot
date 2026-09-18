@@ -38,6 +38,12 @@ export function SessionSheet({
             />
           </div>
 
+          {session.registered_plate && (
+            <p className="text-center text-xs text-slate-500">
+              Tag registered to <span className="font-mono">{session.registered_plate}</span>
+            </p>
+          )}
+
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             <Detail term="Status" value={labelise(session.status)} />
             <Detail term="Class" value={labelise(session.vehicle_class)} />
@@ -45,7 +51,6 @@ export function SessionSheet({
               term="Card kind"
               value={session.card_kind === "registered" ? "Registered tag" : labelise(session.card_kind)}
             />
-            <Detail term="Registered plate" value={session.registered_plate ?? "—"} />
             <Detail term="Card" value={session.card_uid ?? "—"} />
             <Detail term="Entry gate" value={session.entry_gate ?? "—"} />
             <Detail term="Exit gate" value={session.exit_gate ?? "—"} />

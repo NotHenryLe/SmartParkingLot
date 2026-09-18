@@ -46,6 +46,11 @@ function classOf(tab: Tab): VehicleClass | null {
   return tab === "default" ? null : tab;
 }
 
+/** The policy a tab opens on: its active policy, or its first. */
+function defaultPolicy(list: FeePolicy[]): FeePolicy | null {
+  return list.find((policy) => policy.is_active) ?? list[0] ?? null;
+}
+
 function blankPolicy(tab: Tab): FeePolicyInput {
   return {
     name: "",
@@ -137,15 +142,32 @@ export function FeePolicyEditor({ editable }: { editable: boolean }) {
   );
   const active = inTab.find((policy) => policy.is_active) ?? null;
 
-  // A tab opens on its active policy, or its first one. Saving reloads the list,
-  // which reopens the tab the same way.
-  useEffect(() => {
-    const list = (policies.data ?? []).filter((policy) => policy.vehicle_class === classOf(tab));
-    const first = list.find((policy) => policy.is_active) ?? list[0] ?? null;
+  // A tab opens on its active policy, or its first one. This runs from the tab
+  // button's click handler, not an effect keyed on policies.data, so that a
+  // background reload - e.g. the one save() triggers below - never yanks the
+  // form away from a policy the admin just opened, created or saved.
+  const selectTab = (next: Tab) => {
+    setTab(next);
+    const list = (policies.data ?? []).filter((policy) => policy.vehicle_class === classOf(next));
+    const first = defaultPolicy(list);
     setEditing(first ? first.id : null);
     setDraft(first ? inputOf(first) : null);
     setErrors({});
-  }, [tab, policies.data]);
+    setNote(null);
+  };
+
+  // First load only: before anything has been selected, open the current tab's
+  // default policy once the list arrives. Guarded on `editing` so a later
+  // reload of an already-open (or mid-edit, or brand new) tab leaves the
+  // selection alone - selectTab above is what changes it after that.
+  useEffect(() => {
+    if (editing !== null) return;
+    const first = defaultPolicy(inTab);
+    if (first) {
+      setEditing(first.id);
+      setDraft(inputOf(first));
+    }
+  }, [inTab, editing]);
 
   const open = (policy: FeePolicy) => {
     setEditing(policy.id);
@@ -173,6 +195,12 @@ export function FeePolicyEditor({ editable }: { editable: boolean }) {
         editing === "new" || editing === null
           ? await api.post<FeePolicy>("/api/v1/settings/fee_policy", draft)
           : await api.patch<FeePolicy>(`/api/v1/settings/fee_policy/${editing}`, draft);
+      // Select what was just saved directly from the response, rather than
+      // relying on the list reload below to re-derive it - a just-saved policy
+      // that is not the active one for its class must stay open, not jump to
+      // whichever policy IS active.
+      setEditing(saved.id);
+      setDraft(inputOf(saved));
       setNote(`Saved "${saved.name}". It applies to sessions that close from now on.`);
       await queryClient.invalidateQueries({ queryKey: ["fee-policies"] });
     } catch (exc) {
@@ -192,7 +220,7 @@ export function FeePolicyEditor({ editable }: { editable: boolean }) {
         {TABS.map((option) => (
           <button
             key={option.key}
-            onClick={() => setTab(option.key)}
+            onClick={() => selectTab(option.key)}
             className={[
               "-mb-px border-b-2 px-3 py-2 text-sm transition",
               tab === option.key
