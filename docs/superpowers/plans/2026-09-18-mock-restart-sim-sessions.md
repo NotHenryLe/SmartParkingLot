@@ -897,7 +897,7 @@ to
 - [ ] **Step 6: Run the new tests, then the whole suite**
 
 Run `PYTEST tests/test_sim_reset_route.py`. Expected: `13 passed`.
-Run `PYTEST`. Expected: `446 passed`.
+Run `PYTEST`. Expected: `447 passed`.
 
 - [ ] **Step 7: Add the route to the DB scenario**
 
@@ -1321,7 +1321,7 @@ the sessions its predecessor left open (retire_previous_run, spec 2026-09-18).
 
 Run `PYTEST tests/test_mock_reset.py`. Expected: `9 passed`.
 Run `PYTEST tests/test_mock_topology.py tests/test_mock_journeys.py`. Expected: every test passes.
-Run `PYTEST`. Expected: `455 passed`.
+Run `PYTEST`. Expected: `456 passed`.
 
 - [ ] **Step 8: Document it in the README**
 
@@ -1382,7 +1382,7 @@ git -C D:/SmartParkingLot/.claude/worktrees/dazzling-nobel-2230f4 commit -m "fea
 
 These run once all three tasks are in. Each must pass before the whole-branch review.
 
-- [ ] **The unit suite.** Run `PYTEST`. Expected: `455 passed`.
+- [ ] **The unit suite.** Run `PYTEST`. Expected: `460 passed`.
 - [ ] **The sp_schemas suite:**
   ```bash
   (cd D:/SmartParkingLot/.claude/worktrees/dazzling-nobel-2230f4/platform/shared/sp_schemas && PYTHONPATH=D:/SmartParkingLot/.claude/worktrees/dazzling-nobel-2230f4/platform/shared/sp_schemas D:/SmartParkingLot/platform/.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q tests)
@@ -1449,11 +1449,12 @@ needed.
   ```bash
   docker compose -f D:/SmartParkingLot/platform/docker-compose.yml up -d --no-deps --build backend
   docker inspect -f "{{.State.Health.Status}}" smartparkinglot-backend-1
-  curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8000/api/internal/sim/reset
+  MSYS_NO_PATHCONV=1 docker exec smartparkinglot-backend-1 curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8000/api/internal/sim/reset
   ```
   Expected: `healthy` (repeat the `inspect` until it is), then `401`. A 401 means the route is on
   and the token check works, and it changes nothing. A `404` means the backend has no token: stop
-  and check Step 3.
+  and check Step 3. The request runs inside the backend container, so a changed `BACKEND_PORT` or
+  a Windows-reserved host port cannot mislead it.
 - [ ] **Step 5: The mock, last.** The broker is not touched.
   ```bash
   docker compose -f D:/SmartParkingLot/platform/docker-compose.yml --profile sim up -d --no-deps --build --force-recreate mock
@@ -1464,7 +1465,8 @@ needed.
   Expected:
   - the mount is `D:\SmartParkingLot\platform\sim`
   - write down the start time as `STARTED`
-  - the log line reads `retired the previous run's sessions: N closed, M abandoned`
+  - the log line reads `retired the previous run's sessions: N closed, M abandoned` — the mock
+    first waits for the seed check, so repeat the `docker logs` line until it prints
   - N is close to Step 2's open count. The old mock kept running until its container was
     replaced, so the two may differ by a few.
 - [ ] **Step 6: Nothing from the old run is left (read-only).** Substitute `STARTED` literally:
@@ -1484,9 +1486,9 @@ needed.
   docker logs smartparkinglot-mock-1 2>&1 | grep "turned away"
   ```
   Expected: `0` duplicate-card alerts. A "turned away" line is acceptable only as a genuine
-  refusal, for example a full class. Check one against the backend with
-  `docker logs smartparkinglot-backend-1 2>&1 | grep "gate rejected"`: its `reason` must not be
-  `duplicate_card`.
+  refusal, for example a full class. Check against the backend with
+  `docker logs smartparkinglot-backend-1 --since STARTED 2>&1 | grep -ci duplicate_card`, which
+  must print `0` (the backend logs the reason as `DUPLICATE_CARD`, hence `-i`).
 - [ ] **Step 9: Report to the user.** Give the counts before and after, the reset's log line, the
   audit row, and the alert count. Then remove the worktree, as
   `superpowers:finishing-a-development-branch` directs. The mock already mounts `main`'s

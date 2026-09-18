@@ -109,6 +109,15 @@ def test_an_unreadable_reply_is_logged_and_the_mock_starts_anyway(caplog):
     assert len(messages(caplog, logging.ERROR)) == 1
 
 
+def test_an_unexpected_error_is_logged_and_the_mock_starts_anyway(caplog):
+    backend = Backend(RuntimeError("unexpected"))
+    with caplog.at_level(logging.INFO, logger="mock"):
+        retire(backend)  # returns: nothing here may stop the mock
+    assert len(backend.requests) == 1
+    errors = messages(caplog, logging.ERROR)
+    assert len(errors) == 1 and "unexpected" in errors[0], errors
+
+
 def test_a_connection_error_is_retried(monkeypatch):
     monkeypatch.setattr(mock, "SEED_CHECK_S", 0.0)
     backend = Backend(

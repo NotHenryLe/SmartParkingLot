@@ -466,6 +466,11 @@ async def retire_previous_run(
                 # Safe to repeat: a reset that did land finds nothing the second time.
                 log.info("waiting for backend to retire the previous run's sessions (%s)", exc)
                 await asyncio.sleep(SEED_CHECK_S)
+            except Exception as exc:  # nothing here may stop the mock from starting
+                log.error(
+                    "retiring the previous run's sessions failed (%r): %s", exc, left_to_sweep
+                )
+                return
     if response.status_code == 401:
         log.error("SIM_CONTROL_TOKEN does not match the backend's: %s", left_to_sweep)
     elif response.status_code == 404:

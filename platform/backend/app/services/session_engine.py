@@ -711,7 +711,10 @@ async def sweep_open_sim_sessions(session: AsyncSession) -> int:
     """
     cutoff = datetime.now(timezone.utc) - timedelta(hours=settings.sim_open_session_max_h)
     closed, failed = await _close_open_sim_sessions(session, entered_before=cutoff)
-    if closed or failed:
+    if failed:
+        # The job itself succeeds, so scheduler._guarded never escalates: say it here.
+        log.warning("open simulated sessions closed", extra={"count": closed, "failed": failed})
+    elif closed:
         log.info("open simulated sessions closed", extra={"count": closed, "failed": failed})
     return closed
 

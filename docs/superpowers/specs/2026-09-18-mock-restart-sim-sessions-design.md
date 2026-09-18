@@ -5,7 +5,7 @@
 amends its §3.5 and §6.4 (§9 below).
 **Builds on:** plan 2b, merged to `main` at `3f39495`, and its follow-ups doc
 `docs/superpowers/plans/2026-09-17-sessions-rfid-2b-followups.md`
-**Status:** design approved in brainstorming on 2026-09-18; implementation plan not yet written
+**Status:** design approved in brainstorming on 2026-09-18; implemented by `docs/superpowers/plans/2026-09-18-mock-restart-sim-sessions.md`
 
 ---
 

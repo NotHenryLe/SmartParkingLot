@@ -54,11 +54,17 @@ case a rollback is ever needed.
 - **A CI job for the DB scenarios.** Engine/API wiring — `_close_exit` feeding
   `card_kind` and `_tag_plate` into `exit_comparison_plate`, `_bind_entry`'s tag
   check, the `sweep_open_sim_sessions` filter, the PATCH merge and its flush
-  ordering, the cards API's 409/422 refusals, and the joins in `session_rows()` —
-  is covered only by manual DB scenarios, not CI. Add a CI job with a TimescaleDB
-  service that runs `alembic upgrade head` and then each scenario script (they
-  already exit non-zero on failure). Not merge-blocking; every scenario plus the
-  live acceptance passed at the branch head.
+  ordering, the cards API's 409/422 refusals, the joins in `session_rows()`, and
+  (mock-restart reset, spec 2026-09-18) the simulated-session close loop and
+  reset — `_close_open_sim_sessions`, `retire_sim_sessions`,
+  `POST /api/internal/sim/reset` and its audit row — is covered only by manual DB
+  scenarios, not CI. Add a CI job with a TimescaleDB service that runs
+  `alembic upgrade head` and then each scenario script, including
+  `sim_reset.py` (they already exit non-zero on failure). The job should also
+  include a two-session test of the close loop's lock-and-skip path: a row
+  closed by a second session while the loop is working must be neither counted
+  as closed nor as failed. Not merge-blocking; every scenario plus the live
+  acceptance passed at the branch head.
 - **`FeePolicyPatch`.** `PATCH /fee_policy` validates the partial body before
   merging (`platform/shared/sp_schemas/sp_schemas/api.py:668`, `:693`). `name` is
   required, and `_complete_for_its_mode` runs on the body alone, so
@@ -76,7 +82,7 @@ case a rollback is ever needed.
   and `curfew_at`, or refuse a night fee below the base fee.
 - **Whether registered tags can be swept as "not returned".** A registered vehicle
   parked over 24 h has its permanent tag blocked by `sweep_cards_not_returned`
-  (`platform/backend/app/services/session_engine.py:672-691`, cutoff at
+  (`platform/backend/app/services/session_engine.py:746-779`, cutoff at
   `card_not_returned_after_h`), and its next entry is refused. FR-2.4 was written
   for guest cards, and the spec is silent on registered ones.
 - **Storing the compared plate on the session.** `card_kind` and the tag's plate
@@ -118,6 +124,12 @@ case a rollback is ever needed.
   `_free_card` fleet branch); `command_loop`, `CLOSE`, queue-behind-hold, an empty
   guest pool, `perform` with a read plate, and a manual entry `OPEN` are all
   untested.
+- **The reset's tests.** No test pins `SIM_CONTROL_TOKEN`'s 32-character boundary
+  (31 and 32 characters); no test calls the route twice (zeros and a second
+  audit row).
+- **Line length.** `tests/db_scenarios/sim_reset.py` and
+  `tests/test_sim_reset_route.py` have lines over 100 columns (ruff E501); CI
+  runs no ruff, and the neighbouring scenario files already exceed it.
 
 These are the same gap as the CI-job item in §2: none of this engine/API/mock
 wiring runs in CI today.
@@ -146,6 +158,33 @@ wiring runs in CI today.
 - **Revenue query index.** `stats.py:411` filters on the unindexed
   `sessions.exit_ts`, and the mock adds about 8,000 sessions a day. Fine for now;
   add an index on `(status, exit_ts)` once that stops being true.
+- **`_close_exit` takes no row lock** (mock-restart reset, spec 2026-09-18). The
+  sweep and the startup reset now lock and re-check each row
+  (`_close_open_sim_sessions`), but a real exit reading a simulated session just
+  before the loop locks it can still close it a second time. Pre-existing; spec
+  2026-09-18 §10/§11. Fix: `with_for_update()` on `_close_exit`'s session select.
+- **The reset's PENDING step is read-then-write** (mock-restart reset, spec
+  2026-09-18). `retire_sim_sessions` selects simulated PENDING sessions without a
+  lock and sets them ABANDONED; a tap that commits PENDING→OPEN in between would
+  be overwritten, leaving the card `in_use`. Needs a live tap during the mock's
+  startup, which the design rules out. Fix: one
+  `update(ParkingSession).where(status == PENDING, sim).values(status=ABANDONED).returning(id)`.
+- **The close loop rolls back before it logs** (mock-restart reset, spec
+  2026-09-18). In `_close_open_sim_sessions`, if `session.rollback()` itself
+  raised, the failing session's id would never be logged and the loop would end.
+  Swap the two: log and count first, then roll back.
+- **A stuck backend keeps a restarting mock waiting** (mock-restart reset, spec
+  2026-09-18). `retire_previous_run` retries a read timeout every 10 s for ever,
+  as spec §4.2 says, and the backend sets no `lock_timeout`, `statement_timeout`
+  or Redis socket timeout, so a backend stuck on a row lock or a hung Redis
+  stacks one request per retry and the mock never starts. Capping timeout
+  retries needs a design decision: a reset still running after the mock starts
+  could abandon the new run's first PENDING session.
+- **The audit row commits after the sessions** (mock-restart reset, spec
+  2026-09-18). `POST /api/internal/sim/reset` writes its `sim.reset` audit row
+  after `retire_sim_sessions` has committed each session; if that last commit
+  fails the retirements stand with no audit row (each still logs "session
+  closed").
 
 ### Config
 - **T2:** validate `sim_open_session_max_h` (`platform/backend/app/config.py:83`):
@@ -179,6 +218,9 @@ wiring runs in CI today.
   A misread the engine accepted can still show the amber badge. Fix: let the
   backend say whether the entry tag check failed, instead of re-deriving it in
   the page.
+- **`internal.py`'s "does not exist".** `require_sim_token`'s docstring says the
+  route does not exist when `SIM_CONTROL_TOKEN` is unset, but it is registered: a
+  GET gets `405 Allow: POST`. Reword to "answers 404".
 
 ### Accepted as is
 
