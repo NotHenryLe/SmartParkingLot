@@ -142,13 +142,34 @@ export interface Vehicle {
   inconsistent: boolean;
 }
 
+export type CardKind = "guest" | "registered";
+
+/** The vehicle a registered tag is bound to. */
+export interface CardVehicle {
+  id: number;
+  plate_text: string | null;
+  vehicle_class: VehicleClass | null;
+  owner_name: string | null;
+  owner_ref: string | null;
+}
+
 export interface Card {
   uid: string;
   label: string | null;
   status: CardStatus;
+  kind: CardKind;
   issued_at: string;
   blocked_reason: string | null;
   open_session_id: number | null;
+  vehicle: CardVehicle | null;
+}
+
+/** Body of PUT /api/v1/cards/{uid}/registration, and CardCreate.registration. */
+export interface CardRegistration {
+  plate: string;
+  vehicle_class: VehicleClass;
+  owner_name: string | null;
+  owner_ref: string | null;
 }
 
 export interface Node {

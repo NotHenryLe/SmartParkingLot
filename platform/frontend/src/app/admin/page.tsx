@@ -10,6 +10,7 @@
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 
 import { api, can, qs, tokens } from "@/lib/api";
@@ -195,6 +196,14 @@ export default function OverviewPage() {
               <li key={alert.id} className="flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200">
                 <Badge tone={alert.severity === "critical" ? "red" : "amber"}>{alert.kind}</Badge>
                 <span>{alert.message}</span>
+                {alert.entity === "card" && alert.entity_id && (
+                  <Link
+                    href={`/admin/cards?q=${encodeURIComponent(alert.entity_id)}`}
+                    className="underline"
+                  >
+                    View card
+                  </Link>
+                )}
                 <span className="text-amber-700/70">{fmtTime(alert.ts)}</span>
                 {can(user?.role, "operator") && (
                   <Button

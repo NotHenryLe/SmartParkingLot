@@ -9,7 +9,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { API_URL, api, qs, tokens } from "@/lib/api";
 import { fmtDateTime, fmtDuration, fmtFee, labelise } from "@/lib/format";
@@ -40,6 +40,12 @@ export default function SessionsPage() {
   });
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<ParkingSession | null>(null);
+
+  // The Cards page links an open session here as /admin/sessions?card=<uid>.
+  useEffect(() => {
+    const card = new URLSearchParams(window.location.search).get("card");
+    if (card) setFilters((current) => ({ ...current, card }));
+  }, []);
 
   const query = useMemo(
     () => qs({ ...filters, page, page_size: 50 }),
