@@ -15,8 +15,10 @@ def lane_class(config: dict | None) -> VehicleClass | None:
     None when the gate has no config or an invalid one. The session then has no
     class, needs review, and is billed on the class-less default policy.
     """
+    if not isinstance(config, dict):
+        return None
     try:
-        return VehicleClass((config or {}).get("accepts"))
+        return VehicleClass(config.get("accepts"))
     except (TypeError, ValueError):
         return None
 

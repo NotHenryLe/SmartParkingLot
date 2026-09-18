@@ -31,6 +31,8 @@ TAG, GUEST = CardKind.REGISTERED, CardKind.GUEST
         ({"accepts": 3}, None),
         ({"accepts": ["car"]}, None),
         (None, None),
+        (["accepts", "motorbike"], None),
+        ("not a dict", None),
     ],
 )
 def test_the_lane_class_comes_from_the_gate_config(config, expected):
