@@ -177,6 +177,13 @@ wiring runs in CI today.
   key and value types. The draft-quote query refires on every keystroke in any
   form field (its query key includes the whole draft) — consider a debounce.
   "Select a policy, or create one." also shows to non-admins, who cannot create.
+- **Review's "tag on another vehicle" badge compares plates strictly**
+  (`platform/frontend/src/app/admin/review/page.tsx:39-46`, `plate_in !==
+  registered_plate`), while the engine's `tag_mismatch_at_entry` uses
+  `plates_match`, which tolerates one confusable OCR character (`1`/`I`, `B`/`8`).
+  A misread the engine accepted can still show the amber badge. Fix: let the
+  backend say whether the entry tag check failed, instead of re-deriving it in
+  the page.
 
 ### Accepted as is
 
