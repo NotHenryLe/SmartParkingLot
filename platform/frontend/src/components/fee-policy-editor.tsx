@@ -147,6 +147,7 @@ export function FeePolicyEditor({ editable }: { editable: boolean }) {
   // background reload - e.g. the one save() triggers below - never yanks the
   // form away from a policy the admin just opened, created or saved.
   const selectTab = (next: Tab) => {
+    if (next === tab) return;
     setTab(next);
     const list = (policies.data ?? []).filter((policy) => policy.vehicle_class === classOf(next));
     const first = defaultPolicy(list);
