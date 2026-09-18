@@ -15,13 +15,19 @@ Two honest simplifications, so nobody mistakes seeded data for measurements:
   * Every seeded row has sim = FALSE, because the dashboard and the evaluation
     endpoints filter simulated rows out and a seed that filtered itself away
     would leave the pages empty.
+
+Plan 2b (spec 2026-09-17 section 7) adds the registered demo fleet, a
+university's motorbike traffic billed on the motorbike tariff, and slot history
+for all sixty bays. Every seeded stay is closed, because the mock starts on an
+empty lot.
 """
 
 import argparse
 import math
 import random
 import sys
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta, timezone
 
 from sqlalchemy import create_engine, delete, insert, select, text
@@ -45,10 +51,12 @@ from app.models import (
     Vehicle,
     Zone,
 )
+from app.models.base import LOT_TZ
 from app.services.fee import choose_policy, compute_fee
+from scripts import demo_fleet
 from scripts.gen_nodes import load_nodes
 from scripts.lot_geometry import FEATURES, GATES, ZONES, slots_for
-from sp_schemas import FeeMode, NightBasis, NodeKind, PrimarySource, VehicleClass
+from sp_schemas import CardKind, Direction, FeeMode, NightBasis, NodeKind, PrimarySource, VehicleClass
 from sp_schemas.ids import uuid7
 from sp_schemas.plate import format_plate
 
@@ -74,14 +82,28 @@ COLORS = [
 PROVINCES = ["51", "50", "59", "29", "30", "43", "60", "61", "72", "77", "92"]
 SERIES = list("ABCDEFGHKLMNPSTVXZ")
 
-#: generate()'s vehicle-type mix below is car body types only (doc 02 section
-#: 4), so the 30-day synthetic session generator only ever touches the ten
-#: Row C1/C2 car slots. Both car zones share one camera node (nodes.yaml:
-#: zone-c-1), so a single id - derived from lot_geometry.ZONES rather than
-#: retyped - covers every synthetic camera event.
-CAR_CAMERA_NODE_ID = next(z.node_id for z in ZONES if z.accepts is VehicleClass.CAR)
-CAR_ENTRY_GATE = "gate-car-in"
-CAR_EXIT_GATE = "gate-car-out"
+def _gate(direction: Direction, accepts: VehicleClass) -> str:
+    """A lane's node id, from lot_geometry.GATES rather than retyped."""
+    return next(gate.node_id for gate in GATES if gate.direction is direction and gate.accepts is accepts)
+
+
+CAR_ENTRY_GATE = _gate(Direction.ENTRY, VehicleClass.CAR)
+CAR_EXIT_GATE = _gate(Direction.EXIT, VehicleClass.CAR)
+MOTO_ENTRY_GATE = _gate(Direction.ENTRY, VehicleClass.MOTORBIKE)
+MOTO_EXIT_GATE = _gate(Direction.EXIT, VehicleClass.MOTORBIKE)
+#: Each zone's camera node, from lot_geometry.ZONES.
+CAMERA_NODE_BY_ZONE = {zone.id: zone.node_id for zone in ZONES}
+GUEST_CARDS = [f"04{i:02d}B7C1" for i in range(1, 21)]
+
+#: Spec 2026-09-17 section 7: motorbike stays per lot-local day.
+MOTO_WEEKDAY = (120, 170)
+MOTO_WEEKEND = (30, 60)
+#: About this share of motorbike stays is the registered fleet on its own tags.
+FLEET_SHARE = 0.30
+#: How many days of slot history the fifty motorbike bays get. The seed's
+#: budget is 5 minutes for --days 30; if it is over, this becomes 7 while the
+#: motorbike sessions still cover every day (spec section 7).
+MOTORBIKE_HISTORY_DAYS = 30
 
 #: The ten slots the pre-plan-1 seed created (two rows of five). A re-seed
 #: retires these and nothing else: a slot an operator added in the dashboard
@@ -276,10 +298,23 @@ def seed_fee_policies(session: Session) -> None:
         policy = existing or FeePolicy()
         for key, value in fields.items():
             setattr(policy, key, value)
+        # Another active policy of this class, saved from the settings page, is
+        # switched off first and flushed: migration 0004's unique index allows
+        # one active policy per class at every statement.
+        others = session.execute(
+            select(FeePolicy).where(
+                FeePolicy.is_active.is_(True), FeePolicy.vehicle_class == fields["vehicle_class"]
+            )
+        ).scalars().all()
+        for other in others:
+            if other is not policy:
+                other.is_active = False
+        session.flush()
         policy.is_active = True
         policy.currency = "VND"
         if existing is None:
             session.add(policy)
+    session.flush()
 
 
 def active_policy_for(session: Session, vehicle_class: VehicleClass) -> FeePolicy | None:
@@ -291,20 +326,40 @@ def active_policy_for(session: Session, vehicle_class: VehicleClass) -> FeePolic
     return choose_policy(policies, vehicle_class)
 
 
-def ensure_topology(session: Session) -> list[Slot]:
-    """Cards and the demo viewer account, plus the slot pool the 30-day
-    synthetic session generator below draws from.
+def seed_fleet(session: Session) -> None:
+    """The registered demo fleet and its tags (spec 2026-09-17 section 7). The
+    mock drives the same vehicles (scripts.demo_fleet). Idempotent: an existing
+    vehicle or card is updated in place."""
+    now = datetime.now(timezone.utc)
+    for member in demo_fleet.FLEET:
+        vehicle = session.execute(
+            select(Vehicle).where(Vehicle.plate_norm == member.plate_norm)
+        ).scalars().first()
+        if vehicle is None:
+            vehicle = Vehicle(plate_norm=member.plate_norm, first_seen=now, last_seen=now, visit_count=0)
+            session.add(vehicle)
+        vehicle.plate_text = format_plate(member.plate_norm)
+        vehicle.vehicle_class = member.vehicle_class
+        vehicle.vehicle_type = member.vehicle_type
+        vehicle.color_name = member.color_name
+        vehicle.color_hex = demo_fleet.COLOR_HEX[member.color_name]
+        vehicle.owner_name = member.owner_name
+        vehicle.owner_ref = member.owner_ref
+        session.flush()
+        card = session.get(Card, member.tag_uid)
+        if card is None:
+            card = Card(uid=member.tag_uid)
+            session.add(card)
+        card.label = f"Tag · {member.owner_name}"
+        card.kind = CardKind.REGISTERED
+        card.vehicle_id = vehicle.id
+    session.flush()
+    print(f"fleet: {len(demo_fleet.FLEET)} registered vehicles and tags")
 
-    seed_lot() (called from main(), before this) creates the full 60-slot lot.
-    generate()'s vehicle-type mix (VEHICLE_TYPES below) is car body types only,
-    so only the ten Row C1/C2 car slots get synthetic sessions/events here -
-    the fifty motorbike bays get real topology (node, zone, polygon) from
-    seed_lot() but no synthetic traffic. Modelling motorbike arrival volume
-    needs numbers this task's brief does not supply, so it is left for later
-    rather than invented here.
-    """
-    for i in range(1, 21):
-        uid = f"04{i:02d}B7C1"
+
+def ensure_topology(session: Session) -> list[Slot]:
+    """Guest cards and the demo viewer account, plus the slots the synthetic history covers: every seeded bay, which is every active slot with a sonar node."""
+    for i, uid in enumerate(GUEST_CARDS, start=1):
         if session.get(Card, uid) is None:
             session.add(Card(uid=uid, label=f"Card {i:02d}", status="available"))
 
@@ -318,16 +373,263 @@ def ensure_topology(session: Session) -> list[Slot]:
 
     session.commit()
 
+    # A slot added from the dashboard has no sonar node, and a sensor reading
+    # needs one: synthetic history covers the seeded bays only.
     slots = list(
         session.execute(
             select(Slot)
-            .where(Slot.accepts == VehicleClass.CAR, Slot.is_active.is_(True))
+            .where(Slot.is_active.is_(True), Slot.sonar_node_id.is_not(None))
             .order_by(Slot.code)
         ).scalars().all()
     )
-    print(f"topology ready: 60 slots (50 motorbike, 10 car); "
-          f"{len(slots)} car slots get synthetic demo sessions")
+    motorbike = sum(slot.accepts is VehicleClass.MOTORBIKE for slot in slots)
+    print(f"topology ready: {len(slots)} slots ({motorbike} motorbike, {len(slots) - motorbike} car)")
     return slots
+
+
+@dataclass
+class History:
+    """The rows the generators build before anything is written."""
+
+    sessions: list[dict] = field(default_factory=list)
+    detections: list[dict] = field(default_factory=list)
+    vehicles: dict[str, dict] = field(default_factory=dict)
+    #: slot code -> (occupied_from, occupied_to, session index); a bay's stays never overlap
+    occupancy: dict[str, list[tuple[datetime, datetime, int]]] = field(default_factory=dict)
+
+
+def moto_arrival_hour() -> float:
+    """A university's motorbikes: the morning shift, midday, the afternoon shift."""
+    roll = rng.random()
+    if roll < 0.50:
+        hour = rng.gauss(7.4, 0.5)
+    elif roll < 0.72:
+        hour = rng.gauss(12.3, 0.8)
+    else:
+        hour = rng.gauss(14.6, 1.1)
+    return min(20.5, max(6.0, hour))
+
+
+def moto_exit(entry: datetime) -> datetime:
+    """When a motorbike leaves, in the spec 2026-09-09 section 5.1 tiers' rough
+    demo proportions: most by 18:00, a few after the 21:00 curfew, and very
+    rarely overnight, collected the next morning."""
+    local = entry.astimezone(LOT_TZ)
+    roll = rng.random()
+    if roll < 0.003:
+        leave = (local + timedelta(days=1)).replace(hour=7, minute=rng.randint(0, 59))
+    elif roll < 0.025:
+        leave = local.replace(hour=21, minute=rng.randint(5, 59))
+    else:
+        dwell = min(9.5 * 3600, max(20 * 60, math.exp(rng.gauss(math.log(3.2 * 3600), 0.55))))
+        leave = local + timedelta(seconds=dwell)
+    return max(leave, local + timedelta(minutes=20)).astimezone(timezone.utc)
+
+
+def take_free(free_at: dict[str, datetime], entry: datetime, exit_ts: datetime) -> str | None:
+    """A key (a bay, or a fleet plate) free from `entry`, chosen at random, then
+    busy until `exit_ts`. Stays must be offered in entry order."""
+    candidates = [key for key, until in free_at.items() if until <= entry]
+    if not candidates:
+        return None
+    key = rng.choice(candidates)
+    free_at[key] = exit_ts
+    return key
+
+
+def _add_stay(
+    history: History,
+    known: dict[str, int],
+    *,
+    slot_code: str | None,
+    vehicle_class: VehicleClass,
+    plate: str,
+    vehicle_type: str,
+    color_name: str,
+    color_hex: str,
+    card_uid: str,
+    entry: datetime,
+    exit_ts: datetime,
+    fee: int,
+    failed_ocr: bool,
+    exit_plate: str,
+    mismatch: bool,
+    entry_gate: str,
+    exit_gate: str,
+) -> None:
+    """One closed stay: its session row, entry detection, vehicle and bay."""
+    index = len(history.sessions)
+    plate_conf = round(rng.uniform(0.55, 0.79), 3) if failed_ocr else round(rng.uniform(0.84, 0.995), 3)
+    history.sessions.append(
+        {
+            "card_uid": card_uid,
+            "plate_in": None if failed_ocr else plate,
+            "plate_in_conf": plate_conf,
+            "plate_in_original": None if failed_ocr else plate,
+            "plate_out": exit_plate,
+            "plate_out_conf": round(rng.uniform(0.8, 0.99), 3),
+            "vehicle_class": vehicle_class,
+            "vehicle_type": vehicle_type,
+            "color_name": color_name,
+            "color_hex": color_hex,
+            "entry_gate": entry_gate,
+            "exit_gate": exit_gate,
+            "entry_ts": entry,
+            "exit_ts": exit_ts,
+            "duration_s": int((exit_ts - entry).total_seconds()),
+            # What finalise() would charge: compute_fee against the class's own
+            # active policy, on tz-aware instants.
+            "fee": fee,
+            "status": "closed",
+            "needs_review": failed_ocr or mismatch,
+            "mismatch_flag": mismatch,
+            "sim": False,
+            "created_at": entry - timedelta(seconds=rng.randint(4, 20)),
+            "link_confidence": "high" if slot_code else None,
+            "_slot_code": slot_code,
+        }
+    )
+    if slot_code:
+        history.occupancy[slot_code].append((entry, exit_ts, index))
+    if not failed_ocr and plate not in known:
+        history.vehicles.setdefault(
+            plate,
+            {
+                "plate_norm": plate, "plate_text": format_plate(plate), "vehicle_class": vehicle_class,
+                "vehicle_type": vehicle_type, "color_name": color_name, "color_hex": color_hex,
+                # Visits and first/last seen are set from the sessions once written.
+                "first_seen": entry, "last_seen": entry, "visit_count": 0, "inconsistent": False,
+            },
+        )
+    history.detections.append(
+        {
+            "ts": entry, "event_id": uuid7(), "gate_id": entry_gate, "direction": "entry",
+            "plate_text": None if failed_ocr else format_plate(plate),
+            "plate_norm": None if failed_ocr else plate,
+            "plate_conf": plate_conf, "vehicle_type": vehicle_type,
+            "type_conf": round(rng.uniform(0.7, 0.99), 3), "color_name": color_name,
+            "color_hex": color_hex, "image_ref": None, "sim": False,
+        }
+    )
+
+
+def _generate_cars(history: History, slots: list[Slot], days: int, start: datetime, now: datetime,
+                   policy: FeePolicy, known: dict[str, int]) -> None:
+    """Car traffic, as the seed has written it since plan 1, every stay closed."""
+    # A pool of regulars, so the vehicle registry has repeat visitors to show.
+    regulars = [random_plate() for _ in range(40)]
+    for day in range(days):
+        day_start = start + timedelta(days=day)
+        weekend = day_start.weekday() >= 5
+        for _ in range(rng.randint(18, 32) if weekend else rng.randint(38, 66)):
+            entry = day_start + timedelta(hours=arrival_hour())
+            exit_ts = entry + timedelta(seconds=dwell_seconds())
+            if exit_ts > now:
+                # Still inside at the end. The seed leaves nothing open: the
+                # mock starts on an empty lot (spec 2026-09-17 section 7).
+                continue
+            plate = rng.choice(regulars) if rng.random() < 0.45 else random_plate()
+            vehicle_type = weighted(VEHICLE_TYPES)[0]
+            color_name, color_hex, _ = weighted(COLORS)
+            # A slot that is free for the whole stay, if there is one.
+            free = [
+                slot.code for slot in slots
+                if all(not (entry < end and begin < exit_ts) for begin, end, _ in history.occupancy[slot.code])
+            ]
+            # ~4 % of reads fail badly enough to need a human (FR-1.5, FR-3.9),
+            # and a rare genuine exit mismatch is the case FR-4.5 exists for.
+            failed_ocr = rng.random() < 0.04
+            mismatch = rng.random() < 0.015
+            _add_stay(
+                history, known,
+                slot_code=rng.choice(free) if free else None,
+                vehicle_class=VehicleClass.CAR, plate=plate, vehicle_type=vehicle_type,
+                color_name=color_name, color_hex=color_hex, card_uid=rng.choice(GUEST_CARDS),
+                entry=entry, exit_ts=exit_ts, fee=compute_fee(entry, exit_ts, policy).fee,
+                failed_ocr=failed_ocr, exit_plate=random_plate() if mismatch else plate,
+                mismatch=mismatch, entry_gate=CAR_ENTRY_GATE, exit_gate=CAR_EXIT_GATE,
+            )
+
+
+def _generate_motorbikes(history: History, slots: list[Slot], days: int, now: datetime,
+                         policy: FeePolicy, known: dict[str, int]) -> None:
+    """Spec 2026-09-17 section 7: a university's motorbike traffic on lot-local
+    days, about FLEET_SHARE of it the registered fleet on its own tags. A stay no
+    bay can take is dropped, because the barrier would have refused it."""
+    fleet = {m.plate_norm: m for m in demo_fleet.FLEET if m.vehicle_class is VehicleClass.MOTORBIKE}
+    long_ago = datetime.min.replace(tzinfo=timezone.utc)
+    fleet_free_at = {plate: long_ago for plate in fleet}
+    bay_free_at = {slot.code: long_ago for slot in slots}
+    first_day = (now.astimezone(LOT_TZ) - timedelta(days=days)).date()
+
+    for offset in range(days + 1):
+        day = first_day + timedelta(days=offset)
+        midnight = datetime.combine(day, time(0, 0), tzinfo=LOT_TZ)
+        low, high = MOTO_WEEKEND if day.weekday() >= 5 else MOTO_WEEKDAY
+        stays = []
+        for _ in range(rng.randint(low, high)):
+            entry = midnight + timedelta(hours=moto_arrival_hour())
+            exit_ts = moto_exit(entry)
+            if exit_ts <= now:
+                stays.append((entry.astimezone(timezone.utc), exit_ts))
+        for entry, exit_ts in sorted(stays):
+            slot_code = take_free(bay_free_at, entry, exit_ts)
+            if slot_code is None:
+                continue
+            member = None
+            if rng.random() < FLEET_SHARE:
+                plate = take_free(fleet_free_at, entry, exit_ts)
+                member = fleet[plate] if plate else None
+            if member is not None:
+                plate, vehicle_type, color, card_uid = (
+                    member.plate_norm, member.vehicle_type, member.color_name, member.tag_uid
+                )
+            else:
+                plate = demo_fleet.random_plate(VehicleClass.MOTORBIKE, rng)
+                vehicle_type = demo_fleet.weighted(demo_fleet.TYPE_WEIGHTS[VehicleClass.MOTORBIKE], rng)
+                color = demo_fleet.weighted(demo_fleet.COLOR_WEIGHTS, rng)
+                card_uid = rng.choice(GUEST_CARDS)
+            failed_ocr = rng.random() < 0.04
+            mismatch = rng.random() < 0.015
+            _add_stay(
+                history, known,
+                slot_code=slot_code, vehicle_class=VehicleClass.MOTORBIKE, plate=plate,
+                vehicle_type=vehicle_type.value, color_name=color.value, color_hex=demo_fleet.COLOR_HEX[color],
+                card_uid=card_uid, entry=entry, exit_ts=exit_ts, fee=compute_fee(entry, exit_ts, policy).fee,
+                failed_ocr=failed_ocr,
+                exit_plate=demo_fleet.random_plate(VehicleClass.MOTORBIKE, rng) if mismatch else plate,
+                mismatch=mismatch, entry_gate=MOTO_ENTRY_GATE, exit_gate=MOTO_EXIT_GATE,
+            )
+
+
+def _persist(session: Session, history: History, slots: list[Slot], known: dict[str, int]) -> None:
+    if history.vehicles:
+        session.execute(insert(Vehicle.__table__), list(history.vehicles.values()))
+        session.commit()
+        known.update({vehicle.plate_norm: vehicle.id for vehicle in session.execute(select(Vehicle)).scalars()})
+
+    slot_ids = {slot.code: slot.id for slot in slots}
+    payload = []
+    for row in history.sessions:
+        record = {key: value for key, value in row.items() if not key.startswith("_")}
+        record["slot_id"] = slot_ids.get(row["_slot_code"])
+        record["vehicle_id"] = known.get(row["plate_in"]) if row["plate_in"] else None
+        payload.append(record)
+    for chunk in _chunks(payload, 5000):
+        session.execute(insert(ParkingSession.__table__), chunk)
+    for chunk in _chunks(history.detections, 5000):
+        session.execute(insert(Detection.__table__), chunk)
+    # Visits and first/last seen for every vehicle, the fleet's included.
+    session.execute(
+        text(
+            "UPDATE vehicles v SET visit_count = s.visits, first_seen = s.first_entry, "
+            "last_seen = s.last_entry FROM (SELECT vehicle_id, count(*) AS visits, "
+            "min(entry_ts) AS first_entry, max(entry_ts) AS last_entry FROM sessions "
+            "WHERE vehicle_id IS NOT NULL GROUP BY vehicle_id) s WHERE v.id = s.vehicle_id"
+        )
+    )
+    session.commit()
+    print(f"sessions: {len(payload)}, detections: {len(history.detections)}")
 
 
 def generate(session: Session, slots: list[Slot], days: int) -> None:
@@ -343,157 +645,22 @@ def generate(session: Session, slots: list[Slot], days: int) -> None:
         print("sessions already present, skipping synthetic data generation")
         return
 
-    # The same policy get_active_policy would select for CAR at billing time
-    # (session_engine.finalise) - the seeded explicit zero (spec section
-    # 5.2: cars are not charged yet). seed_fee_policies() runs, and commits,
-    # before generate() is ever called (see main()), so this is never None.
+    # The policies get_active_policy bills each class with (session_engine.finalise).
+    # seed_fee_policies() runs, and commits, before generate() is called.
     car_policy = active_policy_for(session, VehicleClass.CAR)
-    if car_policy is None:
-        raise RuntimeError("no active CAR fee policy - seed_fee_policies() must run before generate()")
+    moto_policy = active_policy_for(session, VehicleClass.MOTORBIKE)
+    if car_policy is None or moto_policy is None:
+        raise RuntimeError("no active car or motorbike fee policy - seed_fee_policies() must run before generate()")
 
     now = datetime.now(timezone.utc)
     start = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
+    known = {vehicle.plate_norm: vehicle.id for vehicle in session.execute(select(Vehicle)).scalars()}
 
-    vehicles: dict[str, int] = {}
-    for vehicle in session.execute(select(Vehicle)).scalars().all():
-        vehicles[vehicle.plate_norm] = vehicle.id
-
-    # A pool of regulars, so the vehicle registry has repeat visitors to show.
-    regulars = [random_plate() for _ in range(40)]
-
-    session_rows: list[dict] = []
-    detection_rows: list[dict] = []
-    vehicle_rows: dict[str, dict] = {}
-    #: slot code -> list of (occupied_from, occupied_to, session index)
-    occupancy: dict[str, list[tuple[datetime, datetime, int]]] = {s.code: [] for s in slots}
-
-    cards = [f"04{i:02d}B7C1" for i in range(1, 21)]
-
-    for day in range(days):
-        day_start = start + timedelta(days=day)
-        weekend = day_start.weekday() >= 5
-        count = rng.randint(18, 32) if weekend else rng.randint(38, 66)
-
-        for _ in range(count):
-            entry = day_start + timedelta(hours=arrival_hour())
-            if entry > now:
-                continue
-            duration = dwell_seconds()
-            exit_ts = entry + timedelta(seconds=duration)
-
-            plate = rng.choice(regulars) if rng.random() < 0.45 else random_plate()
-            vtype = weighted(VEHICLE_TYPES)[0]
-            color_name, color_hex, _ = weighted(COLORS)
-
-            # A slot that is free for the whole stay, if there is one.
-            free = [
-                s.code for s in slots
-                if all(not (entry < end and start_ < exit_ts) for start_, end, _ in occupancy[s.code])
-            ]
-            slot_code = rng.choice(free) if free else None
-
-            index = len(session_rows)
-            still_inside = exit_ts > now
-            # ~4 % of reads fail badly enough to need a human (FR-1.5, FR-3.9).
-            failed_ocr = rng.random() < 0.04
-            plate_conf = round(rng.uniform(0.55, 0.79), 3) if failed_ocr else round(
-                rng.uniform(0.84, 0.995), 3
-            )
-            # A rare genuine exit mismatch, which is the case FR-4.5 exists for.
-            mismatch = (not still_inside) and rng.random() < 0.015
-
-            session_rows.append(
-                {
-                    "card_uid": rng.choice(cards),
-                    "plate_in": None if failed_ocr else plate,
-                    "plate_in_conf": plate_conf,
-                    "plate_in_original": None if failed_ocr else plate,
-                    "plate_out": None if still_inside else (random_plate() if mismatch else plate),
-                    "plate_out_conf": None if still_inside else round(rng.uniform(0.8, 0.99), 3),
-                    "vehicle_class": VehicleClass.CAR,
-                    "vehicle_type": vtype,
-                    "color_name": color_name,
-                    "color_hex": color_hex,
-                    "entry_gate": CAR_ENTRY_GATE,
-                    "exit_gate": None if still_inside else CAR_EXIT_GATE,
-                    "entry_ts": entry,
-                    "exit_ts": None if still_inside else exit_ts,
-                    "duration_s": None if still_inside else duration,
-                    # Same tariff finalise() would apply at real billing time:
-                    # compute_fee against the CAR class's own active policy
-                    # (the seeded explicit 0 - cars are not charged yet, spec
-                    # section 5.2). entry/exit_ts are both tz-aware (derived
-                    # from `now = datetime.now(timezone.utc)` above), which
-                    # compute_fee requires.
-                    "fee": None if still_inside else compute_fee(entry, exit_ts, car_policy).fee,
-                    "status": "open" if still_inside else "closed",
-                    "needs_review": failed_ocr or mismatch,
-                    "mismatch_flag": mismatch,
-                    "sim": False,
-                    "created_at": entry - timedelta(seconds=rng.randint(4, 20)),
-                    "link_confidence": "high" if slot_code else None,
-                    "_slot_code": slot_code,
-                }
-            )
-            if slot_code:
-                occupancy[slot_code].append((entry, min(exit_ts, now), index))
-
-            if not failed_ocr:
-                vehicle_rows.setdefault(
-                    plate,
-                    {
-                        "plate_norm": plate,
-                        "plate_text": format_plate(plate),
-                        "vehicle_class": VehicleClass.CAR,
-                        "vehicle_type": vtype,
-                        "color_name": color_name,
-                        "color_hex": color_hex,
-                        "first_seen": entry,
-                        "last_seen": entry,
-                        "visit_count": 0,
-                        "inconsistent": False,
-                    },
-                )
-                record = vehicle_rows[plate]
-                record["visit_count"] += 1
-                record["first_seen"] = min(record["first_seen"], entry)
-                record["last_seen"] = max(record["last_seen"], entry)
-
-            detection_rows.append(
-                {
-                    "ts": entry, "event_id": uuid7(), "gate_id": CAR_ENTRY_GATE,
-                    "direction": "entry",
-                    "plate_text": None if failed_ocr else format_plate(plate),
-                    "plate_norm": None if failed_ocr else plate,
-                    "plate_conf": plate_conf, "vehicle_type": vtype, "type_conf":
-                    round(rng.uniform(0.7, 0.99), 3), "color_name": color_name,
-                    "color_hex": color_hex, "image_ref": None, "sim": False,
-                }
-            )
-
-    # --- persist sessions, then use their ids for the slot links -----------
-    if vehicle_rows:
-        session.execute(insert(Vehicle.__table__), list(vehicle_rows.values()))
-        session.commit()
-        for vehicle in session.execute(select(Vehicle)).scalars().all():
-            vehicles[vehicle.plate_norm] = vehicle.id
-
-    slot_ids = {s.code: s.id for s in slots}
-    payload = []
-    for row in session_rows:
-        record = {k: v for k, v in row.items() if not k.startswith("_")}
-        record["slot_id"] = slot_ids.get(row["_slot_code"])
-        record["vehicle_id"] = vehicles.get(row["plate_in"]) if row["plate_in"] else None
-        payload.append(record)
-
-    if payload:
-        session.execute(insert(ParkingSession.__table__), payload)
-    if detection_rows:
-        session.execute(insert(Detection.__table__), detection_rows)
-    session.commit()
-    print(f"sessions: {len(payload)}, detections: {len(detection_rows)}")
-
-    _generate_slot_events(session, slots, occupancy, start, now)
+    history = History(occupancy={slot.code: [] for slot in slots})
+    _generate_cars(history, [s for s in slots if s.accepts is VehicleClass.CAR], days, start, now, car_policy, known)
+    _generate_motorbikes(history, [s for s in slots if s.accepts is VehicleClass.MOTORBIKE], days, now, moto_policy, known)
+    _persist(session, history, slots, known)
+    _generate_slot_events(session, slots, history.occupancy, start, now)
     _generate_node_health(session, start, now)
 
 
@@ -501,35 +668,66 @@ def _truth_at(intervals: list[tuple[datetime, datetime, int]], at: datetime) -> 
     return "occupied" if any(a <= at < b for a, b, _ in intervals) else "free"
 
 
+def occupied_series(stays: Iterable[tuple[datetime, datetime, int]], times: list[datetime]) -> Iterator[bool]:
+    """Whether a bay is occupied at each of `times`, which must be ascending.
+
+    A bay's stays never overlap, so one walk over them replaces scanning every
+    stay at every step. With fifty more bays, that scan would have been the
+    seed's slowest part.
+    """
+    ordered = sorted(stays)
+    index = 0
+    for at in times:
+        while index < len(ordered) and ordered[index][1] <= at:
+            index += 1
+        yield index < len(ordered) and ordered[index][0] <= at
+
+
 def _generate_slot_events(session, slots, occupancy, start, now) -> None:
     """Both sources, independently, into one table.
 
     The camera's fill_ratio is sampled around the thresholds of FR-5.4 so the
     threshold sweep in the comparison page has a real curve to plot, rather than
-    two clusters at 0 and 1.
+    two clusters at 0 and 1. Rows are written in batches as they are made, so a
+    month of sixty bays never sits in memory at once.
     """
+    motorbike_from = max(start, now - timedelta(days=MOTORBIKE_HISTORY_DAYS))
     events: list[dict] = []
     readings: list[dict] = []
-    truths: list[dict] = []
+    written = {"events": 0, "readings": 0}
+
+    def flush() -> None:
+        if events:
+            session.execute(insert(SlotEvent.__table__), events)
+            written["events"] += len(events)
+            events.clear()
+        if readings:
+            session.execute(insert(SensorReadingRow.__table__), readings)
+            written["readings"] += len(readings)
+            readings.clear()
 
     for slot in slots:
-        intervals = occupancy[slot.code]
-        cursor = start
+        times = []
+        cursor = motorbike_from if slot.accepts is VehicleClass.MOTORBIKE else start
         while cursor < now:
-            truth = _truth_at(intervals, cursor)
+            times.append(cursor)
+            cursor += timedelta(seconds=KEEPALIVE_S)
+        camera_node = CAMERA_NODE_BY_ZONE.get(slot.zone_id)
+        for at, occupied in zip(times, occupied_series(occupancy[slot.code], times)):
+            truth = "occupied" if occupied else "free"
 
             # --- camera ---------------------------------------------------
-            if truth == "occupied":
+            if occupied:
                 fill = round(min(0.98, max(0.46, rng.gauss(0.74, 0.10))), 3)
             else:
                 fill = round(min(0.24, max(0.0, rng.gauss(0.06, 0.05))), 3)
-            camera_state = "occupied" if fill >= 0.45 else "free"
             events.append(
                 {
-                    "ts": cursor, "slot_id": slot.id, "source": "camera",
-                    "event_id": uuid7(), "state": camera_state, "fill_ratio": fill,
-                    "distance_mm": None, "confidence": round(rng.uniform(0.82, 0.99), 3),
-                    "node_id": CAR_CAMERA_NODE_ID, "sim": False, "note": None,
+                    "ts": at, "slot_id": slot.id, "source": "camera",
+                    "event_id": uuid7(), "state": "occupied" if fill >= 0.45 else "free",
+                    "fill_ratio": fill, "distance_mm": None,
+                    "confidence": round(rng.uniform(0.82, 0.99), 3),
+                    "node_id": camera_node, "sim": False, "note": None,
                 }
             )
 
@@ -541,7 +739,7 @@ def _generate_slot_events(session, slots, occupancy, start, now) -> None:
             )
             events.append(
                 {
-                    "ts": cursor, "slot_id": slot.id, "source": "ultrasonic",
+                    "ts": at, "slot_id": slot.id, "source": "ultrasonic",
                     "event_id": uuid7(), "state": sonar_state, "fill_ratio": None,
                     "distance_mm": distance, "confidence": None,
                     "node_id": slot.sonar_node_id, "sim": False, "note": None,
@@ -549,14 +747,17 @@ def _generate_slot_events(session, slots, occupancy, start, now) -> None:
             )
             readings.append(
                 {
-                    "ts": cursor, "node_id": slot.sonar_node_id, "sensor_index": slot.sonar_index,
+                    "ts": at, "node_id": slot.sonar_node_id, "sensor_index": slot.sonar_index,
                     "slot_id": slot.id, "distance_mm": distance,
                     "raw_state": sonar_state, "sim": False,
                 }
             )
-            cursor += timedelta(seconds=KEEPALIVE_S)
+        if len(events) >= 20_000:
+            flush()
+    flush()
 
     # --- ground truth: an operator sampling slots through the period -------
+    truths: list[dict] = []
     days = max(1, int((now - start).total_seconds() // 86400))
     for _ in range(GROUND_TRUTH_PER_DAY * days):
         slot = rng.choice(slots)
@@ -569,14 +770,11 @@ def _generate_slot_events(session, slots, occupancy, start, now) -> None:
                 "node_id": "user:seed", "sim": False, "note": "seeded observation",
             }
         )
-
-    for chunk in _chunks(events + truths, 5000):
+    for chunk in _chunks(truths, 5000):
         session.execute(insert(SlotEvent.__table__), chunk)
-    for chunk in _chunks(readings, 5000):
-        session.execute(insert(SensorReadingRow.__table__), chunk)
     session.commit()
-    print(f"slot_events: {len(events) + len(truths)} (ground truth: {len(truths)})")
-    print(f"sensor_readings: {len(readings)}")
+    print(f"slot_events: {written['events'] + len(truths)} (ground truth: {len(truths)})")
+    print(f"sensor_readings: {written['readings']}")
 
     # Current state, so the dashboard is populated the moment it loads.
     for slot in slots:
@@ -640,6 +838,7 @@ def main() -> int:
         seed_lot(session)
         seed_site(session)
         seed_fee_policies(session)
+        seed_fleet(session)
         session.commit()
         slots = ensure_topology(session)
         generate(session, slots, args.days)
