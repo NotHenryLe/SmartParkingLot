@@ -46,11 +46,15 @@ def _extra_keys(path: Path):
                     yield key.value, node.lineno
 
 
-def test_reserved_name_really_does_raise():
+def test_reserved_name_really_does_raise(caplog):
     """Pins the behaviour this whole file guards against, so the rule cannot be
-    dismissed later as cargo cult."""
+    dismissed later as cargo cult.
+
+    makeRecord only runs once the logger is enabled for the level, so the level
+    is set here rather than inherited from root - which stays at WARNING unless
+    some other test module happened to import app.main first."""
     logger = logging.getLogger("spl.test.reserved")
-    with pytest.raises(KeyError):
+    with caplog.at_level(logging.INFO, logger=logger.name), pytest.raises(KeyError):
         logger.info("boom", extra={"message": "this collides"})
 
 
@@ -67,12 +71,15 @@ def test_no_log_extra_uses_a_reserved_name(module: Path):
     )
 
 
-def test_every_alert_can_actually_be_logged():
+def test_every_alert_can_actually_be_logged(caplog):
     """Exercises the exact call raise_alert makes, for every alert kind, without
-    needing a database - the failure was in logging, not in persistence."""
+    needing a database - the failure was in logging, not in persistence. INFO is
+    enabled explicitly for the same reason as above: otherwise the call can
+    return before makeRecord and pass without testing anything."""
     from sp_schemas.enums import AlertKind, AlertSeverity
 
     logger = logging.getLogger("spl.test.alerts")
+    caplog.set_level(logging.INFO, logger=logger.name)
     for kind in AlertKind:
         for severity in AlertSeverity:
             logger.info(
@@ -104,8 +111,8 @@ def app_log():
     The handler configure_logging builds is kept, filters and formatter included,
     and only pointed at a buffer: a stdout bound during fixture setup is not the
     stream capsys reads during the test. Restores the previous handlers and
-    level, because other tests in this module depend on whatever level importing
-    the app left behind.
+    level, because root logging is process-wide and every later test would
+    inherit them.
     """
     from app.core.logging import configure_logging
 
