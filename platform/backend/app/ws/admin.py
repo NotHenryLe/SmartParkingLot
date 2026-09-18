@@ -4,6 +4,10 @@ Every ingested event that a dashboard cares about, fanned out from Redis. The
 token arrives as a query parameter because the browser WebSocket API cannot set
 an Authorization header; it is verified before the socket is accepted, so an
 unauthenticated client never reaches the pump.
+
+uvicorn logs the handshake with its query string, so core.logging.RedactTokens
+blanks the value before it is written. Anything else that logs request URLs,
+such as a reverse proxy put in front later, needs the same treatment.
 """
 
 import asyncio
