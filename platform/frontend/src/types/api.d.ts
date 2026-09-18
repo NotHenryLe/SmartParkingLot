@@ -186,7 +186,10 @@ export interface paths {
         /** List Cards */
         get: operations["list_cards_api_v1_cards_get"];
         put?: never;
-        /** Create Card */
+        /**
+         * Create Card
+         * @description Issue a guest card, or a registered tag when the body has a registration.
+         */
         post: operations["create_card_api_v1_cards_post"];
         delete?: never;
         options?: never;
@@ -215,6 +218,32 @@ export interface paths {
          *     control that actually takes a lost card out of circulation (FR-2.3).
          */
         patch: operations["patch_card_api_v1_cards__uid__patch"];
+        trace?: never;
+    };
+    "/api/v1/cards/{uid}/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Register Card
+         * @description Bind a tag to a vehicle, or move it to another one. A guest card becomes a
+         *     registered tag.
+         */
+        put: operations["register_card_api_v1_cards__uid__registration_put"];
+        post?: never;
+        /**
+         * Unregister Card
+         * @description Turn a registered tag back into a guest card. The vehicle keeps its class
+         *     and loses its owner fields.
+         */
+        delete: operations["unregister_card_api_v1_cards__uid__registration_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/evaluation/coverage": {
@@ -2723,6 +2752,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["CardStatus"] | null;
+                kind?: components["schemas"]["CardKind"] | null;
+                /** @description A UID, plate or owner substring */
                 q?: string | null;
                 page?: number;
                 page_size?: number;
@@ -2800,6 +2831,72 @@ export interface operations {
                 "application/json": components["schemas"]["CardPatch"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_card_api_v1_cards__uid__registration_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardRegistration"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unregister_card_api_v1_cards__uid__registration_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

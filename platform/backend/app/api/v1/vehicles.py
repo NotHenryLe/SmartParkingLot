@@ -2,15 +2,28 @@
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sp_schemas.api import Page, SessionOut, VehicleOut
+from sp_schemas.enums import CardKind
 from sp_schemas.plate import format_plate, normalise_plate
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import aliased
 
-from ...models import ParkingSession, Slot, Vehicle
+from ...models import Card, ParkingSession, Slot, Vehicle
 from ..deps import CurrentUser, DbSession
 from .sessions import _to_out
 
 router = APIRouter(prefix="/api/v1/vehicles", tags=["vehicles"])
+
+
+async def _registered_tags(session: DbSession, vehicle_ids: list[int]) -> dict[int, str]:
+    """vehicle id -> the UID of its registered tag (at most one, migration 0004)."""
+    if not vehicle_ids:
+        return {}
+    rows = await session.execute(
+        select(Card.vehicle_id, Card.uid).where(
+            Card.kind == CardKind.REGISTERED, Card.vehicle_id.in_(vehicle_ids)
+        )
+    )
+    return dict(rows.all())
 
 
 @router.get("", response_model=Page[VehicleOut])
@@ -46,10 +59,12 @@ async def list_vehicles(
         )
     ).scalars().all()
 
+    tags = await _registered_tags(session, [vehicle.id for vehicle in rows])
     items = []
     for vehicle in rows:
         out = VehicleOut.model_validate(vehicle)
         out.plate_text = format_plate(vehicle.plate_norm) or vehicle.plate_text
+        out.registered_card_uid = tags.get(vehicle.id)
         items.append(out)
     return Page[VehicleOut](items=items, total=total, page=page, page_size=page_size)
 
@@ -61,6 +76,7 @@ async def get_vehicle(vehicle_id: int, session: DbSession, user: CurrentUser) ->
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Vehicle not found")
     out = VehicleOut.model_validate(vehicle)
     out.plate_text = format_plate(vehicle.plate_norm) or vehicle.plate_text
+    out.registered_card_uid = (await _registered_tags(session, [vehicle.id])).get(vehicle.id)
     return out
 
 
