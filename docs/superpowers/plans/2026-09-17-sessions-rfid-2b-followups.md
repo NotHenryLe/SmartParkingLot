@@ -34,17 +34,17 @@ worktree's `platform/sim`.
    and never recreate the broker.
 3. Only then remove the worktree. The mock mounts the worktree's `platform/sim`, so
    removing the worktree first breaks the mock on its next restart.
-4. Drop the harness, then remove the worktree and its branch:
+4. Remove the worktree and its branch:
 
    ```bash
-   ALL=1 bash D:/SmartParkingLot/.claude/worktrees/sessions-rfid-2b/.superpowers/sdd/2026-09-17-sessions-rfid-2b/harness/dbx.sh drop
    git -C D:/SmartParkingLot worktree remove D:/SmartParkingLot/.claude/worktrees/sessions-rfid-2b
    git -C D:/SmartParkingLot branch -d sessions-rfid-2b
    ```
 
-   `dbx.sh` lives in the worktree's git-ignored workspace, so run this **before**
-   removing the worktree, or copy the script out first. It drops the
-   `spl_2b_test` database and the `spl_2b_harness` role.
+   The harness is already gone. `ALL=1 dbx.sh drop` ran once the final review
+   was clean, dropping the `spl_2b_test` database and the `spl_2b_harness` role;
+   only `spl` remains. The git-ignored workspace that held `dbx.sh` was then
+   deleted.
 
 The pre-cutover backup is at `D:\SmartParkingLot-backups\spl-before-2b.dump`, in
 case a rollback is ever needed.
