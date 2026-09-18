@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     admin_username: str = "admin"
     admin_password: str = ""
 
+    #: Spec 2026-09-18 section 3.2: the token the mock presents to
+    #: POST /api/internal/sim/reset. Unset, that route answers 404.
+    sim_control_token: str | None = None
+
     # --- Behaviour thresholds (doc 01 section 5.2, doc 02) -----------------
     node_offline_after_s: int = Field(
         default=18,
@@ -108,6 +112,20 @@ class Settings(BaseSettings):
         if not v or len(v) < 32:
             raise ValueError(
                 "JWT_SECRET must be set to at least 32 characters. "
+                "Generate one with: openssl rand -hex 32"
+            )
+        return v
+
+    @field_validator("sim_control_token")
+    @classmethod
+    def _sim_token_unset_or_long(cls, v: str | None) -> str | None:
+        """Blank means unset. A short token is refused, as a short JWT_SECRET is:
+        it is all that stands between the network and closing sessions."""
+        if v is None or not v.strip():
+            return None
+        if len(v) < 32:
+            raise ValueError(
+                "SIM_CONTROL_TOKEN must be empty or at least 32 characters. "
                 "Generate one with: openssl rand -hex 32"
             )
         return v

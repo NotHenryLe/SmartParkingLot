@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from sp_schemas.api import HealthOut
 from sqlalchemy import text
 
-from .api import auth, public
+from .api import auth, internal, public
 from .api.v1 import (
     admin_misc,
     cards,
@@ -93,6 +93,7 @@ app.add_middleware(
 for router in (
     auth.router,
     public.router,
+    internal.router,
     sessions.router,
     vehicles.router,
     zones.router,

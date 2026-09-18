@@ -1,5 +1,5 @@
-"""The simulated-session close loop against a real PostgreSQL - spec 2026-09-18
-sections 3.3 and 3.4.
+"""The simulated-session reset against a real PostgreSQL - spec 2026-09-18
+sections 3.1-3.4: the close loop, the reset, and the route that runs it.
 
 Run with dbx.sh pyrun on a freshly migrated throwaway database, never on `spl`.
 dbx.sh points REDIS_URL at a closed port, so finalise's admin events fail open
@@ -9,15 +9,19 @@ and nothing reaches the live dashboard; no MQTT client is started.
 import asyncio
 from datetime import datetime, timedelta, timezone
 
+import httpx
 from sqlalchemy import func, select
 
-from app.db import WorkerSessionLocal
-from app.models import Alert, Card, ParkingSession
+from app.config import settings
+from app.db import WorkerSessionLocal, dispose_engines
+from app.main import app
+from app.models import Alert, AuditLog, Card, ParkingSession
 from app.services import linker, session_engine
 from sp_schemas import CardStatus, SessionStatus, VehicleClass
 
 MOTO = VehicleClass.MOTORBIKE
 OPEN, PENDING, CLOSED = SessionStatus.OPEN, SessionStatus.PENDING, SessionStatus.CLOSED
+TOKEN = "scenario-sim-control-token-" + "x" * 32
 
 #: Session ids whose close raises, standing in for a row that cannot be closed.
 POISONED: set[int] = set()
@@ -96,6 +100,14 @@ async def alert_count() -> int:
         return (await db.execute(select(func.count()).select_from(Alert))).scalar_one()
 
 
+async def call_reset(token: str | None) -> httpx.Response:
+    """The route as the mock calls it, through the whole app, on this database."""
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post("/api/internal/sim/reset", headers=headers)
+
+
 async def main() -> None:
     ids = await add_sessions()
 
@@ -138,9 +150,33 @@ async def main() -> None:
     async with WorkerSessionLocal() as db:
         assert await session_engine.retire_sim_sessions(db) == session_engine.SimRetirement(0, 0, 0)
 
+    # The route (spec 2026-09-18 section 3.1): refused without the token; with
+    # it, the counts and exactly one audit row.
+    settings.sim_control_token = TOKEN
+    async with WorkerSessionLocal() as db:
+        db.add(Card(uid="SIMG0004", status=CardStatus.IN_USE))
+        await db.flush()
+        db.add(ParkingSession(card_uid="SIMG0004", status=OPEN, sim=True, vehicle_class=MOTO,
+                              entry_ts=now(), created_at=now()))
+        await db.commit()
+    refused = await call_reset(None)
+    assert refused.status_code == 401, refused.text
+    assert await card_status("SIMG0004") is CardStatus.IN_USE
+    response = await call_reset(TOKEN)
+    assert response.status_code == 200, response.text
+    assert response.json() == {"closed": 1, "abandoned": 0, "failed": 0}, response.json()
+    assert await card_status("SIMG0004") is CardStatus.AVAILABLE
+    async with WorkerSessionLocal() as db:
+        audits = (await db.execute(select(AuditLog).where(AuditLog.action == "sim.reset"))).scalars().all()
+    assert len(audits) == 1, audits
+    [audit_row] = audits
+    assert audit_row.user_id is None and audit_row.entity == "session" and audit_row.entity_id is None, audit_row
+    assert audit_row.detail == {"closed": 1, "abandoned": 0, "failed": 0}, audit_row.detail
+
     # Neither the sweep nor the reset raises an alert.
     assert await alert_count() == 0
 
+    await dispose_engines()
     print("SIM RESET OK")
 
 
