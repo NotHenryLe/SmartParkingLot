@@ -41,25 +41,23 @@ columns the migrations create.
 - **Simulator.** Plan 2a rebuilt `platform/sim/mock_publisher.py` for the 60-bay
   lot: both sources and retained heartbeats for all 14 gate, zone and sonar
   nodes, with ids read from `nodes.yaml` and `lot_geometry.py`, and a supervisor
-  that survives broker restarts. Gate and card traffic on the four lanes is plan
-  2b. Unity's `SimConfig.cs` still names the retired ids until plan 3.
+  that survives broker restarts. Plan 2b added gate and card journeys on the four
+  lanes. Unity's `SimConfig.cs` still names the retired ids until plan 3.
 - **The live mock's gate and health traffic.** Plan 2a replaced the mock that
   produced it. The new mock publishes as the real node ids and survives broker
   restarts, and task 8 confirmed node_health rows from all 14 simulated nodes.
-  Gate detections return with the gate traffic of plan 2b.
+  Plan 2b's journeys brought gate detections back.
 - **Retire nodes.** `Node` has no `is_active` column, so reseeding an old
   database leaves the retired node rows in place, although nothing points at
   them any more. Add a retirement flag, or delete them once no history refers to
   them.
-- **Per-class fee policies in the admin API and UI.** `FeePolicyIn`, the create
-  and patch body, has no `vehicle_class`, `mode`, night, curfew or overnight
-  fields. So the admin API can only create class-less policies, and it cannot
-  edit the flat-tariff fields of the seeded motorbike and car policies. The
-  settings page likewise previews the class-less policy only. Add the fields and
-  a vehicle-class selector. Once policies can use them, add tests for
-  `NightBasis.ENTRY` and `NightBasis.EXIT`.
-- **Synthetic motorbike sessions in the seed.** Every seeded session is a car,
-  and cars are priced at 0, so seeded revenue is 0.
+- **Per-class fee policies in the admin API and UI** (resolved in plan 2b).
+  `FeePolicyIn` takes the class, the mode and every flat-tariff field. The settings
+  page edits policies per class with a draft preview, and `tests/test_fee.py`
+  covers `NightBasis.ENTRY` and `NightBasis.EXIT`.
+- **Synthetic motorbike sessions in the seed** (resolved in plan 2b). The seed
+  writes 30 days of motorbike sessions billed on the motorbike tariff, the
+  registered demo fleet, and slot history for all 60 bays.
 
 ## 4. Plan 3: one source for lot geometry
 
