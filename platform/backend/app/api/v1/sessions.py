@@ -4,19 +4,25 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sp_schemas.api import Page, SessionOut, SessionPatch
-from sp_schemas.enums import ColorName, SessionStatus, VehicleType
+from sp_schemas.enums import CardKind, ColorName, SessionStatus, VehicleClass, VehicleType
 from sp_schemas.plate import format_plate, normalise_plate
-from sqlalchemy import func, select
+from sqlalchemy import Select, and_, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from ...models import ParkingSession, Slot
+from ...models import Card, ParkingSession, Slot, Vehicle
 from ...services import linker, session_engine
 from ..deps import CurrentUser, DbSession, RequireOperator, audit
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
 
 
-def _to_out(ps: ParkingSession, slot_code: str | None) -> SessionOut:
+def _to_out(
+    ps: ParkingSession,
+    slot_code: str | None,
+    card_kind: CardKind | None = None,
+    registered_plate: str | None = None,
+) -> SessionOut:
     out = SessionOut.model_validate(ps)
     out.slot_code = slot_code
     # The stored form is normalised; the display form is reconstructed, because
@@ -24,7 +30,41 @@ def _to_out(ps: ParkingSession, slot_code: str | None) -> SessionOut:
     out.plate_in = format_plate(ps.plate_in)
     out.plate_out = format_plate(ps.plate_out)
     out.plate_in_original = format_plate(ps.plate_in_original)
+    out.card_kind = card_kind
+    out.registered_plate = format_plate(registered_plate)
     return out
+
+
+def session_rows() -> Select:
+    """Sessions with their slot code, card kind and a registered tag's plate.
+
+    The tag's plate is read at request time, not stored on the session. A tag
+    cannot be re-registered while its session is open (spec 2026-09-17 section
+    3.3), so for an open session - the kind a reviewer acts on - it is the plate
+    the exit was checked against.
+    """
+    slot = aliased(Slot)
+    tag_vehicle = aliased(Vehicle)
+    return (
+        select(ParkingSession, slot.code, Card.kind, tag_vehicle.plate_norm)
+        .join(slot, slot.id == ParkingSession.slot_id, isouter=True)
+        .join(Card, Card.uid == ParkingSession.card_uid, isouter=True)
+        .join(
+            tag_vehicle,
+            and_(tag_vehicle.id == Card.vehicle_id, Card.kind == CardKind.REGISTERED),
+            isouter=True,
+        )
+    )
+
+
+def row_out(row) -> SessionOut:
+    ps, slot_code, card_kind, registered_plate = row
+    return _to_out(ps, slot_code, card_kind, registered_plate)
+
+
+async def session_out(session: AsyncSession, session_id: int) -> SessionOut | None:
+    row = (await session.execute(session_rows().where(ParkingSession.id == session_id))).first()
+    return row_out(row) if row is not None else None
 
 
 @router.get("", response_model=Page[SessionOut])
@@ -34,6 +74,7 @@ async def list_sessions(
     from_: datetime | None = Query(default=None, alias="from"),
     to: datetime | None = None,
     status_filter: SessionStatus | None = Query(default=None, alias="status"),
+    vehicle_class: VehicleClass | None = None,
     plate: str | None = Query(default=None, description="Substring match on the normalised plate"),
     card: str | None = None,
     type_: VehicleType | None = Query(default=None, alias="type"),
@@ -42,10 +83,6 @@ async def list_sessions(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=500),
 ) -> Page[SessionOut]:
-    slot = aliased(Slot)
-    stmt = select(ParkingSession, slot.code).join(
-        slot, slot.id == ParkingSession.slot_id, isouter=True
-    )
     filters = []
     if from_:
         filters.append(ParkingSession.created_at >= from_)
@@ -53,6 +90,8 @@ async def list_sessions(
         filters.append(ParkingSession.created_at <= to)
     if status_filter:
         filters.append(ParkingSession.status == status_filter)
+    if vehicle_class:
+        filters.append(ParkingSession.vehicle_class == vehicle_class)
     if plate:
         needle = normalise_plate(plate) or plate.upper()
         filters.append(ParkingSession.plate_in.ilike(f"%{needle}%"))
@@ -69,6 +108,7 @@ async def list_sessions(
     elif flag == "sim":
         filters.append(ParkingSession.sim.is_(True))
 
+    stmt = session_rows()
     if filters:
         stmt = stmt.where(*filters)
 
@@ -89,7 +129,7 @@ async def list_sessions(
     ).all()
 
     return Page[SessionOut](
-        items=[_to_out(ps, code) for ps, code in rows],
+        items=[row_out(row) for row in rows],
         total=total,
         page=page,
         page_size=page_size,
@@ -104,7 +144,6 @@ async def review_queue(
     page_size: int = Query(default=50, ge=1, le=500),
 ) -> Page[SessionOut]:
     """FR-8.8: only sessions a human still has to look at."""
-    slot = aliased(Slot)
     condition = ParkingSession.needs_review.is_(True) | ParkingSession.mismatch_flag.is_(True)
     total = (
         await session.execute(
@@ -113,8 +152,7 @@ async def review_queue(
     ).scalar_one()
     rows = (
         await session.execute(
-            select(ParkingSession, slot.code)
-            .join(slot, slot.id == ParkingSession.slot_id, isouter=True)
+            session_rows()
             .where(condition)
             .order_by(ParkingSession.created_at.asc())
             .offset((page - 1) * page_size)
@@ -122,7 +160,7 @@ async def review_queue(
         )
     ).all()
     return Page[SessionOut](
-        items=[_to_out(ps, code) for ps, code in rows],
+        items=[row_out(row) for row in rows],
         total=total,
         page=page,
         page_size=page_size,
@@ -131,14 +169,10 @@ async def review_queue(
 
 @router.get("/{session_id}", response_model=SessionOut)
 async def get_session_detail(session_id: int, session: DbSession, user: CurrentUser) -> SessionOut:
-    ps = await session.get(ParkingSession, session_id)
-    if ps is None:
+    out = await session_out(session, session_id)
+    if out is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
-    slot_code = None
-    if ps.slot_id:
-        slot = await session.get(Slot, ps.slot_id)
-        slot_code = slot.code if slot else None
-    return _to_out(ps, slot_code)
+    return out
 
 
 @router.patch("/{session_id}", response_model=SessionOut)
@@ -205,10 +239,4 @@ async def patch_session(
         request,
     )
     await session.commit()
-    await session.refresh(ps)
-
-    slot_code = None
-    if ps.slot_id:
-        slot = await session.get(Slot, ps.slot_id)
-        slot_code = slot.code if slot else None
-    return _to_out(ps, slot_code)
+    return await session_out(session, session_id)

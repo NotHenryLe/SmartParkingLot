@@ -83,7 +83,7 @@ async def export_sessions(
         "id", "status", "card_uid", "plate_in", "plate_in_conf", "plate_out",
         "plate_in_original", "vehicle_type", "color_name", "color_hex",
         "entry_gate", "exit_gate", "entry_ts", "exit_ts", "duration_s", "fee",
-        "slot_code", "link_confidence", "needs_review", "mismatch_flag", "sim",
+        "slot_code", "link_confidence", "needs_review", "mismatch_flag", "sim", "vehicle_class",
     ]
     records = (
         [
@@ -94,7 +94,7 @@ async def export_sessions(
             ps.entry_ts.isoformat() if ps.entry_ts else "",
             ps.exit_ts.isoformat() if ps.exit_ts else "",
             ps.duration_s, ps.fee, code or "", str(ps.link_confidence or ""),
-            ps.needs_review, ps.mismatch_flag, ps.sim,
+            ps.needs_review, ps.mismatch_flag, ps.sim, str(ps.vehicle_class or ""),
         ]
         for ps, code in rows
     )

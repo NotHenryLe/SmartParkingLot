@@ -19,7 +19,9 @@ from sp_schemas.api import (
     DwellStats,
     HeatmapCell,
     OccupancyPoint,
+    RevenueToday,
     SlotTurnover,
+    StatsSummary,
     TrafficPoint,
 )
 from sp_schemas.enums import ColorName, SessionStatus, Source, VehicleType
@@ -352,10 +354,31 @@ async def turnover(
     ]
 
 
-@router.get("/summary", response_model=dict)
-async def summary(session: DbSession, user: CurrentUser) -> dict:
-    """The KPI row's non-slot numbers: how many cars are inside right now
-    (FR-8.1) and how many sessions still need a human."""
+def local_day_start(now: datetime) -> datetime:
+    """Midnight at the start of the lot's current day, as a UTC instant. UTC
+    midnight is 07:00 in Ho Chi Minh City, so a UTC day would count half the
+    morning into yesterday."""
+    local = now.astimezone(LOT_TZ)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+
+def revenue_by_class(rows) -> RevenueToday:
+    """(vehicle_class, fee total) rows to the KPI's per-class totals. A session
+    with no class counts in neither."""
+    totals = {
+        vehicle_class.value: int(total or 0)
+        for vehicle_class, total in rows
+        if vehicle_class is not None
+    }
+    return RevenueToday(motorbike=totals.get("motorbike", 0), car=totals.get("car", 0))
+
+
+@router.get("/summary", response_model=StatsSummary)
+async def summary(session: DbSession, user: CurrentUser) -> StatsSummary:
+    """The KPI row's session numbers: vehicles inside right now (FR-8.1),
+    sessions that still need a human, and today's entries and revenue. "Today"
+    is the lot's local day, and simulated sessions count, as they always have
+    here (spec 2026-09-17 section 4.6)."""
     inside = (
         await session.execute(
             select(func.count()).select_from(ParkingSession).where(
@@ -370,16 +393,30 @@ async def summary(session: DbSession, user: CurrentUser) -> dict:
             )
         )
     ).scalar_one()
-    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    day_start = local_day_start(datetime.now(timezone.utc))
+    day_end = day_start + timedelta(days=1)
     entries_today = (
         await session.execute(
             select(func.count()).select_from(ParkingSession).where(
-                ParkingSession.entry_ts >= today
+                ParkingSession.entry_ts >= day_start, ParkingSession.entry_ts < day_end
             )
         )
     ).scalar_one()
-    return {
-        "vehicles_inside": inside,
-        "needs_review": review,
-        "entries_today": entries_today,
-    }
+    revenue_rows = (
+        await session.execute(
+            select(ParkingSession.vehicle_class, func.sum(ParkingSession.fee))
+            .where(
+                ParkingSession.status.in_([SessionStatus.CLOSED, SessionStatus.FORCE_CLOSED]),
+                ParkingSession.fee.is_not(None),
+                ParkingSession.exit_ts >= day_start,
+                ParkingSession.exit_ts < day_end,
+            )
+            .group_by(ParkingSession.vehicle_class)
+        )
+    ).all()
+    return StatsSummary(
+        vehicles_inside=inside,
+        needs_review=review,
+        entries_today=entries_today,
+        revenue_today=revenue_by_class(revenue_rows),
+    )

@@ -5,11 +5,10 @@ from sp_schemas.api import Page, SessionOut, VehicleOut
 from sp_schemas.enums import CardKind
 from sp_schemas.plate import format_plate, normalise_plate
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import aliased
 
-from ...models import Card, ParkingSession, Slot, Vehicle
+from ...models import Card, ParkingSession, Vehicle
 from ..deps import CurrentUser, DbSession
-from .sessions import _to_out
+from .sessions import row_out, session_rows
 
 router = APIRouter(prefix="/api/v1/vehicles", tags=["vehicles"])
 
@@ -88,7 +87,6 @@ async def vehicle_sessions(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=500),
 ) -> Page[SessionOut]:
-    slot = aliased(Slot)
     total = (
         await session.execute(
             select(func.count())
@@ -98,8 +96,7 @@ async def vehicle_sessions(
     ).scalar_one()
     rows = (
         await session.execute(
-            select(ParkingSession, slot.code)
-            .join(slot, slot.id == ParkingSession.slot_id, isouter=True)
+            session_rows()
             .where(ParkingSession.vehicle_id == vehicle_id)
             .order_by(ParkingSession.created_at.desc())
             .offset((page - 1) * page_size)
@@ -107,7 +104,7 @@ async def vehicle_sessions(
         )
     ).all()
     return Page[SessionOut](
-        items=[_to_out(ps, code) for ps, code in rows],
+        items=[row_out(row) for row in rows],
         total=total,
         page=page,
         page_size=page_size,

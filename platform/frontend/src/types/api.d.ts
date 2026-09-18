@@ -892,8 +892,10 @@ export interface paths {
         };
         /**
          * Summary
-         * @description The KPI row's non-slot numbers: how many cars are inside right now
-         *     (FR-8.1) and how many sessions still need a human.
+         * @description The KPI row's session numbers: vehicles inside right now (FR-8.1),
+         *     sessions that still need a human, and today's entries and revenue. "Today"
+         *     is the lot's local day, and simulated sessions count, as they always have
+         *     here (spec 2026-09-17 section 4.6).
          */
         get: operations["summary_api_v1_stats_summary_get"];
         put?: never;
@@ -2010,6 +2012,22 @@ export interface components {
              */
             slot_events_days: number;
         };
+        /**
+         * RevenueToday
+         * @description Fees of sessions that closed today, lot time, per class.
+         */
+        RevenueToday: {
+            /**
+             * Car
+             * @default 0
+             */
+            car: number;
+            /**
+             * Motorbike
+             * @default 0
+             */
+            motorbike: number;
+        };
         /** SessionOut */
         SessionOut: {
             card_kind?: components["schemas"]["CardKind"] | null;
@@ -2262,6 +2280,19 @@ export interface components {
             /** Recall */
             recall: number | null;
             source: components["schemas"]["Source"];
+        };
+        /**
+         * StatsSummary
+         * @description GET /api/v1/stats/summary.
+         */
+        StatsSummary: {
+            /** Entries Today */
+            entries_today: number;
+            /** Needs Review */
+            needs_review: number;
+            revenue_today: components["schemas"]["RevenueToday"];
+            /** Vehicles Inside */
+            vehicles_inside: number;
         };
         /** ThresholdSettings */
         ThresholdSettings: {
@@ -3423,6 +3454,7 @@ export interface operations {
                 from?: string | null;
                 to?: string | null;
                 status?: components["schemas"]["SessionStatus"] | null;
+                vehicle_class?: components["schemas"]["VehicleClass"] | null;
                 /** @description Substring match on the normalised plate */
                 plate?: string | null;
                 card?: string | null;
@@ -4086,9 +4118,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["StatsSummary"];
                 };
             };
         };
