@@ -123,11 +123,6 @@ These are the same gap as the CI-job item in §2: none of this engine/API/mock
 wiring runs in CI today.
 
 ### Robustness
-- **T2:** `sweep_open_sim_sessions` (`platform/backend/app/services/session_engine.py:644`)
-  has no per-session isolation and no `ORDER BY`, so one failing session stops the
-  batch, and there is no row lock against a concurrent real exit. Each `finalise`
-  commits individually, so a failure only defers the rest by an hour (the next
-  sweep). The scenario exercises only one stale session.
 - **T3:** a concurrent registration of the same new plate or vehicle passes the
   app-level checks and hits the DB constraint unhandled, returning 500 instead of
   409/422 (`platform/backend/app/services/cards.py`, `register`, plus the route's
