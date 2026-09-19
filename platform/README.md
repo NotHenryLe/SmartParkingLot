@@ -24,6 +24,11 @@ docker compose exec backend python -m scripts.seed --days 30
 docker compose --profile sim up -d mock
 ```
 
+When the mock starts, it first retires the sessions its previous run left open, so a restart
+leaves no phantom sessions and its reused guest cards are not refused. The backend and the mock
+share `SIM_CONTROL_TOKEN` in `.env` for this (`openssl rand -hex 32`). Without it the mock still
+runs, and those sessions wait for the backend's hourly sweep instead.
+
 Running the seed again converges the lot in place:
 
 - **Rewritten.** The seven zones and sixty bays that `backend/scripts/lot_geometry.py` declares are

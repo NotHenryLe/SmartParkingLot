@@ -21,6 +21,7 @@ session_rules; this module gathers the facts and acts on the answers.
 
 import logging
 from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
 
 from sp_schemas.enums import (
     AlertKind,
@@ -641,32 +642,105 @@ async def sweep_abandoned(session: AsyncSession) -> int:
     return len(stale)
 
 
+class SimRetirement(NamedTuple):
+    """What retire_sim_sessions did. `failed` sessions are left OPEN for the
+    hourly sweep."""
+
+    closed: int
+    abandoned: int
+    failed: int
+
+
+async def _close_open_sim_sessions(
+    session: AsyncSession, entered_before: datetime | None
+) -> tuple[int, int]:
+    """Close OPEN simulated sessions the way an operator's force-close does, with
+    no fee: nobody knows when the vehicle left (spec 2026-09-17 section 3.5).
+    Shared by the hourly sweep and the mock's startup reset (spec 2026-09-18
+    section 3.4). With entered_before None, every one closes, whenever it entered.
+
+    One session at a time, in id order: each row is locked and re-checked, and
+    finalise commits it on its own. A session that fails is rolled back, logged
+    and counted, and the rest still close. Returns (closed, failed).
+    """
+    now = datetime.now(timezone.utc)
+    query = select(ParkingSession.id).where(
+        ParkingSession.status == SessionStatus.OPEN,
+        ParkingSession.sim.is_(True),
+    )
+    if entered_before is not None:
+        query = query.where(ParkingSession.entry_ts < entered_before)
+    ids = (await session.execute(query.order_by(ParkingSession.id))).scalars().all()
+
+    closed = failed = 0
+    for session_id in ids:
+        try:
+            ps = (
+                await session.execute(
+                    select(ParkingSession)
+                    .where(
+                        ParkingSession.id == session_id,
+                        ParkingSession.status == SessionStatus.OPEN,
+                    )
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).scalars().first()
+            if ps is None:
+                continue  # a real exit closed it after the ids were read
+            await linker.on_session_closed(session, ps)
+            await finalise(session, ps, now, SessionStatus.FORCE_CLOSED, charge=False)
+            closed += 1
+        except Exception:
+            await session.rollback()
+            failed += 1
+            log.exception(
+                "could not close a simulated session", extra={"session_id": session_id}
+            )
+    return closed, failed
+
+
 async def sweep_open_sim_sessions(session: AsyncSession) -> int:
     """Spec 2026-09-17 section 3.5: close simulated sessions whose vehicle is gone.
 
     A held exit released from the Gates card, a mock that gave up on a hold, or a
-    mock restart leaves the session OPEN. Unattended, sweep_cards_not_returned
-    would then block each of those cards a day later. Closed the way an
-    operator's force-close is, with no fee: nobody knows when the vehicle left.
-    Real sessions (sim = false) are never touched.
+    mock restart whose startup reset was off or failed (spec 2026-09-18) leaves
+    the session OPEN. Unattended, sweep_cards_not_returned would then block each
+    of those cards a day later. Only sessions older than sim_open_session_max_h
+    close here; real sessions (sim = false) are never touched.
     """
-    now = datetime.now(timezone.utc)
-    cutoff = now - timedelta(hours=settings.sim_open_session_max_h)
-    stale = (
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=settings.sim_open_session_max_h)
+    closed, failed = await _close_open_sim_sessions(session, entered_before=cutoff)
+    if failed:
+        # The job itself succeeds, so scheduler._guarded never escalates: say it here.
+        log.warning("open simulated sessions closed", extra={"count": closed, "failed": failed})
+    elif closed:
+        log.info("open simulated sessions closed", extra={"count": closed, "failed": failed})
+    return closed
+
+
+async def retire_sim_sessions(session: AsyncSession) -> SimRetirement:
+    """Spec 2026-09-18 section 3.3: retire every simulated session a simulator
+    left behind. The mock asks for this at startup, before its first journey.
+
+    OPEN sessions close as the sweep closes them - force_closed, no fee, card
+    released, no alert - whenever they entered. PENDING ones become abandoned
+    without the alert sweep_abandoned would raise. Real sessions (sim = false)
+    are never touched.
+    """
+    closed, failed = await _close_open_sim_sessions(session, entered_before=None)
+    pending = (
         await session.execute(
             select(ParkingSession).where(
-                ParkingSession.status == SessionStatus.OPEN,
+                ParkingSession.status == SessionStatus.PENDING,
                 ParkingSession.sim.is_(True),
-                ParkingSession.entry_ts < cutoff,
             )
         )
     ).scalars().all()
-    for ps in stale:
-        await linker.on_session_closed(session, ps)
-        await finalise(session, ps, now, SessionStatus.FORCE_CLOSED, charge=False)
-    if stale:
-        log.info("open simulated sessions closed", extra={"count": len(stale)})
-    return len(stale)
+    for ps in pending:
+        ps.status = SessionStatus.ABANDONED
+    await session.commit()
+    return SimRetirement(closed=closed, abandoned=len(pending), failed=failed)
 
 
 async def sweep_cards_not_returned(session: AsyncSession) -> int:

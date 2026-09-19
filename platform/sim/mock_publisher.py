@@ -27,7 +27,8 @@ broker would send.
 The lot starts empty: only journeys park vehicles, so open sessions, occupied
 bays and "vehicles inside" agree. Journeys live on the Topology, not on the
 connection, so a broker reconnect keeps them; a process restart does not
-(spec section 6.4).
+(spec section 6.4). A new process therefore first asks the backend to retire
+the sessions its predecessor left open (retire_previous_run, spec 2026-09-18).
 
     python sim/mock_publisher.py
 """
@@ -82,6 +83,8 @@ MQTT_PORT = int(os.environ.get("MQTT_PORT", "1883"))
 MQTT_USER = os.environ.get("MQTT_USERNAME", "simulator")
 MQTT_PASS = os.environ.get("MQTT_PASSWORD", "")
 API_URL = os.environ.get("INTERNAL_API_URL", "http://backend:8000")
+#: Shared with the backend through .env (spec 2026-09-18 section 3.2).
+SIM_CONTROL_TOKEN = os.environ.get("SIM_CONTROL_TOKEN", "")
 
 TICK_S = 3.0
 KEEPALIVE_S = 60.0
@@ -89,6 +92,8 @@ KEEPALIVE_S = 60.0
 HEARTBEAT_S = 5.0
 RECONNECT_S = 5.0
 SEED_CHECK_S = 10.0
+#: The reset commits about 70 sessions one by one: well under this.
+RESET_TIMEOUT_S = 30.0
 JOURNEY_TICK_S = 1.0
 DISAGREE_P = 0.04
 DROPOUT_EVERY_S = (240.0, 420.0)
@@ -431,9 +436,77 @@ async def wait_until_seeded(topology: Topology) -> None:
             await asyncio.sleep(SEED_CHECK_S)
 
 
+async def retire_previous_run(
+    token: str | None = None, transport: httpx.AsyncBaseTransport | None = None
+) -> None:
+    """Retire the sessions the previous mock process left open - spec 2026-09-18
+    section 4.
+
+    Journeys live in memory, so a new process starts on an empty lot and hands
+    out guest cards from SIMG0001 again; their old OPEN sessions would refuse
+    every one as DUPLICATE_CARD. Called once, before the first broker
+    connection: no journey of this run exists yet, and a reconnect never
+    repeats it. Nothing here stops the mock from starting - a failed reset
+    leaves those sessions to the backend's hourly sweep, as before.
+    """
+    token = SIM_CONTROL_TOKEN if token is None else token
+    left_to_sweep = "the previous run's sessions are left to the backend's hourly sweep"
+    if not token:
+        log.warning("no SIM_CONTROL_TOKEN: %s", left_to_sweep)
+        return
+    async with httpx.AsyncClient(timeout=RESET_TIMEOUT_S, transport=transport) as client:
+        while True:
+            try:
+                response = await client.post(
+                    f"{API_URL}/api/internal/sim/reset",
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+                break
+            except httpx.TransportError as exc:  # the backend may be restarting
+                # Safe to repeat: a reset that did land finds nothing the second time.
+                log.info("waiting for backend to retire the previous run's sessions (%s)", exc)
+                await asyncio.sleep(SEED_CHECK_S)
+            except Exception as exc:  # nothing here may stop the mock from starting
+                log.error(
+                    "retiring the previous run's sessions failed (%r): %s", exc, left_to_sweep
+                )
+                return
+    if response.status_code == 401:
+        log.error("SIM_CONTROL_TOKEN does not match the backend's: %s", left_to_sweep)
+    elif response.status_code == 404:
+        log.error(
+            "the backend has no SIM_CONTROL_TOKEN, or predates /api/internal/sim/reset: %s",
+            left_to_sweep,
+        )
+    elif response.status_code != 200:
+        log.error(
+            "retiring the previous run's sessions failed with HTTP %d: %s",
+            response.status_code, left_to_sweep,
+        )
+    else:
+        try:
+            counts = response.json()
+            closed, abandoned, failed = counts["closed"], counts["abandoned"], counts["failed"]
+        except (ValueError, KeyError, TypeError):
+            log.error("unreadable reply from the session reset: %s", left_to_sweep)
+            return
+        if failed:
+            log.warning(
+                "retired the previous run's sessions: %d closed, %d abandoned, %d failed "
+                "(the backend's hourly sweep retries those)",
+                closed, abandoned, failed,
+            )
+        else:
+            log.info(
+                "retired the previous run's sessions: %d closed, %d abandoned", closed, abandoned
+            )
+
+
 async def main() -> int:
     topology = build_topology(load_nodes())
     await wait_until_seeded(topology)
+    # Once per process, before the first connection: never on a reconnect.
+    await retire_previous_run()
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

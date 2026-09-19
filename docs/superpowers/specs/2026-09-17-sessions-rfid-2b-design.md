@@ -9,6 +9,7 @@ the session flow (§6). §12 below amends §6's exit rule.
 - plan 2a, `docs/superpowers/specs/2026-09-15-lot-map-2a-design.md`, merged to `main` at `69643e2`
 - their follow-ups docs
 **Status:** design approved in brainstorming on 2026-09-17; implementation plan not yet written
+**Amended by:** `docs/superpowers/specs/2026-09-18-mock-restart-sim-sessions-design.md` (§3.5, §6.4)
 
 ---
 
@@ -148,7 +149,7 @@ since plan 1).
 **How a simulated session outlives its vehicle.**
 - An operator released a held exit from the Gates card, which closes nothing.
 - The mock gave up on a hold (§6.2).
-- The mock process restarted (§6.4).
+- The mock process restarted with its startup reset turned off or failing (§6.4).
 
 **Why that matters.** Unattended, held exits alone leave about 80 open sessions a day
 (§6.3's mix). Within 25 hours, `sweep_cards_not_returned` then **blocks** each of those cards,
@@ -434,7 +435,9 @@ the four gates.
 ### 6.4 Known limit
 
 Journeys live in memory. A broker reconnect keeps them. A **restart of the mock process**
-begins with an empty lot:
+begins with an empty lot, but first it asks the backend to retire the previous run's sessions
+(`docs/superpowers/specs/2026-09-18-mock-restart-sim-sessions-design.md`). Their cards are then
+not refused, and "vehicles inside" stops counting them. Only when that reset is off or fails:
 - the previous run's open sessions stay open until §3.5's sweep closes them, within about
   3 hours
 - until then, each of their cards is refused at most once and then rests
