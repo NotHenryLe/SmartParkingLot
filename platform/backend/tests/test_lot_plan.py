@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace as Row
 
 import pytest
+from sp_schemas import LotFeatureKind
 from sp_schemas.api import LotPlanSlot, SlotOut
 
 from app.services.lot_plan import build_lot_map, build_lot_plan, gate_marker, plan_bounds
@@ -22,6 +23,8 @@ GATE = Row(id="gate-moto-in", label="Motorbike entry lane", online=True,
                    "map_label": "Vào · xe máy"})
 UNPLACED_GATE = Row(id="gate-car-in", label="Car entry lane", online=False, config=None)
 ROAD = Row(kind="road", label="Central road", polygon=[[-6.0, 0.0], [42.0, 0.0], [42.0, 6.0], [-6.0, 6.0]])
+LANE = Row(kind="lane", label="Traffic lane",
+           polygon=[[-3.0, 26.0], [-3.0, 3.0], [45.0, 3.0], [45.0, 26.0]])
 
 
 def test_bounds_cover_every_drawn_element():
@@ -108,3 +111,11 @@ def test_the_admin_map_keeps_per_source_state_and_gate_status():
     assert (lot_map.gates[0].node_id, lot_map.gates[0].online) == ("gate-moto-in", True)
     assert lot_map.zones[0].node_id == "zone-m-1"
     assert lot_map.bounds == (-8.5, -5.0, 42.0, 29.0)
+
+
+def test_a_lane_passes_through_as_an_open_path_in_driving_order():
+    """Spec 2026-09-19 section 2.2: the builders copy a lane's points as they
+    are, in order and unclosed, like any other feature's."""
+    features = build_lot_plan([ZONE], [SLOT], [GATE], [ROAD, LANE]).features
+    assert [f.kind for f in features] == [LotFeatureKind.ROAD, LotFeatureKind.LANE]
+    assert [list(point) for point in features[1].polygon] == LANE.polygon

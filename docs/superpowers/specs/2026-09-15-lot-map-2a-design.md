@@ -85,15 +85,16 @@ the barrier line z = 29 (parent spec §2.1) at its lane's centre:
 | `gate-moto-out` | exit | motorbike | [47, 53] | (50.0, 29) |
 
 **Circulation.** A new `FEATURES` constant lists axis-aligned rectangles, stored as
-four `[x, z]` corners like `map_polygon`.
+four `[x, z]` corners like `map_polygon`. The lane (spec 2026-09-19) is the one exception: its points are an open path, not a rectangle.
 
 | Kind | Label | Extent |
 |---|---|---|
 | plaza | Entry plaza | x ∈ [−11, 0], z ∈ [26, 32] |
 | road | Shared entry road | x ∈ [−6, 0], z ∈ [6, 26] |
-| road | Central road | x ∈ [−6, 42], z ∈ [0, 6] |
+| road | Central road | x ∈ [−6, 48], z ∈ [0, 6] (was 42; amended by spec 2026-09-19 §2.1) |
 | road | Shared exit road | x ∈ [42, 48], z ∈ [6, 26] |
 | plaza | Exit plaza | x ∈ [42, 53], z ∈ [26, 32] |
+| lane | Traffic lane | (−3, 26) → (−3, 3) → (45, 3) → (45, 26), an open path in driving order: **derived** from the three roads' centre lines (spec 2026-09-19 §2.1) |
 | aisle | M1 … M5 | x ∈ [origin.x + 2.2, origin.x + 4.7], z over the finger's extent: **derived** from `ZONES` and the bay constants, never typed |
 | aisle | Car aisle | x ∈ [31, 37], z ∈ [−12.5, 0]: **derived** |
 
@@ -106,6 +107,7 @@ and for the Unity generator later.
 - every gate's node id exists in `nodes.yaml` with kind `gate`, and the four gates
   cover all four gate nodes
 - the feature extents match parent spec §2.1
+- plazas and roads form one connected network, and the lane lies on the roads, starting and ending on a plaza's edge (spec 2026-09-19)
 - aisle widths equal `MOTO_AISLE` and the 6.0 m car aisle
 - the site bounds are 64 × 44.5 m
 

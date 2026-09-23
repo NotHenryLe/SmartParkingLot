@@ -1,6 +1,11 @@
 """Seed 30 days of plausible data - doc 06 rule 10.
 
     docker compose exec backend python -m scripts.seed [--days 30] [--reset]
+    docker compose exec backend python -m scripts.seed --site-only
+
+--site-only rewrites only the lot plan's circulation and gate positions
+(seed_site) and stops: the live rollout of a geometry change, which must not
+run the fleet or fee-policy steps (spec 2026-09-19 section 2.4).
 
 Produces a lot that looks like a real one: bimodal weekday arrivals, lighter
 weekends, log-normal dwell times, the Vietnamese vehicle-type and colour mix from
@@ -825,14 +830,26 @@ def _chunks(items, size):
         yield items[i : i + size]
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--days", type=int, default=30)
     parser.add_argument("--reset", action="store_true", help="Delete existing data first")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--site-only",
+        action="store_true",
+        help="Rewrite only the lot plan's circulation and gate positions, then stop",
+    )
+    args = parser.parse_args(argv)
+    if args.site_only and args.reset:
+        parser.error("--site-only cannot be combined with --reset")
 
     engine = create_engine(settings.sync_database_url)
     with Session(engine) as session:
+        if args.site_only:
+            seed_site(session)
+            session.commit()
+            print("site seeded: lot features and gate positions only")
+            return 0
         if args.reset:
             reset(session)
         seed_lot(session)

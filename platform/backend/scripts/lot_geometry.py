@@ -149,18 +149,48 @@ GATES: list[GateSpec] = [
 class FeatureSpec:
     kind: LotFeatureKind
     label: str
+    #: A closed polygon for a plaza, road or aisle; for a lane, an open path in
+    #: driving order (spec 2026-09-19 section 2.2).
     polygon: list[list[float]]
 
 
+# The three roads, as (x0, x1, z0, z1) - parent spec section 2.1. The central
+# road runs on to x = 48, where it meets the shared exit road along its whole
+# width instead of at one corner (P1, spec 2026-09-19 section 2.1).
+ENTRY_ROAD = (-6.0, 0.0, 6.0, 26.0)
+CENTRAL_ROAD = (-6.0, 48.0, 0.0, 6.0)
+EXIT_ROAD = (42.0, 48.0, 6.0, 26.0)
+
+
+def _mid(a: float, b: float) -> float:
+    return _r((a + b) / 2)
+
+
+def _lane() -> list[list[float]]:
+    """The one-way loop's centre line, in driving order: down the entry road,
+    east along the central road, up the exit road. It starts and ends where the
+    two roads meet their plazas. Derived from the roads, never typed."""
+    entry_x = _mid(ENTRY_ROAD[0], ENTRY_ROAD[1])
+    exit_x = _mid(EXIT_ROAD[0], EXIT_ROAD[1])
+    central_z = _mid(CENTRAL_ROAD[2], CENTRAL_ROAD[3])
+    return [
+        [entry_x, _r(ENTRY_ROAD[3])],
+        [entry_x, central_z],
+        [exit_x, central_z],
+        [exit_x, _r(EXIT_ROAD[3])],
+    ]
+
+
 def _features() -> list[FeatureSpec]:
-    """Plazas, then roads, then aisles: the order they are drawn in. The aisles
-    are derived from ZONES and the bay constants rather than typed."""
+    """Plazas, then roads, then the lane, then aisles: the order they are drawn
+    in. The lane and the aisles are derived rather than typed."""
     fixed = [
         FeatureSpec(LotFeatureKind.PLAZA, "Entry plaza", _rect(-11.0, 0.0, 26.0, 32.0)),
         FeatureSpec(LotFeatureKind.PLAZA, "Exit plaza", _rect(42.0, 53.0, 26.0, 32.0)),
-        FeatureSpec(LotFeatureKind.ROAD, "Shared entry road", _rect(-6.0, 0.0, 6.0, 26.0)),
-        FeatureSpec(LotFeatureKind.ROAD, "Central road", _rect(-6.0, 42.0, 0.0, 6.0)),
-        FeatureSpec(LotFeatureKind.ROAD, "Shared exit road", _rect(42.0, 48.0, 6.0, 26.0)),
+        FeatureSpec(LotFeatureKind.ROAD, "Shared entry road", _rect(*ENTRY_ROAD)),
+        FeatureSpec(LotFeatureKind.ROAD, "Central road", _rect(*CENTRAL_ROAD)),
+        FeatureSpec(LotFeatureKind.ROAD, "Shared exit road", _rect(*EXIT_ROAD)),
+        FeatureSpec(LotFeatureKind.LANE, "Traffic lane", _lane()),
     ]
     aisles = []
     for zone in ZONES:

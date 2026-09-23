@@ -1,5 +1,7 @@
 """The lot plan is arithmetic, so it is asserted rather than eyeballed."""
 
+import math
+
 import pytest
 
 from scripts.lot_geometry import ZONES, slots_for
@@ -254,12 +256,13 @@ def test_gate_direction_and_class_follow_its_node_id(gate):
 
 
 def test_fixed_circulation_matches_spec_section_2_1():
-    fixed = {f.label: _extent(f.polygon) for f in FEATURES if f.kind is not LotFeatureKind.AISLE}
+    areas = (LotFeatureKind.PLAZA, LotFeatureKind.ROAD)
+    fixed = {f.label: _extent(f.polygon) for f in FEATURES if f.kind in areas}
     assert fixed == {
         "Entry plaza": (-11.0, 0.0, 26.0, 32.0),
         "Exit plaza": (42.0, 53.0, 26.0, 32.0),
         "Shared entry road": (-6.0, 0.0, 6.0, 26.0),
-        "Central road": (-6.0, 42.0, 0.0, 6.0),
+        "Central road": (-6.0, 48.0, 0.0, 6.0),
         "Shared exit road": (42.0, 48.0, 6.0, 26.0),
     }
 
@@ -278,10 +281,11 @@ def test_car_aisle_is_six_metres_between_the_rows():
     assert aisles["Car aisle"] == (31.0, 37.0, -12.5, 0.0)
 
 
-def test_eleven_features_in_draw_order():
+def test_twelve_features_in_draw_order():
     kinds = [f.kind for f in FEATURES]
-    assert len(FEATURES) == 11
-    assert kinds == sorted(kinds, key=[LotFeatureKind.PLAZA, LotFeatureKind.ROAD, LotFeatureKind.AISLE].index)
+    order = [LotFeatureKind.PLAZA, LotFeatureKind.ROAD, LotFeatureKind.LANE, LotFeatureKind.AISLE]
+    assert len(FEATURES) == 12
+    assert kinds == sorted(kinds, key=order.index)
 
 
 def test_every_coordinate_is_rounded_to_three_places():
@@ -293,3 +297,68 @@ def test_every_coordinate_is_rounded_to_three_places():
 
 def test_site_is_64_by_44_5_metres():
     assert site_bounds() == (-11.0, -12.5, 53.0, 32.0)
+
+
+# ---------------------------------------------------------------------------
+# Plan 2c-2: the roads join, and a lane runs along them (spec 2026-09-19
+# section 2). Every expected number is copied from that spec or from parent
+# spec section 2.1, not from lot_geometry.
+# ---------------------------------------------------------------------------
+
+
+def _touch_along_an_edge(a, b):
+    """Two axis-aligned rectangles, as (min_x, max_x, min_z, max_z), overlap or
+    share a boundary segment of positive length. Meeting at one corner does not
+    count: that is how the exit road used to meet the central road (P1)."""
+    x_overlap = min(a[1], b[1]) - max(a[0], b[0])
+    z_overlap = min(a[3], b[3]) - max(a[2], b[2])
+    return (x_overlap > 0 and z_overlap >= 0) or (z_overlap > 0 and x_overlap >= 0)
+
+
+def test_plazas_and_roads_form_one_connected_network():
+    areas = [
+        (f.label, _extent(f.polygon))
+        for f in FEATURES
+        if f.kind in (LotFeatureKind.PLAZA, LotFeatureKind.ROAD)
+    ]
+    reached = {areas[0][0]}
+    frontier = [areas[0]]
+    while frontier:
+        _, box = frontier.pop()
+        for label, other in areas:
+            if label not in reached and _touch_along_an_edge(box, other):
+                reached.add(label)
+                frontier.append((label, other))
+    assert reached == {label for label, _ in areas}
+
+
+def _lane():
+    lanes = [f for f in FEATURES if f.kind is LotFeatureKind.LANE]
+    assert len(lanes) == 1
+    return lanes[0]
+
+
+def test_the_lane_is_the_loop_centre_line_in_driving_order():
+    lane = _lane()
+    assert lane.label == "Traffic lane"
+    assert lane.polygon == [[-3.0, 26.0], [-3.0, 3.0], [45.0, 3.0], [45.0, 26.0]]
+
+
+def test_every_point_of_the_lane_lies_on_a_road():
+    roads = [_extent(f.polygon) for f in FEATURES if f.kind is LotFeatureKind.ROAD]
+    path = _lane().polygon
+    for (x0, z0), (x1, z1) in zip(path, path[1:]):
+        steps = max(1, int(math.hypot(x1 - x0, z1 - z0) / 0.5))
+        for i in range(steps + 1):
+            x = x0 + (x1 - x0) * i / steps
+            z = z0 + (z1 - z0) * i / steps
+            on_road = any(rx0 <= x <= rx1 and rz0 <= z <= rz1 for rx0, rx1, rz0, rz1 in roads)
+            assert on_road, (x, z)
+
+
+def test_the_lane_starts_and_ends_on_a_plaza_edge():
+    plazas = [_extent(f.polygon) for f in FEATURES if f.kind is LotFeatureKind.PLAZA]
+    path = _lane().polygon
+    for x, z in (path[0], path[-1]):
+        on_edge = any(px0 <= x <= px1 and z in (pz0, pz1) for px0, px1, pz0, pz1 in plazas)
+        assert on_edge, (x, z)

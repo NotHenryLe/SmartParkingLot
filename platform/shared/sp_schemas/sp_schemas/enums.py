@@ -157,11 +157,16 @@ class Direction(StrEnum):
 
 
 class LotFeatureKind(StrEnum):
-    """A non-parking area drawn on the lot plan (spec 2026-09-15 section 3.1)."""
+    """A non-parking feature drawn on the lot plan (spec 2026-09-15 section 3.1).
+
+    PLAZA, ROAD and AISLE are closed areas. LANE (spec 2026-09-19 section 2.2) is
+    a traffic lane's centre line: its points are an open path in driving order.
+    """
 
     PLAZA = "plaza"
     ROAD = "road"
     AISLE = "aisle"
+    LANE = "lane"
 
 
 class PlateLineType(StrEnum):

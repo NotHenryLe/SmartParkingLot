@@ -318,6 +318,9 @@ PlanBounds = tuple[float, float, float, float]
 
 
 class LotFeature(APIModel):
+    """A plaza, road or aisle as a closed polygon, or a lane as an open path in
+    driving order (spec 2026-09-19 section 2.2)."""
+
     kind: LotFeatureKind
     label: str | None = None
     polygon: list[PlanPoint]

@@ -1669,7 +1669,11 @@ export interface components {
             /** Username */
             username: string;
         };
-        /** LotFeature */
+        /**
+         * LotFeature
+         * @description A plaza, road or aisle as a closed polygon, or a lane as an open path in
+         *     driving order (spec 2026-09-19 section 2.2).
+         */
         LotFeature: {
             kind: components["schemas"]["LotFeatureKind"];
             /** Label */
@@ -1682,10 +1686,13 @@ export interface components {
         };
         /**
          * LotFeatureKind
-         * @description A non-parking area drawn on the lot plan (spec 2026-09-15 section 3.1).
+         * @description A non-parking feature drawn on the lot plan (spec 2026-09-15 section 3.1).
+         *
+         *     PLAZA, ROAD and AISLE are closed areas. LANE (spec 2026-09-19 section 2.2) is
+         *     a traffic lane's centre line: its points are an open path in driving order.
          * @enum {string}
          */
-        LotFeatureKind: "plaza" | "road" | "aisle";
+        LotFeatureKind: "plaza" | "road" | "aisle" | "lane";
         /**
          * LotMap
          * @description GET /api/v1/lot-map: the admin plan, with per-source slot state.

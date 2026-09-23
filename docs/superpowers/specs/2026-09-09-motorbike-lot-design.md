@@ -33,9 +33,10 @@ Coordinates in metres. Origin at the west end of the central road's south edge;
 |---|---|---|
 | Entry plaza | x ∈ [−11, 0], z ∈ [26, 32] | Two lanes: motorbike x ∈ [−11, −6], car x ∈ [−6, 0]. Barriers at z = 29 |
 | Shared entry road | x ∈ [−6, 0], z ∈ [6, 26] | Both classes merge here after the barrier |
-| Central road | x ∈ [−6, 42], z ∈ [0, 6] | 6 m, one-way west → east |
+| Central road | x ∈ [−6, 48], z ∈ [0, 6] | 6 m, one-way west → east. It runs on to x = 48, where it meets the shared exit road along its whole width (amended 2026-09-19, plan 2c-2) |
 | Shared exit road | x ∈ [42, 48], z ∈ [6, 26] | |
 | Exit plaza | x ∈ [42, 53], z ∈ [26, 32] | Car lane x ∈ [42, 47], motorbike lane x ∈ [47, 53] |
+| Traffic lane | (−3, 26) → (−3, 3) → (45, 3) → (45, 26) | The one-way loop's centre line, in driving order: down the entry road, east along the central road, up the exit road. Stored as a `lane` feature whose points are an open path (amended 2026-09-19, plan 2c-2) |
 
 Straight-line distance from a barrier to the nearest bay is ≈ 20 m; the driven path
 is ≈ 25 m. The barriers are therefore genuinely remote from the parking area, which

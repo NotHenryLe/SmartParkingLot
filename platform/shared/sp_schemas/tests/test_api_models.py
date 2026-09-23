@@ -17,7 +17,7 @@ from datetime import time
 import pytest
 from pydantic import ValidationError
 
-from sp_schemas import AlertKind, FeeMode, VehicleClass, api
+from sp_schemas import AlertKind, FeeMode, LotFeatureKind, VehicleClass, api
 
 
 def test_audit_out_validates_without_the_joined_username():
@@ -106,3 +106,12 @@ def test_a_guest_card_out_has_no_vehicle():
 
     out = api.CardOut.model_validate(Row())
     assert (out.kind, out.vehicle, out.open_session_id) == ("guest", None, None)
+
+
+def test_a_lane_feature_carries_an_open_path_in_driving_order():
+    """Spec 2026-09-19 section 2.2: for a lane, `polygon` is an open path."""
+    lane = api.LotFeature(
+        kind="lane", label="Traffic lane", polygon=[[-3, 26], [-3, 3], [45, 3], [45, 26]]
+    )
+    assert lane.kind is LotFeatureKind.LANE
+    assert lane.polygon == [(-3.0, 26.0), (-3.0, 3.0), (45.0, 3.0), (45.0, 26.0)]
