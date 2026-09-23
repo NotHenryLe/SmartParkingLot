@@ -58,7 +58,9 @@ workspace, which is git-ignored and not part of this spec.
   3. up the shared exit road (x = 45)
 
   It starts and ends on a plaza's edge (z = 26). The points are rounded with `_r` like every other
-  coordinate.
+  coordinate. They are **derived** from the three roads' centre lines, as the aisles are derived
+  from the zones, so the lane cannot drift from its roads. (Clarified with the implementation
+  plan.)
 - The feature order becomes: plazas, roads, lane, aisles.
 
 ### 2.2 Contract (`sp_schemas`)
@@ -151,9 +153,13 @@ For each `lane` feature:
   On the board it is two lines (finger over free count), and on `/admin` one line
   (`M1 · 4/10`).
 - **The drawing grows at the bottom.** A new `extraBottom` mirrors `extraTop`. The `viewBox` grows
-  downward until the lowest label, plus `LABEL_CLEAR_M`, fits inside the margin.
-  - On the board, at `labelScale` 2.4, that is about 6.1 m.
-  - On `/admin` it is about 1.8 m.
+  downward until the lowest label, plus `LABEL_CLEAR_M`, fits inside it. As with the gate labels
+  at the top, a label may use the margin.
+  - On the board, at `labelScale` 2.4, that is 4.64 m.
+  - On `/admin` it is 0.26 m.
+
+  (Clarified with the implementation plan. The first estimates here, about 6.1 m and 1.8 m, came
+  from the brainstorm mockups, which kept a full margin below the labels.)
 - The zone-label comment at `lot-plan.tsx:169-170` ("on the central road … on purpose") and the
   `PLAN_LABEL_SCALE` comment in `app/board/page.tsx` ("a finger's two-line label would outgrow the
   6 m central road it stands on") are rewritten to match.
@@ -204,14 +210,16 @@ Without `onSelect` (the board), nothing is focusable and the SVG stays `role="im
   | Stale/unknown grey (`board.muted`, and the inline count colour) | `#64748B` | **`#94A3B8`** | 7.5:1 |
 
 - **On the red:** labels, count and totals are **full white** (8.3:1). white/90 would be only
-  6.96:1.
+  6.96:1. When the whole lot is full, the header and the footer stand on the red as well, so the
+  clock, "· SMART PARKING" and the update line turn full white too. (Clarified with the
+  implementation plan: 70% white on `#991B1B` is only 4.75:1.)
 - **Portrait header.** "· SMART PARKING" gets `whitespace-nowrap`. On 1080×1920 it then moves to
   the header's second line as a whole, instead of breaking inside the phrase.
 - **Sizes after the change** (to be re-measured in acceptance, §6):
 
   | Kiosk | Map scale | Gate labels | Zone labels |
   |---|---|---|---|
-  | 1920×1080 | about 15.7 px/m, now height-limited | about 34 px (was 38) | about 41 px |
+  | 1920×1080 | about 16.1 px/m, now height-limited | about 35 px (was 38) | about 43 px |
   | 1080×1920 | 15.15 px/m, unchanged | 32.7 px | 40 px |
 
   Everything stays above doc 06's 32 px floor.
@@ -269,6 +277,10 @@ Elsewhere:
 ### 6.2 Frontend
 
 - `tsc --noEmit` must be clean. 2c-1 is adding it to CI; until then it runs by hand.
+- The pure layout helpers (`src/components/lot-plan-geometry.ts`) and the refetch coalescer
+  (`src/lib/coalesce.ts`) get unit tests in `platform/frontend/tests/`, written for Node's
+  built-in runner and run by hand with `node --test`. Node 24 strips the types, so no test framework
+  is added. CI does not run them yet; that belongs to 2c-1. (Clarified with the implementation plan.)
 - There is still no frontend test runner. Acceptance therefore adds a **scripted browser
   measurement** of `/board` at 1920×1080 and at 1080×1920. It reads the SVG's `viewBox` and box,
   and fails if any gate or zone label's rendered font size is under 32 px. It also asserts:
@@ -291,18 +303,23 @@ After the rollout (§7):
 
 ---
 
-## 7. Rollout (after the merge)
+## 7. Rollout
 
-1. **Rebuild the backend, then the frontend,** from `main` with the base compose file only:
-   `-f D:/SmartParkingLot/platform/docker-compose.yml up -d --no-deps --build`. The mock needs no
-   rebuild, and the broker is not touched.
+The rollout is the plan's last task. It runs **before the merge**, as plan 2b's cutover did, so
+that §6's acceptance checks the running code. A git-ignored compose override builds the backend
+and the frontend from the worktree. The mock and the broker are not touched. (Clarified with the
+implementation plan; the first draft ran the rollout after the merge.)
+
+1. **Ask the user.** The site-only seed writes `lot_features` in the dev database, so **the plan
+   pauses for the user's approval** first.
 2. **Back up `spl`** with `pg_dump`.
-3. **Run the site-only seed:**
-   `docker compose -f D:/SmartParkingLot/platform/docker-compose.yml exec backend python -m scripts.seed --site-only`.
-   It writes `lot_features` in the dev database, so **the plan pauses for the user's approval**
-   before this step.
-4. **The boards** pick up the new geometry at their next 6-hourly reload, or at once if reloaded.
+3. **Rebuild the backend, then the frontend,** from the worktree, with `--no-deps`.
+4. **Run the site-only seed** in the rebuilt backend: `python -m scripts.seed --site-only`.
+5. **The boards** pick up the new geometry at their next 6-hourly reload, or at once if reloaded.
    `/admin` refetches on its own.
+
+After the merge, the backend and the frontend are rebuilt from `main` with the base compose file
+only. The database already holds the new geometry, and `main`'s `seed_site` writes the same rows.
 
 Deploy order does not matter for correctness (§3.1, unknown kinds are skipped), but the order above
 avoids a window where the backend serves a kind the running frontend does not know.
@@ -337,7 +354,7 @@ avoids a window where the backend serves a kind the running frontend does not kn
 
 | Risk | Mitigation |
 |---|---|
-| The landscape board shrinks about 11% when the labels move below the rows | Gate labels stay at about 34 px (floor 32); the acceptance measurement fails the plan if any label drops under 32 px |
+| The landscape board shrinks about 8% when the labels move below the rows | Gate labels stay at about 35 px (floor 32); the acceptance measurement fails the plan if any label drops under 32 px |
 | The outer-end rule is a frontend heuristic, and a future zone between two roads would fall back to "above" | The rule is written down in §3.3, and ties and edge cases keep today's placement; the acceptance check fails if any label box meets a road |
 | Writing `lot_features` in the live `spl` database | Only the site step runs (`--site-only`), after a `pg_dump` backup and with the user's approval |
 | An older frontend meets the new `lane` kind | Unknown kinds are skipped (§3.1), and the backend and frontend are rebuilt together |
