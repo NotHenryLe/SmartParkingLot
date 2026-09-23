@@ -199,18 +199,24 @@ computed from features, bays and gates.
   `y = −z`. The `viewBox` is the payload's bounds plus a margin. The entry and exit
   plazas therefore sit at the top, M4 and M5 just above the central road, M1–M3 below
   it, and the car rows at the bottom right.
-- **Layers, bottom to top:**
-  1. features (plazas, roads, aisles)
-  2. bays: green free, red occupied, hatched grey unknown (the existing palette)
-  3. gate markers with a lane label, such as "Vào · xe máy"
-  4. finger labels with the finger's free count (D7)
+- **Layers, bottom to top** (amended by spec 2026-09-19 §3):
+  1. area features (plazas, roads, aisles). Plazas and roads are outlined in their own fill, so
+     shared edges show no seam, and a feature kind the component does not know is skipped.
+  2. lane markings: a dashed centre line and direction arrows along each `lane` feature
+  3. bays: green free, red occupied, hatched grey unknown (the existing palette)
+  4. gate markers, captioned `Vào` / `In` or `Ra` / `Out` (from `direction`), with a car or
+     motorbike pictogram (from `accepts`) on the lot side of the barrier
+  5. zone labels with the zone's free count (D7), each at its zone's outer end: the side away
+     from the nearest road
 - **Hover.** Each bay carries an SVG `<title>` with its code and state. That is the
   hover tooltip; no custom tooltip code is needed.
 - **Props:**
   - `plan` (geometry)
   - `states` (code → shown state)
   - `highlight` (codes to outline amber)
-  - `onSelect` (optional; the admin passes it, the board does not)
+  - `onSelect` (optional; the admin passes it, the board does not). When it is given, the plan is
+    keyboard-operable: bays are buttons, Enter or Space selects one, and focus shows a sky-blue
+    outline (spec 2026-09-19 §3.5).
 - Bays with no `map_polygon` are not drawn.
 
 ### 4.2 `/admin`

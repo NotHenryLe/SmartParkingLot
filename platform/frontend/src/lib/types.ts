@@ -394,7 +394,8 @@ export interface LiveEvent {
   data?: Record<string, unknown>;
 }
 
-export type LotFeatureKind = "plaza" | "road" | "aisle";
+/** "lane" is a traffic lane's centre line: an open path in driving order (spec 2026-09-19). */
+export type LotFeatureKind = "plaza" | "road" | "aisle" | "lane";
 /** [x, z] in metres on the lot plan: +x east, +z north. */
 export type Point = [number, number];
 /** [min_x, min_z, max_x, max_z]. */

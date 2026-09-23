@@ -1,51 +1,79 @@
 "use client";
 
 /**
- * The lot plan - spec 2026-09-15 section 4.1.
+ * The lot plan - spec 2026-09-15 section 4.1, redesigned by spec 2026-09-19
+ * section 3.
  *
  * One SVG in lot-plan metres, north up: SVG x = x, SVG y = -z. Every position
  * comes from the API, which reads what the seed copied from lot_geometry.py;
- * this component knows no coordinate of its own.
+ * this component knows no coordinate of its own. What it derives from those
+ * positions (which side a label goes, where the arrows stand, what a gate
+ * reads) lives in lot-plan-geometry.ts, where it is unit-tested.
  *
- * Bays are labelled by finger, with the finger's free count ("M2 · 7/10"),
- * because a 1.0 m x 2.2 m motorbike bay is too small to carry a readable code
+ * Bays are labelled by zone, with the zone's free count ("M2 · 7/10"), because
+ * a 1.0 m x 2.2 m motorbike bay is too small to carry a readable code
  * (decision D7). A bay's code is in its SVG <title>, so hovering shows it.
+ * Each zone's label stands at its outer end, away from the road, so no label
+ * covers a road or its markings.
  *
  * Labels are sized in metres as well, so they scale with the drawing. The
  * board enlarges them with labelScale for reading at kiosk distance. A scaled
- * label is set on two lines, split at its " · " (finger over free count,
- * direction over vehicle class): on one line it would run into the next
- * finger's label 8.4 m away, or the next lane's 5.5 m away. Even on two lines
- * the two lanes of a plaza sit too close for their labels to share baselines,
- * so one of the pair is raised by a line (gateLabelBaselines).
+ * label is set on two lines: a zone over its free count, a gate's direction in
+ * Vietnamese over English. Even so, the two lanes of a plaza sit too close for
+ * their labels to share baselines, so one of the pair is raised by a line
+ * (gateLabelBaselines).
  */
 
-import { useId, useMemo } from "react";
+import { type KeyboardEvent, useId, useMemo, useState } from "react";
 
-import type { LotGeometry, Point, SlotState } from "@/lib/types";
+import type { LotFeature, LotGeometry, Point, SlotState, VehicleClass } from "@/lib/types";
 
-const MARGIN_M = 1.5;
+import {
+  ARROW_SIZE_M,
+  ARROW_STROKE_M,
+  GATE_CAP_M,
+  LANE_DASH_M,
+  LANE_GAP_M,
+  LANE_LINE_M,
+  LINE_EM,
+  MARGIN_M,
+  PICTOGRAM_WIDTH_M,
+  boxOf,
+  chevronPoints,
+  extraBottom,
+  extraTop,
+  gateCaption,
+  gateLabelBaselines,
+  labelBottom,
+  labelTop,
+  laneChevrons,
+  pictogramCentre,
+  zoneLabelBaseline,
+  zoneLabelSide,
+} from "./lot-plan-geometry";
+
 /** Label font sizes at labelScale 1 (the /admin sizes), in metres. */
 const ZONE_LABEL_M = 1.1;
 const GATE_LABEL_M = 0.9;
-/** Radius of the round cap drawn at one end of each barrier. */
-const GATE_CAP_M = 0.45;
-/**
- * Two-line labels, in units of the label's own font size: the spacing between
- * baselines, the room kept under the bottom line for descenders ("y", "/"),
- * and the room kept over the top line for Vietnamese diacritics.
- */
-const LINE_EM = 1.05;
-const DESCENT_EM = 0.25;
-const ASCENT_EM = 0.8;
-/** The gap a two-line label keeps from the bays, the barrier or the plan's edge. */
-const LABEL_CLEAR_M = 0.3;
-/**
- * Two gates' two-line labels are crowded when their barriers stand on one line
- * closer than this many label-font sizes apart, as a plaza's two lanes do:
- * their widest lines would touch, or read across as one phrase.
- */
-const CROWDED_EM = 4;
+/** Half a barrier arm's length, and how far an unscaled gate label stands above it. */
+const ARM_M = 2;
+const GATE_LABEL_RISE_M = 0.9;
+/** The width of the amber disagreement outline and of the focus outline. */
+const OUTLINE_M = 0.22;
+const DISAGREE_COLOUR = "#F59E0B";
+/** Keyboard focus is sky blue, never the amber that marks a disagreement (section 3.5). */
+const FOCUS_COLOUR = "#0EA5E9";
+/** Plazas and roads are outlined in their own fill, so shared edges show no seam. */
+const SEAM_M = 0.06;
+
+type AreaKind = "plaza" | "road" | "aisle";
+type AreaFeature = LotFeature & { kind: AreaKind };
+const AREA_KINDS: readonly string[] = ["plaza", "road", "aisle"];
+
+/** A feature the component can fill. Any other kind is skipped, not drawn black. */
+function isArea(feature: LotFeature): feature is AreaFeature {
+  return AREA_KINDS.includes(feature.kind);
+}
 
 const PALETTE = {
   light: {
@@ -60,6 +88,8 @@ const PALETTE = {
     stroke: "rgba(100,116,139,0.6)",
     label: "#0F172A",
     gate: "#B45309",
+    laneLine: "#64748B",
+    laneArrow: "#64748B",
   },
   dark: {
     background: "#0A0E14",
@@ -73,6 +103,8 @@ const PALETTE = {
     stroke: "rgba(2,6,23,0.9)",
     label: "#E5E7EB",
     gate: "#FBBF24",
+    laneLine: "#CBD5E1",
+    laneArrow: "#94A3B8",
   },
 } as const;
 
@@ -82,14 +114,13 @@ export interface LotPlanProps {
   states: Record<string, SlotState>;
   /** Slot codes to outline in amber: the admin's "Both" disagreements. */
   highlight?: ReadonlySet<string>;
-  /** When given, bays are clickable and report their code. */
+  /** When given, bays are clickable and keyboard-operable, and report their code. */
   onSelect?: (code: string) => void;
   theme?: "light" | "dark";
   /**
    * Multiplies every label's size; 1, the default, is what /admin draws.
-   * Above 1 each label is set on two lines (see the module comment) and the
-   * top margin grows until the gate labels, which stand above their barriers
-   * near the top of the plan, fit inside the drawing.
+   * Above 1 each label is set on two lines (see the module comment), and the
+   * drawing grows at the top and bottom until the labels fit inside it.
    */
   labelScale?: number;
   className?: string;
@@ -109,26 +140,34 @@ function stackedLines(lines: string[], x: number, baselineZ: number, fontSize: n
   ));
 }
 
-/**
- * The last-line baseline of each gate's two-line label, in metres: clear of the
- * barrier's cap, with room for descenders. In each crowded pair of gates, the
- * label whose last line is shorter is raised by one line, so the pair shares
- * at most one baseline, and on it a short line stands beside a short line.
- */
-function gateLabelBaselines(gates: LotGeometry["gates"], fontSize: number): number[] {
-  const baselines = gates.map(
-    (gate) => gate.map_xy[1] + GATE_CAP_M + LABEL_CLEAR_M + DESCENT_EM * fontSize,
+/** A side-view car or motorbike (section 3.4), drawn in a unit box and scaled
+ *  to PICTOGRAM_WIDTH_M, centred at (x, z). */
+function Pictogram({ kind, x, z, colour }: { kind: VehicleClass; x: number; z: number; colour: string }) {
+  return (
+    <g
+      data-role="gate-pictogram"
+      transform={`translate(${x} ${-z}) scale(${PICTOGRAM_WIDTH_M})`}
+      fill="none"
+      stroke={colour}
+      strokeWidth={0.09}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {kind === "car" ? (
+        <>
+          <path d="M-0.48 0.12 L-0.48 -0.05 L-0.3 -0.08 L-0.16 -0.26 L0.18 -0.26 L0.32 -0.08 L0.48 -0.04 L0.48 0.12 Z" />
+          <circle cx={-0.26} cy={0.14} r={0.1} fill={colour} />
+          <circle cx={0.26} cy={0.14} r={0.1} fill={colour} />
+        </>
+      ) : (
+        <>
+          <circle cx={-0.3} cy={0.12} r={0.16} />
+          <circle cx={0.3} cy={0.12} r={0.16} />
+          <path d="M-0.3 0.12 L-0.05 -0.02 L0.18 -0.02 L0.3 0.12 M0.18 -0.02 L0.1 -0.24 L0.22 -0.26 M-0.2 -0.1 L0.02 -0.1" />
+        </>
+      )}
+    </g>
   );
-  const lastLineLength = (index: number) => gates[index].label.split(" · ").at(-1)?.length ?? 0;
-  const byX = gates.map((_, index) => index).sort((a, b) => gates[a].map_xy[0] - gates[b].map_xy[0]);
-  for (let k = 0; k + 1 < byX.length; k += 1) {
-    const [a, b] = [byX[k], byX[k + 1]];
-    const sameLine = Math.abs(gates[a].map_xy[1] - gates[b].map_xy[1]) < 1e-6;
-    if (!sameLine || gates[b].map_xy[0] - gates[a].map_xy[0] >= CROWDED_EM * fontSize) continue;
-    baselines[lastLineLength(a) < lastLineLength(b) ? a : b] += LINE_EM * fontSize;
-    k += 1; // a gate belongs to one pair at most
-  }
-  return baselines;
 }
 
 export function LotPlan({
@@ -143,54 +182,62 @@ export function LotPlan({
   const colours = PALETTE[theme];
   // useId() returns ":r0:"-style ids; a colon is not valid inside url(#...).
   const hatchId = `lotplan-hatch-${useId().replace(/:/g, "")}`;
+  const [focused, setFocused] = useState<string | null>(null);
   const stacked = labelScale > 1;
   const zoneFont = ZONE_LABEL_M * labelScale;
   const gateFont = GATE_LABEL_M * labelScale;
   const [minX, minZ, maxX, maxZ] = plan.bounds;
-  const gateBaselines = stacked ? gateLabelBaselines(plan.gates, gateFont) : [];
-  // How far the tallest two-line gate label would reach past the top margin.
-  const extraTop = stacked
-    ? Math.max(
-        0,
-        ...plan.gates.map((gate, index) => {
-          const lines = gate.label.split(" · ").length;
-          const labelTop = gateBaselines[index] + ((lines - 1) * LINE_EM + ASCENT_EM) * gateFont;
-          return labelTop + LABEL_CLEAR_M - (maxZ + MARGIN_M);
-        }),
-      )
-    : 0;
+
+  const areas = plan.features.filter(isArea);
+  const lanes = plan.features.filter((feature) => feature.kind === "lane");
+  const captions = useMemo(() => plan.gates.map((gate) => gateCaption(gate)), [plan.gates]);
+  const gateBaselines = stacked
+    ? gateLabelBaselines(plan.gates, captions.map((caption) => caption.lines), gateFont)
+    : [];
+
+  // One label per zone, at its outer end: the side away from the nearest road.
+  const zoneLabels = useMemo(() => {
+    const roads = plan.features
+      .filter((feature) => feature.kind === "road")
+      .map((feature) => boxOf(feature.polygon));
+    return plan.zones.flatMap((zone) => {
+      const polygons = plan.slots
+        .filter((slot) => slot.zone_id === zone.id && slot.map_polygon)
+        .map((slot) => slot.map_polygon as Point[]);
+      if (polygons.length === 0) return [];
+      const box = boxOf(polygons.flat());
+      const codes = plan.slots.filter((slot) => slot.zone_id === zone.id).map((slot) => slot.code);
+      const free = codes.filter((code) => states[code] === "free").length;
+      const lines = [`${zone.label ?? zone.id}`, `${free}/${codes.length}`];
+      const side = zoneLabelSide(box, roads);
+      const baseline = zoneLabelBaseline(side, box, stacked ? lines.length : 1, zoneFont);
+      return [{ id: zone.id, lines, x: (box.minX + box.maxX) / 2, baseline }];
+    });
+  }, [plan.features, plan.zones, plan.slots, states, stacked, zoneFont]);
+
+  // The drawing grows past its margins until the gate labels (top) and the zone
+  // labels (bottom) fit inside it.
+  const top =
+    stacked && plan.gates.length > 0
+      ? extraTop(
+          Math.max(
+            ...plan.gates.map((_, index) =>
+              labelTop(gateBaselines[index], captions[index].lines.length, gateFont),
+            ),
+          ),
+          maxZ,
+        )
+      : 0;
+  const bottom =
+    zoneLabels.length > 0
+      ? extraBottom(Math.min(...zoneLabels.map((label) => labelBottom(label.baseline, zoneFont))), minZ)
+      : 0;
   const viewBox = [
     minX - MARGIN_M,
-    -(maxZ + MARGIN_M + extraTop),
+    -(maxZ + MARGIN_M + top),
     maxX - minX + 2 * MARGIN_M,
-    maxZ - minZ + 2 * MARGIN_M + extraTop,
+    maxZ - minZ + 2 * MARGIN_M + top + bottom,
   ].join(" ");
-
-  // One label per zone, just north of its bays: on the central road for the
-  // fingers south of it and for the car rows, in open ground above M4 and M5.
-  const zoneLabels = useMemo(
-    () =>
-      plan.zones.flatMap((zone) => {
-        const polygons = plan.slots
-          .filter((slot) => slot.zone_id === zone.id && slot.map_polygon)
-          .map((slot) => slot.map_polygon as Point[]);
-        if (polygons.length === 0) return [];
-        const xs = polygons.flat().map((p) => p[0]);
-        const zs = polygons.flat().map((p) => p[1]);
-        const codes = plan.slots.filter((slot) => slot.zone_id === zone.id).map((slot) => slot.code);
-        const free = codes.filter((code) => states[code] === "free").length;
-        return [
-          {
-            id: zone.id,
-            lines: [`${zone.label ?? zone.id}`, `${free}/${codes.length}`],
-            x: (Math.min(...xs) + Math.max(...xs)) / 2,
-            /** The northern edge of the zone's bays. */
-            top: Math.max(...zs),
-          },
-        ];
-      }),
-    [plan.zones, plan.slots, states],
-  );
 
   const fill = (code: string) => {
     const state = states[code] ?? "unknown";
@@ -198,12 +245,15 @@ export function LotPlan({
     if (state === "occupied") return colours.occupied;
     return `url(#${hatchId})`;
   };
+  const focusedPolygon = focused
+    ? (plan.slots.find((slot) => slot.code === focused)?.map_polygon ?? null)
+    : null;
 
   return (
     <svg
       viewBox={viewBox}
       className={className}
-      role="img"
+      role={onSelect ? "group" : "img"}
       aria-label="Parking lot plan"
       preserveAspectRatio="xMidYMid meet"
       style={{ backgroundColor: colours.background }}
@@ -221,44 +271,122 @@ export function LotPlan({
         </pattern>
       </defs>
 
-      {/* Layers, bottom to top (spec section 4.1): features, bays, gates, zone labels. */}
-      {plan.features.map((feature, index) => (
-        <polygon key={`feature-${index}`} points={toPoints(feature.polygon)} fill={colours[feature.kind]}>
-          {feature.label && <title>{feature.label}</title>}
-        </polygon>
+      {/* Layers, bottom to top (spec 2026-09-19 section 3.1): areas, lane
+          markings, bays, gates, zone labels. */}
+      {areas.map((feature, index) => {
+        const colour = colours[feature.kind];
+        const seam = feature.kind === "aisle" ? undefined : colour;
+        return (
+          <polygon
+            key={`area-${index}`}
+            data-kind={feature.kind}
+            points={toPoints(feature.polygon)}
+            fill={colour}
+            stroke={seam}
+            strokeWidth={seam ? SEAM_M : undefined}
+          >
+            {feature.label && <title>{feature.label}</title>}
+          </polygon>
+        );
+      })}
+
+      {lanes.map((lane, index) => (
+        <g key={`lane-${index}`}>
+          {lane.label && <title>{lane.label}</title>}
+          <polyline
+            data-role="lane-line"
+            points={toPoints(lane.polygon)}
+            fill="none"
+            stroke={colours.laneLine}
+            strokeWidth={LANE_LINE_M}
+            strokeDasharray={`${LANE_DASH_M} ${LANE_GAP_M}`}
+            strokeLinejoin="round"
+          />
+          {laneChevrons(lane.polygon).map((chevron, k) => (
+            <polyline
+              key={k}
+              data-role="lane-arrow"
+              points={toPoints(chevronPoints(chevron, ARROW_SIZE_M))}
+              fill="none"
+              stroke={colours.laneArrow}
+              strokeWidth={ARROW_STROKE_M}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ))}
+        </g>
       ))}
 
-      {plan.slots.map((slot) =>
-        slot.map_polygon ? (
+      {plan.slots.map((slot) => {
+        if (!slot.map_polygon) return null;
+        const state = states[slot.code] ?? "unknown";
+        const flagged = highlight?.has(slot.code) ?? false;
+        const select = onSelect ? () => onSelect(slot.code) : undefined;
+        // Section 3.5: on /admin each bay is a keyboard-operable button. The
+        // board passes no onSelect, so nothing on it is focusable.
+        const keyboard = select
+          ? {
+              role: "button",
+              tabIndex: 0,
+              "aria-label": `${slot.code}, ${state}`,
+              onKeyDown: (event: KeyboardEvent<SVGPolygonElement>) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  select();
+                }
+              },
+              onFocus: () => setFocused(slot.code),
+              onBlur: () => setFocused((current) => (current === slot.code ? null : current)),
+              style: { outline: "none" },
+            }
+          : {};
+        return (
           <polygon
             key={slot.code}
             points={toPoints(slot.map_polygon)}
             fill={fill(slot.code)}
-            stroke={highlight?.has(slot.code) ? "#F59E0B" : colours.stroke}
-            strokeWidth={highlight?.has(slot.code) ? 0.22 : 0.05}
-            onClick={onSelect ? () => onSelect(slot.code) : undefined}
-            className={onSelect ? "cursor-pointer" : undefined}
+            stroke={flagged ? DISAGREE_COLOUR : colours.stroke}
+            strokeWidth={flagged ? OUTLINE_M : 0.05}
+            onClick={select}
+            className={select ? "cursor-pointer" : undefined}
+            {...keyboard}
           >
-            <title>{`${slot.code} · ${states[slot.code] ?? "unknown"}`}</title>
+            <title>{`${slot.code} · ${state}`}</title>
           </polygon>
-        ) : null,
+        );
+      })}
+
+      {/* The focus outline is drawn over every bay, so no neighbour hides it. */}
+      {focusedPolygon && (
+        <polygon
+          points={toPoints(focusedPolygon)}
+          fill="none"
+          stroke={FOCUS_COLOUR}
+          strokeWidth={OUTLINE_M}
+          pointerEvents="none"
+        />
       )}
 
       {plan.gates.map((gate, index) => {
         const [x, z] = gate.map_xy;
+        const caption = captions[index];
+        const [px, pz] = pictogramCentre(gate.map_xy, plan.bounds);
         return (
-          <g key={gate.label}>
-            <line x1={x - 2} y1={-z} x2={x + 2} y2={-z} stroke={colours.gate} strokeWidth={0.35} strokeLinecap="round" />
-            <circle cx={x - 2} cy={-z} r={GATE_CAP_M} fill={colours.gate} />
+          <g key={index}>
+            <title>{gate.label}</title>
+            <line x1={x - ARM_M} y1={-z} x2={x + ARM_M} y2={-z} stroke={colours.gate} strokeWidth={0.35} strokeLinecap="round" />
+            <circle cx={x - ARM_M} cy={-z} r={GATE_CAP_M} fill={colours.gate} />
             <text
+              data-role="gate-label"
               x={x}
-              y={stacked ? undefined : -z - 0.9}
+              y={stacked ? undefined : -(z + GATE_LABEL_RISE_M)}
               textAnchor="middle"
               fontSize={gateFont}
               fill={colours.gate}
             >
-              {stacked ? stackedLines(gate.label.split(" · "), x, gateBaselines[index], gateFont) : gate.label}
+              {stacked ? stackedLines(caption.lines, x, gateBaselines[index], gateFont) : caption.lines.join(" · ")}
             </text>
+            {caption.pictogram && <Pictogram kind={caption.pictogram} x={px} z={pz} colour={colours.gate} />}
           </g>
         );
       })}
@@ -266,16 +394,15 @@ export function LotPlan({
       {zoneLabels.map((label) => (
         <text
           key={`zone-${label.id}`}
+          data-role="zone-label"
           x={label.x}
-          y={stacked ? undefined : -(label.top + 1.2)}
+          y={stacked ? undefined : -label.baseline}
           textAnchor="middle"
           fontSize={zoneFont}
           fontWeight={700}
           fill={colours.label}
         >
-          {stacked
-            ? stackedLines(label.lines, label.x, label.top + LABEL_CLEAR_M + DESCENT_EM * zoneFont, zoneFont)
-            : label.lines.join(" · ")}
+          {stacked ? stackedLines(label.lines, label.x, label.baseline, zoneFont) : label.lines.join(" · ")}
         </text>
       ))}
     </svg>
