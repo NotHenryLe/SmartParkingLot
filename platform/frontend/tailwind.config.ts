@@ -8,12 +8,13 @@ const config: Config = {
       colors: {
         // The board's palette is fixed by doc 06 section 8.2: near-black ground,
         // green for available, red for full, all at a contrast ratio of 7:1 or
-        // better so the sign is readable from 15 m.
+        // better so the sign is readable from 15 m. Red and muted grey since spec
+        // 2026-09-19: #EF4444 and #64748B gave only 3.8:1 and 4.1:1.
         board: {
           bg: "#0A0E14",
           free: "#22C55E",
-          full: "#EF4444",
-          muted: "#64748B",
+          full: "#991B1B",
+          muted: "#94A3B8",
           panel: "#111827",
         },
         slot: {

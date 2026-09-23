@@ -57,10 +57,11 @@ const STATUS = {
 } as const;
 /**
  * The plan's labels at 2.4 times their /admin size. That keeps the smallest
- * label, a gate's, above 32 px on both kiosk screens: about 38 px at
- * 1920x1080, and about 33 px at 1080x1920, where the plan's width limits its
- * scale. Much larger, and a finger's two-line label would outgrow the 6 m
- * central road it stands on.
+ * label, a gate's, above 32 px on both kiosk screens: about 35 px at
+ * 1920x1080, where the zone labels under the rows now make the plan's height
+ * limit its scale, and about 33 px at 1080x1920, where its width does (spec
+ * 2026-09-19 section 4). The sizes are measured, not derived: re-measure both
+ * screens after changing this.
  */
 const PLAN_LABEL_SCALE = 2.4;
 
@@ -122,7 +123,7 @@ function ClassCounter({ view, stale }: { view: ClassView; stale: boolean }) {
   const status = STATUS[full ? "full" : blind ? "blind" : "available"];
   // A class the payload has no counts for (a frontend deployed ahead of its
   // backend, say) reads "—" in grey, never a confident green 0.
-  const colour = full ? "#FFFFFF" : !counts || stale || blind ? "#64748B" : "#22C55E";
+  const colour = full ? "#FFFFFF" : !counts || stale || blind ? "#94A3B8" : "#22C55E";
   const label = [
     "col-span-2 text-[13px] font-semibold uppercase tracking-[0.18em]",
     "md:whitespace-nowrap md:text-[3.2vmin] md:leading-[1.2] md:tracking-[0.06em]",
@@ -143,7 +144,7 @@ function ClassCounter({ view, stale }: { view: ClassView; stale: boolean }) {
         "md:portrait:grid-cols-[minmax(34.5vmin,auto)_1fr] md:portrait:grid-rows-[auto_auto_1fr]",
         "md:portrait:items-start md:portrait:gap-x-[2vmin]",
       ].join(" ")}
-      style={{ backgroundColor: full ? "#EF4444" : "rgba(255,255,255,0.05)" }}
+      style={{ backgroundColor: full ? "#991B1B" : "rgba(255,255,255,0.05)" }}
     >
       <p className={`${label} md:portrait:row-start-1 ${full ? "text-white" : "text-white/85"}`}>
         {CLASS_NAME[vehicleClass].vi} · {status.vi}
@@ -164,7 +165,10 @@ function ClassCounter({ view, stale }: { view: ClassView; stale: boolean }) {
       </span>
       <span
         className={[
-          "text-[clamp(24px,4vmax,80px)] font-semibold tabular-nums text-white/45",
+          "text-[clamp(24px,4vmax,80px)] font-semibold tabular-nums",
+          // 70% white is 9.6:1 on the ground; on the FULL red only full white
+          // reaches 7:1 (doc 06 section 8.2).
+          full ? "text-white" : "text-white/70",
           "md:text-[7vmin] md:leading-none",
           "md:portrait:col-start-2 md:portrait:row-start-3 md:portrait:self-end",
         ].join(" ")}
@@ -236,7 +240,7 @@ export default function BoardPage() {
         // ordinary document that may scroll.
         "md:fixed md:inset-0 md:min-h-0 md:overflow-hidden md:cursor-none",
       ].join(" ")}
-      style={{ backgroundColor: lotFull ? "#EF4444" : "#0A0E14" }}
+      style={{ backgroundColor: lotFull ? "#991B1B" : "#0A0E14" }}
       aria-live="polite"
       data-kiosk="true"
     >
@@ -244,9 +248,9 @@ export default function BoardPage() {
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 px-4 py-2 md:h-[8%] md:min-h-[56px] md:flex-nowrap md:px-[3vw] md:py-0">
         <h1 className="text-[15px] font-bold leading-tight tracking-wide text-white md:text-[clamp(20px,2.4vmax,44px)]">
           BÃI ĐỖ XE THÔNG MINH
-          <span className="ml-2 font-normal text-white/60">· SMART PARKING</span>
+          <span className={`ml-2 whitespace-nowrap font-normal ${lotFull ? "text-white" : "text-white/60"}`}>· SMART PARKING</span>
         </h1>
-        <time className="font-mono text-[15px] tabular-nums text-white/80 md:text-[clamp(20px,2.2vmax,40px)]">
+        <time className={`font-mono text-[15px] tabular-nums md:text-[clamp(20px,2.2vmax,40px)] ${lotFull ? "text-white" : "text-white/80"}`}>
           {clockText}
         </time>
       </header>
@@ -295,7 +299,7 @@ export default function BoardPage() {
         <span
           className={[
             "text-[12px] md:text-[clamp(15px,1.9vmax,36px)]",
-            degraded ? "text-board-muted" : "text-white/55",
+            degraded ? "text-board-muted" : lotFull ? "text-white" : "text-white/70",
           ].join(" ")}
         >
           Cập nhật · updated{" "}

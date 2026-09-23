@@ -449,15 +449,17 @@ beside its two label lines and its total, so the plan keeps as much height as po
   its free count.
 - **The plan is read-only.** It shows no slot codes and takes no input. Its labels are drawn at
   2.4× their `/admin` size, each on two lines, so the smallest (a gate's) stays above 32 px on
-  both screens.
+  both screens: about 35 px at 1920×1080 and 33 px at 1080×1920 (plan 2c-2). Each zone's label
+  stands at its outer end, away from the road. Each gate reads `Vào` over `In` (or `Ra` over
+  `Out`), with a car or motorbike pictogram in its lane.
 - **The phone variant (§8.3)** stacks everything and may use smaller type.
 
 ### 8.2 Rules
 | Rule | Implementation |
 |---|---|
 | Readable from 15 m | Each vehicle class's free count ≥ 320 px (its font size) at both kiosk resolutions (FR-9.2, amended 2026-09-17); nothing below 32 px anywhere on the page |
-| Contrast ≥ 7:1 | Near-black background `#0A0E14`, free-count in `#22C55E`, FULL state in `#EF4444` |
-| Bilingual | Vietnamese primary, English secondary, on one line each: a counter reads `XE MÁY · CÒN TRỐNG` over `MOTORBIKES · AVAILABLE` |
+| Contrast ≥ 7:1 | Near-black background `#0A0E14`; free count `#22C55E` (8.5:1); FULL state white on `#991B1B` (8.3:1), with all text on the red full white; secondary text 70% white (9.6:1); stale and unknown grey `#94A3B8` (7.5:1). Amended 2026-09-19 (plan 2c-2): `#EF4444` gave only 3.8:1 |
+| Bilingual | Vietnamese primary, English secondary, on one line each: a counter reads `XE MÁY · CÒN TRỐNG` over `MOTORBIKES · AVAILABLE`. The plan's gate captions follow the same rule (`Vào` over `In`, `Ra` over `Out`), and the vehicle class is a pictogram rather than words (plan 2c-2) |
 | FULL state | **Per class:** when a class has no free bay and no unknown one, on fresh data, its counter turns red and reads `HẾT CHỖ` / `FULL`. **Whole lot:** when every class is full, the whole viewport turns red — unmissable from the approach road. Unknown bays or stale data never show FULL. |
 | Freshness | `updated N s ago` always visible. At > 30 s, the number desaturates to grey and a `ĐANG CẬP NHẬT / UPDATING` chip appears. **Never show a confident number over stale data.** |
 | Unknown slots | Rendered as `▨` grey hatch and **subtracted from the free count**, never counted as free. Show `+N chưa xác định` when any exist. |
