@@ -61,7 +61,8 @@ const STATUS = {
  * 1920x1080, where the zone labels under the rows now make the plan's height
  * limit its scale, and about 33 px at 1080x1920, where its width does (spec
  * 2026-09-19 section 4). The sizes are measured, not derived: re-measure both
- * screens after changing this.
+ * screens after changing this, with the script in Task 6 Step 9 of
+ * docs/superpowers/plans/2026-09-23-lot-plan-redesign-2c2.md.
  */
 const PLAN_LABEL_SCALE = 2.4;
 
@@ -123,7 +124,7 @@ function ClassCounter({ view, stale }: { view: ClassView; stale: boolean }) {
   const status = STATUS[full ? "full" : blind ? "blind" : "available"];
   // A class the payload has no counts for (a frontend deployed ahead of its
   // backend, say) reads "—" in grey, never a confident green 0.
-  const colour = full ? "#FFFFFF" : !counts || stale || blind ? "#94A3B8" : "#22C55E";
+  const colour = full ? "#FFFFFF" : !counts || stale || blind ? "#A1ADC0" : "#22C55E";
   const label = [
     "col-span-2 text-[13px] font-semibold uppercase tracking-[0.18em]",
     "md:whitespace-nowrap md:text-[3.2vmin] md:leading-[1.2] md:tracking-[0.06em]",

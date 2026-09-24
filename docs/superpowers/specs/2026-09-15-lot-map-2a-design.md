@@ -117,8 +117,8 @@ and for the Unity generator later.
 
 | Column | Type | Notes |
 |---|---|---|
-| `id` | serial PK | draw order: plazas, then roads, then aisles |
-| `kind` | VARCHAR(32), NOT NULL | `plaza` \| `road` \| `aisle`, via the project's `enum_column` pattern with a new `LotFeatureKind` enum |
+| `id` | serial PK | draw order: plazas, then roads, then the lane, then aisles (the lane since spec 2026-09-19) |
+| `kind` | VARCHAR(32), NOT NULL | `plaza` \| `road` \| `aisle` \| `lane`, via the project's `enum_column` pattern with a new `LotFeatureKind` enum (`lane` since spec 2026-09-19; no migration, as the column has no CHECK) |
 | `label` | VARCHAR(64), NULL | |
 | `polygon` | JSONB, NOT NULL | `[[x, z], …]` in metres, lot-plan coordinates |
 

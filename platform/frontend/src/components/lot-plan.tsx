@@ -24,7 +24,7 @@
  * (gateLabelBaselines).
  */
 
-import { type KeyboardEvent, useId, useMemo, useState } from "react";
+import { type FocusEvent, type KeyboardEvent, useId, useMemo, useState } from "react";
 
 import type { LotFeature, LotGeometry, Point, SlotState, VehicleClass } from "@/lib/types";
 
@@ -335,7 +335,11 @@ export function LotPlan({
                   select();
                 }
               },
-              onFocus: () => setFocused(slot.code),
+              // Section 3.5's ring is for keyboard users: a click also focuses the
+              // bay, but must not leave a ring behind while the drawer is open.
+              onFocus: (event: FocusEvent<SVGPolygonElement>) => {
+                if (event.currentTarget.matches(":focus-visible")) setFocused(slot.code);
+              },
               onBlur: () => setFocused((current) => (current === slot.code ? null : current)),
               style: { outline: "none" },
             }

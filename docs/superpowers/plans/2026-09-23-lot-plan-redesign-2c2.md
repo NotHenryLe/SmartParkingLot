@@ -2546,7 +2546,7 @@ Expected:
 | `laneLines` | 1 | 1 |
 | `arrows` | 24 | 24 |
 | `pictograms` | 4 | 4 |
-| `gateCaptions` | `["VàoIn","VàoIn","RaOut","RaOut"]` | same |
+| `gateCaptions` | `["VàoIn","RaOut","VàoIn","RaOut"]` (the payload lists gates by node id; corrected after the run) | same |
 | `focusable` | 0 | 0 |
 
 A `smallestLabelPx` under 32 fails the plan. Record the values in the report.

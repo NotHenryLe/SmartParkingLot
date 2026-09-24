@@ -3,7 +3,7 @@
 **Date:** 2026-09-19
 **Parent spec:** `docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` (the lot, §2).
 **Builds on:** `docs/superpowers/specs/2026-09-15-lot-map-2a-design.md` (the lot plan on the web).
-**Status:** design approved in brainstorming on 2026-09-19. The implementation plan is not yet written.
+**Status:** implemented on branch `lot-plan-2c2` (plan `docs/superpowers/plans/2026-09-23-lot-plan-redesign-2c2.md`), and accepted on the live dev stack on 2026-09-24.
 
 ---
 
@@ -207,7 +207,7 @@ Without `onSelect` (the board), nothing is focusable and the SVG stays `role="im
   |---|---|---|---|
   | "/ 50" totals | white/45 | **white/70** | 9.6:1 on the ground, 8.7:1 on a panel |
   | Footer | white/55 | **white/70** | 9.6:1 |
-  | Stale/unknown grey (`board.muted`, and the inline count colour) | `#64748B` | **`#94A3B8`** | 7.5:1 |
+  | Stale/unknown grey (`board.muted`, and the inline count colour) | `#64748B` | **`#A1ADC0`** | 7.7:1 on a class panel, 8.5:1 on the ground (corrected in the final review: `#94A3B8` was 7.5:1 on the ground but 6.8:1 on the panel the count stands on) |
 
 - **On the red:** labels, count and totals are **full white** (8.3:1). white/90 would be only
   6.96:1. When the whole lot is full, the header and the footer stand on the red as well, so the
@@ -337,7 +337,7 @@ avoids a window where the backend serves a kind the running frontend does not kn
   - §4.2: M6's coalesced invalidation replaces "the invalidation list gains this key".
 - **Doc 06:**
   - §8.1: zone labels sit at their zone's outer end; the 32 px note gets the new measured sizes.
-  - §8.2, the contrast row: FULL `#991B1B`, secondary text white/70, muted `#94A3B8`, full white on
+  - §8.2, the contrast row: FULL `#991B1B`, secondary text white/70, muted `#A1ADC0`, full white on
     red.
   - §8.2, the bilingual row: gate captions are Vietnamese over English, and the vehicle class is
     shown as a pictogram. §8.2 today names `#EF4444` while requiring 7:1; that contradiction goes.

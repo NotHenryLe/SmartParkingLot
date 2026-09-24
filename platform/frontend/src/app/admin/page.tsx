@@ -67,12 +67,12 @@ export default function OverviewPage() {
   const [ticker, setTicker] = useState<LiveEvent[]>([]);
   const user = tokens.user();
 
-  const liveRefetch = useMemo(
-    () =>
-      coalesce(() => {
-        for (const key of LIVE_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey: [key] });
-      }, LIVE_REFETCH_MS),
-    [queryClient],
+  // Held in state, not a memo: React may discard a memo, and this object holds a timer.
+  // queryClient is stable for the page's life, so the one instance serves it throughout.
+  const [liveRefetch] = useState(() =>
+    coalesce(() => {
+      for (const key of LIVE_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey: [key] });
+    }, LIVE_REFETCH_MS),
   );
   useEffect(() => () => liveRefetch.cancel(), [liveRefetch]);
 

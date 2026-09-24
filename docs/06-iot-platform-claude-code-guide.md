@@ -424,8 +424,8 @@ beside its two label lines and its total, so the plan keeps as much height as po
 
 ```
 ┌──────────────────────────────────┐
-│ BÃI ĐỖ XE THÔNG MINH · SMART     │  ← header 8%
-│ PARKING                08:14:22  │
+│ BÃI ĐỖ XE THÔNG MINH   08:14:22  │  ← header 8%
+│ · SMART PARKING                  │
 ├──────────────────────────────────┤
 │ ██ ██  XE MÁY · CÒN TRỐNG        │
 │ ██ ██  MOTORBIKES · AVAILABLE    │
@@ -458,7 +458,7 @@ beside its two label lines and its total, so the plan keeps as much height as po
 | Rule | Implementation |
 |---|---|
 | Readable from 15 m | Each vehicle class's free count ≥ 320 px (its font size) at both kiosk resolutions (FR-9.2, amended 2026-09-17); nothing below 32 px anywhere on the page |
-| Contrast ≥ 7:1 | Near-black background `#0A0E14`; free count `#22C55E` (8.5:1); FULL state white on `#991B1B` (8.3:1), with all text on the red full white; secondary text 70% white (9.6:1); stale and unknown grey `#94A3B8` (7.5:1). Amended 2026-09-19 (plan 2c-2): `#EF4444` gave only 3.8:1 |
+| Contrast ≥ 7:1 | Near-black background `#0A0E14`; free count `#22C55E` (8.5:1); FULL state white on `#991B1B` (8.3:1), with all text on the red full white; secondary text 70% white (9.6:1); stale and unknown grey `#A1ADC0` (7.7:1 on a class panel, 8.5:1 on the ground). Amended 2026-09-19 (plan 2c-2): `#EF4444` gave only 3.8:1, and `#94A3B8` only 6.8:1 on a panel |
 | Bilingual | Vietnamese primary, English secondary, on one line each: a counter reads `XE MÁY · CÒN TRỐNG` over `MOTORBIKES · AVAILABLE`. The plan's gate captions follow the same rule (`Vào` over `In`, `Ra` over `Out`), and the vehicle class is a pictogram rather than words (plan 2c-2) |
 | FULL state | **Per class:** when a class has no free bay and no unknown one, on fresh data, its counter turns red and reads `HẾT CHỖ` / `FULL`. **Whole lot:** when every class is full, the whole viewport turns red — unmissable from the approach road. Unknown bays or stale data never show FULL. |
 | Freshness | `updated N s ago` always visible. At > 30 s, the number desaturates to grey and a `ĐANG CẬP NHẬT / UPDATING` chip appears. **Never show a confident number over stale data.** |
