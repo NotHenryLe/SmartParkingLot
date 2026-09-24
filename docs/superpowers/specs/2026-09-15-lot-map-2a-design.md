@@ -223,14 +223,16 @@ computed from features, bays and gates.
 
 - `LotPlan` replaces the inline `LotMap`, which draws from camera-image `polygon`
   and cannot place seven cameras' bays on one plan (parent spec §7).
-- Data comes from `/api/v1/lot-map` under query key `["lot-map"]`. The admin
-  WebSocket's existing invalidation list gains this key, next to the existing 15 s
-  refetch.
+- Data comes from `/api/v1/lot-map` under query key `["lot-map"]`, next to the existing
+  15 s refetch. Sensor, node and gate events invalidate it, with `["slots"]`, `["nodes"]`
+  and `["gates"]`, at most once a second, and a superseded fetch is aborted (amended by
+  spec 2026-09-19 §5.2).
 - These stay as they are:
   - the Camera / Ultrasonic / Both toggle and `shownState`
   - the amber outline for `disagree` in Both
   - the chips for bays without a polygon
-  - `SlotSheet`, which gains the bay's class and its per-source states
+  - `SlotSheet`, which gains the bay's class and its per-source states. It is 896 px wide with
+    two columns since spec 2026-09-19 §5.1.
 - The KPI row gains per-class free counts.
 - The Zones page (camera calibration in image coordinates) is untouched.
 

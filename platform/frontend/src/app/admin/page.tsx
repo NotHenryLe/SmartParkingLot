@@ -11,9 +11,10 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { api, can, qs, tokens } from "@/lib/api";
+import { coalesce } from "@/lib/coalesce";
 import { useAdminEvents, useAvailability } from "@/lib/live";
 import { ageSeconds, fmtAge, fmtDateTime, fmtDong, fmtTime, labelise } from "@/lib/format";
 import {
@@ -49,6 +50,15 @@ function shownState(slot: Slot, view: SourceView): SlotState {
   return slot.state;
 }
 
+/**
+ * Sensor, node and gate events arrive over a hundred times a minute, and each
+ * would refetch the whole lot map. They are coalesced into one refetch a second
+ * (spec 2026-09-19 section 5.2, 2a follow-up M6).
+ */
+const LIVE_EVENT_TYPES = new Set(["slot_state", "node_health", "gate_status"]);
+const LIVE_QUERY_KEYS = ["slots", "lot-map", "nodes", "gates"] as const;
+const LIVE_REFETCH_MS = 1000;
+
 export default function OverviewPage() {
   const queryClient = useQueryClient();
   const { data: availability } = useAvailability();
@@ -57,14 +67,18 @@ export default function OverviewPage() {
   const [ticker, setTicker] = useState<LiveEvent[]>([]);
   const user = tokens.user();
 
+  const liveRefetch = useMemo(
+    () =>
+      coalesce(() => {
+        for (const key of LIVE_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey: [key] });
+      }, LIVE_REFETCH_MS),
+    [queryClient],
+  );
+  useEffect(() => () => liveRefetch.cancel(), [liveRefetch]);
+
   const onEvent = useCallback(
     (event: LiveEvent) => {
-      if (["slot_state", "node_health", "gate_status"].includes(event.type)) {
-        void queryClient.invalidateQueries({ queryKey: ["slots"] });
-        void queryClient.invalidateQueries({ queryKey: ["lot-map"] });
-        void queryClient.invalidateQueries({ queryKey: ["nodes"] });
-        void queryClient.invalidateQueries({ queryKey: ["gates"] });
-      }
+      if (LIVE_EVENT_TYPES.has(event.type)) liveRefetch.trigger();
       if (event.type.startsWith("session_") || event.type === "gate_reject") {
         void queryClient.invalidateQueries({ queryKey: ["summary"] });
         setTicker((current) => [event, ...current].slice(0, 20));
@@ -74,23 +88,23 @@ export default function OverviewPage() {
         setTicker((current) => [event, ...current].slice(0, 20));
       }
     },
-    [queryClient],
+    [queryClient, liveRefetch],
   );
   const connection = useAdminEvents(onEvent);
 
   const lotMap = useQuery({
     queryKey: ["lot-map"],
-    queryFn: () => api.get<LotMap>("/api/v1/lot-map"),
+    queryFn: ({ signal }) => api.get<LotMap>("/api/v1/lot-map", signal),
     refetchInterval: 15_000,
   });
   const nodes = useQuery({
     queryKey: ["nodes"],
-    queryFn: () => api.get<Node[]>("/api/v1/nodes"),
+    queryFn: ({ signal }) => api.get<Node[]>("/api/v1/nodes", signal),
     refetchInterval: 20_000,
   });
   const gates = useQuery({
     queryKey: ["gates"],
-    queryFn: () => api.get<GateStatus[]>("/api/v1/gates"),
+    queryFn: ({ signal }) => api.get<GateStatus[]>("/api/v1/gates", signal),
     refetchInterval: 20_000,
   });
   const alerts = useQuery({
@@ -459,50 +473,60 @@ function SlotSheet({ slot, onClose }: { slot: Slot | null; onClose: () => void }
     enabled: Boolean(slot),
   });
 
+  // Spec 2026-09-19 section 5.1: 896 px. At md and wider, the sensors stand in
+  // a 320 px column and the events fill the other column's height, scrolling on
+  // their own; below md, one column, as before.
   return (
-    <Sheet open={Boolean(slot)} onClose={onClose} title={`Slot ${slot?.code ?? ""}`}>
+    <Sheet
+      open={Boolean(slot)}
+      onClose={onClose}
+      title={`Slot ${slot?.code ?? ""}`}
+      width="max-w-4xl"
+    >
       {slot && (
-        <div className="space-y-4">
-          <p className="text-xs text-slate-500">
-            Vehicle class: <strong className="capitalize">{slot.accepts}</strong>
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-              <p className="text-xs uppercase text-slate-500">Camera</p>
-              <p className="flex items-center gap-2 text-lg font-semibold">
-                <StateDot state={slot.camera_state ?? "unknown"} />
-                {slot.camera_state ?? "unknown"}
-              </p>
-              <p className="text-xs text-slate-500">
-                fill_ratio {slot.fill_ratio?.toFixed(3) ?? "—"}
-              </p>
+        <div className="grid gap-4 md:h-[calc(100dvh_-_6rem)] md:grid-cols-[320px_minmax(0,1fr)]">
+          <div className="space-y-4">
+            <p className="text-xs text-slate-500">
+              Vehicle class: <strong className="capitalize">{slot.accepts}</strong>
+            </p>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-1">
+              <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                <p className="text-xs uppercase text-slate-500">Camera</p>
+                <p className="flex items-center gap-2 text-lg font-semibold">
+                  <StateDot state={slot.camera_state ?? "unknown"} />
+                  {slot.camera_state ?? "unknown"}
+                </p>
+                <p className="text-xs text-slate-500">
+                  fill_ratio {slot.fill_ratio?.toFixed(3) ?? "—"}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                <p className="text-xs uppercase text-slate-500">Ultrasonic</p>
+                <p className="flex items-center gap-2 text-lg font-semibold">
+                  <StateDot state={slot.ultrasonic_state ?? "unknown"} />
+                  {slot.ultrasonic_state ?? "unknown"}
+                </p>
+                <p className="text-xs text-slate-500">
+                  distance {slot.distance_mm ?? "—"} mm
+                </p>
+              </div>
             </div>
-            <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-              <p className="text-xs uppercase text-slate-500">Ultrasonic</p>
-              <p className="flex items-center gap-2 text-lg font-semibold">
-                <StateDot state={slot.ultrasonic_state ?? "unknown"} />
-                {slot.ultrasonic_state ?? "unknown"}
-              </p>
-              <p className="text-xs text-slate-500">
-                distance {slot.distance_mm ?? "—"} mm
-              </p>
-            </div>
+
+            <p className="text-xs text-slate-500">
+              Displayed state comes from <strong>{slot.primary_source}</strong> (primary);{" "}
+              currently sourced from <strong>{slot.source ?? "none"}</strong>.
+              {slot.disagree && (
+                <span className="ml-1 text-amber-600">The two sources disagree right now.</span>
+              )}
+            </p>
           </div>
 
-          <p className="text-xs text-slate-500">
-            Displayed state comes from <strong>{slot.primary_source}</strong> (primary);{" "}
-            currently sourced from <strong>{slot.source ?? "none"}</strong>.
-            {slot.disagree && (
-              <span className="ml-1 text-amber-600">The two sources disagree right now.</span>
-            )}
-          </p>
-
-          <div>
+          <div className="flex min-h-0 flex-col">
             <h3 className="mb-2 text-sm font-semibold">Recent events, both sources</h3>
             {history.isLoading ? (
               <Spinner />
             ) : (
-              <ul className="max-h-96 space-y-1 overflow-y-auto text-xs">
+              <ul className="max-h-96 space-y-1 overflow-y-auto text-xs md:max-h-none md:min-h-0 md:flex-1">
                 {(history.data ?? []).map((point, index) => (
                   <li
                     key={index}
