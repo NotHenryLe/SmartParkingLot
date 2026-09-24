@@ -43,47 +43,21 @@ applies from its next restart.
   than the offline window never brings a node online. **Why it waits:** it needs
   a decision on the window, and on how far a real node's clock may drift before
   its heartbeats count as stale.
-- **M6. `/admin` refetches too eagerly.** Every sensor observation, keep-alives
-  included, invalidates `["lot-map"]`, `["nodes"]` and `["gates"]` in
-  `admin/page.tsx`'s `onEvent`, so each one causes a full `/api/v1/lot-map`
-  fetch. `api.get` passes no abort signal, so superseded requests are never
-  cancelled either. That is about 120 events a minute per admin tab. Coalesce
-  the refetch to about once a second, or update the query cache from the events
-  themselves. **Why it waits:** spec §4.2 mandates the pattern, it is fine at
-  demo scale, and it belongs with the `/admin` redesign in §3.
+- **M6. `/admin` refetches too eagerly** (resolved in plan 2c-2). Sensor, node and gate
+  events now invalidate the four queries at most once a second, and a superseded fetch
+  is aborted (spec 2026-09-19 §5.2).
 
 ## 3. The `/admin` lot-plan redesign
 
-On 2026-09-17, after checking `/admin` on the live stack, the user asked for
-these. It was not an acceptance blocker: "you can redesign these anytime, just
-keep them in mind."
+Resolved in plan 2c-2 (spec `docs/superpowers/specs/2026-09-19-lot-plan-redesign-2c2-design.md`):
+- the roads connect (P1)
+- a dashed centre line with direction arrows runs along a new `lane` feature
+- zone labels stand at their zone's outer end
+- gates read `Vào` / `In` or `Ra` / `Out` beside a class pictogram
+- the slot drawer is 896 px with two columns
 
-- **Roads should visibly connect (P1).** The shared exit road does not join the
-  central road: the corner x ∈ [42, 48], z ∈ [0, 6] is empty. The defect is in
-  parent spec §2.1 (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md`),
-  where the central road ends at x = 42 and the exit road starts at z = 6. 2a
-  copied it faithfully, and `test_fixed_circulation_matches_spec_section_2_1` in
-  `platform/backend/tests/test_lot_geometry.py` now locks it in. Fix it at the
-  source, in this order:
-  1. Amend §2.1, extending the central road to x = 48.
-  2. Update `FEATURES` in `platform/backend/scripts/lot_geometry.py`.
-  3. Update that test.
-  4. Re-seed.
-
-  Plan 3 then generates Unity's `LotLayout` from the corrected geometry.
-- **Dashed road markings.** Draw lane lines on the roads.
-- **Zone labels off the roads.** M1–M3, C1 and C2 are labelled on the central
-  road. Since the final fix wave, the board's two-line finger labels stand on it
-  too.
-- **A larger slot detail drawer** on `/admin`.
-- **Fold in the deferred Task 5 minors:**
-  - Accessibility: clickable bays sit inside an `svg` with `role="img"`, with no
-    `role="button"` or keyboard handler. This regressed from the old `LotMap`,
-    which at least set `role="button"`.
-  - Theme: `/admin` never passes `theme`, so the plan draws its light palette on
-    a dark page. The app has no theme context to read.
-  - Gate key: gate markers are keyed by label, which breaks if two gates ever
-    share one.
+Of the Task 5 minors, keyboard access and the gate key are fixed. The theme item is closed as
+won't fix: `/admin` is light-only by design.
 
 ## 4. Deferred minors
 
@@ -142,8 +116,8 @@ The mock and heartbeat ingestion (Task 7):
 - **CI.** `.github/workflows/contract.yml` still installs aiomqtt without an upper
   bound. The fix wave pinned `<3` in `platform/backend/Dockerfile` and
   `pyproject.toml` only.
-- **Portrait header.** On the 1080×1920 board the header title wraps inside
-  "· SMART PARKING". This predates 2a.
+- **Portrait header** (resolved in plan 2c-2). "· SMART PARKING" no longer breaks inside
+  the phrase.
 - **Measuring the board.**
   - "320 px digits" (FR-9.2) is the count's font size, not its glyph height.
   - Each count's line height is 0.9, so a counter's `scrollHeight` exceeds its
