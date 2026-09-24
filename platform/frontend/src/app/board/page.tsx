@@ -247,7 +247,9 @@ export default function BoardPage() {
       {/* header - 8 % on the board, auto on a phone */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 px-4 py-2 md:h-[8%] md:min-h-[56px] md:flex-nowrap md:px-[3vw] md:py-0">
         <h1 className="text-[15px] font-bold leading-tight tracking-wide text-white md:text-[clamp(20px,2.4vmax,44px)]">
-          BÃI ĐỖ XE THÔNG MINH
+          {/* Each half keeps its phrase; the <wbr /> is the one place the title may wrap, so on a portrait board "· SMART PARKING" moves down whole. */}
+          <span className="whitespace-nowrap">BÃI ĐỖ XE THÔNG MINH</span>
+          <wbr />
           <span className={`ml-2 whitespace-nowrap font-normal ${lotFull ? "text-white" : "text-white/60"}`}>· SMART PARKING</span>
         </h1>
         <time className={`font-mono text-[15px] tabular-nums md:text-[clamp(20px,2.2vmax,40px)] ${lotFull ? "text-white" : "text-white/80"}`}>
