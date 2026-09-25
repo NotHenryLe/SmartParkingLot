@@ -11,7 +11,7 @@
  * at run time.
  */
 
-import type { Bounds, LotPlanGate, Point, VehicleClass } from "@/lib/types";
+import type { Bounds, LotFeature, LotPlanGate, Point, VehicleClass } from "@/lib/types";
 
 /** The margin around the drawing, in metres. */
 export const MARGIN_M = 1.5;
@@ -60,6 +60,19 @@ export function boxOf(points: Point[]): Box {
   const xs = points.map((point) => point[0]);
   const zs = points.map((point) => point[1]);
   return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+}
+
+/** The kinds the plan fills as areas. A lane is drawn as markings instead. */
+export type AreaKind = "plaza" | "road" | "aisle";
+export type AreaFeature = LotFeature & { kind: AreaKind };
+const AREA_KINDS: readonly string[] = ["plaza", "road", "aisle"];
+
+/**
+ * A feature the plan fills (spec 2026-09-19 section 3.1). Any other kind - the
+ * lane, or one a newer backend adds - is skipped, not drawn black.
+ */
+export function isArea(feature: LotFeature): feature is AreaFeature {
+  return AREA_KINDS.includes(feature.kind);
 }
 
 export type Side = "above" | "below";

@@ -55,3 +55,18 @@ test("cancel drops a pending flush, and the coalescer still works after it", (t)
   t.mock.timers.tick(1000);
   assert.equal(flushed, 1);
 });
+
+test("cancel with nothing pending does nothing, and the coalescer still works", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let flushed = 0;
+  const refetch = coalesce(() => {
+    flushed += 1;
+  }, 1000);
+  refetch.cancel();
+  refetch.cancel();
+  t.mock.timers.tick(5000);
+  assert.equal(flushed, 0);
+  refetch.trigger();
+  t.mock.timers.tick(1000);
+  assert.equal(flushed, 1);
+});

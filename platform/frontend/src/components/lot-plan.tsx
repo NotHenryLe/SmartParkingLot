@@ -26,7 +26,7 @@
 
 import { type FocusEvent, type KeyboardEvent, useId, useMemo, useState } from "react";
 
-import type { LotFeature, LotGeometry, Point, SlotState, VehicleClass } from "@/lib/types";
+import type { LotGeometry, Point, SlotState, VehicleClass } from "@/lib/types";
 
 import {
   ARROW_SIZE_M,
@@ -44,6 +44,7 @@ import {
   extraTop,
   gateCaption,
   gateLabelBaselines,
+  isArea,
   labelBottom,
   labelTop,
   laneChevrons,
@@ -65,15 +66,6 @@ const DISAGREE_COLOUR = "#F59E0B";
 const FOCUS_COLOUR = "#0EA5E9";
 /** Plazas and roads are outlined in their own fill, so shared edges show no seam. */
 const SEAM_M = 0.06;
-
-type AreaKind = "plaza" | "road" | "aisle";
-type AreaFeature = LotFeature & { kind: AreaKind };
-const AREA_KINDS: readonly string[] = ["plaza", "road", "aisle"];
-
-/** A feature the component can fill. Any other kind is skipped, not drawn black. */
-function isArea(feature: LotFeature): feature is AreaFeature {
-  return AREA_KINDS.includes(feature.kind);
-}
 
 const PALETTE = {
   light: {

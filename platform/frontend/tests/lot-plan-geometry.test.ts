@@ -22,6 +22,7 @@ import {
   extraTop,
   gateCaption,
   gateLabelBaselines,
+  isArea,
   labelBottom,
   labelTop,
   laneChevrons,
@@ -30,7 +31,7 @@ import {
   zoneLabelSide,
   type Box,
 } from "../src/components/lot-plan-geometry.ts";
-import type { Bounds, Point } from "../src/lib/types.ts";
+import type { Bounds, LotFeature, Point } from "../src/lib/types.ts";
 
 function near(actual: number, expected: number, tolerance = 1e-9): void {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} is not ${expected}`);
@@ -180,4 +181,29 @@ test("a chevron's tip points the way the traffic goes", () => {
   assert.ok(tip[0] > wingA[0] && tip[0] > wingB[0]);
   near(wingA[0], wingB[0]);
   near(wingA[1] - 3, 3 - wingB[1]);
+});
+
+test("boxOf spans every point, and one point is a box of no size", () => {
+  assert.deepEqual(boxOf([[1, 2], [-3, 5], [4, -1]]), { minX: -3, maxX: 4, minZ: -1, maxZ: 5 });
+  assert.deepEqual(boxOf([[7, 8]]), { minX: 7, maxX: 7, minZ: 8, maxZ: 8 });
+});
+
+test("a 6 m segment, just its two corner clearances, gets one arrow per lane at its middle", () => {
+  // Spec 2026-09-19 section 3.2: no arrow within 3 m of a corner, 1.5 m either side of the line.
+  const chevrons = laneChevrons([[0, 0], [6, 0]]);
+  assert.equal(chevrons.length, 2);
+  for (const chevron of chevrons) {
+    near(chevron.x, 3);
+    near(Math.abs(chevron.z), 1.5);
+    assert.deepEqual([chevron.dx, chevron.dz], [1, 0]);
+  }
+  assert.notEqual(chevrons[0].z, chevrons[1].z);
+});
+
+test("only plazas, roads and aisles are filled; a lane or an unknown kind is skipped", () => {
+  const feature = (kind: string) => ({ kind, label: null, polygon: [] }) as unknown as LotFeature;
+  assert.deepEqual(
+    ["plaza", "road", "aisle", "lane", "fountain"].map((kind) => isArea(feature(kind))),
+    [true, true, true, false, false],
+  );
 });
