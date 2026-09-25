@@ -34,8 +34,13 @@ SKIP_REASON = "no test database: run platform/check.py --only db"
 if ADMIN_URL:
     _media = Path(tempfile.mkdtemp(prefix="spl-pytest-media-"))
     _variables = database_env(TEST_DATABASE, _media)
-    recreate_database(TEST_DATABASE)
-    migrate(subprocess_env(_variables))
+    try:
+        recreate_database(TEST_DATABASE)
+        migrate(subprocess_env(_variables))
+    except Exception:
+        shutil.rmtree(_media, ignore_errors=True)
+        drop_database(TEST_DATABASE)
+        raise
     os.environ.update(_variables)
 
 
