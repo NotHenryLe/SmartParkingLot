@@ -69,3 +69,18 @@ def test_board_display_keeps_its_mqtt_shape():
     assert isinstance(display, BoardDisplay)
     for zone in display.model_dump()["zones"]:
         assert set(zone) == set(BoardZone.model_fields)
+
+
+def test_an_empty_lot_counts_nothing():
+    payload = summarise([], NOW)
+    counts = {key: payload[key] for key in ("total", "free", "occupied", "unknown")}
+    assert counts == {"total": 0, "free": 0, "occupied": 0, "unknown": 0}
+    assert (payload["zones"], payload["classes"], payload["slots"]) == ([], [], [])
+    assert (payload["updated_at"], payload["stale"]) == (NOW.isoformat(), False)
+
+
+def test_a_class_with_no_bays_is_absent_rather_than_zero():
+    """session_rules.free_for_class then falls back to the lot-wide count for
+    it: a known behaviour, listed in the 2b follow-ups."""
+    payload = summarise([slot_row("M1-01", M1, "free")], NOW)
+    assert [entry["vehicle_class"] for entry in payload["classes"]] == ["motorbike"]

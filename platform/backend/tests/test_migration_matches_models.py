@@ -497,16 +497,54 @@ def test_downgrade_never_calls_op_drop_methods_directly():
 # ---------------------------------------------------------------------------
 
 
+def _is_live_model_module(name: str) -> bool:
+    """sqlmodel or app.models, or anything under either."""
+    return any(name == root or name.startswith(f"{root}.") for root in ("sqlmodel", "app.models"))
+
+
+def _live_model_dependencies(source: str) -> list[str]:
+    """What in a migration's source ties it to the live models: an import of
+    app.models or sqlmodel in any form, or a create_all() call. `from X import
+    Y` counts as both X and X.Y, which is how `from app import models` is caught.
+    The first version of this guard missed `from app.models.core import ...`,
+    `import app.models` and sqlmodel (plan 2a follow-ups)."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found += [alias.name for alias in node.names if _is_live_model_module(alias.name)]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            dotted = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
+            found += [name for name in dotted if _is_live_model_module(name)]
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if node.func.attr == "create_all":
+                found.append("create_all()")
+    return found
+
+
 def test_migration_0001_does_not_depend_on_the_live_models():
-    tree = ast.parse(MIGRATION_0001_PATH.read_text(encoding="utf-8"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
-            assert node.module != "app.models", "0001 must not import app.models"
-            assert not (node.module == "app" and any(a.name == "models" for a in node.names)), (
-                "0001 must not import app.models - its schema is frozen DDL"
-            )
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            assert node.func.attr != "create_all", "0001 must not call create_all()"
+    assert _live_model_dependencies(MIGRATION_0001_PATH.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from app.models import Zone",
+        "from app import models",
+        "from app.models.core import Zone",
+        "import app.models",
+        "import app.models.core as core",
+        "from sqlmodel import SQLModel",
+        "import sqlmodel",
+        "SQLModel.metadata.create_all(connection)",
+    ],
+)
+def test_the_frozen_migration_guard_catches_every_form(source):
+    assert _live_model_dependencies(source), source
+
+
+def test_the_frozen_migration_guard_allows_what_0001_uses():
+    source = "import sqlalchemy as sa\nfrom alembic import op\nfrom pathlib import Path\n"
+    assert _live_model_dependencies(source) == []
 
 
 def test_frozen_0001_creates_exactly_the_0001_era_tables():
@@ -529,6 +567,30 @@ def test_frozen_0001_sql_splits_into_statements():
     assert sum(s.startswith("CREATE TABLE") for s in statements) == len(TABLES_0001)
     assert set(module._tables(sql)) == TABLES_0001
     assert "%" not in sql, "exec_driver_sql would treat % as a placeholder"
+
+
+def test_frozen_0001_refuses_a_dollar_quoted_body():
+    module = _load_migration_0001()
+    with pytest.raises(ValueError, match="dollar-quoted"):
+        module._statements("CREATE FUNCTION f() RETURNS int AS $$ SELECT 1; $$ LANGUAGE sql;\n")
+
+
+def test_frozen_0001_refuses_sql_that_stops_inside_a_statement():
+    module = _load_migration_0001()
+    with pytest.raises(ValueError, match="middle of a statement"):
+        module._statements("CREATE TABLE public.t (\n    id integer\n);\nCREATE TABLE public.u (\n")
+
+
+def test_frozen_0001_skips_comments_and_blank_lines():
+    module = _load_migration_0001()
+    sql = (
+        "-- a comment\n\nCREATE TABLE public.t (\n    id integer\n);\n"
+        "  -- an indented comment\nALTER TABLE public.t OWNER TO spl;\n"
+    )
+    assert module._statements(sql) == [
+        "CREATE TABLE public.t (\n    id integer\n);",
+        "ALTER TABLE public.t OWNER TO spl;",
+    ]
 
 
 def _all_created_columns() -> dict[str, set[str]]:

@@ -8,10 +8,11 @@ from datetime import UTC, date, datetime, time, timedelta, timezone
 
 import pytest
 from sp_schemas import FeeMode, NightBasis, VehicleClass
+from sp_schemas.api import FeePolicyIn
 
 from app.models import FeePolicy
 from app.models.base import LOT_TZ
-from app.services.fee import compute_fee, overnight_fee_error, same_day_max_fee
+from app.services.fee import compute_fee, overnight_fee_error, policy_row, same_day_max_fee
 
 DAY = date(2026, 9, 10)
 
@@ -259,3 +260,17 @@ def test_an_overnight_fee_at_or_below_the_same_day_maximum_is_refused(moto):
 
 def test_a_policy_without_an_overnight_fee_is_not_checked(car):
     assert overnight_fee_error(car) is None
+
+
+def test_a_block_policy_is_stored_with_a_flat_fee_of_zero():
+    """flat_fee is NOT NULL, and a block policy has none (2b follow-up T1)."""
+    row = policy_row(FeePolicyIn(name="Hourly", mode=FeeMode.BLOCK))
+    assert (row.mode, row.flat_fee, row.first_block_fee) == (FeeMode.BLOCK, 0, 10_000)
+
+
+def test_a_flat_policy_keeps_its_fee_and_class():
+    body = FeePolicyIn(
+        name="Motorbike", vehicle_class=VehicleClass.MOTORBIKE, mode=FeeMode.FLAT, flat_fee=2_000
+    )
+    row = policy_row(body)
+    assert (row.flat_fee, row.vehicle_class, row.id) == (2_000, VehicleClass.MOTORBIKE, None)

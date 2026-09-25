@@ -244,3 +244,11 @@ def test_index_three_tolerance_never_crosses_length():
     """A length-8 read and a length-9 read are never the same plate, no
     matter what OCR confusion might be found at index 3."""
     assert plates_match("51K12345", "51KI23456") is False
+
+
+def test_the_index_3_tolerance_is_for_lengths_8_and_9_only():
+    """At length 9 a B read as 8 at index 3 is one misread. No plate has 10
+    characters, so the same difference there is two different strings
+    (foundation follow-up: no test failed when the length guard was removed)."""
+    assert plates_match("51AB12345", "51A812345") is True
+    assert plates_match("51AB123456", "51A8123456") is False

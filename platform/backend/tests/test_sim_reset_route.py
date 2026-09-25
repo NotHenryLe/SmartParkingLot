@@ -137,3 +137,36 @@ def test_a_short_token_stops_the_backend():
 
 def test_a_long_token_is_kept():
     assert Settings(sim_control_token=TOKEN).sim_control_token == TOKEN
+
+
+def test_a_31_character_token_is_refused():
+    with pytest.raises(ValidationError, match="SIM_CONTROL_TOKEN"):
+        Settings(sim_control_token="t" * 31)
+
+
+def test_a_32_character_token_is_kept():
+    assert Settings(sim_control_token="t" * 32).sim_control_token == "t" * 32
+
+
+def test_each_reset_answers_with_its_own_counts_and_audit_row(monkeypatch, fake_db):
+    """A second call is answered like the first. The engine is stubbed here; that
+    a second retirement finds nothing is pinned by db_scenarios/sim_reset.py."""
+    monkeypatch.setattr(settings, "sim_control_token", TOKEN)
+    counts = iter([
+        session_engine.SimRetirement(closed=3, abandoned=1, failed=0),
+        session_engine.SimRetirement(closed=0, abandoned=0, failed=0),
+    ])
+
+    async def retire(session):
+        return next(counts)
+
+    monkeypatch.setattr(session_engine, "retire_sim_sessions", retire)
+    first = post({"Authorization": f"Bearer {TOKEN}"})
+    second = post({"Authorization": f"Bearer {TOKEN}"})
+    assert (first.status_code, second.status_code) == (200, 200), second.text
+    assert second.json() == {"closed": 0, "abandoned": 0, "failed": 0}
+    assert [row.detail for row in fake_db.added] == [
+        {"closed": 3, "abandoned": 1, "failed": 0},
+        {"closed": 0, "abandoned": 0, "failed": 0},
+    ]
+    assert fake_db.commits == 2

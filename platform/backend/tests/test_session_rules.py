@@ -141,6 +141,16 @@ def test_a_session_without_a_class_uses_only_the_default():
     assert choose_policy([moto], None) is None
 
 
+def test_the_lowest_id_wins_between_two_policies_of_one_class():
+    """Migration 0004 leaves one active policy per class; were there ever two,
+    the choice must not depend on the order the query returned them in."""
+    older, newer = _policy(4, MOTO), _policy(9, MOTO)
+    assert choose_policy([newer, older], MOTO) is older
+    assert choose_policy([older, newer], MOTO) is older
+    first_default, second_default = _policy(3, None), _policy(8, None)
+    assert choose_policy([second_default, first_default], CAR) is first_default
+
+
 def test_the_simulated_session_sweep_runs_before_the_card_sweep():
     """Section 3.5: a simulated card is released before sweep_cards_not_returned
     could block it, so the order inside the slow loop matters."""
