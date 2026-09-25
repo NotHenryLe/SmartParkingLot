@@ -121,7 +121,9 @@ def pytest_command(*args: str) -> list[object]:
 def gate_lint(scratch: Path) -> bool:
     """Ruff reads each package's own configuration."""
     return run(
-        [sys.executable, "-m", "ruff", "check", "--no-cache", BACKEND, SP_SCHEMAS, SIM], REPO
+        [sys.executable, "-m", "ruff", "check", "--no-cache", BACKEND, SP_SCHEMAS, SIM],
+        REPO,
+        python_env(BACKEND, SP_SCHEMAS),
     )
 
 
