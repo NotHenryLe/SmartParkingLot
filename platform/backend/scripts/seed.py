@@ -350,12 +350,27 @@ def active_policy_for(session: Session, vehicle_class: VehicleClass) -> FeePolic
 def seed_fleet(session: Session) -> None:
     """The registered demo fleet and its tags (spec 2026-09-17 section 7). The
     mock drives the same vehicles (scripts.demo_fleet). Idempotent: an existing
-    vehicle or card is updated in place."""
+    vehicle or card is updated in place.
+
+    A seed never overrides an operator's data (spec 2026-09-24 section 6.4,
+    decision D4). A fleet vehicle an operator has since bound to another
+    registered tag is left exactly as the operator left it - its tag, class and
+    owner - and its fleet tag stays unbound. Binding the fleet tag anyway would
+    break uq_cards_registered_vehicle and abort the whole re-run.
+    """
     now = datetime.now(UTC)
+    bound = 0
     for member in demo_fleet.FLEET:
         vehicle = session.execute(
             select(Vehicle).where(Vehicle.plate_norm == member.plate_norm)
         ).scalars().first()
+        operator_tag = _operator_bound_tag(session, vehicle, member.tag_uid)
+        if operator_tag is not None:
+            print(
+                f"fleet: {format_plate(member.plate_norm)} keeps its operator-bound tag "
+                f"{operator_tag}; fleet tag {member.tag_uid} not bound"
+            )
+            continue
         if vehicle is None:
             vehicle = Vehicle(
                 plate_norm=member.plate_norm, first_seen=now, last_seen=now, visit_count=0
@@ -376,8 +391,22 @@ def seed_fleet(session: Session) -> None:
         card.label = f"Tag · {member.owner_name}"
         card.kind = CardKind.REGISTERED
         card.vehicle_id = vehicle.id
+        bound += 1
     session.flush()
-    print(f"fleet: {len(demo_fleet.FLEET)} registered vehicles and tags")
+    print(f"fleet: {bound} registered vehicles and tags")
+
+
+def _operator_bound_tag(session: Session, vehicle: Vehicle | None, fleet_tag: str) -> str | None:
+    """The registered tag other than the fleet's own bound to `vehicle`, if any."""
+    if vehicle is None:
+        return None
+    return session.execute(
+        select(Card.uid).where(
+            Card.kind == CardKind.REGISTERED,
+            Card.vehicle_id == vehicle.id,
+            Card.uid != fleet_tag,
+        )
+    ).scalars().first()
 
 
 def ensure_topology(session: Session) -> list[Slot]:
