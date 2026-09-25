@@ -1,9 +1,12 @@
-# The contract gate - doc 06 section 3.
+# The project's checks, on GitHub - doc 06 section 3, plan 2c-1.
 #
-# "Without this gate the contract is a suggestion." The job regenerates the JSON
-# Schemas and the frontend's TypeScript types from the running backend and fails
-# if either differs from what is committed. A payload change then breaks the
+# "Without this gate the contract is a suggestion." A payload change breaks the
 # build, instead of breaking silently at 2 a.m.
+#
+# platform/check.py runs the same checks on a developer's machine: a gate added
+# to one is added to the other. The repository has no remote yet, so this
+# workflow has not run; it is kept in step with check.py so that it works as
+# soon as one exists.
 
 name: contract
 
@@ -56,14 +59,19 @@ jobs:
           python-version: "3.12"
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: platform/frontend/package-lock.json
 
+      # From the backend's own dependency list, so its pins (aiomqtt<3,
+      # bcrypt<4.1) live in pyproject.toml alone.
       - name: Install backend and contract
-        run: |
-          pip install ./platform/shared/sp_schemas
-          pip install fastapi 'uvicorn[standard]' sqlmodel sqlalchemy asyncpg \
-            'psycopg[binary]' alembic 'pydantic>=2.9,<3' pydantic-settings aiomqtt \
-            redis pyjwt 'passlib[bcrypt]' 'bcrypt<4.1' python-multipart httpx pillow
+        run: pip install ./platform/shared/sp_schemas ./platform/backend
+
+      # The lockfile's openapi-typescript, not whatever version npx would fetch.
+      - name: Install the frontend's packages
+        working-directory: platform/frontend
+        run: npm ci --no-audit --no-fund
 
       - name: Emit openapi.json
         working-directory: platform/backend
@@ -83,7 +91,7 @@ jobs:
 
       - name: Regenerate TypeScript types
         working-directory: platform/frontend
-        run: npx --yes openapi-typescript ../backend/openapi.json -o src/types/api.d.ts
+        run: node_modules/.bin/openapi-typescript ../backend/openapi.json -o src/types/api.d.ts
 
       - name: Fail on drift
         run: |
@@ -92,6 +100,22 @@ jobs:
             echo "Regenerate it from the backend's /openapi.json and commit the result."
             exit 1
           fi
+
+  lint:
+    name: Ruff on the backend, the contract package and the simulator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The backend's dev extras pin ruff, so the pin lives in one place.
+      - name: Install
+        run: pip install ./platform/shared/sp_schemas "./platform/backend[dev]"
+
+      - name: Ruff
+        run: ruff check platform/backend platform/shared/sp_schemas platform/sim
 
   tests:
     name: Contract and unit tests
@@ -103,18 +127,78 @@ jobs:
           python-version: "3.12"
 
       - name: Install
-        run: |
-          pip install ./platform/shared/sp_schemas
-          pip install pytest 'sqlmodel' 'sqlalchemy' 'pydantic>=2.9,<3' pydantic-settings \
-            fastapi 'passlib[bcrypt]' 'bcrypt<4.1' pyjwt redis aiomqtt httpx pillow \
-            'psycopg[binary]' asyncpg alembic pyyaml
+        run: pip install ./platform/shared/sp_schemas "./platform/backend[dev]"
 
       - name: sp_schemas tests
         run: pytest platform/shared/sp_schemas/tests -q
 
+      # The db-marked tests skip themselves here; the db job runs them.
       - name: Backend unit tests
         working-directory: platform/backend
         env:
           JWT_SECRET: ci-only-secret-value-at-least-32-characters-long
           POSTGRES_PASSWORD: ci
         run: pytest tests -q
+
+  frontend:
+    name: TypeScript, node tests and the production build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform/frontend
+    steps:
+      - uses: actions/checkout@v4
+      # Node 24 strips TypeScript types for node --test without a flag. The
+      # frontend's Docker image stays on Node 22: it only builds.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: platform/frontend/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: TypeScript
+        run: node_modules/.bin/tsc --noEmit --incremental false
+
+      - name: Node tests
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.ts"
+
+      - name: Production build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: node_modules/.bin/next build
+
+  db:
+    name: Database scenarios and tests
+    runs-on: ubuntu-latest
+    services:
+      # The live database's image. A throwaway: nothing else uses it.
+      postgres:
+        image: timescale/timescaledb:latest-pg16
+        env:
+          POSTGRES_PASSWORD: ci-throwaway-database
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install ./platform/shared/sp_schemas "./platform/backend[dev]"
+
+      - name: Database tests
+        working-directory: platform/backend
+        env:
+          JWT_SECRET: ci-only-secret-value-at-least-32-characters-long
+          SPL_TEST_PG_ADMIN_URL: postgresql://postgres:ci-throwaway-database@localhost:5432/postgres
+        run: pytest tests -q -m db
