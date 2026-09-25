@@ -111,10 +111,46 @@ sensor against reality is a self-join.
 
 ## Tests
 
+One command runs every check the project has (plan 2c-1). From `platform/`:
+
 ```bash
-pytest shared/sp_schemas/tests -q          # contract + plate normalisation
-docker compose exec backend python -m pytest tests -q
+.venv/Scripts/python.exe check.py        # .venv/bin/python on Linux and macOS
 ```
+
+It runs seven gates in order, each in its own subprocess, and ends with a table of their results.
+Every gate runs even after one fails, and the exit code is 0 only when every gate that ran passed.
+Nothing is written into the working tree except `next build`'s git-ignored output.
+
+| Gate | What it runs |
+|---|---|
+| `lint` | `ruff check` on `backend/`, `shared/sp_schemas/` and `sim/`, each under its own config |
+| `schemas-tests` | the contract package's tests |
+| `backend-tests` | the backend's tests; the `db` tests skip themselves here |
+| `contract` | the JSON Schemas, the Unity DTOs, the broker ACL and `frontend/src/types/api.d.ts`, each regenerated into a temporary folder and compared with what is committed |
+| `frontend` | `tsc --noEmit`, then the node tests in `frontend/tests/` |
+| `build` | `next build` |
+| `db` | the `db` tests, against a throwaway TimescaleDB container |
+
+- `--fast` skips `build` and `db`.
+- `--only db` runs just the named gates; list several with commas.
+- `--keep-db` leaves the `db` gate's container running, and prints how to connect to it and
+  remove it.
+
+Before the first run:
+- the host venv, with the backend's dev extras:
+  `python -m pip install -e shared/sp_schemas -e "backend[dev]"`
+- the frontend's packages: `npm ci` in `frontend/`
+- Docker, for the `db` gate only
+
+**The `db` marker.** A test that needs PostgreSQL is marked `db`. It runs only when
+`SPL_TEST_PG_ADMIN_URL` names a throwaway server, so a plain `pytest` skips it. The `db` gate
+starts one in a container named `spl-check-db-…`, bound to `127.0.0.1` on a port Docker picks, and
+removes it afterwards; it never touches the compose stack. Each script in
+`backend/tests/db_scenarios/` runs under `tests/test_db_scenarios.py` against its own fresh
+database, and in-process tests use the `fresh_db` fixture.
+
+`.github/workflows/contract.yml` runs the same checks on GitHub; a gate added to one is added to
+the other. The repository has no remote yet, so the workflow has not run.
 
 The tests that matter, per the build guide: fee calculation (pure function),
 plate normalisation and the positional confusion corrector, the two-source

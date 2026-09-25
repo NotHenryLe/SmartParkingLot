@@ -69,15 +69,22 @@ Migrations and their tests (Task 1):
   - an import-order nit and a long line in brief-verbatim text
   - `_load_migration_0001` duplicates `_load_migration_0002`
   - `MIGRATIONS_DIR` recomputes `MIGRATION_0002_PATH`'s directory
+  - **Partly resolved in plan 2c-1:** ruff runs in the workflow and in
+    `platform/check.py`, and the long lines and import order are fixed. The
+    two loader items remain.
 
   CI runs pytest only.
 - `test_migration_0001_does_not_depend_on_the_live_models` misses several import
   forms: `from app.models.core import …`, `ast.Import`, and sqlmodel imports. The
   `create_all` check still catches what matters.
+  **Resolved in plan 2c-1:** the guard catches every form, and a test feeds
+  it each one.
 - `test_frozen_0001_sql_splits_into_statements` is partly tautological: it
   checks `endswith(";")`, does not enforce the allowed statement prefixes, and
   leaves `_statements()`'s two `ValueError` branches untested. The schema
   fingerprint proof covers the SQL itself.
+  **Partly resolved in plan 2c-1:** `_statements()`'s two `ValueError` branches
+  and its comment handling are tested. The allowed-prefix rule remains.
 
 Geometry (Task 2):
 - `GateSpec.map_xy` rounds only x, and returns `BARRIER_Z` unrounded. That is
@@ -91,6 +98,7 @@ Availability (Task 3):
   `classes`. Two things cover this: the startup warm-up, and the board, which
   since the final fix wave reads "—" for a class with no counts.
 - `summarise()` has no test for a class with no rows, or for empty rows.
+  **Resolved in plan 2c-1.**
 
 Lot-map API (Task 4):
 - `lot_plan.load()` joins `SlotStateRow` even for the public plan, which discards
@@ -106,16 +114,21 @@ The mock and heartbeat ingestion (Task 7):
   only as a silent 5 s reconnect loop. Cheap to add.
 - No test covers the supervisor's cancelled or ended-without-error branches. The
   occupancy test passes with a single occupied bay and checks no dwell bounds.
+  **The supervisor branches are resolved in plan 2c-1;** the occupancy test's
+  bounds remain.
 - `ingestor._on_node_health` commits unconditionally, including an empty
   transaction for a replayed heartbeat.
 - Older ruff items in `app/services/health.py`: `datetime.timezone.utc` rather
   than `datetime.UTC`, and an unused loop variable in `sweep_offline`.
+  **Resolved in plan 2c-1.**
 
 ## 5. Noticed during the final fix wave
 
 - **CI.** `.github/workflows/contract.yml` still installs aiomqtt without an upper
   bound. The fix wave pinned `<3` in `platform/backend/Dockerfile` and
   `pyproject.toml` only.
+  **Resolved in plan 2c-1:** the workflow installs the backend from
+  `pyproject.toml`, its pins included.
 - **Portrait header** (resolved in plan 2c-2). "· SMART PARKING" no longer breaks inside
   the phrase.
 - **Measuring the board.**

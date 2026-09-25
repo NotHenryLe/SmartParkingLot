@@ -66,13 +66,18 @@ Since 2026-09-24, `spl.lot_features` holds one row with `kind = 'lane'`.
     (7b9dea2, b5dc171), and `#A1ADC0` (ac885fa).
 - **Move the unknown-kind skip into the pure module and test it.** It is the component behaviour
   most likely to break silently. Today `isArea` lives in `lot-plan.tsx`.
+  **Resolved in plan 2c-1:** `isArea` lives in `lot-plan-geometry.ts`, with a test.
 - **Test broadening for the layout helpers:**
   - a direct test for `boxOf`
   - `laneChevrons` on a segment exactly 6 m long (`usable === 0`)
+
+  **Resolved in plan 2c-1.**
 - **Coalescer test broadening:** a test for `cancel()` with nothing pending. `coalesce.ts` handles
   it already.
+  **Resolved in plan 2c-1.**
 - **CI:** when 2c-1 brings frontend tests into CI, run `platform/frontend/tests/*.test.ts` there. The
   command is `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.ts"`.
+  **Resolved in plan 2c-1:** the `frontend` gate and job run them.
 
 ### Accessibility
 - **The slot drawer has no focus management.** This predates 2c-2, in `Sheet`

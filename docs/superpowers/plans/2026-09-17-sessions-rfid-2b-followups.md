@@ -65,6 +65,10 @@ case a rollback is ever needed.
   closed by a second session while the loop is working must be neither counted
   as closed nor as failed. Not merge-blocking; every scenario plus the live
   acceptance passed at the branch head.
+  **Resolved in plan 2c-1,** except the two-session lock test, which comes with
+  2c-3's concurrency fixes: every scenario runs under
+  `tests/test_db_scenarios.py`, in `platform/check.py`'s `db` gate and in the
+  workflow's `db` job.
 - **`FeePolicyPatch`.** `PATCH /fee_policy` validates the partial body before
   merging (`platform/shared/sp_schemas/sp_schemas/api.py:668`, `:693`). `name` is
   required, and `_complete_for_its_mode` runs on the body alone, so
@@ -106,30 +110,43 @@ case a rollback is ever needed.
 - **T1:** a `policy_row` unit test — block-mode `flat_fee` coercion
   (`platform/backend/app/services/fee.py:40`) is covered only by the `fee_policies`
   DB scenario, not a pytest unit test.
+  **Resolved in plan 2c-1** (`tests/test_fee.py`).
 - **T2:** the engine scenario does not stub `bus.publish` (noisy "redis publish
   failed" warnings), and no test asserts the new `vehicle_class`/`card_kind`/
   `expected_plate` event fields (spec §3.4). Also the coverage gaps: class fill
   for an existing class-less vehicle, agreeing reported class, `choose_policy`
   tie-break, a confusable-plate tag match, and a sweep asserting no alert / the
   real card untouched.
+  **Resolved in plan 2c-1** (`tests/test_db_engine.py`; the tie-break in
+  `tests/test_session_rules.py`).
 - **T4:** a `sessions.csv` test (the new `vehicle_class` column is untested too),
   and a scenario that calls `patch_session` — today the sessions scenario never
   exercises its `session_out`-based return path.
+  **Resolved in plan 2c-1** (`tests/test_db_sessions_api.py`).
 - **T7:** a seed re-run without `--reset`, to prove `seed_fee_policies` and
   `seed_fleet` stay constraint-safe. The final review sharpened this: a re-run can
   abort on `uq_cards_registered_vehicle` if an operator has since bound another
   tag to a fleet vehicle (`platform/backend/scripts/seed.py:329-354`).
+  **Resolved in plan 2c-1:** the seed keeps an operator-bound tag and says so
+  (decision D4), and `tests/test_db_seed.py` re-runs it. Still open, for 2c-3:
+  a fleet tag that an operator has bound to *another* vehicle is re-bound to
+  its fleet vehicle by the seed.
 - **T8:** the journey test gaps — the exit-mismatch test asserts only that
   `exit_plate` is not `None`; there is no fleet normal-close test (the
   `_free_card` fleet branch); `command_loop`, `CLOSE`, queue-behind-hold, an empty
   guest pool, `perform` with a read plate, and a manual entry `OPEN` are all
   untested.
+  **Resolved in plan 2c-1** (`tests/test_mock_journeys.py`,
+  `tests/test_mock_topology.py`).
 - **The reset's tests.** No test pins `SIM_CONTROL_TOKEN`'s 32-character boundary
   (31 and 32 characters); no test calls the route twice (zeros and a second
   audit row).
+  **Resolved in plan 2c-1** (`tests/test_sim_reset_route.py`).
 - **Line length.** `tests/db_scenarios/sim_reset.py` and
   `tests/test_sim_reset_route.py` have lines over 100 columns (ruff E501); CI
   runs no ruff, and the neighbouring scenario files already exceed it.
+  **Resolved in plan 2c-1:** ruff runs in `platform/check.py` and in the
+  workflow, and the tree is clean.
 
 These are the same gap as the CI-job item in §2: none of this engine/API/mock
 wiring runs in CI today.

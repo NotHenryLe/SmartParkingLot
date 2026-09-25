@@ -78,8 +78,10 @@ retiring them.
 Tests:
 - `plates_match`: no test fails if the `len(ca) in (8, 9)` guard is removed. Add
   one: a length-10 pair that differs only at index 3 must not match.
+  **Resolved in plan 2c-1.**
 - `fee_quote`: no HTTP-level test asserts the 422 for naive timestamps. The repo
   has no TestClient harness at all.
+  **Resolved in plan 2c-1** (`tests/test_fee_quote_route.py`).
 - `test_adjacent_fingers_are_one_inter_finger_gap_apart` groups fingers by
   float-tuple keys. That is safe with today's literal origins; revisit it if the
   origins become computed.
@@ -126,6 +128,8 @@ Cosmetic:
   uses whatever version npm serves rather than the lockfile's 7.13.0. CI also
   never runs `tsc --noEmit`. Fix: run `npm ci` in `platform/frontend`, use the
   local binary, and add a `tsc --noEmit` step.
+  **Resolved in plan 2c-1:** the job runs `npm ci` and the lockfile's binary,
+  and the `frontend` job runs `tsc --noEmit`.
 - `create_zone` does not catch `IntegrityError`, unlike the slot, node, card and
   user routes, so a conflict returns an unhandled 500.
 - `evaluation.py` hardcodes `'Asia/Ho_Chi_Minh'` in SQL instead of using
