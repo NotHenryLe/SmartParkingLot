@@ -36,7 +36,9 @@ def schema_objects() -> tuple[int, int]:
         "SELECT count(*) FROM pg_indexes "
         "WHERE indexname IN ('uq_cards_registered_vehicle', 'uq_fee_policy_active_class')"
     )
-    checks = scalar("SELECT count(*) FROM pg_constraint WHERE conname = 'ck_cards_registered_has_vehicle'")
+    checks = scalar(
+        "SELECT count(*) FROM pg_constraint WHERE conname = 'ck_cards_registered_has_vehicle'"
+    )
     return indexes, checks
 
 
@@ -50,7 +52,11 @@ with engine.begin() as db:
 
 command.upgrade(alembic_cfg, "0004")
 with engine.connect() as db:
-    active = db.execute(text("SELECT name FROM fee_policy WHERE is_active ORDER BY id")).scalars().all()
+    active = (
+        db.execute(text("SELECT name FROM fee_policy WHERE is_active ORDER BY id"))
+        .scalars()
+        .all()
+    )
 # The lowest id of each class stays active: 0001's "Default hourly", and Moto A.
 assert active == ["Default hourly", "Moto A"], active
 assert schema_objects() == (2, 1), schema_objects()
@@ -66,15 +72,36 @@ car = scalar("SELECT id FROM vehicles WHERE plate_norm = '51K12345'")
 # A registered tag needs a vehicle.
 assert refused("INSERT INTO cards (uid, kind, issued_at) VALUES ('REG9001', 'registered', now())")
 # A vehicle has at most one registered tag; guest cards do not count.
-assert not refused(f"INSERT INTO cards (uid, kind, vehicle_id, issued_at) VALUES ('REG9002', 'registered', {moto}, now())")
-assert refused(f"INSERT INTO cards (uid, kind, vehicle_id, issued_at) VALUES ('REG9003', 'registered', {moto}, now())")
-assert not refused(f"INSERT INTO cards (uid, kind, vehicle_id, issued_at) VALUES ('GST9004', 'guest', {moto}, now())")
-assert not refused(f"INSERT INTO cards (uid, kind, vehicle_id, issued_at) VALUES ('REG9005', 'registered', {car}, now())")
+assert not refused(
+    f"INSERT INTO cards (uid, kind, vehicle_id, issued_at) "
+    f"VALUES ('REG9002', 'registered', {moto}, now())"
+)
+assert refused(
+    f"INSERT INTO cards (uid, kind, vehicle_id, issued_at) "
+    f"VALUES ('REG9003', 'registered', {moto}, now())"
+)
+assert not refused(
+    f"INSERT INTO cards (uid, kind, vehicle_id, issued_at) "
+    f"VALUES ('GST9004', 'guest', {moto}, now())"
+)
+assert not refused(
+    f"INSERT INTO cards (uid, kind, vehicle_id, issued_at) "
+    f"VALUES ('REG9005', 'registered', {car}, now())"
+)
 # One active policy per class, the class-less default included.
-assert refused("INSERT INTO fee_policy (name, vehicle_class, mode, is_active) VALUES ('Moto C', 'motorbike', 'flat', TRUE)")
+assert refused(
+    "INSERT INTO fee_policy (name, vehicle_class, mode, is_active) "
+    "VALUES ('Moto C', 'motorbike', 'flat', TRUE)"
+)
 assert refused("INSERT INTO fee_policy (name, is_active) VALUES ('Default 2', TRUE)")
-assert not refused("INSERT INTO fee_policy (name, vehicle_class, mode, is_active) VALUES ('Car', 'car', 'flat', TRUE)")
-assert not refused("INSERT INTO fee_policy (name, vehicle_class, mode, is_active) VALUES ('Moto D', 'motorbike', 'flat', FALSE)")
+assert not refused(
+    "INSERT INTO fee_policy (name, vehicle_class, mode, is_active) "
+    "VALUES ('Car', 'car', 'flat', TRUE)"
+)
+assert not refused(
+    "INSERT INTO fee_policy (name, vehicle_class, mode, is_active) "
+    "VALUES ('Moto D', 'motorbike', 'flat', FALSE)"
+)
 
 command.downgrade(alembic_cfg, "0003")
 assert schema_objects() == (0, 0), schema_objects()

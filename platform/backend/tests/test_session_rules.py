@@ -3,6 +3,7 @@
 import inspect
 
 import pytest
+from sp_schemas import CardKind, FeeMode, VehicleClass
 
 from app.models import FeePolicy
 from app.services import scheduler
@@ -15,7 +16,6 @@ from app.services.session_rules import (
     lane_class,
     tag_mismatch_at_entry,
 )
-from sp_schemas import CardKind, FeeMode, VehicleClass
 
 MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
 TAG, GUEST = CardKind.REGISTERED, CardKind.GUEST
@@ -95,7 +95,9 @@ def test_a_tag_on_another_vehicle_is_flagged_at_entry(kind, tag_plate, entry_pla
         (None, None, None, None),
     ],
 )
-def test_the_exit_compares_with_the_entry_plate_then_the_tag(entry_plate, kind, tag_plate, expected):
+def test_the_exit_compares_with_the_entry_plate_then_the_tag(
+    entry_plate, kind, tag_plate, expected
+):
     assert exit_comparison_plate(entry_plate, kind, tag_plate) == expected
 
 

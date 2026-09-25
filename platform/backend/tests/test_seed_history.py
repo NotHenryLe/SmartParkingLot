@@ -1,12 +1,12 @@
 """The seed's motorbike history helpers - spec 2026-09-17 section 7."""
 
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.models.base import LOT_TZ
 from scripts import seed
 
-BASE = datetime(2026, 9, 1, tzinfo=timezone.utc)
+BASE = datetime(2026, 9, 1, tzinfo=UTC)
 
 
 def test_occupied_series_matches_a_scan_of_every_stay():
@@ -36,7 +36,7 @@ def test_take_free_never_books_one_bay_twice(monkeypatch):
         if code is not None:
             booked[code].append((entry, exit_ts))
     for intervals in booked.values():
-        for (_, first_exit), (second_entry, _) in zip(intervals, intervals[1:]):
+        for (_, first_exit), (second_entry, _) in zip(intervals, intervals[1:], strict=False):
             assert first_exit <= second_entry
     assert 0 < sum(map(len, booked.values())) < 200  # three bays cannot take them all
 

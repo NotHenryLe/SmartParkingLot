@@ -123,11 +123,15 @@ def upgrade() -> None:
     # call here would raise DuplicateColumn (or the index/FK equivalent). On a
     # fresh database the frozen 0001 created none of them, and each guard
     # creates its object.
-    _add_column_if_missing("slots", sa.Column("accepts", VEHICLE_CLASS, nullable=False, server_default="car"))
+    _add_column_if_missing(
+        "slots", sa.Column("accepts", VEHICLE_CLASS, nullable=False, server_default="car")
+    )
     _create_index_if_missing("ix_slots_accepts", "slots", ["accepts"])
     _add_column_if_missing("slots", sa.Column("map_polygon", JSONB(), nullable=True))
 
-    _add_column_if_missing("zones", sa.Column("accepts", VEHICLE_CLASS, nullable=False, server_default="car"))
+    _add_column_if_missing(
+        "zones", sa.Column("accepts", VEHICLE_CLASS, nullable=False, server_default="car")
+    )
     _add_column_if_missing("zones", sa.Column("map_label", sa.String(32), nullable=True))
 
     _add_column_if_missing("vehicles", sa.Column("vehicle_class", VEHICLE_CLASS, nullable=True))
@@ -136,7 +140,9 @@ def upgrade() -> None:
     _add_column_if_missing("vehicles", sa.Column("owner_ref", sa.String(64), nullable=True))
     _create_index_if_missing("ix_vehicles_owner_ref", "vehicles", ["owner_ref"])
 
-    _add_column_if_missing("cards", sa.Column("kind", CARD_KIND, nullable=False, server_default="guest"))
+    _add_column_if_missing(
+        "cards", sa.Column("kind", CARD_KIND, nullable=False, server_default="guest")
+    )
     _add_column_if_missing("cards", sa.Column("vehicle_id", sa.Integer(), nullable=True))
     _create_fk_if_missing(
         "fk_cards_vehicle_id", "cards", "vehicles", ["vehicle_id"], ["id"], ondelete="SET NULL"
@@ -148,19 +154,26 @@ def upgrade() -> None:
 
     _add_column_if_missing("fee_policy", sa.Column("vehicle_class", VEHICLE_CLASS, nullable=True))
     _create_index_if_missing("ix_fee_policy_vehicle_class", "fee_policy", ["vehicle_class"])
-    _add_column_if_missing("fee_policy", sa.Column("mode", FEE_MODE, nullable=False, server_default="block"))
-    _add_column_if_missing("fee_policy", sa.Column("flat_fee", sa.Integer(), nullable=False, server_default="0"))
+    _add_column_if_missing(
+        "fee_policy", sa.Column("mode", FEE_MODE, nullable=False, server_default="block")
+    )
+    _add_column_if_missing(
+        "fee_policy", sa.Column("flat_fee", sa.Integer(), nullable=False, server_default="0")
+    )
     _add_column_if_missing("fee_policy", sa.Column("night_flat_fee", sa.Integer(), nullable=True))
     _add_column_if_missing("fee_policy", sa.Column("night_from", sa.Time(), nullable=True))
     _add_column_if_missing(
-        "fee_policy", sa.Column("night_basis", NIGHT_BASIS, nullable=False, server_default="overlap")
+        "fee_policy",
+        sa.Column("night_basis", NIGHT_BASIS, nullable=False, server_default="overlap"),
     )
     _add_column_if_missing("fee_policy", sa.Column("curfew_at", sa.Time(), nullable=True))
     _add_column_if_missing(
-        "fee_policy", sa.Column("overtime_block_minutes", sa.Integer(), nullable=False, server_default="60")
+        "fee_policy",
+        sa.Column("overtime_block_minutes", sa.Integer(), nullable=False, server_default="60"),
     )
     _add_column_if_missing(
-        "fee_policy", sa.Column("overtime_block_fee", sa.Integer(), nullable=False, server_default="0")
+        "fee_policy",
+        sa.Column("overtime_block_fee", sa.Integer(), nullable=False, server_default="0"),
     )
     _add_column_if_missing("fee_policy", sa.Column("overnight_fee", sa.Integer(), nullable=True))
 

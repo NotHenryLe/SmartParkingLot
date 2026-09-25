@@ -5,7 +5,7 @@ endpoints only load rows and hand them to these.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace as Row
 
 import pytest
@@ -22,7 +22,11 @@ GATE = Row(id="gate-moto-in", label="Motorbike entry lane", online=True,
            config={"map_xy": [-8.5, 29.0], "direction": "entry", "accepts": "motorbike",
                    "map_label": "Vào · xe máy"})
 UNPLACED_GATE = Row(id="gate-car-in", label="Car entry lane", online=False, config=None)
-ROAD = Row(kind="road", label="Central road", polygon=[[-6.0, 0.0], [42.0, 0.0], [42.0, 6.0], [-6.0, 6.0]])
+ROAD = Row(
+    kind="road",
+    label="Central road",
+    polygon=[[-6.0, 0.0], [42.0, 0.0], [42.0, 6.0], [-6.0, 6.0]],
+)
 LANE = Row(kind="lane", label="Traffic lane",
            polygon=[[-3.0, 26.0], [-3.0, 3.0], [45.0, 3.0], [45.0, 26.0]])
 
@@ -56,14 +60,26 @@ def test_a_gate_label_never_falls_back_to_the_node_id():
     plan = build_lot_plan([ZONE], [SLOT], [GATE, nameless], [ROAD])
     assert [g.label for g in plan.gates] == ["Vào · xe máy"]
     assert "gate-car-out" not in plan.model_dump_json()
-    assert [g.node_id for g in build_lot_map([ZONE], [], [GATE, nameless], [ROAD]).gates] == ["gate-moto-in"]
+    assert [g.node_id for g in build_lot_map([ZONE], [], [GATE, nameless], [ROAD]).gates] == [
+        "gate-moto-in"
+    ]
 
 
 @pytest.mark.parametrize(
     "config",
     [
-        {"map_xy": [50.0, 29.0], "direction": "in", "accepts": "motorbike", "map_label": "Ra · xe máy"},
-        {"map_xy": [50.0, 29.0], "direction": "exit", "accepts": "truck", "map_label": "Ra · xe máy"},
+        {
+            "map_xy": [50.0, 29.0],
+            "direction": "in",
+            "accepts": "motorbike",
+            "map_label": "Ra · xe máy",
+        },
+        {
+            "map_xy": [50.0, 29.0],
+            "direction": "exit",
+            "accepts": "truck",
+            "map_label": "Ra · xe máy",
+        },
         {"map_xy": ["east", 29.0], "direction": "exit", "map_label": "Ra · xe máy"},
         ["not", "an", "object"],
     ],
@@ -102,7 +118,7 @@ def test_zones_keep_their_label_and_class():
 def test_the_admin_map_keeps_per_source_state_and_gate_status():
     out = SlotOut(
         id=1, zone_id=1, code="M1-01", polygon=None, sonar_node_id="sonar-m1", sonar_index=0,
-        primary_source="camera", is_active=True, created_at=datetime(2026, 9, 15, tzinfo=timezone.utc),
+        primary_source="camera", is_active=True, created_at=datetime(2026, 9, 15, tzinfo=UTC),
         accepts="motorbike", map_polygon=SLOT.map_polygon,
         state="occupied", camera_state="occupied", ultrasonic_state="free", disagree=True,
     )

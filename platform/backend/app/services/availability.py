@@ -8,7 +8,7 @@ lunchtime.
 
 import logging
 from collections.abc import Iterable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sp_schemas import topics
 from sp_schemas.api import AvailabilityClass, AvailabilityZone
@@ -38,7 +38,7 @@ async def build_snapshot(session: AsyncSession) -> dict:
             .order_by(Slot.code)
         )
     ).all()
-    return summarise(rows, datetime.now(timezone.utc))
+    return summarise(rows, datetime.now(UTC))
 
 
 def _tally() -> dict[str, int]:
@@ -106,7 +106,10 @@ def board_display(payload: dict) -> BoardDisplay:
     zone_fields = set(BoardZone.model_fields)
     return BoardDisplay.model_validate({
         **{key: value for key, value in payload.items() if key in BoardDisplay.model_fields},
-        "zones": [{k: v for k, v in zone.items() if k in zone_fields} for zone in payload.get("zones", [])],
+        "zones": [
+            {k: v for k, v in zone.items() if k in zone_fields}
+            for zone in payload.get("zones", [])
+        ],
     })
 
 
@@ -151,5 +154,5 @@ def _is_stale(updated_at: str | None) -> bool:
     except ValueError:
         return True
     if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
-    return (datetime.now(timezone.utc) - ts).total_seconds() > settings.board_stale_after_s
+        ts = ts.replace(tzinfo=UTC)
+    return (datetime.now(UTC) - ts).total_seconds() > settings.board_stale_after_s

@@ -39,7 +39,7 @@ import os
 import random
 import signal
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import aiomqtt
 import httpx
@@ -105,7 +105,7 @@ rng = random.Random()
 
 
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 @dataclass
@@ -153,7 +153,9 @@ class Topology:
     traffic: journeys.Traffic
 
 
-def new_vehicle(vehicle_class: VehicleClass, generator: random.Random) -> tuple[str, VehicleType, ColorName]:
+def new_vehicle(
+    vehicle_class: VehicleClass, generator: random.Random
+) -> tuple[str, VehicleType, ColorName]:
     """A vehicle outside the registered fleet, in the demo mix."""
     return (
         demo_fleet.random_plate(vehicle_class, generator),
@@ -198,7 +200,9 @@ def build_topology(
     )
 
 
-async def run_until_first_failure(tasks: list[asyncio.Task], stop: asyncio.Event) -> BaseException | None:
+async def run_until_first_failure(
+    tasks: list[asyncio.Task], stop: asyncio.Event
+) -> BaseException | None:
     """Wait for the stop signal or for ANY task to end, whichever comes first.
 
     The old mock awaited only stop.wait(). When the broker restarted, each loop
@@ -235,7 +239,9 @@ class Mock:
         return [asyncio.create_task(loop(), name=loop.__name__) for loop in loops]
 
     async def publish(self, topic: str, model, qos: int = 1, retain: bool = False) -> None:
-        await self.client.publish(topic, model.model_dump_json().encode("utf-8"), qos=qos, retain=retain)
+        await self.client.publish(
+            topic, model.model_dump_json().encode("utf-8"), qos=qos, retain=retain
+        )
 
     # --- heartbeats ----------------------------------------------------------
     async def heartbeats(self) -> None:
@@ -247,7 +253,8 @@ class Mock:
                     topics.node_health(node_id),
                     NodeHealth(
                         node_id=node_id, ts=now(), online=True, sim=True, fw_version="2.0-sim",
-                        cpu_pct=round(rng.uniform(18, 64), 1), mem_pct=round(rng.uniform(35, 72), 1),
+                        cpu_pct=round(rng.uniform(18, 64), 1),
+                        mem_pct=round(rng.uniform(35, 72), 1),
                         temp_c=round(rng.uniform(42, 63), 1), rssi=rng.randint(-72, -44),
                         uptime_s=int(asyncio.get_running_loop().time()),
                     ),
@@ -277,7 +284,9 @@ class Mock:
                 state, fill, confidence = bay.camera_reading()
                 if self._due(bay, "camera", state, clock):
                     batches.setdefault((bay.zone_node, bay.zone_id), []).append(
-                        SlotObservation(slot_id=bay.code, state=state, fill_ratio=fill, confidence=confidence)
+                        SlotObservation(
+                            slot_id=bay.code, state=state, fill_ratio=fill, confidence=confidence
+                        )
                     )
             for (node_id, zone_id), observations in batches.items():
                 await self.publish(
@@ -303,7 +312,9 @@ class Mock:
             for node_id, readings in batches.items():
                 await self.publish(
                     topics.sensor_readings(node_id),
-                    SensorReadings(event_id=uuid7(), node_id=node_id, ts=now(), sim=True, readings=readings),
+                    SensorReadings(
+                        event_id=uuid7(), node_id=node_id, ts=now(), sim=True, readings=readings
+                    ),
                     qos=0,
                 )
 
@@ -328,7 +339,9 @@ class Mock:
                 topics.gate_card(action.gate_id),
                 CardEvent(
                     event_id=uuid7(), node_id=action.gate_id, ts=now(), sim=True,
-                    card_uid=action.card_uid, direction=action.direction, session_id=action.session_id,
+                    card_uid=action.card_uid,
+                    direction=action.direction,
+                    session_id=action.session_id,
                 ),
             )
         elif isinstance(action, journeys.PublishBarrier):
@@ -355,7 +368,9 @@ class Mock:
         spl/v1/gate/+/cmd; every gate first reports its barrier closed."""
         loop = asyncio.get_running_loop()
         for gate_id in self.gates:
-            await self.perform(journeys.PublishBarrier(gate_id, False, GateAction.CLOSE, "simulator connected"))
+            await self.perform(
+                journeys.PublishBarrier(gate_id, False, GateAction.CLOSE, "simulator connected")
+            )
         await self.client.subscribe(topics.gate_cmd("+"), qos=1)
         async for message in self.client.messages:
             gate_id = topics.parse_node_id(str(message.topic))
@@ -531,7 +546,9 @@ async def main() -> int:
                 tasks = Mock(client, topology).start()
                 failure = await run_until_first_failure(tasks, stop)
                 if failure is not None:
-                    log.warning("a mock loop ended (%r); reconnecting in %.0f s", failure, RECONNECT_S)
+                    log.warning(
+                        "a mock loop ended (%r); reconnecting in %.0f s", failure, RECONNECT_S
+                    )
         except aiomqtt.MqttError as exc:
             log.warning("broker connection failed (%s); retrying in %.0f s", exc, RECONNECT_S)
         finally:

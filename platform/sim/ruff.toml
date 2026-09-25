@@ -1,0 +1,12 @@
+# The backend's rules (platform/backend/pyproject.toml), so platform/check.py
+# and the workflow lint every package the same way - plan 2c-1.
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[lint.isort]
+# The mock runs with PYTHONPATH=/app: journeys is its sibling module, and
+# scripts is the backend's package. Both are this repository's own code.
+known-first-party = ["journeys", "scripts"]

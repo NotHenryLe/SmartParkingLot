@@ -112,7 +112,9 @@ def test_the_token_retires_and_writes_one_audit_row(monkeypatch, fake_db, engine
     assert engine_calls == [fake_db]
     [row] = fake_db.added
     assert isinstance(row, AuditLog)
-    assert (row.user_id, row.action, row.entity, row.entity_id) == (None, "sim.reset", "session", None)
+    assert (row.user_id, row.action, row.entity, row.entity_id) == (
+        None, "sim.reset", "session", None
+    )
     assert row.detail == {"closed": 3, "abandoned": 1, "failed": 0}
     assert fake_db.commits == 1
 

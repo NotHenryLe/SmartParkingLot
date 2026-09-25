@@ -5,7 +5,7 @@ without importing one another.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sp_schemas.enums import AlertKind, AlertSeverity
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,7 +29,7 @@ async def raise_alert(
     The row is added, not committed: the caller decides the transaction boundary,
     so an alert never survives a rollback of the thing it describes.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     session.add(
         Alert(
             ts=now,

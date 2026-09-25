@@ -3,9 +3,9 @@
 import math
 
 import pytest
+from sp_schemas import VehicleClass
 
 from scripts.lot_geometry import ZONES, slots_for
-from sp_schemas import VehicleClass
 
 ALL = [slot for zone in ZONES for slot in slots_for(zone)]
 
@@ -140,7 +140,7 @@ def test_adjacent_fingers_are_one_inter_finger_gap_apart():
     gaps = []
     for extents in bands.values():
         extents.sort()
-        for (_, left_max_x), (right_min_x, _) in zip(extents, extents[1:]):
+        for (_, left_max_x), (right_min_x, _) in zip(extents, extents[1:], strict=False):
             gaps.append(round(right_min_x - left_max_x, 3))
     # M1|M2 and M2|M3 on the south band, M4|M5 on the north. Counting them keeps
     # this from passing vacuously if the banding ever stops matching.
@@ -213,8 +213,9 @@ def test_seed_car_gate_ids_exist_in_nodes_yaml():
 # Plan 2a: gates and circulation (spec 2026-09-15 section 3.1). Every expected
 # number below is copied from parent spec section 2.1, not from lot_geometry.
 # ---------------------------------------------------------------------------
-from scripts.lot_geometry import BARRIER_Z, FEATURES, GATES, site_bounds  # noqa: E402
 from sp_schemas import Direction, LotFeatureKind  # noqa: E402
+
+from scripts.lot_geometry import BARRIER_Z, FEATURES, GATES, site_bounds  # noqa: E402
 
 SPEC_LANES = {
     "gate-moto-in": (-11.0, -6.0),
@@ -252,7 +253,9 @@ def test_gate_sits_on_the_barrier_line_inside_its_lane(gate):
 @pytest.mark.parametrize("gate", GATES, ids=lambda g: g.node_id)
 def test_gate_direction_and_class_follow_its_node_id(gate):
     assert gate.direction is (Direction.ENTRY if gate.node_id.endswith("-in") else Direction.EXIT)
-    assert gate.accepts is (VehicleClass.MOTORBIKE if "-moto-" in gate.node_id else VehicleClass.CAR)
+    assert gate.accepts is (
+        VehicleClass.MOTORBIKE if "-moto-" in gate.node_id else VehicleClass.CAR
+    )
 
 
 def test_fixed_circulation_matches_spec_section_2_1():
@@ -347,7 +350,7 @@ def test_the_lane_is_the_loop_centre_line_in_driving_order():
 def test_every_point_of_the_lane_lies_on_a_road():
     roads = [_extent(f.polygon) for f in FEATURES if f.kind is LotFeatureKind.ROAD]
     path = _lane().polygon
-    for (x0, z0), (x1, z1) in zip(path, path[1:]):
+    for (x0, z0), (x1, z1) in zip(path, path[1:], strict=False):
         steps = max(1, int(math.hypot(x1 - x0, z1 - z0) / 0.5))
         for i in range(steps + 1):
             x = x0 + (x1 - x0) * i / steps

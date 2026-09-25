@@ -13,7 +13,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .enums import (
     AlertKind,
     AlertSeverity,
-    BarrierState,
     CardKind,
     CardStatus,
     ColorName,
@@ -40,7 +39,10 @@ class APIModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class Page(APIModel, Generic[T]):
+# Generic[T] rather than PEP 695's `class Page[T]`: this class names the paged
+# schemas in the OpenAPI document that api.d.ts is generated from, and a lint
+# fix must not risk the contract.
+class Page(APIModel, Generic[T]):  # noqa: UP046
     """Server-side pagination envelope used by every list endpoint."""
 
     items: list[T]
@@ -422,7 +424,9 @@ class CardRegistration(APIModel):
     plate: str = Field(min_length=1, max_length=24)
     vehicle_class: VehicleClass
     owner_name: str | None = Field(default=None, max_length=128)
-    owner_ref: str | None = Field(default=None, max_length=64, description="For example a student ID.")
+    owner_ref: str | None = Field(
+        default=None, max_length=64, description="For example a student ID."
+    )
 
 
 class CardCreate(APIModel):
@@ -704,7 +708,9 @@ class FeePolicyIn(APIModel):
             if self.overtime_block_fee > 0 and self.curfew_at is None:
                 raise ValueError("curfew_at: required when an overtime fee is set")
             if self.curfew_at is not None and self.overnight_fee is None:
-                raise ValueError("overnight_fee: required with a curfew, so a stay past midnight is priced")
+                raise ValueError(
+                    "overnight_fee: required with a curfew, so a stay past midnight is priced"
+                )
         return self
 
 

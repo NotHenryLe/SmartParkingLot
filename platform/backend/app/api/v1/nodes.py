@@ -1,6 +1,6 @@
 """Device inventory and health - FR-7.6, FR-8.6."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sp_schemas.api import Message, NodeCreate, NodeHealthPoint, NodeOut
@@ -19,8 +19,8 @@ def _to_out(node: Node, latest: NodeHealthRow | None) -> NodeOut:
     if node.last_seen:
         seen = node.last_seen
         if seen.tzinfo is None:
-            seen = seen.replace(tzinfo=timezone.utc)
-        out.age_s = (datetime.now(timezone.utc) - seen).total_seconds()
+            seen = seen.replace(tzinfo=UTC)
+        out.age_s = (datetime.now(UTC) - seen).total_seconds()
     if latest is not None:
         out.cpu_pct = latest.cpu_pct
         out.mem_pct = latest.mem_pct
@@ -39,7 +39,7 @@ async def list_nodes(session: DbSession, user: CurrentUser) -> list[NodeOut]:
         recent = (
             await session.execute(
                 select(NodeHealthRow)
-                .where(NodeHealthRow.ts >= datetime.now(timezone.utc) - timedelta(minutes=10))
+                .where(NodeHealthRow.ts >= datetime.now(UTC) - timedelta(minutes=10))
                 .order_by(NodeHealthRow.ts.desc())
             )
         ).scalars().all()
@@ -61,7 +61,7 @@ async def create_node(
         await session.flush()
     except IntegrityError:
         await session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Node {body.id} already exists")
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Node {body.id} already exists") from None
     await audit(session, user, "node.create", "node", node.id, body.model_dump(), request)
     await session.commit()
     return _to_out(node, None)
@@ -74,7 +74,7 @@ async def node_health(
     user: CurrentUser,
     hours: int = Query(default=24, ge=1, le=720),
 ) -> list[NodeHealthPoint]:
-    since = datetime.now(timezone.utc) - timedelta(hours=hours)
+    since = datetime.now(UTC) - timedelta(hours=hours)
     rows = (
         await session.execute(
             select(NodeHealthRow)

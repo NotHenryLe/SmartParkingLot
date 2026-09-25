@@ -79,7 +79,9 @@ async def register(session: AsyncSession, card: Card, registration: CardRegistra
     other = (
         await session.execute(
             select(Card.uid).where(
-                Card.kind == CardKind.REGISTERED, Card.vehicle_id == vehicle.id, Card.uid != card.uid
+                Card.kind == CardKind.REGISTERED,
+                Card.vehicle_id == vehicle.id,
+                Card.uid != card.uid,
             )
         )
     ).scalars().first()

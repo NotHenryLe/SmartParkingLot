@@ -91,7 +91,9 @@ def test_a_quote_may_have_no_policy_id():
 def test_a_registration_needs_a_plate_and_a_class():
     with pytest.raises(ValidationError):
         api.CardRegistration(plate="", vehicle_class=VehicleClass.MOTORBIKE)
-    registration = api.CardRegistration(plate="59F1-234.56", vehicle_class="motorbike", owner_ref="2213456")
+    registration = api.CardRegistration(
+        plate="59F1-234.56", vehicle_class="motorbike", owner_ref="2213456"
+    )
     assert registration.owner_name is None
 
 

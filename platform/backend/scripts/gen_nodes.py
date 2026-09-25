@@ -78,7 +78,9 @@ def _rules(node: NodeSpec) -> list[str]:
 def render_acl(nodes: list[NodeSpec]) -> str:
     out = [HEADER]
     for node in nodes:
-        out.append(f"\n# --- {node.label or node.id} " + "-" * max(0, 60 - len(node.label or node.id)))
+        out.append(
+            f"\n# --- {node.label or node.id} " + "-" * max(0, 60 - len(node.label or node.id))
+        )
         out.append(f"user {node.id}")
         out.extend(_rules(node))
 
@@ -159,7 +161,10 @@ def main() -> int:
         if actual != expected:
             missing = sorted(expected - actual)
             extra = sorted(actual - expected)
-            print(f"error: {ENV_EXAMPLE_PATH} MQTT_USERS usernames are out of date.", file=sys.stderr)
+            print(
+                f"error: {ENV_EXAMPLE_PATH} MQTT_USERS usernames are out of date.",
+                file=sys.stderr,
+            )
             if missing:
                 print(f"  missing: {', '.join(missing)}", file=sys.stderr)
             if extra:

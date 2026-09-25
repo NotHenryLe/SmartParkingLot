@@ -10,7 +10,7 @@ The carry-forward is done in Python rather than with time_bucket_gapfill/locf: a
 readable and portable for whoever reproduces the report.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sp_schemas.api import (
@@ -24,7 +24,7 @@ from sp_schemas.api import (
     StatsSummary,
     TrafficPoint,
 )
-from sp_schemas.enums import ColorName, SessionStatus, Source, VehicleType
+from sp_schemas.enums import SessionStatus, Source
 from sqlalchemy import func, select, text
 
 from ...models import ParkingSession, Slot
@@ -57,7 +57,7 @@ COLOR_SWATCH: dict[str, str] = {
 
 
 def _range(from_: datetime | None, to: datetime | None, default_hours: int = 24):
-    to = to or datetime.now(timezone.utc)
+    to = to or datetime.now(UTC)
     from_ = from_ or (to - timedelta(hours=default_hours))
     if from_ >= to:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "'from' must be before 'to'")
@@ -222,7 +222,7 @@ async def dwell(
 
     edges = [0, 900, 1800, 3600, 7200, 14400, 28800, 86400, 10**9]
     histogram = []
-    for lower, upper in zip(edges, edges[1:]):
+    for lower, upper in zip(edges, edges[1:], strict=False):
         count = sum(1 for d in durations if lower <= d < upper)
         if count or upper <= 86400:
             histogram.append(DwellBucket(lower_s=lower, upper_s=upper, count=count))
@@ -359,7 +359,7 @@ def local_day_start(now: datetime) -> datetime:
     midnight is 07:00 in Ho Chi Minh City, so a UTC day would count half the
     morning into yesterday."""
     local = now.astimezone(LOT_TZ)
-    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
 
 
 def revenue_by_class(rows) -> RevenueToday:
@@ -393,7 +393,7 @@ async def summary(session: DbSession, user: CurrentUser) -> StatsSummary:
             )
         )
     ).scalar_one()
-    day_start = local_day_start(datetime.now(timezone.utc))
+    day_start = local_day_start(datetime.now(UTC))
     day_end = day_start + timedelta(days=1)
     entries_today = (
         await session.execute(

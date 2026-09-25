@@ -138,7 +138,9 @@ class GateSpec:
 
 
 GATES: list[GateSpec] = [
-    GateSpec("gate-moto-in", Direction.ENTRY, VehicleClass.MOTORBIKE, "Vào · xe máy", (-11.0, -6.0)),
+    GateSpec(
+        "gate-moto-in", Direction.ENTRY, VehicleClass.MOTORBIKE, "Vào · xe máy", (-11.0, -6.0)
+    ),
     GateSpec("gate-car-in", Direction.ENTRY, VehicleClass.CAR, "Vào · ô tô", (-6.0, 0.0)),
     GateSpec("gate-car-out", Direction.EXIT, VehicleClass.CAR, "Ra · ô tô", (42.0, 47.0)),
     GateSpec("gate-moto-out", Direction.EXIT, VehicleClass.MOTORBIKE, "Ra · xe máy", (47.0, 53.0)),
@@ -198,7 +200,12 @@ def _features() -> list[FeatureSpec]:
             x0, z0 = zone.origin
             aisles.append(FeatureSpec(
                 LotFeatureKind.AISLE, f"{zone.map_label} aisle",
-                _rect(x0 + MOTO_BAY_DEPTH, x0 + MOTO_BAY_DEPTH + MOTO_AISLE, z0, z0 + 5 * MOTO_BAY_WIDTH),
+                _rect(
+                    x0 + MOTO_BAY_DEPTH,
+                    x0 + MOTO_BAY_DEPTH + MOTO_AISLE,
+                    z0,
+                    z0 + 5 * MOTO_BAY_WIDTH,
+                ),
             ))
     west_row_x, east_row_x = sorted(z.origin[0] for z in ZONES if z.accepts is VehicleClass.CAR)
     aisles.append(FeatureSpec(

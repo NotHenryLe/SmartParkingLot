@@ -1,6 +1,6 @@
 """Slots, their calibration, and their per-source history - FR-5.2, FR-7.5, FR-8.2."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sp_schemas.api import SlotCreate, SlotHistoryPoint, SlotOut, SlotPatch
@@ -85,7 +85,9 @@ async def create_slot(
         await session.flush()
     except IntegrityError:
         await session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Slot code '{body.code}' already exists")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"Slot code '{body.code}' already exists"
+        ) from None
 
     session.add(SlotStateRow(slot_id=slot.id, state=SlotState.UNKNOWN))
     await audit(session, user, "slot.create", "slot", slot.id, body.model_dump(), request)
@@ -154,7 +156,7 @@ async def slot_history(
     offered but never applied by default: the whole value of slot_events is that
     both opinions are still there.
     """
-    to = to or datetime.now(timezone.utc)
+    to = to or datetime.now(UTC)
     from_ = from_ or (to - timedelta(hours=24))
 
     stmt = (

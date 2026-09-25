@@ -217,7 +217,9 @@ class Traffic:
                 # and it leaves on the plate it came in with (decision B4).
                 plate, vehicle_type, color = self.new_vehicle(vehicle_class, self.rng)
             else:
-                plate, vehicle_type, color = member.plate_norm, member.vehicle_type, member.color_name
+                plate, vehicle_type, color = (
+                    member.plate_norm, member.vehicle_type, member.color_name
+                )
             self.fleet_in_journey.add(card_uid)
         else:
             card_uid = self.guest_cards.take(now)
@@ -282,7 +284,9 @@ class Traffic:
         phase = journey.phase
         if phase is Phase.ENTRY_QUEUE and self._at_barrier(journey, entry_gate):
             actions.append(self._capture(entry_gate, Direction.ENTRY, journey, journey.entry_plate))
-            journey.phase, journey.due = Phase.ENTRY_TAP_DUE, now + self.rng.uniform(*ENTRY_TAP_AFTER_S)
+            journey.phase, journey.due = (
+                Phase.ENTRY_TAP_DUE, now + self.rng.uniform(*ENTRY_TAP_AFTER_S)
+            )
         elif phase is Phase.ENTRY_TAP_DUE and now >= journey.due:
             actions.append(PublishCardTap(entry_gate, Direction.ENTRY, journey.card_uid, None))
             journey.phase, journey.waiting_since = Phase.ENTRY_WAIT, now
@@ -311,9 +315,13 @@ class Traffic:
             journey.phase = Phase.EXIT_QUEUE
         elif phase is Phase.EXIT_QUEUE and self._at_barrier(journey, exit_gate):
             actions.append(self._capture(exit_gate, Direction.EXIT, journey, journey.exit_plate))
-            journey.phase, journey.due = Phase.EXIT_TAP_DUE, now + self.rng.uniform(*EXIT_TAP_AFTER_S)
+            journey.phase, journey.due = (
+                Phase.EXIT_TAP_DUE, now + self.rng.uniform(*EXIT_TAP_AFTER_S)
+            )
         elif phase is Phase.EXIT_TAP_DUE and now >= journey.due:
-            actions.append(PublishCardTap(exit_gate, Direction.EXIT, journey.card_uid, journey.session_id))
+            actions.append(
+                PublishCardTap(exit_gate, Direction.EXIT, journey.card_uid, journey.session_id)
+            )
             journey.phase, journey.waiting_since = Phase.EXIT_WAIT, now
         elif phase is Phase.EXIT_WAIT and now - journey.waiting_since >= EXIT_HOLD_TIMEOUT_S:
             log.warning(
@@ -324,9 +332,16 @@ class Traffic:
         elif phase is Phase.EXIT_PASSING and now >= journey.due:
             self._leave(journey, exit_gate, now, closed=not journey.released_manually)
 
-    def _capture(self, gate_id: str, direction: Direction, journey: Journey, plate: str | None) -> PublishGateEvent:
+    def _capture(
+        self, gate_id: str, direction: Direction, journey: Journey, plate: str | None
+    ) -> PublishGateEvent:
         return PublishGateEvent(
-            gate_id, direction, plate, journey.vehicle_class, journey.vehicle_type, journey.color_name
+            gate_id,
+            direction,
+            plate,
+            journey.vehicle_class,
+            journey.vehicle_type,
+            journey.color_name,
         )
 
     def _leave(self, journey: Journey, exit_gate: str, now: float, closed: bool) -> None:

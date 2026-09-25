@@ -11,8 +11,8 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
-from app.config import settings
 from app import models  # noqa: F401  - registers every table on SQLModel.metadata
+from app.config import settings
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.sync_database_url)

@@ -16,9 +16,10 @@ The repo has no DB-backed API test harness (no client fixture, no test_api*.py
 (no database), the same way tests/test_fee.py constructs FeePolicy fixtures.
 """
 
+from sp_schemas import FeeMode, VehicleClass
+
 from app.api.v1.admin_misc import policies_to_deactivate
 from app.models import FeePolicy
-from sp_schemas import FeeMode, VehicleClass
 
 
 def _policy(id: int, vehicle_class: VehicleClass | None, is_active: bool = True) -> FeePolicy:

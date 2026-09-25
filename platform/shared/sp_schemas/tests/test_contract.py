@@ -10,6 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from sp_schemas import (
+    VEHICLE_TYPE_CLASS,
     BoardDisplay,
     CardEvent,
     Direction,
@@ -19,10 +20,11 @@ from sp_schemas import (
     SensorReadings,
     SlotState,
     Source,
+    VehicleClass,
     VehicleType,
     ZoneSlots,
+    topics,
 )
-from sp_schemas import topics
 
 EVENT_ID = "0192f0c1-0000-7000-8000-000000000001"
 
@@ -212,13 +214,6 @@ def test_exported_schemas_are_valid_json_schema_documents():
         doc = json.loads(json.dumps(model.model_json_schema(mode="serialization")))
         assert doc["type"] == "object", name
         assert "properties" in doc, name
-
-
-import pytest
-from pydantic import ValidationError
-
-from sp_schemas import VEHICLE_TYPE_CLASS, VehicleClass, VehicleType
-from sp_schemas.mqtt import GateEvent
 
 
 def test_every_vehicle_type_has_a_class_entry():

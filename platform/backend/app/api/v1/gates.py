@@ -5,7 +5,7 @@ the dashboard also hides the button, because hiding a control is presentation
 and this is the check that holds.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
 from sp_schemas.api import GateActionRequest, GateActionResult
@@ -55,7 +55,7 @@ async def open_gate(
         gate_id=gate_id,
         action="open",
         published=published is not False,
-        ts=datetime.now(timezone.utc),
+        ts=datetime.now(UTC),
     )
 
 
@@ -74,5 +74,5 @@ async def close_gate(
         gate_id=gate_id,
         action="close",
         published=published is not False,
-        ts=datetime.now(timezone.utc),
+        ts=datetime.now(UTC),
     )

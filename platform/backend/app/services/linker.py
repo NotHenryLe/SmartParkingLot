@@ -12,7 +12,7 @@ link carries a confidence and an ambiguous case is flagged rather than hidden.
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sp_schemas.enums import (
     AlertKind,
@@ -133,8 +133,8 @@ async def on_session_closed(session: AsyncSession, ps: ParkingSession) -> None:
         return
     updated = state.updated_at
     if updated is not None and updated.tzinfo is None:
-        updated = updated.replace(tzinfo=timezone.utc)
-    freed_ago = (datetime.now(timezone.utc) - updated).total_seconds() if updated else None
+        updated = updated.replace(tzinfo=UTC)
+    freed_ago = (datetime.now(UTC) - updated).total_seconds() if updated else None
     if freed_ago is not None and freed_ago <= settings.unlink_grace_s:
         ps.slot_id = None
         ps.link_confidence = None

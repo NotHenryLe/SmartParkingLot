@@ -44,9 +44,13 @@ total, billed, cheapest = rows(
 )[0]
 assert total > 0 and billed == total and cheapest >= 2000, (total, billed, cheapest)
 assert one("SELECT count(*) FROM sessions WHERE vehicle_class = 'car' AND fee <> 0") == 0
-assert one("SELECT count(*) FROM sessions WHERE vehicle_class = 'motorbike' AND entry_gate <> 'gate-moto-in'") == 0
+assert one(
+    "SELECT count(*) FROM sessions WHERE vehicle_class = 'motorbike' AND entry_gate <> "
+    "'gate-moto-in'"
+) == 0
 fleet_share = float(one(
-    "SELECT avg(CASE WHEN card_uid LIKE 'REG%' THEN 1 ELSE 0 END) FROM sessions WHERE vehicle_class = 'motorbike'"
+    "SELECT avg(CASE WHEN card_uid LIKE 'REG%' THEN 1 ELSE 0 END) FROM sessions "
+    "WHERE vehicle_class = 'motorbike'"
 ))
 assert 0.1 <= fleet_share <= 0.5, fleet_share
 

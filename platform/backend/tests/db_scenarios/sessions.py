@@ -5,13 +5,14 @@ Run with dbx.sh pyrun on a freshly migrated throwaway database, never on `spl`.
 """
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+
+from sp_schemas import CardKind, SessionStatus, UserRole, VehicleClass
 
 from app.api.v1 import sessions, stats, vehicles
 from app.api.v1.stats import local_day_start
 from app.db import WorkerSessionLocal
 from app.models import Card, ParkingSession, User, Vehicle
-from sp_schemas import CardKind, SessionStatus, UserRole, VehicleClass
 
 MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
 
@@ -34,7 +35,7 @@ def listing(db, viewer, **filters):
 
 
 async def main() -> None:
-    today = local_day_start(datetime.now(timezone.utc))
+    today = local_day_start(datetime.now(UTC))
     async with WorkerSessionLocal() as db:
         viewer = User(username="harness-viewer", password_hash="x", role=UserRole.VIEWER)
         tagged = Vehicle(plate_norm="59F123456", plate_text="59F1-234.56", vehicle_class=MOTO)
@@ -47,7 +48,10 @@ async def main() -> None:
         await db.flush()
         rows = [
             # Closed today, lot time: counted as revenue.
-            stay("REG0001", MOTO, SessionStatus.CLOSED, 2_000, today + timedelta(hours=9), vehicle_id=tagged.id),
+            stay(
+                "REG0001", MOTO, SessionStatus.CLOSED, 2_000, today + timedelta(hours=9),
+                vehicle_id=tagged.id,
+            ),
             stay("GUEST-1", MOTO, SessionStatus.FORCE_CLOSED, 13_000, today + timedelta(hours=22)),
             stay("GUEST-1", CAR, SessionStatus.CLOSED, 0, today + timedelta(hours=10)),
             # Closed a minute before the lot's midnight: yesterday.
@@ -72,7 +76,9 @@ async def main() -> None:
         assert [item.vehicle_class for item in cars.items] == [CAR], cars.items
 
         detail = await sessions.get_session_detail(tag_session_id, db, viewer)
-        assert (detail.card_kind, detail.registered_plate) == (CardKind.REGISTERED, "59F1-234.56"), detail
+        assert (detail.card_kind, detail.registered_plate) == (
+            CardKind.REGISTERED, "59F1-234.56"
+        ), detail
 
         history = await vehicles.vehicle_sessions(tagged_id, db, viewer, page=1, page_size=50)
         assert [item.registered_plate for item in history.items] == ["59F1-234.56"], history.items

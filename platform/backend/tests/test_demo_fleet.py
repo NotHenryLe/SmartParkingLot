@@ -2,13 +2,17 @@
 
 import random
 
-from scripts.demo_fleet import FLEET, build_fleet, random_plate
 from sp_schemas import VEHICLE_TYPE_CLASS, VehicleClass
 from sp_schemas.plate import format_plate, is_valid_plate
 
+from scripts.demo_fleet import FLEET, build_fleet, random_plate
+
 
 def test_the_fleet_is_forty_motorbikes_and_five_cars():
-    counts = {vehicle_class: sum(v.vehicle_class is vehicle_class for v in FLEET) for vehicle_class in VehicleClass}
+    counts = {
+        vehicle_class: sum(v.vehicle_class is vehicle_class for v in FLEET)
+        for vehicle_class in VehicleClass
+    }
     assert counts == {VehicleClass.MOTORBIKE: 40, VehicleClass.CAR: 5}
 
 

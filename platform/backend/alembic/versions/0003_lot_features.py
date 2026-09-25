@@ -19,7 +19,9 @@ down_revision = "0002"
 branch_labels = None
 depends_on = None
 
-LOT_FEATURE_KIND = sa.Enum("plaza", "road", "aisle", name="lotfeaturekind", native_enum=False, length=32)
+LOT_FEATURE_KIND = sa.Enum(
+    "plaza", "road", "aisle", name="lotfeaturekind", native_enum=False, length=32
+)
 
 
 def upgrade() -> None:

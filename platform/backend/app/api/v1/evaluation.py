@@ -18,7 +18,7 @@ Two definitions worth stating plainly in the report, because both are choices:
     reaction time and is an upper bound, not a sensor figure.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sp_schemas.api import (
@@ -36,7 +36,6 @@ from sp_schemas.ids import uuid7
 from sqlalchemy import select, text
 
 from ...models import Slot
-from ...services import availability
 from ...services.slot_state import record_event
 from ..deps import CurrentUser, DbSession, RequireOperator, audit
 
@@ -50,7 +49,7 @@ COMPARED_SOURCES = ("camera", "ultrasonic")
 
 
 def _range(from_: datetime | None, to: datetime | None, default_days: int = 30):
-    to = to or datetime.now(timezone.utc)
+    to = to or datetime.now(UTC)
     from_ = from_ or (to - timedelta(days=default_days))
     if from_ >= to:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "'from' must be before 'to'")
@@ -417,9 +416,9 @@ async def post_ground_truth(
     if slot is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"No slot with code {body.slot_code}")
 
-    ts = body.ts or datetime.now(timezone.utc)
+    ts = body.ts or datetime.now(UTC)
     if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
+        ts = ts.replace(tzinfo=UTC)
 
     await record_event(
         session,

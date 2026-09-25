@@ -82,7 +82,9 @@ def _mqtt_users_line(usernames: set[str]) -> str:
 
 
 @pytest.mark.usefixtures("up_to_date_acl")
-def test_check_fails_when_the_template_is_missing_a_user(tmp_path, monkeypatch, nodes_usernames, capsys):
+def test_check_fails_when_the_template_is_missing_a_user(
+    tmp_path, monkeypatch, nodes_usernames, capsys
+):
     missing_one = nodes_usernames - {"board-1"}
     template = tmp_path / ".env.example"
     template.write_text(f"MQTT_USERS={_mqtt_users_line(missing_one)}\n", encoding="utf-8")
@@ -97,7 +99,9 @@ def test_check_fails_when_the_template_is_missing_a_user(tmp_path, monkeypatch, 
 
 
 @pytest.mark.usefixtures("up_to_date_acl")
-def test_check_fails_when_the_template_has_an_extra_user(tmp_path, monkeypatch, nodes_usernames, capsys):
+def test_check_fails_when_the_template_has_an_extra_user(
+    tmp_path, monkeypatch, nodes_usernames, capsys
+):
     # gate-in-01 is deliberately never a real node id (it is the RETIRED id
     # the pre-fix template still listed) - a safe, obviously-wrong extra.
     plus_one = nodes_usernames | {"gate-in-01"}

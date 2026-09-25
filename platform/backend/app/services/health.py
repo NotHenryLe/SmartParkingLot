@@ -7,7 +7,7 @@ within node_offline_after_s and raises an alert.
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sp_schemas.enums import AlertKind, AlertSeverity, NodeKind, Source
 from sp_schemas.mqtt import NodeHealth
@@ -80,10 +80,10 @@ async def record_health(session: AsyncSession, node_id: str, health: NodeHealth)
     every backend restart, then taken offline again by the next sweep, each
     time raising a fresh CRITICAL alert.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     ts = health.ts or now
     if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
+        ts = ts.replace(tzinfo=UTC)
 
     inserted = (await session.execute(node_health_insert(node_id, ts, health))).first()
     if inserted is None:
@@ -176,7 +176,7 @@ async def sweep_offline(session: AsyncSession) -> int:
     is powered but wedged keeps its TCP session and never triggers one, so the
     heartbeat age is the backstop.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     cutoff = now - timedelta(seconds=settings.node_offline_after_s)
     stale = (
         await session.execute(
@@ -219,7 +219,7 @@ async def expire_stale_sources(session: AsyncSession) -> int:
     keep-alive, so a 30 s cutoff here would take every unchanged slot to UNKNOWN
     once a minute.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     cutoff = now - timedelta(seconds=settings.source_silence_after_s)
     rows = (
         await session.execute(
@@ -239,13 +239,13 @@ async def expire_stale_sources(session: AsyncSession) -> int:
                 continue
             stamp = updated
             if stamp is not None and stamp.tzinfo is None:
-                stamp = stamp.replace(tzinfo=timezone.utc)
+                stamp = stamp.replace(tzinfo=UTC)
             if stamp is None or stamp < cutoff:
                 await mark_source_unknown(session, slot, source, now)
                 changed += 1
     if changed:
         await session.commit()
-        for slot, row in rows:
+        for slot, _ in rows:
             refreshed = await session.get(SlotStateRow, slot.id)
             if refreshed is not None:
                 await publish_state(slot, refreshed)

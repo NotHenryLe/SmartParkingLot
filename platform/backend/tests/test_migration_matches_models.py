@@ -77,11 +77,17 @@ def _columns_created_by_create_table(path: Path) -> dict[str, set[str]]:
     upgrade = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "upgrade")
     created: dict[str, set[str]] = {}
     for node in ast.walk(upgrade):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "create_table":
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "create_table"
+        ):
             columns = {
                 arg.args[0].value
                 for arg in node.args[1:]
-                if isinstance(arg, ast.Call) and isinstance(arg.func, ast.Attribute) and arg.func.attr == "Column"
+                if isinstance(arg, ast.Call)
+                and isinstance(arg.func, ast.Attribute)
+                and arg.func.attr == "Column"
             }
             created[node.args[0].value] = columns
     return created
@@ -108,7 +114,9 @@ def _columns_created_by_0001() -> dict[str, set[str]]:
         columns = set()
         for line in body.splitlines():
             line = line.strip().rstrip(",")
-            if not line or line.upper().startswith(("CONSTRAINT", "PRIMARY KEY", "UNIQUE", "CHECK", "FOREIGN KEY")):
+            if not line or line.upper().startswith(
+                ("CONSTRAINT", "PRIMARY KEY", "UNIQUE", "CHECK", "FOREIGN KEY")
+            ):
                 continue
             columns.add(line.split()[0].strip('"'))
         tables[name] = columns
@@ -211,7 +219,9 @@ def _added_columns_by_table() -> dict[str, set[str]]:
             continue
 
         table_node, column_node = node.args[0], node.args[1]
-        assert isinstance(table_node, ast.Constant), "_add_column_if_missing table name must be a string literal"
+        assert isinstance(table_node, ast.Constant), (
+            "_add_column_if_missing table name must be a string literal"
+        )
 
         is_sa_column_call = (
             isinstance(column_node, ast.Call)
@@ -255,9 +265,15 @@ def _created_fks_by_table() -> dict[str, list[tuple[str, tuple[str, ...]]]]:
             continue
 
         fk_name_node, table_node, _referent_node, local_cols_node = node.args[:4]
-        assert isinstance(fk_name_node, ast.Constant), "_create_fk_if_missing fk_name must be a string literal"
-        assert isinstance(table_node, ast.Constant), "_create_fk_if_missing table name must be a string literal"
-        assert isinstance(local_cols_node, ast.List), "_create_fk_if_missing local_cols must be a list literal"
+        assert isinstance(fk_name_node, ast.Constant), (
+            "_create_fk_if_missing fk_name must be a string literal"
+        )
+        assert isinstance(table_node, ast.Constant), (
+            "_create_fk_if_missing table name must be a string literal"
+        )
+        assert isinstance(local_cols_node, ast.List), (
+            "_create_fk_if_missing local_cols must be a list literal"
+        )
         local_cols = tuple(elt.value for elt in local_cols_node.elts)
         created.setdefault(table_node.value, []).append((fk_name_node.value, local_cols))
     return created
@@ -333,7 +349,9 @@ def test_migration_0002_adds_exactly_the_new_columns(table, added_by_0002):
     missing = expected - actual
     extra = actual - expected
     assert not missing, f"{table}: migration 0002 never adds {sorted(missing)}"
-    assert not extra, f"{table}: migration 0002 adds {sorted(extra)}, which is outside this task's column set"
+    assert not extra, (
+        f"{table}: migration 0002 adds {sorted(extra)}, which is outside this task's column set"
+    )
 
 
 @pytest.mark.parametrize("table", sorted(NEW_COLUMNS_BY_TABLE))
@@ -355,14 +373,16 @@ def test_every_model_column_is_in_migration_0001_or_0002(table, added_by_0002):
 
     unaccounted = model_columns - expected
     assert not unaccounted, (
-        f"{table}: {sorted(unaccounted)} are on the model but neither migration 0001 nor 0002 creates them"
+        f"{table}: {sorted(unaccounted)} are on the model but neither migration 0001 nor 0002 "
+        "creates them"
     )
 
     stale = expected - model_columns
     assert not stale, (
-        f"{table}: {sorted(stale)} are expected (pinned in PRE_EXISTING_COLUMNS_BY_TABLE, or added by "
-        "migration 0002) but are not actually on the SQLModel - PRE_EXISTING_COLUMNS_BY_TABLE is stale, "
-        "or migration 0002 adds a column the model no longer has"
+        f"{table}: {sorted(stale)} are expected (pinned in PRE_EXISTING_COLUMNS_BY_TABLE, or "
+        "added by migration 0002) but are not actually on the SQLModel - "
+        "PRE_EXISTING_COLUMNS_BY_TABLE is stale, or migration 0002 adds a column the model no "
+        "longer has"
     )
 
 

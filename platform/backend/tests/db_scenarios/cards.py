@@ -7,17 +7,17 @@ its session back, which expires everything loaded in it.
 """
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import HTTPException
+from sp_schemas import CardKind, SessionStatus, UserRole, VehicleClass
+from sp_schemas.api import CardCreate, CardRegistration
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.v1 import cards, vehicles
 from app.db import WorkerSessionLocal
 from app.models import Card, ParkingSession, User, Vehicle
-from sp_schemas import CardKind, SessionStatus, UserRole, VehicleClass
-from sp_schemas.api import CardCreate, CardRegistration
 
 OPERATOR_ID = 0
 
@@ -53,7 +53,9 @@ async def listed(**filters) -> list[str]:
 
 async def vehicle(plate: str) -> Vehicle:
     async with WorkerSessionLocal() as db:
-        return (await db.execute(select(Vehicle).where(Vehicle.plate_norm == plate))).scalars().one()
+        return (
+            await db.execute(select(Vehicle).where(Vehicle.plate_norm == plate))
+        ).scalars().one()
 
 
 async def main() -> None:
@@ -67,7 +69,12 @@ async def main() -> None:
     # A registered tag creates its vehicle, with class and owner.
     tag = await as_operator(
         cards.create_card,
-        CardCreate(uid="reg0001", registration=registration("59F1-234.56", owner_name="Nguyễn Văn An", owner_ref="2213456")),
+        CardCreate(
+            uid="reg0001",
+            registration=registration(
+                "59F1-234.56", owner_name="Nguyễn Văn An", owner_ref="2213456"
+            ),
+        ),
     )
     assert tag.uid == "REG0001" and tag.kind is CardKind.REGISTERED, tag
     assert (tag.vehicle.plate_text, tag.vehicle.vehicle_class, tag.vehicle.owner_ref) == (
@@ -78,27 +85,44 @@ async def main() -> None:
     async with WorkerSessionLocal() as db:
         db.add(Vehicle(plate_norm="59K765432", plate_text="59K7-654.32"))
         await db.commit()
-    second = await as_operator(cards.create_card, CardCreate(uid="REG0002", registration=registration("59K7 654 32")))
+    second = await as_operator(
+        cards.create_card, CardCreate(uid="REG0002", registration=registration("59K7 654 32"))
+    )
     async with WorkerSessionLocal() as db:
-        found = (await db.execute(select(Vehicle).where(Vehicle.plate_norm == "59K765432"))).scalars().all()
+        found = (
+            await db.execute(select(Vehicle).where(Vehicle.plate_norm == "59K765432"))
+        ).scalars().all()
     assert len(found) == 1 and second.vehicle.plate_text == "59K7-654.32", (found, second)
 
     # 409: a vehicle has at most one registered tag; the refused card is not kept.
-    detail = await refused(409, cards.create_card, CardCreate(uid="REG0003", registration=registration("59F123456")))
+    detail = await refused(
+        409, cards.create_card, CardCreate(uid="REG0003", registration=registration("59F123456"))
+    )
     assert "REG0001" in detail, detail
     # 422: not a Vietnamese plate.
-    await refused(422, cards.create_card, CardCreate(uid="REG0004", registration=registration("HELLO")))
+    await refused(
+        422, cards.create_card, CardCreate(uid="REG0004", registration=registration("HELLO"))
+    )
     async with WorkerSessionLocal() as db:
         assert await db.get(Card, "REG0003") is None and await db.get(Card, "REG0004") is None
 
     # 409: no registration change while the tag is inside the lot.
     async with WorkerSessionLocal() as db:
-        db.add(ParkingSession(card_uid="REG0001", status=SessionStatus.OPEN, sim=True, entry_ts=datetime.now(timezone.utc)))
+        db.add(
+            ParkingSession(
+                card_uid="REG0001",
+                status=SessionStatus.OPEN,
+                sim=True,
+                entry_ts=datetime.now(UTC),
+            )
+        )
         await db.commit()
     await refused(409, cards.register_card, "REG0001", registration("59F888888"))
     await refused(409, cards.unregister_card, "REG0001")
     async with WorkerSessionLocal() as db:
-        inside = (await db.execute(select(ParkingSession).where(ParkingSession.card_uid == "REG0001"))).scalars().one()
+        inside = (
+            await db.execute(select(ParkingSession).where(ParkingSession.card_uid == "REG0001"))
+        ).scalars().one()
         inside.status = SessionStatus.CLOSED
         await db.commit()
 
@@ -111,9 +135,13 @@ async def main() -> None:
     ), first_vehicle
 
     # A guest card can be registered in place; moving a tag clears the old owner.
-    again = await as_operator(cards.register_card, "REG0001", registration("59F123456", owner_name="Trần Thị Bình"))
+    again = await as_operator(
+        cards.register_card, "REG0001", registration("59F123456", owner_name="Trần Thị Bình")
+    )
     assert again.vehicle.owner_name == "Trần Thị Bình", again
-    await as_operator(cards.register_card, "REG0001", registration("59F555555", owner_name="Lê Minh Châu"))
+    await as_operator(
+        cards.register_card, "REG0001", registration("59F555555", owner_name="Lê Minh Châu")
+    )
     assert (await vehicle("59F123456")).owner_name is None
 
     # Filters: kind, and q over UID, plate and owner.
@@ -130,7 +158,9 @@ async def main() -> None:
     async with WorkerSessionLocal() as db:
         operator = await db.get(User, OPERATOR_ID)
         page = await vehicles.list_vehicles(db, operator, q="59F555555", page=1, page_size=50)
-    assert (page.items[0].registered_card_uid, page.items[0].owner_name) == ("REG0001", "Lê Minh Châu"), page.items
+    assert (page.items[0].registered_card_uid, page.items[0].owner_name) == (
+        "REG0001", "Lê Minh Châu"
+    ), page.items
 
     # The database refuses what the rules refuse, without the API in the way.
     for bad in (

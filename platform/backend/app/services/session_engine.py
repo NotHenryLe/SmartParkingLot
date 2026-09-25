@@ -20,9 +20,10 @@ session_rules; this module gathers the facts and acts on the answers.
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
+from sp_schemas import topics
 from sp_schemas.enums import (
     AlertKind,
     AlertSeverity,
@@ -37,7 +38,6 @@ from sp_schemas.enums import (
 from sp_schemas.ids import uuid7
 from sp_schemas.mqtt import CardEvent, GateCommand, GateEvent
 from sp_schemas.plate import format_plate, normalise_plate
-from sp_schemas import topics
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -63,8 +63,8 @@ log = logging.getLogger(__name__)
 
 def _utc(ts: datetime | None) -> datetime:
     if ts is None:
-        return datetime.now(timezone.utc)
-    return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+        return datetime.now(UTC)
+    return ts if ts.tzinfo else ts.replace(tzinfo=UTC)
 
 
 def _value(member: VehicleClass | CardKind | None) -> str | None:
@@ -77,7 +77,7 @@ async def send_gate_command(
 ) -> None:
     cmd = GateCommand(
         event_id=uuid7(),
-        ts=datetime.now(timezone.utc),
+        ts=datetime.now(UTC),
         action=action,
         reason=reason,
         auto_close_s=settings.barrier_auto_close_s if action is GateAction.OPEN else None,
@@ -616,7 +616,7 @@ async def sweep_abandoned(session: AsyncSession) -> int:
 
     This is also how a car that approached the gate and drove off is detected.
     """
-    cutoff = datetime.now(timezone.utc) - timedelta(seconds=settings.pending_session_timeout_s)
+    cutoff = datetime.now(UTC) - timedelta(seconds=settings.pending_session_timeout_s)
     stale = (
         await session.execute(
             select(ParkingSession).where(
@@ -663,7 +663,7 @@ async def _close_open_sim_sessions(
     finalise commits it on its own. A session that fails is rolled back, logged
     and counted, and the rest still close. Returns (closed, failed).
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     query = select(ParkingSession.id).where(
         ParkingSession.status == SessionStatus.OPEN,
         ParkingSession.sim.is_(True),
@@ -709,7 +709,7 @@ async def sweep_open_sim_sessions(session: AsyncSession) -> int:
     of those cards a day later. Only sessions older than sim_open_session_max_h
     close here; real sessions (sim = false) are never touched.
     """
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=settings.sim_open_session_max_h)
+    cutoff = datetime.now(UTC) - timedelta(hours=settings.sim_open_session_max_h)
     closed, failed = await _close_open_sim_sessions(session, entered_before=cutoff)
     if failed:
         # The job itself succeeds, so scheduler._guarded never escalates: say it here.
@@ -745,7 +745,7 @@ async def retire_sim_sessions(session: AsyncSession) -> SimRetirement:
 
 async def sweep_cards_not_returned(session: AsyncSession) -> int:
     """FR-2.4: an OPEN session older than 24 h means the card never came back."""
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=settings.card_not_returned_after_h)
+    cutoff = datetime.now(UTC) - timedelta(hours=settings.card_not_returned_after_h)
     overdue = (
         await session.execute(
             select(ParkingSession).where(

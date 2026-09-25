@@ -74,7 +74,9 @@ def overnight_fee_error(policy: FeePolicy) -> str | None:
     return None
 
 
-def choose_policy(active: Iterable[FeePolicy], vehicle_class: VehicleClass | None) -> FeePolicy | None:
+def choose_policy(
+    active: Iterable[FeePolicy], vehicle_class: VehicleClass | None
+) -> FeePolicy | None:
     """Which active policy bills a session: its class's own, else the class-less
     default, else none - never another class's (spec 2026-09-17 section 3.1).
     The lowest id wins a tie; migration 0004 leaves at most one per class."""

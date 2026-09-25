@@ -109,7 +109,9 @@ def build_lot_plan(zones, slots, gate_nodes, features) -> LotPlan:
         bounds=_bounds([s.map_polygon for s in slots], [g.map_xy for g in gates], features),
         zones=[LotPlanZone(id=z.id, label=z.map_label, accepts=z.accepts) for z in zones],
         slots=[
-            LotPlanSlot(code=s.code, zone_id=s.zone_id, accepts=s.accepts, map_polygon=s.map_polygon)
+            LotPlanSlot(
+                code=s.code, zone_id=s.zone_id, accepts=s.accepts, map_polygon=s.map_polygon
+            )
             for s in slots
         ],
         gates=gates,
@@ -125,7 +127,9 @@ def build_lot_map(zones, slot_outs: list[SlotOut], gate_nodes, features) -> LotM
     return LotMap(
         bounds=_bounds([s.map_polygon for s in slot_outs], [g.map_xy for g in gates], features),
         zones=[
-            LotMapZone(id=z.id, label=z.map_label, accepts=z.accepts, name=z.name, node_id=z.node_id)
+            LotMapZone(
+                id=z.id, label=z.map_label, accepts=z.accepts, name=z.name, node_id=z.node_id
+            )
             for z in zones
         ],
         slots=slot_outs,

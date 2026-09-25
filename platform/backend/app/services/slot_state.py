@@ -12,11 +12,11 @@ AD-3 in one file:
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 
+from sp_schemas import topics
 from sp_schemas.enums import PrimarySource, SlotState, Source
 from sp_schemas.mqtt import SlotStateMsg
-from sp_schemas import topics
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,7 +51,7 @@ class Transition:
 def _aware(ts: datetime | None) -> datetime | None:
     if ts is None:
         return None
-    return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+    return ts if ts.tzinfo else ts.replace(tzinfo=UTC)
 
 
 def _is_fresh(ts: datetime | None, now: datetime) -> bool:
@@ -207,7 +207,7 @@ async def apply_observation(
         return Transition(slot, old_state, old_state, ts)
 
     row.confidence = confidence
-    recompute_canonical(slot, row, datetime.now(timezone.utc))
+    recompute_canonical(slot, row, datetime.now(UTC))
     return Transition(slot, old_state, SlotState(row.state), ts)
 
 
@@ -246,7 +246,7 @@ async def publish_state(slot: Slot, row: SlotStateRow) -> None:
         fill_ratio=row.fill_ratio,
         distance_mm=row.distance_mm,
         confidence=row.confidence,
-        updated_at=_aware(row.updated_at) or datetime.now(timezone.utc),
+        updated_at=_aware(row.updated_at) or datetime.now(UTC),
     )
     await mqtt.publish(topics.slot_state(slot.code), msg, qos=1, retain=True)
     await bus.publish(
@@ -263,7 +263,7 @@ async def publish_state(slot: Slot, row: SlotStateRow) -> None:
                 "distance_mm": row.distance_mm,
                 "camera_state": str(row.camera_state) if row.camera_state else None,
                 "ultrasonic_state": str(row.ultrasonic_state) if row.ultrasonic_state else None,
-                "updated_at": (_aware(row.updated_at) or datetime.now(timezone.utc)).isoformat(),
+                "updated_at": (_aware(row.updated_at) or datetime.now(UTC)).isoformat(),
             },
         },
     )

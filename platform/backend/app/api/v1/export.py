@@ -8,7 +8,7 @@ single most common way a correct export still fails its user (doc 06 rule 7).
 import csv
 import io
 from collections.abc import AsyncGenerator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
@@ -26,7 +26,7 @@ CHUNK_ROWS = 500
 
 
 def _range(from_: datetime | None, to: datetime | None, default_days: int = 30):
-    to = to or datetime.now(timezone.utc)
+    to = to or datetime.now(UTC)
     from_ = from_ or (to - timedelta(days=default_days))
     if from_ >= to:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "'from' must be before 'to'")

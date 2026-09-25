@@ -1,24 +1,25 @@
 """The KPI row's day and revenue - spec 2026-09-17 section 4.6."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
+from sp_schemas import VehicleClass
 
 from app.api.v1.stats import local_day_start, revenue_by_class
-from sp_schemas import VehicleClass
 
 
 def test_the_lot_day_starts_at_midnight_in_ho_chi_minh_city():
     # 16:59:59 UTC is 23:59:59 in Vietnam: that day began at 17:00 UTC the day before.
-    assert local_day_start(datetime(2026, 9, 17, 16, 59, 59, tzinfo=timezone.utc)) == datetime(
-        2026, 9, 16, 17, 0, tzinfo=timezone.utc
+    assert local_day_start(datetime(2026, 9, 17, 16, 59, 59, tzinfo=UTC)) == datetime(
+        2026, 9, 16, 17, 0, tzinfo=UTC
     )
-    assert local_day_start(datetime(2026, 9, 17, 17, 0, 0, tzinfo=timezone.utc)) == datetime(
-        2026, 9, 17, 17, 0, tzinfo=timezone.utc
+    assert local_day_start(datetime(2026, 9, 17, 17, 0, 0, tzinfo=UTC)) == datetime(
+        2026, 9, 17, 17, 0, tzinfo=UTC
     )
 
 
 def test_utc_midnight_is_already_seven_in_the_morning_of_the_lot_day():
-    assert local_day_start(datetime(2026, 9, 17, 0, 0, tzinfo=timezone.utc)) == datetime(
-        2026, 9, 16, 17, 0, tzinfo=timezone.utc
+    assert local_day_start(datetime(2026, 9, 17, 0, 0, tzinfo=UTC)) == datetime(
+        2026, 9, 16, 17, 0, tzinfo=UTC
     )
 
 

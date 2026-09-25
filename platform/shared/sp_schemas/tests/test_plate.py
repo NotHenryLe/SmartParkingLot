@@ -126,10 +126,6 @@ def test_missing_plate_never_counts_as_a_match():
     assert plates_match(None, None) is False
 
 
-import pytest
-
-from sp_schemas.plate import correct_positional, is_valid_plate, normalise_plate
-
 # Doc 03 section 2 plus the 2026-09-09 design note. Two-line plates normalise to
 # the same string as one-line plates, so the grammar is:
 #     NN  series(1-2 chars, 2nd may be a letter OR a digit)  4-5 digits

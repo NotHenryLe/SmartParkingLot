@@ -57,7 +57,9 @@ def test_nested_models_are_also_minimal():
     assert _fields(BoardSlot) == {"code", "state"}
     for model in (AvailabilityZone, AvailabilityClass):
         assert not _fields(model) & FORBIDDEN, model.__name__
-    assert _fields(AvailabilityZone) == {"id", "name", "label", "accepts", "total", "free", "occupied", "unknown"}
+    assert _fields(AvailabilityZone) == {
+        "id", "name", "label", "accepts", "total", "free", "occupied", "unknown"
+    }
     assert _fields(AvailabilityClass) == {"vehicle_class", "total", "free", "occupied", "unknown"}
 
 
@@ -70,7 +72,9 @@ def test_board_display_mqtt_payload_is_minimal_too():
 def test_public_router_has_exactly_the_two_read_only_routes():
     """A POST or a third resource here would be a new way to reach the data."""
     routes = [(r.path, sorted(r.methods - {"HEAD", "OPTIONS"})) for r in public.router.routes]
-    assert routes == [("/api/public/availability", ["GET"]), ("/api/public/lot-plan", ["GET"])], routes
+    assert routes == [
+        ("/api/public/availability", ["GET"]), ("/api/public/lot-plan", ["GET"])
+    ], routes
 
 
 def test_lot_plan_payload_is_minimal():

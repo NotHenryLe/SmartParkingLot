@@ -4,14 +4,14 @@ The tariff is a property of WHEN the stay happened, not only how long it lasted,
 so these tests are written against wall-clock entry and exit times.
 """
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 
 import pytest
+from sp_schemas import FeeMode, NightBasis, VehicleClass
 
 from app.models import FeePolicy
 from app.models.base import LOT_TZ
 from app.services.fee import compute_fee, overnight_fee_error, same_day_max_fee
-from sp_schemas import FeeMode, NightBasis, VehicleClass
 
 DAY = date(2026, 9, 10)
 
@@ -68,11 +68,36 @@ def car() -> FeePolicy:
         # not depend on compute_fee (or at()) already doing the local-zone
         # conversion correctly - that is the very thing under test. See
         # final-review.md lines 101-107 for the source table.
-        (datetime(2026, 9, 9, 23, 50, tzinfo=timezone.utc), datetime(2026, 9, 10, 0, 10, tzinfo=timezone.utc), 2_000, "06:50->07:10"),
-        (datetime(2026, 9, 10, 1, 0, tzinfo=timezone.utc), datetime(2026, 9, 10, 11, 1, tzinfo=timezone.utc), 3_000, "08:00->18:01"),
-        (datetime(2026, 9, 10, 1, 0, tzinfo=timezone.utc), datetime(2026, 9, 10, 14, 1, tzinfo=timezone.utc), 13_000, "08:00->21:01"),
-        (datetime(2026, 9, 10, 13, 0, tzinfo=timezone.utc), datetime(2026, 9, 10, 16, 30, tzinfo=timezone.utc), 33_000, "20:00->23:30"),
-        (datetime(2026, 9, 10, 16, 0, tzinfo=timezone.utc), datetime(2026, 9, 10, 18, 0, tzinfo=timezone.utc), 50_000, "23:00->01:00 next day"),
+        (
+            datetime(2026, 9, 9, 23, 50, tzinfo=UTC),
+            datetime(2026, 9, 10, 0, 10, tzinfo=UTC),
+            2_000,
+            "06:50->07:10",
+        ),
+        (
+            datetime(2026, 9, 10, 1, 0, tzinfo=UTC),
+            datetime(2026, 9, 10, 11, 1, tzinfo=UTC),
+            3_000,
+            "08:00->18:01",
+        ),
+        (
+            datetime(2026, 9, 10, 1, 0, tzinfo=UTC),
+            datetime(2026, 9, 10, 14, 1, tzinfo=UTC),
+            13_000,
+            "08:00->21:01",
+        ),
+        (
+            datetime(2026, 9, 10, 13, 0, tzinfo=UTC),
+            datetime(2026, 9, 10, 16, 30, tzinfo=UTC),
+            33_000,
+            "20:00->23:30",
+        ),
+        (
+            datetime(2026, 9, 10, 16, 0, tzinfo=UTC),
+            datetime(2026, 9, 10, 18, 0, tzinfo=UTC),
+            50_000,
+            "23:00->01:00 next day",
+        ),
     ],
 )
 def test_c1_tariff_uses_the_lot_zone_not_utc(moto, entry_ts, exit_ts, expected, local_stay):
@@ -175,8 +200,8 @@ def test_differing_offsets_agree_on_the_tier(moto):
     this test, which relied on `at()` producing UTC (review finding C1).
     """
     ict = timezone(timedelta(hours=7))
-    entry_utc = datetime(2026, 9, 10, 1, 0, tzinfo=timezone.utc)  # 08:00 ICT
-    exit_utc = datetime(2026, 9, 10, 16, 0, tzinfo=timezone.utc)  # 23:00 ICT
+    entry_utc = datetime(2026, 9, 10, 1, 0, tzinfo=UTC)  # 08:00 ICT
+    exit_utc = datetime(2026, 9, 10, 16, 0, tzinfo=UTC)  # 23:00 ICT
     assert (
         compute_fee(entry_utc, exit_utc, moto).fee
         == compute_fee(entry_utc.astimezone(ict), exit_utc.astimezone(ict), moto).fee

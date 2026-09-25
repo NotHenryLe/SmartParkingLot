@@ -8,7 +8,7 @@ recompute_canonical is a pure function of (slot, state row, now), so these tests
 need no database.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sp_schemas.enums import PrimarySource, SlotState, Source
@@ -17,7 +17,7 @@ from app.config import settings
 from app.models import Slot, SlotStateRow
 from app.services.slot_state import recompute_canonical
 
-NOW = datetime(2026, 9, 7, 8, 0, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 9, 7, 8, 0, 0, tzinfo=UTC)
 FRESH = NOW - timedelta(seconds=5)
 STALE = NOW - timedelta(seconds=settings.source_silence_after_s + 10)
 

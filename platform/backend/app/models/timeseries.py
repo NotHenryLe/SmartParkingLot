@@ -30,14 +30,18 @@ class SlotEvent(SQLModel, table=True):
 
     ts: datetime = Field(sa_column=sa.Column(TZDateTime, primary_key=True, nullable=False))
     slot_id: int = Field(sa_column=sa.Column(sa.Integer, primary_key=True, nullable=False))
-    source: Source = Field(sa_column=sa.Column(enum_column(Source), primary_key=True, nullable=False))
+    source: Source = Field(
+        sa_column=sa.Column(enum_column(Source), primary_key=True, nullable=False)
+    )
     event_id: UUID = Field(sa_column=sa.Column(sa.Uuid, primary_key=True, nullable=False))
     state: SlotState = Field(sa_column=sa.Column(enum_column(SlotState), nullable=False))
     fill_ratio: float | None = Field(default=None, sa_column=sa.Column(sa.Float))
     distance_mm: int | None = Field(default=None, sa_column=sa.Column(sa.Integer))
     confidence: float | None = Field(default=None, sa_column=sa.Column(sa.Float))
     node_id: str | None = Field(default=None, sa_column=sa.Column(sa.String(64)))
-    sim: bool = Field(default=False, sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false()))
+    sim: bool = Field(
+        default=False, sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false())
+    )
     #: Set only on source='ground_truth' rows, where an operator explains what
     #: they were looking at.
     note: str | None = Field(default=None, sa_column=sa.Column(sa.String(256)))
@@ -56,7 +60,9 @@ class SensorReadingRow(SQLModel, table=True):
     slot_id: int | None = Field(default=None, sa_column=sa.Column(sa.Integer))
     distance_mm: int = Field(sa_column=sa.Column(sa.Integer, nullable=False))
     raw_state: SlotState = Field(sa_column=sa.Column(enum_column(SlotState), nullable=False))
-    sim: bool = Field(default=False, sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false()))
+    sim: bool = Field(
+        default=False, sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false())
+    )
 
 
 class Detection(SQLModel, table=True):
@@ -77,13 +83,17 @@ class Detection(SQLModel, table=True):
     plate_text: str | None = Field(default=None, sa_column=sa.Column(sa.String(24)))
     plate_norm: str | None = Field(default=None, sa_column=sa.Column(sa.String(16)))
     plate_conf: float | None = Field(default=None, sa_column=sa.Column(sa.Float))
-    vehicle_type: VehicleType | None = Field(default=None, sa_column=sa.Column(enum_column(VehicleType)))
+    vehicle_type: VehicleType | None = Field(
+        default=None, sa_column=sa.Column(enum_column(VehicleType))
+    )
     type_conf: float | None = Field(default=None, sa_column=sa.Column(sa.Float))
     color_name: ColorName | None = Field(default=None, sa_column=sa.Column(enum_column(ColorName)))
     color_hex: str | None = Field(default=None, sa_column=sa.Column(sa.String(7)))
     bbox: dict | None = Field(default=None, sa_column=sa.Column(JSONB))
     image_ref: str | None = Field(default=None, sa_column=sa.Column(sa.String(512)))
-    sim: bool = Field(default=False, sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false()))
+    sim: bool = Field(
+        default=False, sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false())
+    )
 
 
 class NodeHealthRow(SQLModel, table=True):

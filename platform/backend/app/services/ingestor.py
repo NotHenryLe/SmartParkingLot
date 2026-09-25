@@ -7,10 +7,11 @@ evaluation dataset is only worth what its worst row is worth.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from pydantic import ValidationError
-from sp_schemas.enums import BarrierState, SlotState, Source
+from sp_schemas import topics
+from sp_schemas.enums import BarrierState, Source
 from sp_schemas.mqtt import (
     CardEvent,
     GateEvent,
@@ -19,7 +20,6 @@ from sp_schemas.mqtt import (
     SensorReadings,
     ZoneSlots,
 )
-from sp_schemas import topics
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,8 +33,8 @@ log = logging.getLogger(__name__)
 
 def _utc(ts: datetime | None) -> datetime:
     if ts is None:
-        return datetime.now(timezone.utc)
-    return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+        return datetime.now(UTC)
+    return ts if ts.tzinfo else ts.replace(tzinfo=UTC)
 
 
 async def _slots_by_code(session: AsyncSession, codes: list[str]) -> dict[str, Slot]:

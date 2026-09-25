@@ -5,14 +5,14 @@ query returns and nothing else, so the counting rules are tested without a
 database.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace as Row
 
 from sp_schemas.mqtt import BoardDisplay, BoardZone
 
 from app.services.availability import board_display, summarise
 
-NOW = datetime(2026, 9, 15, 3, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 9, 15, 3, 0, tzinfo=UTC)
 M1 = Row(id=1, name="Finger M1", map_label="M1", accepts="motorbike")
 C1 = Row(id=6, name="Row C1", map_label="C1", accepts="car")
 
@@ -33,8 +33,12 @@ ROWS = [
 
 def test_counts_are_split_by_vehicle_class():
     classes = {c["vehicle_class"]: c for c in summarise(ROWS, NOW)["classes"]}
-    assert classes["motorbike"] == {"vehicle_class": "motorbike", "total": 4, "free": 1, "occupied": 1, "unknown": 2}
-    assert classes["car"] == {"vehicle_class": "car", "total": 1, "free": 1, "occupied": 0, "unknown": 0}
+    assert classes["motorbike"] == {
+        "vehicle_class": "motorbike", "total": 4, "free": 1, "occupied": 1, "unknown": 2
+    }
+    assert classes["car"] == {
+        "vehicle_class": "car", "total": 1, "free": 1, "occupied": 0, "unknown": 0
+    }
 
 
 def test_unknown_and_missing_state_are_never_free():

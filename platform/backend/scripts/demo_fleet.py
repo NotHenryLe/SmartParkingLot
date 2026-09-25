@@ -34,9 +34,10 @@ TYPE_WEIGHTS: dict[VehicleClass, list[tuple[VehicleType, float]]] = {
 }
 
 COLOR_WEIGHTS: list[tuple[ColorName, float]] = [
-    (ColorName.WHITE, 0.30), (ColorName.SILVER, 0.18), (ColorName.BLACK, 0.17), (ColorName.GREY, 0.10),
-    (ColorName.BLUE, 0.08), (ColorName.RED, 0.07), (ColorName.BROWN_BEIGE, 0.04), (ColorName.GREEN, 0.03),
-    (ColorName.YELLOW, 0.02), (ColorName.ORANGE, 0.005), (ColorName.OTHER, 0.005),
+    (ColorName.WHITE, 0.30), (ColorName.SILVER, 0.18), (ColorName.BLACK, 0.17),
+    (ColorName.GREY, 0.10), (ColorName.BLUE, 0.08), (ColorName.RED, 0.07),
+    (ColorName.BROWN_BEIGE, 0.04), (ColorName.GREEN, 0.03), (ColorName.YELLOW, 0.02),
+    (ColorName.ORANGE, 0.005), (ColorName.OTHER, 0.005),
 ]
 
 COLOR_HEX: dict[ColorName, str] = {
@@ -48,7 +49,10 @@ COLOR_HEX: dict[ColorName, str] = {
 
 FAMILY = ("Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Huỳnh", "Phan", "Võ", "Đặng", "Bùi")
 MIDDLE = ("Văn", "Thị", "Minh", "Ngọc", "Quốc", "Thanh", "Gia", "Hữu")
-GIVEN = ("An", "Bình", "Châu", "Dũng", "Giang", "Hà", "Khoa", "Linh", "My", "Nam", "Phúc", "Quân", "Sơn", "Trang", "Vy")
+GIVEN = (
+    "An", "Bình", "Châu", "Dũng", "Giang", "Hà", "Khoa", "Linh",
+    "My", "Nam", "Phúc", "Quân", "Sơn", "Trang", "Vy",
+)
 
 
 @dataclass(frozen=True)

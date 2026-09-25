@@ -4,7 +4,7 @@ Access + refresh pair with roles admin / operator / viewer. Refresh tokens carry
 a distinct token type so a refresh token cannot be replayed as an access token.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
@@ -46,7 +46,7 @@ def role_allows(actual: UserRole | str, required: UserRole) -> bool:
 
 
 def _encode(subject: str, token_type: str, expires: timedelta, extra: dict[str, Any]) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "sub": subject,
         "type": token_type,

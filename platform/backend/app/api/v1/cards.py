@@ -79,7 +79,7 @@ async def create_card(
         await session.flush()
     except IntegrityError:
         await session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Card {uid} already exists")
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Card {uid} already exists") from None
     if body.registration is not None:
         try:
             await card_rules.register(session, card, body.registration)
@@ -132,7 +132,9 @@ async def register_card(
     except card_rules.CardRuleError as exc:
         await session.rollback()
         raise HTTPException(exc.status_code, exc.message) from exc
-    await audit(session, user, "card.register", "card", card.uid, body.model_dump(mode="json"), request)
+    await audit(
+        session, user, "card.register", "card", card.uid, body.model_dump(mode="json"), request
+    )
     await session.commit()
     return (await card_rules.card_outs(session, [card]))[0]
 

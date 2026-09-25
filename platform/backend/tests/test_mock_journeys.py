@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-
 from sp_schemas.enums import ColorName, Direction, GateAction, VehicleClass, VehicleType
 
 SIM_DIR = Path(__file__).resolve().parents[2] / "sim"
@@ -59,7 +58,9 @@ def plate_factory():
 def traffic(bays=None, fleet=()):
     if bays is None:
         bays = [FakeBay("M1-01", MOTO), FakeBay("M1-02", MOTO), FakeBay("C1-1", CAR)]
-    return journeys.Traffic(bays, LANES, list(fleet), plate_factory(), rng=random.Random(5), random_arrivals=False)
+    return journeys.Traffic(
+        bays, LANES, list(fleet), plate_factory(), rng=random.Random(5), random_arrivals=False
+    )
 
 
 def run(t, start, end):
@@ -84,7 +85,9 @@ def plain_mix(monkeypatch):
 def to_exit_wait(t, journey, session_id=7):
     """Drive one motorbike from arrival to waiting at the exit barrier."""
     actions = run(t, 0.0, 8.0)
-    actions += t.on_command("gate-moto-in", GateAction.OPEN, session_id, 15, "session_opened", now=8.5)
+    actions += t.on_command(
+        "gate-moto-in", GateAction.OPEN, session_id, 15, "session_opened", now=8.5
+    )
     actions += run(t, 9.0, 40.0)
     assert journey.phase is Phase.PARKED
     journey.due = 41.0  # dwell over
@@ -98,7 +101,14 @@ def test_a_vehicle_is_captured_taps_waits_for_open_and_parks():
     journey = t.arrive(MOTO, now=0.0)
     assert journey.bay.reserved
     assert t.tick(0.0) == [
-        PublishGateEvent("gate-moto-in", Direction.ENTRY, journey.entry_plate, MOTO, VehicleType.SCOOTER, ColorName.RED)
+        PublishGateEvent(
+            "gate-moto-in",
+            Direction.ENTRY,
+            journey.entry_plate,
+            MOTO,
+            VehicleType.SCOOTER,
+            ColorName.RED,
+        )
     ]
     assert run(t, 1.0, 8.0) == [PublishCardTap("gate-moto-in", Direction.ENTRY, "SIMG0001", None)]
     assert t.on_command("gate-moto-in", GateAction.OPEN, 41, 15, "session_opened", now=9.0) == [
@@ -133,7 +143,13 @@ def test_one_vehicle_at_a_time_at_each_barrier():
 
 
 def test_no_arrival_when_every_bay_of_the_class_is_taken_or_promised():
-    t = traffic(bays=[FakeBay("M1-01", MOTO, occupied=True), FakeBay("M1-02", MOTO, reserved=True), FakeBay("C1-1", CAR)])
+    t = traffic(
+        bays=[
+            FakeBay("M1-01", MOTO, occupied=True),
+            FakeBay("M1-02", MOTO, reserved=True),
+            FakeBay("C1-1", CAR),
+        ]
+    )
     assert t.arrive(MOTO, 0.0) is None
     assert t.arrive(CAR, 0.0) is not None
 
@@ -192,7 +208,9 @@ def test_a_fleet_vehicle_uses_its_tag_and_sits_out_while_the_tag_rests(monkeypat
     monkeypatch.setattr(journeys, "FLEET_SHARE", 1.0)
     t = traffic(fleet=[Member("REG0001", "59F123456", MOTO)])
     journey = t.arrive(MOTO, 0.0)
-    assert (journey.card_uid, journey.entry_plate, journey.fleet_tag) == ("REG0001", "59F123456", True)
+    assert (journey.card_uid, journey.entry_plate, journey.fleet_tag) == (
+        "REG0001", "59F123456", True
+    )
     run(t, 0.0, 30.0)  # no OPEN: turned away, and the tag rests
     again = t.arrive(MOTO, 31.0)
     assert (again.card_uid, again.fleet_tag) == ("SIMG0001", False)

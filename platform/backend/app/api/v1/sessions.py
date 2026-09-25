@@ -1,6 +1,6 @@
 """Entry/exit history and the review queue - FR-4.7, FR-8.3, FR-8.8."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sp_schemas.api import Page, SessionOut, SessionPatch
@@ -226,7 +226,7 @@ async def patch_session(
         changes["status"] = [str(ps.status), SessionStatus.FORCE_CLOSED.value]
         await linker.on_session_closed(session, ps)
         await session_engine.finalise(
-            session, ps, datetime.now(timezone.utc), SessionStatus.FORCE_CLOSED
+            session, ps, datetime.now(UTC), SessionStatus.FORCE_CLOSED
         )
 
     await audit(

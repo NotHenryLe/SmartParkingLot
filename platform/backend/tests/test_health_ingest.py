@@ -3,7 +3,7 @@ contract keeps node health retained - so the same (ts, node_id) row arrives
 again and must be ignored, not raised as a duplicate key."""
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sp_schemas.mqtt import NodeHealth
 from sqlalchemy.dialects import postgresql
@@ -12,7 +12,7 @@ from app.services.health import node_health_insert, record_health
 
 
 def test_a_replayed_heartbeat_is_ignored_not_an_error():
-    ts = datetime(2026, 9, 8, 12, 52, 31, tzinfo=timezone.utc)
+    ts = datetime(2026, 9, 8, 12, 52, 31, tzinfo=UTC)
     statement = node_health_insert("zone-m-1", ts, NodeHealth(online=True, cpu_pct=12.5))
     sql = str(statement.compile(dialect=postgresql.dialect()))
     assert "INSERT INTO node_health" in sql
@@ -57,7 +57,7 @@ def test_a_replayed_heartbeat_changes_nothing():
     touching the node."""
 
     async def scenario():
-        ts = datetime(2026, 9, 8, 12, 52, 31, tzinfo=timezone.utc)
+        ts = datetime(2026, 9, 8, 12, 52, 31, tzinfo=UTC)
         return await record_health(
             _RefusesEverythingElseSession(), "zone-m-1", NodeHealth(online=True, ts=ts)
         )

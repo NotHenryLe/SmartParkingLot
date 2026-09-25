@@ -5,7 +5,7 @@ splitting them into four files would add navigation without adding structure.
 """
 
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import ValidationError
@@ -59,7 +59,9 @@ async def create_user(
         await session.flush()
     except IntegrityError:
         await session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, f"User {body.username} already exists")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"User {body.username} already exists"
+        ) from None
     # The password is deliberately absent from the audit detail.
     await audit(
         session, user, "user.create", "user", new_user.id,
@@ -186,7 +188,7 @@ async def acknowledge_alert(
     if alert is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Alert not found")
     alert.acknowledged_by = user.id
-    alert.acknowledged_at = datetime.now(timezone.utc)
+    alert.acknowledged_at = datetime.now(UTC)
     await audit(session, user, "alert.ack", "alert", alert_id, None, request)
     await session.commit()
     return AlertOut.model_validate(alert)
@@ -258,7 +260,9 @@ def _unprocessable(errors: list[dict]) -> HTTPException:
 def _check_overnight_fee(policy: FeePolicy) -> None:
     error = overnight_fee_error(policy)
     if error:
-        raise _unprocessable([{"loc": ["body", "overnight_fee"], "msg": error, "type": "value_error"}])
+        raise _unprocessable([
+            {"loc": ["body", "overnight_fee"], "msg": error, "type": "value_error"}
+        ])
 
 
 @router.get("/settings/fee_policy", response_model=list[FeePolicyOut])
@@ -277,7 +281,9 @@ async def create_fee_policy(
     if policy.is_active:
         # Exactly one ACTIVE policy per vehicle class; get_active_policy reads
         # "the" active one for a class, falling back to the class-less default.
-        switched_off = await _deactivate_same_class_policies(session, policy.vehicle_class, keep_id=None)
+        switched_off = await _deactivate_same_class_policies(
+            session, policy.vehicle_class, keep_id=None
+        )
     session.add(policy)
     await session.flush()
     await audit(
@@ -315,7 +321,9 @@ async def patch_fee_policy(
     switched_off: list[int] = []
     if merged.is_active:
         # The class the policy is saved WITH, which a PATCH may have changed.
-        switched_off = await _deactivate_same_class_policies(session, merged.vehicle_class, keep_id=policy_id)
+        switched_off = await _deactivate_same_class_policies(
+            session, merged.vehicle_class, keep_id=policy_id
+        )
     for key, value in merged.model_dump().items():
         setattr(policy, key, value)
     policy.flat_fee = candidate.flat_fee

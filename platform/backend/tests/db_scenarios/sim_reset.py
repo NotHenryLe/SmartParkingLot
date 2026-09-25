@@ -7,9 +7,10 @@ and nothing reaches the live dashboard; no MQTT client is started.
 """
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
+from sp_schemas import CardStatus, SessionStatus, VehicleClass
 from sqlalchemy import func, select
 
 from app.config import settings
@@ -17,7 +18,6 @@ from app.db import WorkerSessionLocal, dispose_engines
 from app.main import app
 from app.models import Alert, AuditLog, Card, ParkingSession
 from app.services import linker, session_engine
-from sp_schemas import CardStatus, SessionStatus, VehicleClass
 
 MOTO = VehicleClass.MOTORBIKE
 OPEN, PENDING, CLOSED = SessionStatus.OPEN, SessionStatus.PENDING, SessionStatus.CLOSED
@@ -39,7 +39,7 @@ linker.on_session_closed = poisonable_on_session_closed
 
 
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 async def add_sessions() -> dict[str, int]:
@@ -71,8 +71,12 @@ async def add_sessions() -> dict[str, int]:
                 card_uid="REAL-0001", status=OPEN, sim=False, vehicle_class=MOTO,
                 entry_ts=three_hours_ago, created_at=three_hours_ago,
             ),
-            "sim_pending": ParkingSession(status=PENDING, sim=True, vehicle_class=MOTO, created_at=now()),
-            "real_pending": ParkingSession(status=PENDING, sim=False, vehicle_class=MOTO, created_at=now()),
+            "sim_pending": ParkingSession(
+                status=PENDING, sim=True, vehicle_class=MOTO, created_at=now()
+            ),
+            "real_pending": ParkingSession(
+                status=PENDING, sim=False, vehicle_class=MOTO, created_at=now()
+            ),
             "sim_closed": ParkingSession(
                 status=CLOSED, sim=True, vehicle_class=MOTO, fee=2_000,
                 entry_ts=three_hours_ago, exit_ts=ten_minutes_ago, created_at=three_hours_ago,
@@ -115,7 +119,11 @@ async def main() -> None:
     async with WorkerSessionLocal() as db:
         assert await session_engine.sweep_open_sim_sessions(db) == 1
     swept = await by_id(ids["sim_old"])
-    assert swept.status is SessionStatus.FORCE_CLOSED and swept.fee is None and swept.exit_ts is not None, swept
+    assert (
+        swept.status is SessionStatus.FORCE_CLOSED
+        and swept.fee is None
+        and swept.exit_ts is not None
+    ), swept
     assert await card_status("SIMG0001") is CardStatus.AVAILABLE
     for name in ("sim_poisoned", "sim_fresh", "real_open"):
         assert (await by_id(ids[name])).status is OPEN, name
@@ -127,7 +135,11 @@ async def main() -> None:
         counts = await session_engine.retire_sim_sessions(db)
     assert counts == session_engine.SimRetirement(closed=1, abandoned=1, failed=1), counts
     fresh = await by_id(ids["sim_fresh"])
-    assert fresh.status is SessionStatus.FORCE_CLOSED and fresh.fee is None and fresh.exit_ts is not None, fresh
+    assert (
+        fresh.status is SessionStatus.FORCE_CLOSED
+        and fresh.fee is None
+        and fresh.exit_ts is not None
+    ), fresh
     assert await card_status("SIMG0003") is CardStatus.AVAILABLE
     assert (await by_id(ids["sim_poisoned"])).status is OPEN
     assert await card_status("SIMG0002") is CardStatus.IN_USE
@@ -167,10 +179,16 @@ async def main() -> None:
     assert response.json() == {"closed": 1, "abandoned": 0, "failed": 0}, response.json()
     assert await card_status("SIMG0004") is CardStatus.AVAILABLE
     async with WorkerSessionLocal() as db:
-        audits = (await db.execute(select(AuditLog).where(AuditLog.action == "sim.reset"))).scalars().all()
+        audits = (
+            await db.execute(select(AuditLog).where(AuditLog.action == "sim.reset"))
+        ).scalars().all()
     assert len(audits) == 1, audits
     [audit_row] = audits
-    assert audit_row.user_id is None and audit_row.entity == "session" and audit_row.entity_id is None, audit_row
+    assert (
+        audit_row.user_id is None
+        and audit_row.entity == "session"
+        and audit_row.entity_id is None
+    ), audit_row
     assert audit_row.detail == {"closed": 1, "abandoned": 0, "failed": 0}, audit_row.detail
 
     # Neither the sweep nor the reset raises an alert.

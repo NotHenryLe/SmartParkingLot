@@ -46,8 +46,12 @@ def test_every_bay_names_its_zone_and_sonar_node():
     topology = mock.build_topology(load_nodes())
     m1 = next(b for b in topology.bays if b.code == "M1-01")
     c2 = next(b for b in topology.bays if b.code == "C2-5")
-    assert (m1.zone_id, m1.zone_node, m1.sonar_node, m1.sonar_index) == (1, "zone-m-1", "sonar-m1", 0)
-    assert (c2.zone_id, c2.zone_node, c2.sonar_node, c2.sonar_index) == (7, "zone-c-1", "sonar-c1", 9)
+    assert (m1.zone_id, m1.zone_node, m1.sonar_node, m1.sonar_index) == (
+        1, "zone-m-1", "sonar-m1", 0
+    )
+    assert (c2.zone_id, c2.zone_node, c2.sonar_node, c2.sonar_index) == (
+        7, "zone-c-1", "sonar-c1", 9
+    )
 
 
 def test_every_gate_zone_and_sonar_node_heartbeats_and_the_board_does_not():
@@ -128,8 +132,12 @@ def test_a_reconnect_clears_an_obstacle_in_place(monkeypatch):
 
 def test_each_class_has_one_entry_and_one_exit_lane():
     lanes = mock.build_topology(load_nodes()).traffic.lanes
-    assert lanes.entry == {mock.VehicleClass.MOTORBIKE: "gate-moto-in", mock.VehicleClass.CAR: "gate-car-in"}
-    assert lanes.exit == {mock.VehicleClass.MOTORBIKE: "gate-moto-out", mock.VehicleClass.CAR: "gate-car-out"}
+    assert lanes.entry == {
+        mock.VehicleClass.MOTORBIKE: "gate-moto-in", mock.VehicleClass.CAR: "gate-car-in"
+    }
+    assert lanes.exit == {
+        mock.VehicleClass.MOTORBIKE: "gate-moto-out", mock.VehicleClass.CAR: "gate-car-out"
+    }
 
 
 def test_a_gate_missing_from_nodes_yaml_is_refused():

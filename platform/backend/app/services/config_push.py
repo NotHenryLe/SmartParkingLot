@@ -7,12 +7,12 @@ instead of running blind until the next edit.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
+from sp_schemas import topics
 from sp_schemas.enums import PrimarySource
 from sp_schemas.ids import uuid7
 from sp_schemas.mqtt import NodeCommand, SlotConfig, ZoneConfig
-from sp_schemas import topics
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,7 +35,7 @@ async def publish_zone_config(session: AsyncSession, zone_id: int) -> bool:
 
     config = ZoneConfig(
         event_id=uuid7(),
-        ts=datetime.now(timezone.utc),
+        ts=datetime.now(UTC),
         zone_id=zone_id,
         camera_url=zone.camera_url,
         slots=[
@@ -63,6 +63,6 @@ async def publish_zone_config(session: AsyncSession, zone_id: int) -> bool:
 
 async def send_node_command(node_id: str, action: str, reason: str | None = None) -> bool:
     cmd = NodeCommand(
-        event_id=uuid7(), ts=datetime.now(timezone.utc), action=action, reason=reason
+        event_id=uuid7(), ts=datetime.now(UTC), action=action, reason=reason
     )
     return await mqtt.publish(topics.node_cmd(node_id), cmd, qos=1)

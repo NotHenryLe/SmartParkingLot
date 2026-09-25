@@ -9,14 +9,13 @@ import asyncio
 from datetime import time
 
 from fastapi import HTTPException
+from sp_schemas import FeeMode, UserRole, VehicleClass
+from sp_schemas.api import FeePolicyIn, FeeQuoteDraft
 from sqlalchemy import func, select
 
 from app.api.v1 import admin_misc
 from app.db import WorkerSessionLocal
 from app.models import FeePolicy, User
-from sp_schemas import FeeMode, UserRole, VehicleClass
-from sp_schemas.api import FeePolicyIn, FeeQuoteDraft
-
 
 ADMIN_ID = 0
 
@@ -76,7 +75,9 @@ async def main() -> None:
     # Re-activating the OLDER policy: its id is lower, the statement order that
     # trips the unique index when the switch-off is not flushed first. The body
     # carries only name and is_active; the flat fields survive the merge.
-    await as_admin(admin_misc.patch_fee_policy, first.id, FeePolicyIn(name="Moto 1", is_active=True))
+    await as_admin(
+        admin_misc.patch_fee_policy, first.id, FeePolicyIn(name="Moto 1", is_active=True)
+    )
     assert await active_names() == ["Default hourly", "Moto 1"], await active_names()
     async with WorkerSessionLocal() as db:
         saved = await db.get(FeePolicy, first.id)
@@ -89,24 +90,47 @@ async def main() -> None:
     )
     await as_admin(
         admin_misc.patch_fee_policy,
-        second.id, FeePolicyIn(name="Moto 2 as car", vehicle_class=VehicleClass.CAR, is_active=True),
+        second.id,
+        FeePolicyIn(name="Moto 2 as car", vehicle_class=VehicleClass.CAR, is_active=True),
     )
-    assert await active_names() == ["Default hourly", "Moto 1", "Moto 2 as car"], await active_names()
+    assert await active_names() == [
+        "Default hourly", "Moto 1", "Moto 2 as car"
+    ], await active_names()
 
     # The overnight guard, on create and on patch.
-    await expect_422(admin_misc.create_fee_policy, moto(name="Cheap night", overnight_fee=33_000), field="overnight_fee")
-    await expect_422(admin_misc.patch_fee_policy, first.id, FeePolicyIn(name="Moto 1", overnight_fee=20_000), field="overnight_fee")
+    await expect_422(
+        admin_misc.create_fee_policy,
+        moto(name="Cheap night", overnight_fee=33_000),
+        field="overnight_fee",
+    )
+    await expect_422(
+        admin_misc.patch_fee_policy,
+        first.id,
+        FeePolicyIn(name="Moto 1", overnight_fee=20_000),
+        field="overnight_fee",
+    )
 
     # A merged policy that breaks the flat rules is a 422 naming the field.
-    await expect_422(admin_misc.patch_fee_policy, first.id, FeePolicyIn(name="Moto 1", night_from=None), field="night_from")
-    assert await active_names() == ["Default hourly", "Moto 1", "Moto 2 as car"], "a refused save changed nothing"
+    await expect_422(
+        admin_misc.patch_fee_policy,
+        first.id,
+        FeePolicyIn(name="Moto 1", night_from=None),
+        field="night_from",
+    )
+    assert await active_names() == [
+        "Default hourly", "Moto 1", "Moto 2 as car"
+    ], "a refused save changed nothing"
 
     # A draft quote writes nothing. 20:00 -> 23:30 is 33,000 (spec 2026-09-09 section 5.1).
     async with WorkerSessionLocal() as db:
         before = await db.scalar(select(func.count()).select_from(FeePolicy))
         admin = await db.get(User, ADMIN_ID)
         quote = await admin_misc.fee_quote_draft(
-            FeeQuoteDraft(policy=moto(), entry_ts="2026-09-17T20:00:00+07:00", exit_ts="2026-09-17T23:30:00+07:00"),
+            FeeQuoteDraft(
+                policy=moto(),
+                entry_ts="2026-09-17T20:00:00+07:00",
+                exit_ts="2026-09-17T23:30:00+07:00",
+            ),
             admin,
         )
         assert (quote.fee, quote.policy_id) == (33_000, None), quote

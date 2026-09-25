@@ -6,13 +6,8 @@ a closed port, so nothing reaches the live stack.
 """
 
 import asyncio
-from datetime import datetime, time, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta
 
-from sqlalchemy import func, select
-
-from app.db import WorkerSessionLocal
-from app.models import Alert, Card, FeePolicy, Node, ParkingSession, Vehicle
-from app.services import session_engine
 from sp_schemas import (
     AlertKind,
     CardEvent,
@@ -27,6 +22,11 @@ from sp_schemas import (
     VehicleClass,
     uuid7,
 )
+from sqlalchemy import func, select
+
+from app.db import WorkerSessionLocal
+from app.models import Alert, Card, FeePolicy, Node, ParkingSession, Vehicle
+from app.services import session_engine
 
 COMMANDS: list[tuple[str, GateAction, str, int | None]] = []
 
@@ -38,30 +38,47 @@ async def record_command(gate_id, action, reason, session_id=None):
 session_engine.send_gate_command = record_command
 
 MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
-ROOMY = {"free": 20, "classes": [{"vehicle_class": "motorbike", "free": 10}, {"vehicle_class": "car", "free": 10}]}
-MOTO_FULL = {"free": 10, "classes": [{"vehicle_class": "motorbike", "free": 0}, {"vehicle_class": "car", "free": 10}]}
+ROOMY = {
+    "free": 20,
+    "classes": [{"vehicle_class": "motorbike", "free": 10}, {"vehicle_class": "car", "free": 10}],
+}
+MOTO_FULL = {
+    "free": 10,
+    "classes": [{"vehicle_class": "motorbike", "free": 0}, {"vehicle_class": "car", "free": 10}],
+}
 
 
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def capture(gate, direction, plate, reported=None) -> GateEvent:
     return GateEvent(
-        event_id=uuid7(), node_id=gate, ts=now(), sim=True, direction=direction,
-        plate_norm=plate, plate_text=plate, plate_conf=0.95 if plate else None, vehicle_class=reported,
+        event_id=uuid7(),
+        node_id=gate,
+        ts=now(),
+        sim=True,
+        direction=direction,
+        plate_norm=plate,
+        plate_text=plate,
+        plate_conf=0.95 if plate else None,
+        vehicle_class=reported,
     )
 
 
 def tap(gate, direction, uid) -> CardEvent:
-    return CardEvent(event_id=uuid7(), node_id=gate, ts=now(), sim=True, card_uid=uid, direction=direction)
+    return CardEvent(
+        event_id=uuid7(), node_id=gate, ts=now(), sim=True, card_uid=uid, direction=direction
+    )
 
 
 async def open_session(uid):
     async with WorkerSessionLocal() as db:
         return (
             await db.execute(
-                select(ParkingSession).where(ParkingSession.card_uid == uid, ParkingSession.status == SessionStatus.OPEN)
+                select(ParkingSession).where(
+                    ParkingSession.card_uid == uid, ParkingSession.status == SessionStatus.OPEN
+                )
             )
         ).scalars().first()
 
@@ -73,13 +90,17 @@ async def by_id(session_id):
 
 async def alert_count(kind):
     async with WorkerSessionLocal() as db:
-        return (await db.execute(select(func.count()).select_from(Alert).where(Alert.kind == kind))).scalar_one()
+        return (
+            await db.execute(select(func.count()).select_from(Alert).where(Alert.kind == kind))
+        ).scalar_one()
 
 
 async def enter(gate, plate, uid, snapshot=ROOMY, reported=None):
     """A capture then a tap, as a gate node sends them; the card's open session, if one opened."""
     async with WorkerSessionLocal() as db:
-        await session_engine.on_gate_event(db, capture(gate, Direction.ENTRY, plate, reported), snapshot)
+        await session_engine.on_gate_event(
+            db, capture(gate, Direction.ENTRY, plate, reported), snapshot
+        )
     async with WorkerSessionLocal() as db:
         await session_engine.on_card_event(db, tap(gate, Direction.ENTRY, uid), snapshot)
     return await open_session(uid)
@@ -98,21 +119,44 @@ async def setup() -> None:
             ("gate-moto-in", "entry", "motorbike"), ("gate-moto-out", "exit", "motorbike"),
             ("gate-car-in", "entry", "car"), ("gate-car-out", "exit", "car"),
         ):
-            db.add(Node(id=gate, kind=NodeKind.GATE, label=gate, config={"direction": direction, "accepts": accepts}))
+            db.add(
+                Node(
+                    id=gate,
+                    kind=NodeKind.GATE,
+                    label=gate,
+                    config={"direction": direction, "accepts": accepts},
+                )
+            )
         db.add(Node(id="gate-unconfigured", kind=NodeKind.GATE, label="A gate with no class"))
         # Migration 0001's class-less default is switched off, so a car - which
         # has no policy here - can show that nothing else bills it.
-        default = (await db.execute(select(FeePolicy).where(FeePolicy.vehicle_class.is_(None)))).scalars().one()
+        default = (
+            await db.execute(select(FeePolicy).where(FeePolicy.vehicle_class.is_(None)))
+        ).scalars().one()
         default.is_active = False
         db.add(FeePolicy(
-            name="Motorbike", vehicle_class=MOTO, mode=FeeMode.FLAT, flat_fee=2_000, night_flat_fee=3_000,
-            night_from=time(18, 0), curfew_at=time(21, 0), overtime_block_fee=10_000, overnight_fee=50_000,
+            name="Motorbike",
+            vehicle_class=MOTO,
+            mode=FeeMode.FLAT,
+            flat_fee=2_000,
+            night_flat_fee=3_000,
+            night_from=time(18, 0),
+            curfew_at=time(21, 0),
+            overtime_block_fee=10_000,
+            overnight_fee=50_000,
             currency="VND",
         ))
         vehicle = Vehicle(plate_norm="59F123456", plate_text="59F1-234.56", vehicle_class=MOTO)
         db.add(vehicle)
         await db.flush()
-        db.add(Card(uid="REG0001", kind=CardKind.REGISTERED, vehicle_id=vehicle.id, status=CardStatus.AVAILABLE))
+        db.add(
+            Card(
+                uid="REG0001",
+                kind=CardKind.REGISTERED,
+                vehicle_id=vehicle.id,
+                status=CardStatus.AVAILABLE,
+            )
+        )
         await db.commit()
 
 
@@ -171,13 +215,17 @@ async def main() -> None:
 
     # A card with no capture still takes the lane's class.
     async with WorkerSessionLocal() as db:
-        await session_engine.on_card_event(db, tap("gate-car-in", Direction.ENTRY, "GUEST-I"), ROOMY)
+        await session_engine.on_card_event(
+            db, tap("gate-car-in", Direction.ENTRY, "GUEST-I"), ROOMY
+        )
     ps = await open_session("GUEST-I")
     assert ps.vehicle_class is CAR and ps.needs_review and ps.plate_in is None, ps
 
     # The vehicle registry takes the lane's class.
     async with WorkerSessionLocal() as db:
-        vehicle = (await db.execute(select(Vehicle).where(Vehicle.plate_norm == "59K100001"))).scalars().one()
+        vehicle = (
+            await db.execute(select(Vehicle).where(Vehicle.plate_norm == "59K100001"))
+        ).scalars().one()
         assert vehicle.vehicle_class is MOTO, vehicle
 
     # 3.5: an old simulated session is closed with no fee and its card released;
@@ -190,19 +238,41 @@ async def main() -> None:
             Card(uid="GUEST-NEW", status=CardStatus.IN_USE),
         ])
         await db.flush()
-        old = ParkingSession(card_uid="GUEST-OLD", status=SessionStatus.OPEN, sim=True, vehicle_class=MOTO,
-                             entry_ts=three_hours_ago, created_at=three_hours_ago)
-        real = ParkingSession(card_uid="GUEST-REAL", status=SessionStatus.OPEN, sim=False, vehicle_class=MOTO,
-                              entry_ts=three_hours_ago, created_at=three_hours_ago)
-        recent = ParkingSession(card_uid="GUEST-NEW", status=SessionStatus.OPEN, sim=True, vehicle_class=MOTO,
-                                entry_ts=now() - timedelta(minutes=30), created_at=now() - timedelta(minutes=30))
+        old = ParkingSession(
+            card_uid="GUEST-OLD",
+            status=SessionStatus.OPEN,
+            sim=True,
+            vehicle_class=MOTO,
+            entry_ts=three_hours_ago,
+            created_at=three_hours_ago,
+        )
+        real = ParkingSession(
+            card_uid="GUEST-REAL",
+            status=SessionStatus.OPEN,
+            sim=False,
+            vehicle_class=MOTO,
+            entry_ts=three_hours_ago,
+            created_at=three_hours_ago,
+        )
+        recent = ParkingSession(
+            card_uid="GUEST-NEW",
+            status=SessionStatus.OPEN,
+            sim=True,
+            vehicle_class=MOTO,
+            entry_ts=now() - timedelta(minutes=30),
+            created_at=now() - timedelta(minutes=30),
+        )
         db.add_all([old, real, recent])
         await db.commit()
         ids = (old.id, real.id, recent.id)
     async with WorkerSessionLocal() as db:
         assert await session_engine.sweep_open_sim_sessions(db) == 1
     swept, kept_real, kept_recent = [await by_id(session_id) for session_id in ids]
-    assert swept.status is SessionStatus.FORCE_CLOSED and swept.fee is None and swept.exit_ts is not None, swept
+    assert (
+        swept.status is SessionStatus.FORCE_CLOSED
+        and swept.fee is None
+        and swept.exit_ts is not None
+    ), swept
     assert kept_real.status is SessionStatus.OPEN and kept_recent.status is SessionStatus.OPEN
     async with WorkerSessionLocal() as db:
         assert (await db.get(Card, "GUEST-OLD")).status is CardStatus.AVAILABLE
