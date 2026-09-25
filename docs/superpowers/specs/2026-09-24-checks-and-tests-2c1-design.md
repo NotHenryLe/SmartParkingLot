@@ -4,8 +4,9 @@
 **Series:** plan 2c. 2c-2 (the lot-plan redesign) merged on 2026-09-24 as `bbbcfe9`. Then come
 2c-3 (session and card rules), 2c-4 (node lifecycle and migration 0005) and 2c-5 (docs), in that
 order.
-**Status:** design approved in brainstorming on 2026-09-24. The implementation plan is not yet
-written.
+**Status:** design approved in brainstorming on 2026-09-24. The implementation plan is
+`docs/superpowers/plans/2026-09-24-checks-and-tests-2c1.md`; §11 records the clarifications made
+while writing it.
 
 ---
 
@@ -181,20 +182,32 @@ the top of each file names the other, so a new gate gets added to both.
 
 ## 5. The lint cleanup (all clean)
 
-**Baseline on 2026-09-24:**
-- `platform/backend`: 317 findings.
+**The configuration.** Until 2c-1 only the backend had a ruff configuration. The contract package
+and the simulator fell back to ruff's own defaults, which ruff 0.16 widened to many more rule
+families, so what they reported depended on the ruff version installed. 2c-1 therefore:
+- gives `platform/shared/sp_schemas` (in its `pyproject.toml`) and `platform/sim` (a `ruff.toml`)
+  the backend's rules: `E`, `F`, `I`, `UP` and `B` at 100 columns, for Python 3.12
+- pins ruff to `>=0.16,<0.17` in the backend's `dev` extras, which the host venv, `check.py` and
+  the workflow all install
+- tells isort what the folder layout hides: in the backend, `alembic` is the third-party package,
+  not the migrations folder; in the simulator, `journeys` and `scripts` are local
+
+**Baseline on 2026-09-24, under that configuration:** 348 findings.
+- `platform/backend`: 313.
   - 200 E501 (line too long)
   - 78 UP017 (`timezone.utc`)
-  - 23 I001 (imports)
+  - 19 I001 (imports)
   - 6 F401 (unused imports)
   - 5 B905 (`zip` without `strict`)
   - 4 B904 (`raise` without `from`)
   - 1 B007 (unused loop variable)
-- `platform/shared/sp_schemas`: 17 findings under its own rules.
-  - 7 F811: names imported a second time halfway down `tests/test_contract.py` and
+- `platform/shared/sp_schemas`: 19.
+  - 7 F811 and 6 E402: names imported a second time halfway down `tests/test_contract.py` and
     `tests/test_plate.py`. They are redundant imports, not duplicate tests.
-  - 5 I001, 2 RUF022, 1 RUF012, 1 C408, 1 F401
-- `platform/sim`: 3 findings, 2 BLE001 and 1 I001.
+  - 3 E501, 1 I001, 1 F401, and 1 UP046 (the generic `Page` model)
+- `platform/sim`: 16, which are 15 E501 and 1 UP017.
+
+The first draft of this section counted 317, 17 and 3, the last two under ruff's defaults.
 
 **The cleanup is one commit, before the gate is switched on:**
 - **`ruff check --fix`** for the safe automatic fixes. No reformatter runs over the code, so the
@@ -205,12 +218,10 @@ the top of each file names the other, so a new gate gets added to both.
   shorter partner is intended. Each call site is judged, not defaulted.
 - **B007:** rename the variable to `_`.
 - **The contract package and simulator:**
-  - the mid-file re-imports removed (F811)
-  - `__all__` sorted
-  - the mutable class default annotated `ClassVar`
-  - C408 rewritten as a literal
-  - each blanket `except Exception` given a specific exception, or kept with a one-line `noqa`
-    reason when catching everything is the point, as in a supervisor loop
+  - the mid-file re-imports removed (F811, E402)
+  - `Page` keeps `Generic[T]`, with a `noqa: UP046` and its reason: the class names the paged
+    schemas in the OpenAPI document that `api.d.ts` is generated from, and a lint fix must not
+    risk the contract
 
 The full suites and the contract gates pass unchanged before and after. That is the proof that the
 cleanup is behaviour-neutral.
@@ -334,3 +345,47 @@ behaviour change (D4).
 - **A visual render of the board's FULL states.** It stays a manual follow-up (2c-2 follow-ups §3).
 - **ESLint for the frontend.** `tsc` is the frontend gate; `next lint` is not configured.
 - **A git remote, or pushing anywhere.**
+
+---
+
+## 11. Clarifications made while planning (2026-09-24)
+
+The implementation plan, `docs/superpowers/plans/2026-09-24-checks-and-tests-2c1.md`, rests on
+these. §5's configuration and recount are the first of them.
+
+- **§2 and §5, the order of work.** `check.py` lands first, so every later task, the lint cleanup
+  included, is checked by the one command. Its `lint` gate reports the baseline until the cleanup
+  commit; the workflow's `lint` job and the acceptance runs come after that commit.
+- **§2, no writes.** The gates run pytest with `-p no:cacheprovider` and
+  `PYTHONDONTWRITEBYTECODE=1`, ruff with `--no-cache`, and `tsc` with `--incremental false`.
+  `next build` writes its git-ignored `.next/` and `next-env.d.ts`.
+- **§2 and §3, the environment.** Every Python gate and every scenario gets a `PYTHONPATH` naming
+  this checkout's backend and contract package: the host venv installs both editable from the main
+  checkout, and a worktree must test its own code. They also get `PYTHONUTF8=1`, so no Windows
+  console fails on Vietnamese output.
+- **§3.1, readiness.** `pg_isready` runs over TCP inside the container, which waits out the
+  image's restart after `initdb`; then `check.py` opens a real connection from the host.
+- **§3.2 and §3.3, redis.** `REDIS_URL` is `redis://0.0.0.0:9/0`. On Windows a closed port on
+  `127.0.0.1` costs about two seconds per connection attempt (2.06 s measured), while `0.0.0.0` is
+  refused at once (0.01 s). On Linux it is simply a closed local port.
+- **§3.2 and §3.3, safety.** The harness can create and drop only `spl_pytest` and `spl_scn_…`, so
+  even a wrong admin URL can never drop `spl`.
+- **§4, the `types` job.** It installs the backend from `pyproject.toml` too, and runs on Node 24
+  like the `frontend` job.
+- **§6.2, the reset called twice.** It is a route test with the engine stubbed: each call answers
+  with its own counts and writes its own audit row. That a second retirement finds nothing is
+  already pinned by `db_scenarios/sim_reset.py`.
+- **§6.2, the import-form guard.** The guard itself is widened to catch every import form the 2a
+  review found it missing, and a test feeds it each form.
+- **§6.2 and §6.3, placement.** The supervisor tests go with the other mock tests.
+- **§6.3, the empty guest pool.** "The refusal is visible" means that `arrive()` answers `None`
+  and promises no bay. Logging the refusal stays 2b follow-up T8's robustness item, for 2c-3.
+- **§6.4, the seed.** The skipped vehicle is left untouched: its tag, class and owner fields are
+  the operator's registration. The warning gives the plate in display form (`59F1-234.56`). The
+  mirror case, a fleet tag an operator has bound to *another* vehicle, is still re-bound by the
+  seed; it is recorded as a 2c-3 follow-up.
+- **Measured before planning.** All seven scenario scripts pass from the Windows host against a
+  throwaway `timescale/timescaledb:latest-pg16` container, in about a minute, and `TRUNCATE` of
+  the 17 tables takes 0.24 s. A dry run of the plan's code on a scratch copy of the backend passed
+  every gate; the seed re-run test failed with `uq_cards_registered_vehicle` until the §6.4 fix,
+  then passed.
