@@ -177,7 +177,9 @@ def _same_folder(committed: Path, generated: Path) -> bool:
 
 
 def gate_contract(scratch: Path) -> bool:
-    """Four drift checks, each generating into `scratch` and comparing. All four
+    """Four drift checks. The JSON Schemas and api.d.ts are generated into
+    `scratch`; the Unity DTOs and the broker ACL are rendered in memory by
+    their own --check. Each is compared with what is committed, and all four
     run even when one fails."""
     fresh = scratch / "schemas"
     exported = run(

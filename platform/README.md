@@ -126,7 +126,7 @@ Nothing is written into the working tree except `next build`'s git-ignored outpu
 | `lint` | `ruff check` on `backend/`, `shared/sp_schemas/` and `sim/`, each under its own config |
 | `schemas-tests` | the contract package's tests |
 | `backend-tests` | the backend's tests; the `db` tests skip themselves here |
-| `contract` | the JSON Schemas, the Unity DTOs, the broker ACL and `frontend/src/types/api.d.ts`, each regenerated into a temporary folder and compared with what is committed |
+| `contract` | the JSON Schemas and `frontend/src/types/api.d.ts`, regenerated into a temporary folder, and the Unity DTOs and the broker ACL, rendered in memory by their own `--check`; each is compared with what is committed |
 | `frontend` | `tsc --noEmit`, then the node tests in `frontend/tests/` |
 | `build` | `next build` |
 | `db` | the `db` tests, against a throwaway TimescaleDB container |
