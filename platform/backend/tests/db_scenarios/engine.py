@@ -1,8 +1,9 @@
 """The session engine against a real PostgreSQL - spec 2026-09-17 sections 3.1-3.5.
 
-Run with dbx.sh pyrun on a freshly migrated throwaway database, never on `spl`.
-Gate commands are recorded instead of published, and dbx.sh points REDIS_URL at
-a closed port, so nothing reaches the live stack.
+Run by tests/test_db_scenarios.py (platform/check.py --only db) on its own
+freshly migrated throwaway database, never on `spl`. Gate commands are
+recorded instead of published, and the harness points REDIS_URL at a closed
+port, so nothing reaches the live stack.
 """
 
 import asyncio

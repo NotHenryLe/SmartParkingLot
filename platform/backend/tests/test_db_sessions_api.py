@@ -24,7 +24,7 @@ from app.models import AuditLog, Card, ParkingSession, User
 pytestmark = pytest.mark.db
 
 MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
-UTF8_BOM = "﻿"
+UTF8_BOM = "\ufeff"
 
 
 async def operator_headers() -> dict[str, str]:

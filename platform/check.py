@@ -11,12 +11,13 @@ build, db. Each gate runs as a subprocess whose working directory and
 environment are set here, so nothing depends on the caller's shell or current
 directory, and PYTHONPATH is built in Python, not in a shell. Every gate runs
 even after an earlier one fails, and a table at the end shows each gate's
-result. The exit code is 0 only when every gate that ran passed; 2 means a
-precondition is missing.
+result. The exit code is 0 when every gate that ran passed, 1 when a gate
+failed, 2 for a usage error or a missing precondition, and 130 for an
+interrupt.
 
-No gate writes into the working tree. The contract checks generate into a
-temporary folder and compare; the exceptions are next build's git-ignored
-outputs, .next/ and next-env.d.ts.
+No gate writes into the working tree: the contract checks generate into a
+temporary folder or render in memory, then compare. The exception is next
+build's git-ignored output, .next/ and next-env.d.ts.
 
 .github/workflows/contract.yml runs the same checks on GitHub. A gate added
 here is added there too.
@@ -264,7 +265,10 @@ def start_database(password: str) -> str | None:
             say(f"started {name}")
             return name
         # A container whose port could not be bound exists, created but stopped.
-        docker("rm", "--force", "--volumes", name)
+        removed = docker("rm", "--force", "--volumes", name)
+        if removed.returncode != 0:
+            say(f"could not remove {name}: {removed.stderr.strip()}")
+            say(f"  remove it by hand: docker rm --force --volumes {name}")
         say(f"docker run failed ({attempt} of {DB_START_ATTEMPTS}): {started.stderr.strip()}")
     return None
 
@@ -318,11 +322,18 @@ def gate_db(scratch: Path, keep: bool = False) -> bool:
     finally:
         if keep:
             say(f"--keep-db: {name} is still running.")
-            say(f"  connect: {admin_url}")
+            if admin_url is None:
+                say("  connect: (the port could not be read; see the error above)")
+            else:
+                say(f"  connect: {admin_url}")
             say(f"  remove:  docker rm --force --volumes {name}")
         else:
-            docker("rm", "--force", "--volumes", name)
-            say(f"removed {name}")
+            removed = docker("rm", "--force", "--volumes", name)
+            if removed.returncode == 0:
+                say(f"removed {name}")
+            else:
+                say(f"could not remove {name}: {removed.stderr.strip()}")
+                say(f"  remove it by hand: docker rm --force --volumes {name}")
 
 
 # --- the run --------------------------------------------------------------------------
@@ -381,8 +392,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if args.only:
+    if args.only is not None:
         wanted = {name.strip() for name in args.only.split(",") if name.strip()}
+        if not wanted:
+            parser.error(f"--only needs at least one gate; the gates are {', '.join(GATES)}")
         unknown = sorted(wanted - set(GATES))
         if unknown:
             parser.error(f"unknown gate {', '.join(unknown)}; the gates are {', '.join(GATES)}")

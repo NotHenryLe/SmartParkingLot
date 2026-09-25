@@ -12,6 +12,7 @@ pytest imports conftest.py before any test module, and the app builds its
 engines from settings the first time `app` is imported.
 """
 
+import contextlib
 import os
 import shutil
 import tempfile
@@ -39,7 +40,8 @@ if ADMIN_URL:
         migrate(subprocess_env(_variables))
     except Exception:
         shutil.rmtree(_media, ignore_errors=True)
-        drop_database(TEST_DATABASE)
+        with contextlib.suppress(Exception):
+            drop_database(TEST_DATABASE)
         raise
     os.environ.update(_variables)
 
@@ -53,6 +55,8 @@ def pytest_configure(config: pytest.Config) -> None:
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     if ADMIN_URL:
         return
+    if config.getoption("markexpr") == "db":
+        raise pytest.UsageError(SKIP_REASON)
     skip = pytest.mark.skip(reason=SKIP_REASON)
     for item in items:
         if item.get_closest_marker("db") is not None:
@@ -72,12 +76,27 @@ async def fresh_db():
     Before the test every table but alembic_version is truncated. After it the
     app's engines are disposed, because asyncpg connections belong to the
     event loop that opened them and pytest-asyncio gives every test a new
-    loop; the redis client goes too, for the same reason.
+    loop; the redis client goes too, for the same reason. Refuses to run - and
+    refuses to touch app.db.engine's database - unless it names spl_pytest, so
+    a forgotten db marker or a misconfigured environment cannot empty a real
+    database.
     """
+    if not ADMIN_URL:
+        pytest.fail(
+            "fresh_db needs the throwaway test database: mark the test db "
+            "(platform/check.py --only db)"
+        )
+
     from sqlalchemy import text
 
     from app import db as app_db
     from app.core import bus
+
+    if app_db.engine.url.database != TEST_DATABASE:
+        pytest.fail(
+            f"fresh_db refuses to empty {app_db.engine.url.database!r}: only "
+            f"{TEST_DATABASE!r} may be emptied"
+        )
 
     async with app_db.engine.begin() as connection:
         tables = (

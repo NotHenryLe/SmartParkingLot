@@ -352,11 +352,13 @@ def seed_fleet(session: Session) -> None:
     mock drives the same vehicles (scripts.demo_fleet). Idempotent: an existing
     vehicle or card is updated in place.
 
-    A seed never overrides an operator's data (spec 2026-09-24 section 6.4,
-    decision D4). A fleet vehicle an operator has since bound to another
-    registered tag is left exactly as the operator left it - its tag, class and
-    owner - and its fleet tag stays unbound. Binding the fleet tag anyway would
-    break uq_cards_registered_vehicle and abort the whole re-run.
+    A fleet vehicle an operator has since bound to another registered tag is
+    left exactly as the operator left it (tag, class and owner) and its fleet
+    tag stays unbound (decision D4, spec 2026-09-24 section 6.4). Binding the
+    fleet tag anyway would break uq_cards_registered_vehicle and abort the
+    whole re-run. Two cases are not covered yet, and are 2c-3 follow-ups:
+    fleet tags swapped between two fleet vehicles, and a fleet tag an operator
+    has turned back into a guest card, which a re-run registers again.
     """
     now = datetime.now(UTC)
     bound = 0

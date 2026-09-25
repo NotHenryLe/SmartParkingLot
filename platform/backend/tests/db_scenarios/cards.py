@@ -1,9 +1,10 @@
 """Cards and registered tags against a real PostgreSQL - spec 2026-09-17
 sections 3.3, 4.2, 4.3 and 4.7.
 
-Run with dbx.sh pyrun on a freshly migrated throwaway database, never on `spl`.
-Each route call gets its own session, as each request does: a refused call rolls
-its session back, which expires everything loaded in it.
+Run by tests/test_db_scenarios.py (platform/check.py --only db) on its own
+freshly migrated throwaway database, never on `spl`. Each route call gets its
+own session, as each request does: a refused call rolls its session back,
+which expires everything loaded in it.
 """
 
 import asyncio

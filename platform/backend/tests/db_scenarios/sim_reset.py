@@ -1,9 +1,10 @@
 """The simulated-session reset against a real PostgreSQL - spec 2026-09-18
 sections 3.1-3.4: the close loop, the reset, and the route that runs it.
 
-Run with dbx.sh pyrun on a freshly migrated throwaway database, never on `spl`.
-dbx.sh points REDIS_URL at a closed port, so finalise's admin events fail open
-and nothing reaches the live dashboard; no MQTT client is started.
+Run by tests/test_db_scenarios.py (platform/check.py --only db) on its own
+freshly migrated throwaway database, never on `spl`. The harness points
+REDIS_URL at a closed port, so finalise's admin events fail open and nothing
+reaches the live dashboard; no MQTT client is started.
 """
 
 import asyncio

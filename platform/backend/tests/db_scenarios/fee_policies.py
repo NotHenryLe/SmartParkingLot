@@ -1,8 +1,9 @@
 """The fee policy endpoints against a real PostgreSQL - spec 2026-09-17 section 4.5.
 
-Run with dbx.sh pyrun on a freshly migrated throwaway database, never on `spl`.
-The route functions are called directly with a real session: this repository
-has no HTTP test client, and the database is what the checks are about.
+Run by tests/test_db_scenarios.py (platform/check.py --only db) on its own
+freshly migrated throwaway database, never on `spl`. The route functions are
+called directly with a real session: this repository has no HTTP test client,
+and the database is what the checks are about.
 """
 
 import asyncio

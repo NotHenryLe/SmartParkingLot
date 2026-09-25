@@ -130,7 +130,9 @@ case a rollback is ever needed.
   **Resolved in plan 2c-1:** the seed keeps an operator-bound tag and says so
   (decision D4), and `tests/test_db_seed.py` re-runs it. Still open, for 2c-3:
   a fleet tag that an operator has bound to *another* vehicle is re-bound to
-  its fleet vehicle by the seed.
+  its fleet vehicle by the seed. Also open: a fleet tag an operator has turned
+  back into a guest card is registered again, and its vehicle's owner and
+  class are rewritten.
 - **T8:** the journey test gaps — the exit-mismatch test asserts only that
   `exit_plate` is not `None`; there is no fleet normal-close test (the
   `_free_card` fleet branch); `command_loop`, `CLOSE`, queue-behind-hold, an empty

@@ -1,7 +1,8 @@
 """The seed against a real PostgreSQL - spec 2026-09-17 section 7.
 
-Run with dbx.sh pyrun on a freshly migrated throwaway database, never on `spl`.
-Two days keep it quick; the timing step runs --days 30 on its own.
+Run by tests/test_db_scenarios.py (platform/check.py --only db) on its own
+freshly migrated throwaway database, never on `spl`. Two days keep it quick;
+the timing step runs --days 30 on its own.
 """
 
 import sys

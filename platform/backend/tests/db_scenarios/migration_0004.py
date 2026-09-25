@@ -1,8 +1,9 @@
 """Migration 0004 against a real PostgreSQL - spec 2026-09-17 section 4.7.
 
-Run with dbx.sh pyrun on an EMPTY throwaway database (dbx.sh reset, no upgrade):
-it walks the revisions itself. Never run it against `spl`. Not collected by
-pytest: the file name has no test_ prefix.
+Run by tests/test_db_scenarios.py (platform/check.py --only db) on its own
+EMPTY throwaway database (no upgrade): it walks the revisions itself. Never
+run it against `spl`. Not collected by pytest: the file name has no test_
+prefix.
 """
 
 from alembic import command

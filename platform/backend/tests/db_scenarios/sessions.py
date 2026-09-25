@@ -1,7 +1,8 @@
 """Sessions and the KPI row against a real PostgreSQL - spec 2026-09-17
 sections 4.4 and 4.6.
 
-Run with dbx.sh pyrun on a freshly migrated throwaway database, never on `spl`.
+Run by tests/test_db_scenarios.py (platform/check.py --only db) on its own
+freshly migrated throwaway database, never on `spl`.
 """
 
 import asyncio
