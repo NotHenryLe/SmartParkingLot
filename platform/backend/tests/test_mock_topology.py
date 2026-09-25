@@ -9,6 +9,7 @@ import asyncio
 import importlib.util
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,6 +34,30 @@ def _load_mock():
 
 
 mock = _load_mock()
+
+
+class RecordingClient:
+    """Stands in for aiomqtt.Client: records what is published and subscribed,
+    and hands `messages` to whoever iterates client.messages."""
+
+    def __init__(self, messages=()):
+        self.sent = []
+        self.subscribed = []
+        self._messages = list(messages)
+
+    async def publish(self, topic, payload, qos=1, retain=False):
+        self.sent.append((topic, payload, retain))
+
+    async def subscribe(self, topic, qos=1):
+        self.subscribed.append(topic)
+
+    @property
+    def messages(self):
+        async def delivered():
+            for message in self._messages:
+                yield message
+
+        return delivered()
 
 
 def test_sixty_bays_fifty_motorbike_ten_car():
@@ -160,14 +185,7 @@ def test_journeys_live_on_the_topology_so_a_reconnect_keeps_them():
 
 
 def test_actions_become_valid_mqtt_messages():
-    class Client:
-        def __init__(self):
-            self.sent = []
-
-        async def publish(self, topic, payload, qos=1, retain=False):
-            self.sent.append((topic, payload, retain))
-
-    client = Client()
+    client = RecordingClient()
     instance = mock.Mock(client, mock.build_topology(load_nodes()))
     journeys = mock.journeys
     actions = [
@@ -192,3 +210,84 @@ def test_actions_become_valid_mqtt_messages():
     assert mock.CardEvent.model_validate_json(tap).session_id == 7
     assert status_topic == "spl/v1/gate/gate-car-in/status" and retained
     assert mock.GateStatus.model_validate_json(status).barrier is mock.BarrierState.OPEN
+
+
+def test_the_supervisor_reports_a_cancelled_task():
+    async def scenario():
+        async def runs_forever():
+            await asyncio.Event().wait()
+
+        task = asyncio.create_task(runs_forever(), name="zone_loop")
+        await asyncio.sleep(0)
+        task.cancel()
+        return await mock.run_until_first_failure([task], asyncio.Event())
+
+    failure = asyncio.run(scenario())
+    assert isinstance(failure, asyncio.CancelledError)
+    assert str(failure) == "zone_loop was cancelled"
+
+
+def test_the_supervisor_reports_a_task_that_ended_without_an_error():
+    async def scenario():
+        async def returns():
+            return None
+
+        task = asyncio.create_task(returns(), name="journey_loop")
+        return await mock.run_until_first_failure([task], asyncio.Event())
+
+    failure = asyncio.run(scenario())
+    assert isinstance(failure, RuntimeError)
+    assert str(failure) == "journey_loop ended without an error"
+
+
+def car_in(payload: bytes) -> SimpleNamespace:
+    """A message on gate-car-in's command topic."""
+    return SimpleNamespace(topic="spl/v1/gate/gate-car-in/cmd", payload=payload)
+
+
+def gate_command(action, reason: str) -> bytes:
+    """A barrier command as the backend publishes it."""
+    command = mock.GateCommand(event_id=mock.uuid7(), ts=mock.now(), action=action, reason=reason)
+    return command.model_dump_json().encode("utf-8")
+
+
+def test_the_command_loop_closes_a_barrier_and_drops_its_auto_close():
+    """Every lane first reports its barrier closed. An OPEN then arms the
+    auto-close, an unreadable command is skipped, and a CLOSE is published back
+    as the gate's closed status, with the command's reason, and disarms it."""
+    topology = mock.build_topology(load_nodes())
+    client = RecordingClient([
+        car_in(gate_command(mock.GateAction.OPEN, "manual: open")),
+        car_in(b"not a command"),
+        car_in(gate_command(mock.GateAction.CLOSE, "manual: close")),
+    ])
+    asyncio.run(mock.Mock(client, topology).command_loop())
+
+    assert client.subscribed == ["spl/v1/gate/+/cmd"]
+    statuses = [
+        mock.GateStatus.model_validate_json(payload)
+        for topic, payload, _ in client.sent
+        if topic == "spl/v1/gate/gate-car-in/status"
+    ]
+    assert [(status.barrier, status.last_reason) for status in statuses] == [
+        (mock.BarrierState.CLOSED, "simulator connected"),
+        (mock.BarrierState.OPEN, "manual: open"),
+        (mock.BarrierState.CLOSED, "manual: close"),
+    ]
+    assert "gate-car-in" not in topology.traffic.barrier_closes_at
+
+
+def test_a_read_plate_is_published_normalised_and_in_its_display_form():
+    client = RecordingClient()
+    instance = mock.Mock(client, mock.build_topology(load_nodes()))
+    action = mock.journeys.PublishGateEvent(
+        "gate-moto-in", mock.Direction.ENTRY, "59F123456", mock.VehicleClass.MOTORBIKE,
+        mock.VehicleType.SCOOTER, mock.ColorName.RED,
+    )
+    asyncio.run(instance.perform(action))
+    [(topic, payload, retained)] = client.sent
+    event = mock.GateEvent.model_validate_json(payload)
+    assert (topic, retained) == ("spl/v1/gate/gate-moto-in/event", False)
+    assert (event.plate_norm, event.plate_text) == ("59F123456", "59F1-234.56")
+    assert 0.86 <= event.plate_conf <= 0.99 and not event.needs_review
+    assert event.color_hex == mock.demo_fleet.COLOR_HEX[mock.ColorName.RED]

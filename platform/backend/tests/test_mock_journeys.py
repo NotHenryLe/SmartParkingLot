@@ -96,6 +96,15 @@ def to_exit_wait(t, journey, session_id=7):
     return actions
 
 
+def exit_captures(actions):
+    """The exit cameras' captures among `actions`."""
+    return [
+        action
+        for action in actions
+        if isinstance(action, PublishGateEvent) and action.direction is Direction.EXIT
+    ]
+
+
 def test_a_vehicle_is_captured_taps_waits_for_open_and_parks():
     t = traffic()
     journey = t.arrive(MOTO, now=0.0)
@@ -229,7 +238,15 @@ def test_a_failed_read_and_an_exit_mismatch_change_only_what_the_cameras_see(mon
     monkeypatch.setattr(journeys, "ENTRY_READ_FAILURE", 1.0)
     monkeypatch.setattr(journeys, "EXIT_PLATE_MISMATCH", 1.0)
     journey = traffic().arrive(MOTO, 0.0)
-    assert journey.entry_plate is None and journey.exit_plate is not None
+    # plate_factory numbers plates in order: the vehicle's own is 59K100001, and
+    # the exit camera reads another vehicle's, 59K100002.
+    assert (journey.entry_plate, journey.exit_plate) == (None, "59K100002")
+
+
+def test_an_exit_mismatch_reads_another_vehicles_plate(monkeypatch):
+    monkeypatch.setattr(journeys, "EXIT_PLATE_MISMATCH", 1.0)
+    journey = traffic().arrive(MOTO, 0.0)
+    assert (journey.entry_plate, journey.exit_plate) == ("59K100001", "59K100002")
 
 
 def test_the_barrier_closes_after_auto_close_and_a_later_open_restarts_the_timer():
@@ -244,3 +261,62 @@ def test_the_barrier_closes_after_auto_close_and_a_later_open_restarts_the_timer
 
 def test_a_command_for_a_gate_that_is_not_a_lane_is_ignored():
     assert traffic().on_command("board-1", GateAction.OPEN, None, 15, "manual", now=0.0) == []
+
+
+def test_a_fleet_vehicle_that_leaves_normally_frees_its_tag_at_once(monkeypatch):
+    """The _free_card fleet branch: no rest, so the tag can arrive again."""
+    monkeypatch.setattr(journeys, "FLEET_SHARE", 1.0)
+    t = traffic(fleet=[Member("REG0001", "59F123456", MOTO)])
+    journey = t.arrive(MOTO, 0.0)
+    to_exit_wait(t, journey, session_id=7)
+    t.on_command("gate-moto-out", GateAction.OPEN, 7, 15, "session_closed", now=101.0)
+    run(t, 102.0, 104.0)
+    assert journey.phase is Phase.DONE
+    assert "REG0001" not in t.fleet_in_journey and "REG0001" not in t.tag_resting_until
+    again = t.arrive(MOTO, 105.0)
+    assert (again.card_uid, again.fleet_tag) == ("REG0001", True)
+
+
+def test_a_vehicle_queues_behind_a_held_exit_until_it_clears():
+    t = traffic()
+    held = t.arrive(MOTO, 0.0)
+    to_exit_wait(t, held, session_id=7)  # at the exit barrier from here on: no OPEN comes
+    behind = t.arrive(MOTO, 100.0)
+    actions = run(t, 101.0, 109.0)
+    assert behind.phase is Phase.ENTRY_WAIT
+    t.on_command("gate-moto-in", GateAction.OPEN, 8, 15, "session_opened", now=109.5)
+    actions += run(t, 110.0, 140.0)
+    assert behind.phase is Phase.PARKED
+    behind.due = 141.0  # dwell over
+    actions += run(t, 141.0, 170.0)
+    assert behind.phase is Phase.EXIT_QUEUE
+    assert list(t.queues["gate-moto-out"]) == [held, behind]
+    assert exit_captures(actions) == []
+    t.on_command("gate-moto-out", GateAction.OPEN, None, 15, "manual: release", now=170.5)
+    captures = exit_captures(run(t, 171.0, 174.0))
+    assert [capture.plate for capture in captures] == [behind.exit_plate]
+    assert held.phase is Phase.DONE and behind.phase is Phase.EXIT_TAP_DUE
+
+
+def test_with_no_guest_card_free_an_arrival_is_refused_and_promises_no_bay():
+    """arrive() answers None, as it does for a full class, and leaves no trace:
+    no journey, no place in a queue, no promised bay. Logging the refusal is 2b
+    follow-up T8's robustness item."""
+    t = traffic()
+    t.guest_cards = journeys.GuestCards(count=1)
+    first = t.arrive(MOTO, 0.0)
+    assert t.arrive(MOTO, 0.0) is None
+    assert t.journeys == [first] and list(t.queues["gate-moto-in"]) == [first]
+    assert sum(bay.reserved for bay in t.bays) == 1
+
+
+def test_a_manual_open_at_the_entry_admits_the_waiting_vehicle_with_no_session():
+    t = traffic()
+    journey = t.arrive(MOTO, 0.0)
+    run(t, 0.0, 8.0)
+    assert journey.phase is Phase.ENTRY_WAIT
+    assert t.on_command("gate-moto-in", GateAction.OPEN, None, 15, "manual: open", now=8.5) == [
+        PublishBarrier("gate-moto-in", True, GateAction.OPEN, "manual: open")
+    ]
+    run(t, 9.0, 40.0)
+    assert journey.phase is Phase.PARKED and journey.session_id is None
