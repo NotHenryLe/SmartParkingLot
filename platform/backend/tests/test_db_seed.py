@@ -7,7 +7,7 @@ a minute to every run.
 """
 
 import pytest
-from sp_schemas import CardKind
+from sp_schemas import CardKind, VehicleClass
 from sp_schemas.plate import format_plate
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
@@ -72,3 +72,119 @@ async def test_a_rerun_keeps_an_operator_bound_tag_and_says_so(
             .where(Card.kind == CardKind.REGISTERED, Card.uid.startswith("REG"))
         ).scalar_one()
         assert fleet_tags_bound == len(demo_fleet.FLEET) - 1
+
+
+def fleet_vehicle(db: Session, member) -> Vehicle:
+    query = select(Vehicle).where(Vehicle.plate_norm == member.plate_norm)
+    return db.execute(query).scalars().one()
+
+
+def registered_to(db: Session, vehicle_id: int) -> list[str]:
+    query = select(Card.uid).where(
+        Card.kind == CardKind.REGISTERED, Card.vehicle_id == vehicle_id
+    )
+    return list(db.execute(query).scalars())
+
+
+async def test_a_rerun_leaves_two_swapped_fleet_tags_swapped(
+    fresh_db, no_history, database, capsys
+):
+    """Each fleet vehicle now carries the other's tag. Check 1 of spec
+    2026-09-26 section 6.1 meets both and prints the D4 line for each. This
+    passes before plan 2c-3's seed change too: D4 already covered it."""
+    first, second = demo_fleet.FLEET[0], demo_fleet.FLEET[1]
+    assert seed.main([]) == 0
+    with Session(database) as db:
+        first_vehicle, second_vehicle = fleet_vehicle(db, first), fleet_vehicle(db, second)
+        first_tag, second_tag = db.get(Card, first.tag_uid), db.get(Card, second.tag_uid)
+        for tag in (first_tag, second_tag):
+            tag.kind, tag.vehicle_id = CardKind.GUEST, None
+        db.flush()
+        first_tag.kind, first_tag.vehicle_id = CardKind.REGISTERED, second_vehicle.id
+        second_tag.kind, second_tag.vehicle_id = CardKind.REGISTERED, first_vehicle.id
+        db.commit()
+        first_vehicle_id, second_vehicle_id = first_vehicle.id, second_vehicle.id
+    capsys.readouterr()
+
+    assert seed.main([]) == 0
+
+    printed = capsys.readouterr().out
+    for member, other in ((first, second), (second, first)):
+        assert (
+            f"fleet: {format_plate(member.plate_norm)} keeps its operator-bound tag "
+            f"{other.tag_uid}; fleet tag {member.tag_uid} not bound"
+        ) in printed
+    with Session(database) as db:
+        assert registered_to(db, first_vehicle_id) == [second.tag_uid]
+        assert registered_to(db, second_vehicle_id) == [first.tag_uid]
+
+
+async def test_a_rerun_leaves_a_fleet_tag_turned_guest_and_its_vehicle_alone(
+    fresh_db, no_history, database, capsys
+):
+    """An operator unregistered the fleet tag, which clears the vehicle's owner,
+    and gave the vehicle the other class. A re-run used to register the tag
+    again and rewrite the owner and the class."""
+    member = demo_fleet.FLEET[0]
+    other_class = next(each for each in VehicleClass if each is not member.vehicle_class)
+    assert seed.main([]) == 0
+    with Session(database) as db:
+        vehicle = fleet_vehicle(db, member)
+        tag = db.get(Card, member.tag_uid)
+        tag.kind, tag.vehicle_id = CardKind.GUEST, None
+        vehicle.owner_name = vehicle.owner_ref = None
+        vehicle.vehicle_class = other_class
+        db.commit()
+        vehicle_id = vehicle.id
+    capsys.readouterr()
+
+    assert seed.main([]) == 0
+
+    printed = capsys.readouterr().out
+    assert (
+        f"fleet: {format_plate(member.plate_norm)} left as is: its fleet tag "
+        f"{member.tag_uid} is now a guest card"
+    ) in printed
+    with Session(database) as db:
+        tag = db.get(Card, member.tag_uid)
+        assert (tag.kind, tag.vehicle_id) == (CardKind.GUEST, None)
+        vehicle = db.get(Vehicle, vehicle_id)
+        assert (vehicle.owner_name, vehicle.owner_ref, vehicle.vehicle_class) == (
+            None, None, other_class,
+        )
+
+
+async def test_a_rerun_leaves_a_fleet_tag_moved_to_another_vehicle_where_it_is(
+    fresh_db, no_history, database, capsys
+):
+    """An operator unregistered the second fleet vehicle's tag, then moved the
+    first fleet tag onto that vehicle. A re-run used to move the tag back and
+    register the second vehicle's own tag again."""
+    first, second = demo_fleet.FLEET[0], demo_fleet.FLEET[1]
+    assert seed.main([]) == 0
+    with Session(database) as db:
+        first_vehicle, second_vehicle = fleet_vehicle(db, first), fleet_vehicle(db, second)
+        first_tag, second_tag = db.get(Card, first.tag_uid), db.get(Card, second.tag_uid)
+        second_tag.kind, second_tag.vehicle_id = CardKind.GUEST, None
+        db.flush()
+        first_tag.vehicle_id = second_vehicle.id
+        db.commit()
+        first_vehicle_id, second_vehicle_id = first_vehicle.id, second_vehicle.id
+    capsys.readouterr()
+
+    assert seed.main([]) == 0
+
+    printed = capsys.readouterr().out
+    assert (
+        f"fleet: {format_plate(first.plate_norm)} left as is: its fleet tag {first.tag_uid} "
+        f"is now bound to {format_plate(second.plate_norm)}"
+    ) in printed
+    assert (
+        f"fleet: {format_plate(second.plate_norm)} keeps its operator-bound tag "
+        f"{first.tag_uid}; fleet tag {second.tag_uid} not bound"
+    ) in printed
+    with Session(database) as db:
+        assert registered_to(db, first_vehicle_id) == []
+        assert registered_to(db, second_vehicle_id) == [first.tag_uid]
+        second_tag = db.get(Card, second.tag_uid)
+        assert (second_tag.kind, second_tag.vehicle_id) == (CardKind.GUEST, None)

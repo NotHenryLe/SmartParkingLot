@@ -352,33 +352,45 @@ def seed_fleet(session: Session) -> None:
     mock drives the same vehicles (scripts.demo_fleet). Idempotent: an existing
     vehicle or card is updated in place.
 
-    A fleet vehicle an operator has since bound to another registered tag is
-    left exactly as the operator left it (tag, class and owner) and its fleet
-    tag stays unbound (decision D4, spec 2026-09-24 section 6.4). Binding the
-    fleet tag anyway would break uq_cards_registered_vehicle and abort the
-    whole re-run. Two cases are not covered yet, and are 2c-3 follow-ups:
-    fleet tags swapped between two fleet vehicles, and a fleet tag an operator
-    has turned back into a guest card, which a re-run registers again.
+    A seed never overrides an operator's data (decision D4, spec 2026-09-24
+    section 6.4, extended by spec 2026-09-26 section 6.1). Each fleet member is
+    checked in order:
+      1. its vehicle has a registered tag other than the fleet tag: both stay
+         as the operator left them, and the fleet tag stays unbound
+      2. its fleet tag is a guest card, or
+      3. registered to another vehicle, or to none: the tag and the fleet
+         vehicle, whose class and owner may be the operator's too, are left
+         alone
+      4. otherwise - the tag does not exist yet, or is still registered to its
+         own vehicle - both are created or updated
+    Checks 1 to 3 print one line each. --reset empties cards first, so it
+    rebuilds everything.
     """
     now = datetime.now(UTC)
     bound = 0
     for member in demo_fleet.FLEET:
+        plate = format_plate(member.plate_norm)
         vehicle = session.execute(
             select(Vehicle).where(Vehicle.plate_norm == member.plate_norm)
         ).scalars().first()
         operator_tag = _operator_bound_tag(session, vehicle, member.tag_uid)
         if operator_tag is not None:
             print(
-                f"fleet: {format_plate(member.plate_norm)} keeps its operator-bound tag "
-                f"{operator_tag}; fleet tag {member.tag_uid} not bound"
+                f"fleet: {plate} keeps its operator-bound tag {operator_tag}; "
+                f"fleet tag {member.tag_uid} not bound"
             )
+            continue
+        card = session.get(Card, member.tag_uid)
+        changed = _operator_change(session, card, vehicle)
+        if changed is not None:
+            print(f"fleet: {plate} left as is: its fleet tag {member.tag_uid} is now {changed}")
             continue
         if vehicle is None:
             vehicle = Vehicle(
                 plate_norm=member.plate_norm, first_seen=now, last_seen=now, visit_count=0
             )
             session.add(vehicle)
-        vehicle.plate_text = format_plate(member.plate_norm)
+        vehicle.plate_text = plate
         vehicle.vehicle_class = member.vehicle_class
         vehicle.vehicle_type = member.vehicle_type
         vehicle.color_name = member.color_name
@@ -386,7 +398,6 @@ def seed_fleet(session: Session) -> None:
         vehicle.owner_name = member.owner_name
         vehicle.owner_ref = member.owner_ref
         session.flush()
-        card = session.get(Card, member.tag_uid)
         if card is None:
             card = Card(uid=member.tag_uid)
             session.add(card)
@@ -409,6 +420,21 @@ def _operator_bound_tag(session: Session, vehicle: Vehicle | None, fleet_tag: st
             Card.uid != fleet_tag,
         )
     ).scalars().first()
+
+
+def _operator_change(session: Session, card: Card | None, vehicle: Vehicle | None) -> str | None:
+    """What an operator has made of an existing fleet tag, or None when there is
+    no tag yet, or it is still registered to its own fleet vehicle."""
+    if card is None:
+        return None
+    if card.kind is not CardKind.REGISTERED:
+        return "a guest card"
+    if vehicle is not None and card.vehicle_id == vehicle.id:
+        return None
+    if card.vehicle_id is None:
+        return "bound to no vehicle"
+    other = session.get(Vehicle, card.vehicle_id)
+    return f"bound to {format_plate(other.plate_norm)}"
 
 
 def ensure_topology(session: Session) -> list[Slot]:
