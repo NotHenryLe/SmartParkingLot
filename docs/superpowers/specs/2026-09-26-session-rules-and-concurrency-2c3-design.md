@@ -4,8 +4,9 @@
 **Series:** plan 2c. 2c-2 (the lot-plan redesign) merged on 2026-09-24 as `bbbcfe9`, and 2c-1 (one
 command for every check) on 2026-09-25 as `ed93d3c`. After 2c-3 come 2c-4 (node lifecycle and
 migration 0005) and 2c-5 (docs), in that order.
-**Status:** design approved in brainstorming on 2026-09-26. The implementation plan will be
-`docs/superpowers/plans/2026-09-26-session-rules-and-concurrency-2c3.md`.
+**Status:** design approved in brainstorming on 2026-09-26. The implementation plan is
+`docs/superpowers/plans/2026-09-26-session-rules-and-concurrency-2c3.md`; §12 records the
+clarifications made while writing it.
 
 ---
 
@@ -340,19 +341,20 @@ commit, for example two registrations binding different tags to one vehicle at t
 
 ### 6.1 The seed (D6)
 
-`seed_fleet`, for each member of the demo fleet:
+`seed_fleet` checks each member of the demo fleet in this order:
 
-| The fleet tag | The seed |
-|---|---|
-| does not exist, and the vehicle has no registered tag | creates the tag, and creates or updates the vehicle (as today) |
-| does not exist, and the vehicle has another registered tag | leaves both alone and prints the D4 line (as since 2c-1) |
-| is registered to its own fleet vehicle | updates both (the idempotent re-run, as today) |
-| is a guest card | leaves the card and the fleet vehicle alone |
-| is registered to another vehicle, or to none | leaves the card and the fleet vehicle alone |
+| # | Check | The seed |
+|---|---|---|
+| 1 | the fleet vehicle has a registered tag other than the fleet tag | leaves both alone and prints the D4 line (as since 2c-1) |
+| 2 | the fleet tag is a guest card | leaves the card and the fleet vehicle alone |
+| 3 | the fleet tag is registered to another vehicle, or to none | leaves the card and the fleet vehicle alone |
+| 4 | otherwise: the fleet tag does not exist yet, or is registered to its own fleet vehicle | creates or updates the tag and the vehicle (as today) |
 
-- **The last two rows print one line each:**
+- **Rows 2 and 3 print one line each:**
   `fleet: <plate> left as is: its fleet tag <uid> is now <what>`. `<what>` is `a guest card`,
   `bound to <other plate>` or `bound to no vehicle`.
+- **Row 1 comes first** (§12), so the D4 line and its 2c-1 test stand. Two fleet tags swapped
+  between two fleet vehicles meet row 1 twice.
 - The summary line still counts the members bound.
 - The docstring loses its "not covered yet" paragraph.
 - `--reset` empties cards and sessions first, so it still rebuilds everything.
@@ -381,9 +383,8 @@ Every new test runs under `check.py`: unit tests in the fast gates, database tes
   basis) and no curfew has a ceiling of 5 000, so an overnight fee of 4 000 is refused. The old
   guard's ceiling was 3 000, and it let that fee through. The ENTRY basis keeps its ceiling.
 - **`FeePolicyPatch`:** an empty body is valid. A partial flat policy (mode `flat` without
-  `flat_fee`) is valid as a patch. The per-field limits still apply.
-- **The PATCH route's merge,** with a stubbed session: a partial body keeps the saved fields, and a
-  merge that ends invalid answers 422 at the field.
+  `flat_fee`) is valid as a patch. The per-field limits still apply. It has exactly
+  `FeePolicyIn`'s fields.
 - **`Settings`:** a `sim_open_session_max_h` of 0, one equal to `card_not_returned_after_h` and one
   above it are all refused, and so is a `DB_LOCK_TIMEOUT_MS` below 0.
 - **The Redis clients:** the command client carries both timeouts, and the subscription client has
@@ -406,7 +407,8 @@ Every new test runs under `check.py`: unit tests in the fast gates, database tes
   - a registered tag gets an alert on the first run and none on the second, and stays in use
   - a lost card is left alone, with no alert
 - **A lane whose class has no active bays** is refused as full.
-- **A partial fee-policy PATCH** works through the API.
+- **A partial fee-policy PATCH** works through the API: it keeps the saved fields, and a merge that
+  ends invalid answers 422 at the field.
 - **The 404s and 409s** of §5.1, for zones, slots and cards.
 - **The seed's two operator cases.** A swapped pair of fleet tags, and a fleet tag turned back into a
   guest card, both survive a re-run without `--reset`, each with its warning line.
@@ -422,9 +424,9 @@ The race tests go in `tests/test_db_races.py`, marked `db`. Each test:
 1. **Connection A**, the holder, takes the row lock the path under test needs, or makes the competing
    change without committing.
 2. **The path under test** runs as an asyncio task on connection B, or through the API.
-3. **A third connection** polls `pg_stat_activity` with `pg_blocking_pids` until some backend is
-   blocked by A's pid. The poll has a 10 s deadline and never sleeps for a fixed time. If nothing
-   ever waits, the test fails; that is how a missing lock shows.
+3. **A third connection** polls `pg_locks` with `pg_blocking_pids` until some backend is blocked by
+   A's pid, ending its transaction after each look. The poll has a 10 s deadline and never sleeps
+   for a fixed time. If nothing ever waits, the test fails; that is how a missing lock shows.
 4. **A commits or rolls back.** B's task is awaited, and the outcome is checked.
 
 | # | A holds, then commits | B runs | Expected |
@@ -437,6 +439,7 @@ The race tests go in `tests/test_db_races.py`, marked `db`. Each test:
 | 6 | an OPEN simulated session, locked and not committed while B runs | the reset, after `SET lock_timeout = '500ms'` on B | `closed` 0 and `failed` 1, within about a second; once A rolls back, the session is still OPEN |
 | 7 | a registered tag bound to vehicle V, inserted and not committed | a registration binding another tag to V | 409 from the net (`uq_cards_registered_vehicle`) |
 | 8 | a vehicle with plate P, inserted and not committed | a registration of an existing guest card naming P | succeeds once A commits, bound to A's vehicle |
+| 9 | a PENDING simulated session, set to OPEN with its card in use (as an entry would) | the reset | `abandoned` 0 and `closed` 1: the reset closes the session it now finds OPEN, and releases its card |
 
 ### 7.4 Tests that change
 
@@ -448,8 +451,10 @@ These pin today's behaviour, so they change with it:
 - **`test_sim_reset_route.py`:** the audit detail becomes `{abandoned, to_close}`, written before the
   closes.
 - **`test_mock_reset.py`:** the connect-error retry test stays. The read-timeout test is new (§7.1).
-- **`test_db_seed.py`:** the D4 test stays, and the two new cases join it.
-- **`db_scenarios/sim_reset.py`** keeps its calls, because the audit step is optional (§4.2).
+- **`test_db_seed.py`:** the D4 test stays, and the new cases join it.
+- **`db_scenarios/sim_reset.py`** keeps its calls, because the audit step is optional (§4.2). Its
+  audit-detail check becomes `{abandoned, to_close}`.
+- **`db_scenarios/fee_policies.py`:** its PATCH bodies become `FeePolicyPatch`.
 
 ---
 
@@ -523,3 +528,27 @@ These pin today's behaviour, so they change with it:
   the same gap §4.2 closes for the reset. Closing it would mean `finalise` not committing for that
   caller, and it is left for a later plan.
 - **Deriving the mock's `CARD_REST_S`** from `SIM_OPEN_SESSION_MAX_H`.
+
+---
+
+## 12. Clarifications made while planning (2026-09-26)
+
+- **The seed's order (§6.1).** The D4 check comes first: a fleet vehicle with another registered tag
+  prints the D4 line whether or not its fleet tag still exists. So 2c-1's line and test stand, and
+  the new line covers a fleet tag that is a guest card, or bound elsewhere, while its own vehicle
+  has no other tag.
+- **The ninth race case (§7.3).** The reset's PENDING step gets a race test of its own, so §8's
+  mutation check has a test for every single `UPDATE`.
+- **The watcher (§7.3)** reads `pg_locks`, which is live. `pg_stat_activity` is a snapshot taken
+  once per transaction.
+- **The fee PATCH merge (§7.1, §7.2)** is tested through the API against the database. The route
+  loads, switches off and flushes policies, so a stubbed session would have to re-implement
+  SQLAlchemy.
+- **The reset's lock-timeout case (§7.3, case 6)** passes on arrival: the close loop already locks
+  each row and counts a failure. It pins the behaviour §4.4 relies on.
+- **Test helpers.** The engine's recorded admin events become the `events` fixture in
+  `tests/conftest.py`. The lanes, tags, captures, taps, users and API client that the database
+  tests share move to `tests/db_helpers.py`.
+- **§5.1's node check** is `require_node` in `app/api/deps.py`, shared by the zone and slot routes.
+  `create_slot` drops its `IntegrityError` handler: the check answers a taken code, and a race is
+  the net's (§5.2).
