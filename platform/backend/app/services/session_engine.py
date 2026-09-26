@@ -45,7 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import settings
 from ..core import bus
 from ..core.mqtt import mqtt
-from ..models import Card, Detection, FeePolicy, Node, ParkingSession, Vehicle
+from ..models import Alert, Card, Detection, FeePolicy, Node, ParkingSession, Vehicle
 from . import linker
 from .alerts import raise_alert
 from .fee import choose_policy, compute_fee
@@ -335,10 +335,13 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
         await session.execute(select(Card).where(Card.uid == ev.card_uid))
     ).scalars().first()
 
-    if card is not None and card.status is CardStatus.BLOCKED:
+    if card is not None and card.status in (CardStatus.BLOCKED, CardStatus.LOST):
+        # A lost card is refused exactly as a blocked one, under the same reason
+        # and alert kind, and keeps its lost mark (spec 2026-09-26 section 2.1).
+        what = "Lost" if card.status is CardStatus.LOST else "Blocked"
         await _reject(
             session, ev, RejectReason.CARD_BLOCKED, AlertKind.CARD_BLOCKED,
-            f"Blocked card {ev.card_uid} presented at {ev.node_id}",
+            f"{what} card {ev.card_uid} presented at {ev.node_id}",
         )
         return
 
@@ -772,9 +775,17 @@ async def retire_sim_sessions(session: AsyncSession) -> SimRetirement:
 async def sweep_cards_not_returned(session: AsyncSession) -> int:
     """FR-2.4: an OPEN session older than 24 h means the card never came back.
 
+    Spec 2026-09-26 section 2.2 (decision D2):
+      * a guest card is blocked, with a warning
+      * a registered tag is permanent, and is never blocked - finalise never
+        unblocks a card, so blocking one would refuse its own vehicle at the
+        next entry - but gets one warning per session
+      * a card an operator has already taken out of service (blocked or lost)
+        is left as they left it
+
     The overdue sessions are locked, so a session an exit closed a moment
-    before is not returned, and its card is not blocked (spec 2026-09-26
-    section 4.1).
+    before is not returned, and its card is left alone (section 4.1). Returns
+    the number of alerts raised.
     """
     cutoff = datetime.now(UTC) - timedelta(hours=settings.card_not_returned_after_h)
     overdue = (
@@ -790,25 +801,48 @@ async def sweep_cards_not_returned(session: AsyncSession) -> int:
         )
     ).scalars().all()
 
+    hours = settings.card_not_returned_after_h
     count = 0
     for ps in overdue:
         if not ps.card_uid:
             continue
         card = await session.get(Card, ps.card_uid)
-        if card is None or card.status is CardStatus.BLOCKED:
+        if card is None or card.status in (CardStatus.BLOCKED, CardStatus.LOST):
             continue
-        card.status = CardStatus.BLOCKED
-        card.blocked_reason = f"Not returned; session {ps.id} open since {ps.entry_ts}"
+        if card.kind is CardKind.REGISTERED:
+            if await _not_returned_alert_raised(session, card.uid, ps.entry_ts):
+                continue
+            message = (
+                f"Registered tag {card.uid} has been inside for more than {hours} h "
+                f"(session {ps.id}); the tag stays active"
+            )
+        else:
+            card.status = CardStatus.BLOCKED
+            card.blocked_reason = f"Not returned; session {ps.id} open since {ps.entry_ts}"
+            message = f"Card {card.uid} not returned after {hours} h (session {ps.id})"
         await raise_alert(
-            session,
-            AlertKind.CARD_NOT_RETURNED,
-            AlertSeverity.WARNING,
-            f"Card {ps.card_uid} not returned after "
-            f"{settings.card_not_returned_after_h} h (session {ps.id})",
-            "card",
-            ps.card_uid,
+            session, AlertKind.CARD_NOT_RETURNED, AlertSeverity.WARNING,
+            message, "card", card.uid,
         )
         count += 1
     # Always: the commit also releases the rows' locks.
     await session.commit()
     return count
+
+
+async def _not_returned_alert_raised(session: AsyncSession, uid: str, since: datetime) -> bool:
+    """Whether this card already has a not-returned alert dated at or after
+    `since`, the entry of its open session. The alerts table is the marker that
+    keeps a registered tag to one warning per session (spec 2026-09-26 section
+    2.2), so no column is needed."""
+    query = (
+        select(Alert.id)
+        .where(
+            Alert.kind == AlertKind.CARD_NOT_RETURNED,
+            Alert.entity == "card",
+            Alert.entity_id == uid,
+            Alert.ts >= since,
+        )
+        .limit(1)
+    )
+    return (await session.execute(query)).first() is not None
