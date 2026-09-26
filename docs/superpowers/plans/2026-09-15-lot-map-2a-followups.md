@@ -108,6 +108,7 @@ The mock and heartbeat ingestion (Task 7):
 - The mock installs its signal handlers only after `wait_until_seeded`, and the
   reconnect sleep ignores `stop`. With python as PID 1, a SIGTERM during the seed
   wait waits for SIGKILL; the worst case is a forced kill after 10 s.
+  **Resolved in plan 2c-3** (spec 2026-09-26 §4.5).
 - Loop tasks are cancelled only after `Client.__aexit__`. That is harmless on
   aiomqtt 2.5.1, now pinned below 3.
 - A loop failure is logged with `%r` and no traceback, so a code bug shows up
@@ -138,3 +139,4 @@ The mock and heartbeat ingestion (Task 7):
     Measure the ink, not `scrollHeight`.
 - **`create_slot`.** It answers any `IntegrityError` with 409 "Slot code …
   already exists", including a `zone_id` that names no zone. This predates 2a.
+  **Resolved in plan 2c-3** (spec 2026-09-26 §5.1).

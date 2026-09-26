@@ -132,6 +132,7 @@ Cosmetic:
   and the `frontend` job runs `tsc --noEmit`.
 - `create_zone` does not catch `IntegrityError`, unlike the slot, node, card and
   user routes, so a conflict returns an unhandled 500.
+  **Resolved in plan 2c-3** (spec 2026-09-26 §5.1).
 - `evaluation.py` hardcodes `'Asia/Ho_Chi_Minh'` in SQL instead of using
   `LOT_TZ`.
 - Nits:
@@ -141,3 +142,4 @@ Cosmetic:
   - `load_nodes` does not reject duplicate ids.
   - `admin_misc.py` uses Starlette's deprecated `HTTP_422_UNPROCESSABLE_ENTITY`
     constant, which warns at runtime.
+    **Resolved in plan 2c-3.**

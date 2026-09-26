@@ -52,12 +52,14 @@ Then:
 
   Both are also noted in `seed_fleet`'s docstring and in the 2b follow-ups (T7). Neither aborts
   the seed.
+  **Resolved in plan 2c-3** (spec 2026-09-26 §6.1).
 - **The production backend image ships `tests/` and pytest.** There is no `.dockerignore`
   (foundation follow-ups). `fresh_db` now refuses to empty any database but `spl_pytest`, but
   keeping tests out of the image removes the in-container test path altogether.
 - **`HTTP_422_UNPROCESSABLE_ENTITY` is deprecated.** `admin_misc.py` raises it, and newer Starlette
   renames it `HTTP_422_UNPROCESSABLE_CONTENT`. The fee-quote tests show three
   `StarletteDeprecationWarning`s until it changes.
+  **Resolved in plan 2c-3** (`UNPROCESSABLE` in `app/api/errors.py`).
 - **Once a remote exists:** run `actionlint` on `.github/workflows/contract.yml` (it was not
   installed during this plan), check that the action versions (`checkout@v4`, `setup-python@v5`,
   `setup-node@v4`) are still current, and watch the first real run.

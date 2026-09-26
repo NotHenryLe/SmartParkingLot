@@ -69,6 +69,7 @@ case a rollback is ever needed.
   2c-3's concurrency fixes: every scenario runs under
   `tests/test_db_scenarios.py`, in `platform/check.py`'s `db` gate and in the
   workflow's `db` job.
+  **The two-session lock tests: resolved in plan 2c-3** (`tests/test_db_races.py`).
 - **`FeePolicyPatch`.** `PATCH /fee_policy` validates the partial body before
   merging (`platform/shared/sp_schemas/sp_schemas/api.py:668`, `:693`). `name` is
   required, and `_complete_for_its_mode` runs on the body alone, so
@@ -77,6 +78,7 @@ case a rollback is ever needed.
   sends whole drafts. Fix: a `FeePolicyPatch` model with every field optional and
   no validator; keep the merge at `admin_misc.py:307`. Changes the contract package
   and the OpenAPI output, so it needs its own gate run.
+  **Resolved in plan 2c-3** (`FeePolicyPatch`, spec 2026-09-26 §3.3).
 - **The overnight guard is a spec §4.5 flaw.** `platform/backend/app/services/fee.py:47`
   assumes the fee never falls as the exit moves later, which is false when the
   night fee is below the base fee. Example: base 5,000, night 1,000 from 18:00,
@@ -84,11 +86,15 @@ case a rollback is ever needed.
   comes to 4,000, so an overnight fee of 4,500 passes, yet an 08:00→17:59 stay
   costs 5,000. Fix needs a spec amendment: also try exits just before `night_from`
   and `curfew_at`, or refuse a night fee below the base fee.
+  **Resolved in plan 2c-3:** the guard also tries an exit at exactly `night_from` (spec 2026-09-26
+  §3.2). A curfew only adds to the fee, so it needs no exit of its own.
 - **Whether registered tags can be swept as "not returned".** A registered vehicle
   parked over 24 h has its permanent tag blocked by `sweep_cards_not_returned`
   (`platform/backend/app/services/session_engine.py:746-779`, cutoff at
   `card_not_returned_after_h`), and its next entry is refused. FR-2.4 was written
   for guest cards, and the spec is silent on registered ones.
+  **Resolved in plan 2c-3:** a registered tag gets one warning per session and is never blocked
+  (spec 2026-09-26 §2.2).
 - **Storing the compared plate on the session.** `card_kind` and the tag's plate
   are read at request time (`session_rows()`,
   `platform/backend/app/api/v1/sessions.py:38-57`), so an old session shows the
@@ -97,12 +103,15 @@ case a rollback is ever needed.
   registered to X" (`platform/frontend/src/components/session-sheet.tsx:43`) shows
   a plate the exit never saw. Consider storing the compared plate on the session
   at exit time.
+  **Goes to plan 2c-4,** with the other contract changes.
 - **`free_for_class` falls back to the lot-wide count for a class with no bays**
   (`platform/backend/app/services/session_rules.py:31-42`). A class absent from
   the availability snapshot's `classes` list is checked against the whole lot's
   free count instead of being treated as having none free. This is spec-mandated
   behaviour today (Task 2); revisit whether that is still right once a class can
   legitimately have zero bays.
+  **Resolved in plan 2c-3:** a class missing from the snapshot counts as 0 free, so its lanes close
+  (spec 2026-09-26 §3.1).
 
 ## 3. Robustness, tests and polish
 
@@ -133,6 +142,7 @@ case a rollback is ever needed.
   its fleet vehicle by the seed. Also open: a fleet tag an operator has turned
   back into a guest card is registered again, and its vehicle's owner and
   class are rewritten.
+  **The two open cases: resolved in plan 2c-3** (spec 2026-09-26 §6.1; `tests/test_db_seed.py`).
 - **T8:** the journey test gaps — the exit-mismatch test asserts only that
   `exit_plate` is not `None`; there is no fleet normal-close test (the
   `_free_card` fleet branch); `command_loop`, `CLOSE`, queue-behind-hold, an empty
@@ -158,6 +168,8 @@ wiring runs in CI today.
   app-level checks and hits the DB constraint unhandled, returning 500 instead of
   409/422 (`platform/backend/app/services/cards.py`, `register`, plus the route's
   commit). Data stays intact. Same pattern as `slots.py`.
+  **Resolved in plan 2c-3:** the vehicle is an upsert, and a race that still gets through answers
+  409 (spec 2026-09-26 §5).
 - **T8:** an outbox, so a publish is not lost after the journey advances. A lost
   exit capture lets the backend's 120 s detection window pick up the previous
   vehicle's plate, which makes a false hold. Drain the outbox on reconnect.
@@ -182,16 +194,19 @@ wiring runs in CI today.
   (`_close_open_sim_sessions`), but a real exit reading a simulated session just
   before the loop locks it can still close it a second time. Pre-existing; spec
   2026-09-18 §10/§11. Fix: `with_for_update()` on `_close_exit`'s session select.
+  **Resolved in plan 2c-3** (spec 2026-09-26 §4.1; `tests/test_db_races.py`).
 - **The reset's PENDING step is read-then-write** (mock-restart reset, spec
   2026-09-18). `retire_sim_sessions` selects simulated PENDING sessions without a
   lock and sets them ABANDONED; a tap that commits PENDING→OPEN in between would
   be overwritten, leaving the card `in_use`. Needs a live tap during the mock's
   startup, which the design rules out. Fix: one
   `update(ParkingSession).where(status == PENDING, sim).values(status=ABANDONED).returning(id)`.
+  **Resolved in plan 2c-3** (spec 2026-09-26 §4.1 and §4.2; `tests/test_db_races.py`).
 - **The close loop rolls back before it logs** (mock-restart reset, spec
   2026-09-18). In `_close_open_sim_sessions`, if `session.rollback()` itself
   raised, the failing session's id would never be logged and the loop would end.
   Swap the two: log and count first, then roll back.
+  **Resolved in plan 2c-3** (spec 2026-09-26 §4.3).
 - **A stuck backend keeps a restarting mock waiting** (mock-restart reset, spec
   2026-09-18). `retire_previous_run` retries a read timeout every 10 s for ever,
   as spec §4.2 says, and the backend sets no `lock_timeout`, `statement_timeout`
@@ -199,15 +214,19 @@ wiring runs in CI today.
   stacks one request per retry and the mock never starts. Capping timeout
   retries needs a design decision: a reset still running after the mock starts
   could abandon the new run's first PENDING session.
+  **Resolved in plan 2c-3:** the backend fails fast (`DB_LOCK_TIMEOUT_MS`, Redis timeouts), and the
+  mock retries its reset only while the backend is unreachable (spec 2026-09-26 §4.4 and §4.5).
 - **The audit row commits after the sessions** (mock-restart reset, spec
   2026-09-18). `POST /api/internal/sim/reset` writes its `sim.reset` audit row
   after `retire_sim_sessions` has committed each session; if that last commit
   fails the retirements stand with no audit row (each still logs "session
   closed").
+  **Resolved in plan 2c-3:** it commits first, with the abandonments (spec 2026-09-26 §4.2).
 
 ### Config
 - **T2:** validate `sim_open_session_max_h` (`platform/backend/app/config.py:83`):
   greater than zero, and below `card_not_returned_after_h`.
+  **Resolved in plan 2c-3** (spec 2026-09-26 §6.2).
 - **Audit log retention.** Owner details stay in `audit_log` after an unregister
   (the `card.create` and `card.register` entries, `platform/backend/app/services/cards.py:100`).
   That is normal for an audit trail, but note a retention rule when the docs are
@@ -219,9 +238,12 @@ wiring runs in CI today.
   `admin_misc.py`); consider a shared constant. Also document the model-level
   422s' `loc ["body"]` contract — clients must read the `"field: "` message
   prefix (Task 6's `fieldErrors` already does).
+  **Resolved in plan 2c-3** (`UNPROCESSABLE` in `app/api/errors.py`; the `loc` contract in
+  `FeePolicyIn`'s docstring).
 - **T4:** `patch_session` is annotated `-> SessionOut` but returns
   `session_out(...)` typed `SessionOut | None` (unreachable `None` today: there is
   no delete endpoint).
+  **Resolved in plan 2c-3.**
 - **T5:** `IssueSheet` keeps an abandoned draft — fields reset only on success,
   and the sheet stays mounted. Also, the generic 422 message on the Cards page
   does not describe length violations (`uid` ≤32, `blocked_reason` ≤256 are not
@@ -240,6 +262,7 @@ wiring runs in CI today.
 - **`internal.py`'s "does not exist".** `require_sim_token`'s docstring says the
   route does not exist when `SIM_CONTROL_TOKEN` is unset, but it is registered: a
   GET gets `405 Allow: POST`. Reword to "answers 404".
+  **Resolved in plan 2c-3.**
 
 ### Accepted as is
 
