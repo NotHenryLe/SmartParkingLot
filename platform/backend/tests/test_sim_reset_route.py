@@ -24,8 +24,8 @@ PATH = "/api/internal/sim/reset"
 
 
 class FakeSession:
-    """Just what the route touches besides the stubbed engine: audit's add()
-    and the route's commit()."""
+    """Just what the route and the stubbed engine touch: audit's add() and the
+    engine's commit()."""
 
     def __init__(self) -> None:
         self.added: list = []
@@ -54,8 +54,10 @@ def fake_db():
 def engine_calls(monkeypatch):
     calls: list = []
 
-    async def retire(session):
+    async def retire(session, audit_step=None):
         calls.append(session)
+        await audit_step({"abandoned": 1, "to_close": 3})
+        await session.commit()
         return session_engine.SimRetirement(closed=3, abandoned=1, failed=0)
 
     monkeypatch.setattr(session_engine, "retire_sim_sessions", retire)
@@ -115,7 +117,7 @@ def test_the_token_retires_and_writes_one_audit_row(monkeypatch, fake_db, engine
     assert (row.user_id, row.action, row.entity, row.entity_id) == (
         None, "sim.reset", "session", None
     )
-    assert row.detail == {"closed": 3, "abandoned": 1, "failed": 0}
+    assert row.detail == {"abandoned": 1, "to_close": 3}
     assert fake_db.commits == 1
 
 
@@ -156,8 +158,11 @@ def test_each_reset_answers_with_its_own_counts_and_audit_row(monkeypatch, fake_
         session_engine.SimRetirement(closed=3, abandoned=1, failed=0),
         session_engine.SimRetirement(closed=0, abandoned=0, failed=0),
     ])
+    details = iter([{"abandoned": 1, "to_close": 3}, {"abandoned": 0, "to_close": 0}])
 
-    async def retire(session):
+    async def retire(session, audit_step=None):
+        await audit_step(next(details))
+        await session.commit()
         return next(counts)
 
     monkeypatch.setattr(session_engine, "retire_sim_sessions", retire)
@@ -166,7 +171,7 @@ def test_each_reset_answers_with_its_own_counts_and_audit_row(monkeypatch, fake_
     assert (first.status_code, second.status_code) == (200, 200), second.text
     assert second.json() == {"closed": 0, "abandoned": 0, "failed": 0}
     assert [row.detail for row in fake_db.added] == [
-        {"closed": 3, "abandoned": 1, "failed": 0},
-        {"closed": 0, "abandoned": 0, "failed": 0},
+        {"abandoned": 1, "to_close": 3},
+        {"abandoned": 0, "to_close": 0},
     ]
     assert fake_db.commits == 2

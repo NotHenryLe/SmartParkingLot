@@ -190,7 +190,7 @@ async def main() -> None:
         and audit_row.entity == "session"
         and audit_row.entity_id is None
     ), audit_row
-    assert audit_row.detail == {"closed": 1, "abandoned": 0, "failed": 0}, audit_row.detail
+    assert audit_row.detail == {"abandoned": 0, "to_close": 1}, audit_row.detail
 
     # Neither the sweep nor the reset raises an alert.
     assert await alert_count() == 0

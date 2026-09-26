@@ -27,7 +27,8 @@ def require_sim_token(
 ) -> None:
     """Spec 2026-09-18 section 3.2: the simulator's shared token, and nothing else.
 
-    With no SIM_CONTROL_TOKEN on this backend the route does not exist (404).
+    With no SIM_CONTROL_TOKEN on this backend the route answers 404 (it is still
+    registered, so a GET gets 405).
     Otherwise anything but that exact bearer token is a 401 - a user's JWT
     included, an admin's too: operators close a session with
     PATCH /api/v1/sessions/{id}. Compared in constant time.
@@ -56,10 +57,16 @@ class SimResetOut(BaseModel):
 async def reset_sim_sessions(session: DbSession, request: Request) -> SimResetOut:
     """Retire every simulated session a previous simulator run left behind (spec
     2026-09-18 section 3.3). The mock calls this once at startup, before its
-    first journey; a second call finds nothing and returns zeros."""
-    counts = await session_engine.retire_sim_sessions(session)
+    first journey; a second call finds nothing and returns zeros.
+
+    The sim.reset audit row goes into the reset's first commit, before any
+    session closes, so it cannot go missing (spec 2026-09-26 section 4.2).
+    """
+
+    async def audit_step(detail: dict) -> None:
+        await audit(session, None, "sim.reset", "session", None, detail, request)
+
+    counts = await session_engine.retire_sim_sessions(session, audit_step)
     detail = counts._asdict()
-    await audit(session, None, "sim.reset", "session", None, detail, request)
-    await session.commit()
     log.info("simulated sessions retired", extra=detail)
     return SimResetOut(**detail)

@@ -20,6 +20,7 @@ session_rules; this module gathers the facts and acts on the answers.
 """
 
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
@@ -680,27 +681,37 @@ class SimRetirement(NamedTuple):
     failed: int
 
 
-async def _close_open_sim_sessions(
-    session: AsyncSession, entered_before: datetime | None
-) -> tuple[int, int]:
-    """Close OPEN simulated sessions the way an operator's force-close does, with
-    no fee: nobody knows when the vehicle left (spec 2026-09-17 section 3.5).
-    Shared by the hourly sweep and the mock's startup reset (spec 2026-09-18
-    section 3.4). With entered_before None, every one closes, whenever it entered.
+#: What the reset's route hands retire_sim_sessions: it adds the sim.reset audit
+#: row, given its detail, to the session's current transaction.
+AuditStep = Callable[[dict], Awaitable[None]]
 
-    One session at a time, in id order: each row is locked and re-checked, and
-    finalise commits it on its own. A session that fails is rolled back, logged
-    and counted, and the rest still close. Returns (closed, failed).
-    """
-    now = datetime.now(UTC)
+
+async def _open_sim_ids(session: AsyncSession, entered_before: datetime | None) -> list[int]:
+    """The OPEN simulated sessions' ids, in id order; with entered_before, only
+    those that entered before it."""
     query = select(ParkingSession.id).where(
         ParkingSession.status == SessionStatus.OPEN,
         ParkingSession.sim.is_(True),
     )
     if entered_before is not None:
         query = query.where(ParkingSession.entry_ts < entered_before)
-    ids = (await session.execute(query.order_by(ParkingSession.id))).scalars().all()
+    return list((await session.execute(query.order_by(ParkingSession.id))).scalars().all())
 
+
+async def _close_sim_sessions(session: AsyncSession, ids: list[int]) -> tuple[int, int]:
+    """Close these simulated sessions the way an operator's force-close does,
+    with no fee: nobody knows when the vehicle left (spec 2026-09-17 section
+    3.5). Shared by the hourly sweep and the mock's startup reset (spec
+    2026-09-18 section 3.4).
+
+    One session at a time, in id order: each row is locked and checked again,
+    and finalise commits it on its own. A row another transaction holds fails
+    after the lock timeout (DB_LOCK_TIMEOUT_MS) instead of hanging the loop. A
+    session that fails is counted and logged, then rolled back - logged first,
+    so its id survives a rollback that fails too (spec 2026-09-26 section 4.3)
+    - and the rest still close. Returns (closed, failed).
+    """
+    now = datetime.now(UTC)
     closed = failed = 0
     for session_id in ids:
         try:
@@ -721,12 +732,20 @@ async def _close_open_sim_sessions(
             await finalise(session, ps, now, SessionStatus.FORCE_CLOSED, charge=False)
             closed += 1
         except Exception:
-            await session.rollback()
             failed += 1
             log.exception(
                 "could not close a simulated session", extra={"session_id": session_id}
             )
+            await session.rollback()
     return closed, failed
+
+
+async def _close_open_sim_sessions(
+    session: AsyncSession, entered_before: datetime | None
+) -> tuple[int, int]:
+    """Close the OPEN simulated sessions that entered before entered_before,
+    every one when it is None. Returns (closed, failed)."""
+    return await _close_sim_sessions(session, await _open_sim_ids(session, entered_before))
 
 
 async def sweep_open_sim_sessions(session: AsyncSession) -> int:
@@ -748,28 +767,40 @@ async def sweep_open_sim_sessions(session: AsyncSession) -> int:
     return closed
 
 
-async def retire_sim_sessions(session: AsyncSession) -> SimRetirement:
-    """Spec 2026-09-18 section 3.3: retire every simulated session a simulator
-    left behind. The mock asks for this at startup, before its first journey.
+async def retire_sim_sessions(
+    session: AsyncSession, audit_step: AuditStep | None = None
+) -> SimRetirement:
+    """Spec 2026-09-18 section 3.3, in the order of spec 2026-09-26 section 4.2:
+    retire every simulated session a simulator left behind. The mock asks for
+    this at startup, before its first journey.
 
-    OPEN sessions close as the sweep closes them - force_closed, no fee, card
-    released, no alert - whenever they entered. PENDING ones become abandoned
-    without the alert sweep_abandoned would raise. Real sessions (sim = false)
-    are never touched.
+    First, one transaction: the PENDING simulated sessions become abandoned
+    (without the alert sweep_abandoned would raise), the OPEN ones are listed,
+    and audit_step - the route's sim.reset audit row - is given
+    {"abandoned", "to_close"}. It commits before any session is closed, so the
+    audit row cannot go missing, and a session created after it - by a new mock
+    run, if this reset answers late - is never touched. Then each listed
+    session closes as the sweep closes it: force_closed, no fee, card released,
+    no alert. Real sessions (sim = false) are never touched.
     """
-    closed, failed = await _close_open_sim_sessions(session, entered_before=None)
-    pending = (
+    abandoned = (
         await session.execute(
-            select(ParkingSession).where(
+            update(ParkingSession)
+            .where(
                 ParkingSession.status == SessionStatus.PENDING,
                 ParkingSession.sim.is_(True),
             )
+            .values(status=SessionStatus.ABANDONED)
+            .returning(ParkingSession.id)
+            .execution_options(synchronize_session=False)
         )
     ).scalars().all()
-    for ps in pending:
-        ps.status = SessionStatus.ABANDONED
+    ids = await _open_sim_ids(session, entered_before=None)
+    if audit_step is not None:
+        await audit_step({"abandoned": len(abandoned), "to_close": len(ids)})
     await session.commit()
-    return SimRetirement(closed=closed, abandoned=len(pending), failed=failed)
+    closed, failed = await _close_sim_sessions(session, ids)
+    return SimRetirement(closed=closed, abandoned=len(abandoned), failed=failed)
 
 
 async def sweep_cards_not_returned(session: AsyncSession) -> int:

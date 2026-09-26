@@ -16,8 +16,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sp_schemas import CardStatus, Direction, SessionStatus
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
 
+from app.config import settings
 from app.db import WorkerSessionLocal
 from app.models import Card, ParkingSession
 from app.services import session_engine
@@ -227,3 +229,73 @@ async def test_the_not_returned_sweep_leaves_a_card_an_exit_just_took_back(fresh
 
     assert await card_status("GUEST-1") is CardStatus.AVAILABLE
     assert await alert_count() == 0
+
+
+# --- 6: the reset against a lock that is never released -----------------------
+
+
+async def test_a_reset_that_cannot_lock_a_row_counts_it_failed_and_answers(fresh_db, events):
+    """A stuck transaction holds the row for the whole reset. With a lock
+    timeout the reset gives up on that row, counts it, and still answers (spec
+    2026-09-26 section 4.4); the row stays OPEN for the hourly sweep. The close
+    loop already worked this way: this pins what section 4.4 relies on.
+
+    The reset runs on an engine whose every connection has a 500 ms lock
+    timeout, set the way DB_LOCK_TIMEOUT_MS sets the app's. A SET on one
+    connection would not survive the reset's first commit, which hands its
+    NullPool connection back."""
+    session_id = await add_open("SIMG0001", sim=True, entered=minutes_ago(10))
+    impatient = create_async_engine(
+        settings.database_url,
+        poolclass=NullPool,
+        connect_args={"server_settings": {"lock_timeout": "500"}},
+    )
+    loop = asyncio.get_running_loop()
+    try:
+        async with WorkerSessionLocal() as holder:
+            await locked(holder, session_id)
+            async with AsyncSession(impatient, expire_on_commit=False) as db:
+                started = loop.time()
+                counts = await session_engine.retire_sim_sessions(db)
+                elapsed = loop.time() - started
+            await holder.rollback()
+    finally:
+        await impatient.dispose()
+
+    assert counts == session_engine.SimRetirement(closed=0, abandoned=0, failed=1)
+    assert elapsed < 3.0
+    assert (await session_row(session_id)).status is SessionStatus.OPEN
+
+
+# --- 9: the reset's PENDING step against an entry -----------------------------
+
+
+async def test_the_reset_closes_a_pending_session_an_entry_just_bound(fresh_db, events):
+    """The entry's bind commits first. The reset's abandon step then skips the
+    session, and the reset closes it as the OPEN session it now is, releasing
+    its card; the select-then-set it replaced abandoned it with the card still
+    in use."""
+    async with WorkerSessionLocal() as db:
+        db.add(Card(uid="SIMG0001"))
+        pending = ParkingSession(
+            status=SessionStatus.PENDING, sim=True, vehicle_class=MOTO,
+            entry_gate="gate-moto-in", created_at=datetime.now(UTC),
+        )
+        db.add(pending)
+        await db.commit()
+        pending_id = pending.id
+    async with WorkerSessionLocal() as holder:
+        row = await locked(holder, pending_id)
+        row.status, row.card_uid, row.entry_ts = SessionStatus.OPEN, "SIMG0001", datetime.now(UTC)
+        (await holder.get(Card, "SIMG0001")).status = CardStatus.IN_USE
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with WorkerSessionLocal() as db:
+            reset = asyncio.create_task(session_engine.retire_sim_sessions(db))
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            counts = await reset
+
+    assert counts == session_engine.SimRetirement(closed=1, abandoned=0, failed=0)
+    assert (await session_row(pending_id)).status is SessionStatus.FORCE_CLOSED
+    assert await card_status("SIMG0001") is CardStatus.AVAILABLE
