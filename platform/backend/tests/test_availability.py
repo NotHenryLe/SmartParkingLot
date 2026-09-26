@@ -80,7 +80,7 @@ def test_an_empty_lot_counts_nothing():
 
 
 def test_a_class_with_no_bays_is_absent_rather_than_zero():
-    """session_rules.free_for_class then falls back to the lot-wide count for
-    it: a known behaviour, listed in the 2b follow-ups."""
+    """session_rules.free_for_class then counts the class as 0 free, so its
+    lanes close (spec 2026-09-26 section 3.1)."""
     payload = summarise([slot_row("M1-01", M1, "free")], NOW)
     assert [entry["vehicle_class"] for entry in payload["classes"]] == ["motorbike"]

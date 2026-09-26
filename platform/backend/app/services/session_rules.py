@@ -33,15 +33,20 @@ def class_needs_review(lane: VehicleClass | None, reported: VehicleClass | None)
 def free_for_class(snapshot: dict, vehicle_class: VehicleClass | None) -> int:
     """Free bays for this lane's class, from the availability snapshot.
 
-    The lot-wide count is used when the lane has no class or the snapshot has no
-    entry for it. UNKNOWN is never free: availability.summarise already left it
-    out of both counts.
+    A lane with no class is checked against the lot-wide count. A classed lane
+    is checked against its own class's count. A class the snapshot does not list
+    has no active bays, so none are free and its lanes close (spec 2026-09-26
+    section 3.1). Only a snapshot with no per-class counts at all - one cached
+    by a backend older than plan 2b - falls back to the lot-wide count. UNKNOWN
+    is never free: availability.summarise already left it out of every count.
     """
-    if vehicle_class is not None:
-        for entry in snapshot.get("classes") or []:
-            if entry.get("vehicle_class") == vehicle_class.value:
-                return int(entry.get("free", 0))
-    return int(snapshot.get("free", 0))
+    classes = snapshot.get("classes")
+    if vehicle_class is None or not isinstance(classes, list):
+        return int(snapshot.get("free", 0))
+    for entry in classes:
+        if entry.get("vehicle_class") == vehicle_class.value:
+            return int(entry.get("free", 0))
+    return 0
 
 
 def tag_mismatch_at_entry(

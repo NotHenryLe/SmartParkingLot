@@ -262,6 +262,21 @@ def test_a_policy_without_an_overnight_fee_is_not_checked(car):
     assert overnight_fee_error(car) is None
 
 
+@pytest.mark.parametrize("basis", [NightBasis.OVERLAP, NightBasis.EXIT, NightBasis.ENTRY])
+def test_the_ceiling_counts_a_stay_that_leaves_as_a_cheaper_night_rate_starts(car, basis):
+    """Spec 2026-09-26 section 3.2 (decision D4). Base 5,000, a night rate of
+    3,000 from 18:00, no curfew. A stay that leaves at exactly 18:00 still pays
+    the base, so a same-day stay can cost 5,000, and an overnight fee of 4,000
+    would make leaving the vehicle overnight the cheaper choice. The old guard
+    tried only 23:59:59, saw 3,000 under the OVERLAP and EXIT bases, and let it
+    through. Under ENTRY an arrival before 18:00 pays the base at any exit, so
+    that ceiling was already right."""
+    car.flat_fee, car.night_flat_fee, car.night_from = 5_000, 3_000, time(18, 0)
+    car.night_basis, car.overnight_fee = basis, 4_000
+    assert same_day_max_fee(car) == 5_000
+    assert overnight_fee_error(car).startswith("overnight_fee: must be more than 5000,")
+
+
 def test_a_block_policy_is_stored_with_a_flat_fee_of_zero():
     """flat_fee is NOT NULL, and a block policy has none (2b follow-up T1)."""
     row = policy_row(FeePolicyIn(name="Hourly", mode=FeeMode.BLOCK))

@@ -65,9 +65,20 @@ def test_capacity_is_the_free_count_of_the_lanes_own_class():
 
 
 def test_capacity_falls_back_to_the_whole_lot():
+    """For a lane with no class, and for a snapshot with no per-class counts at
+    all: one a backend older than plan 2b cached."""
     assert free_for_class(SNAPSHOT, None) == 7
-    assert free_for_class({"free": 4, "classes": []}, MOTO) == 4
     assert free_for_class({"free": 4}, CAR) == 4
+
+
+def test_a_class_the_snapshot_does_not_list_has_no_free_bay():
+    """Spec 2026-09-26 section 3.1 (decision D3): every bay of the class was
+    deleted or deactivated, so summarise left it out. Its lane closes rather
+    than admitting against the other class's bays."""
+    only_cars = {"free": 7, "classes": [{"vehicle_class": "car", "free": 7}]}
+    assert free_for_class(only_cars, MOTO) == 0
+    assert free_for_class({"free": 4, "classes": []}, MOTO) == 0
+    assert free_for_class(only_cars, CAR) == 7
 
 
 @pytest.mark.parametrize(

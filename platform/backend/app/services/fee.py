@@ -48,14 +48,20 @@ def policy_row(body: FeePolicyIn) -> FeePolicy:
 def same_day_max_fee(policy: FeePolicy) -> int:
     """The most a policy charges for a stay that does not cross midnight.
 
-    Fees never fall as the exit moves later, so the maximum is a stay that leaves
-    at 23:59:59 lot time; this tries every entry minute of the day.
+    For a fixed entry the fee never falls as the exit moves later, except once:
+    when a night rate cheaper than the base rate starts. So the maximum is a
+    stay that leaves either at 23:59:59 lot time or exactly at night_from, the
+    last moment before the night rate (spec 2026-09-26 section 3.2). Both exits
+    are tried for every entry minute of the day.
     """
-    last_exit = datetime.combine(_REFERENCE_DAY, time(23, 59, 59), tzinfo=LOT_TZ)
-    midnight = datetime.combine(_REFERENCE_DAY, time(0, 0), tzinfo=LOT_TZ)
+    day_start = datetime.combine(_REFERENCE_DAY, time(0, 0), tzinfo=LOT_TZ)
+    exits = [datetime.combine(_REFERENCE_DAY, time(23, 59, 59), tzinfo=LOT_TZ)]
+    if policy.night_from is not None:
+        exits.append(datetime.combine(_REFERENCE_DAY, policy.night_from, tzinfo=LOT_TZ))
     return max(
-        compute_fee(midnight + timedelta(minutes=minute), last_exit, policy).fee
+        compute_fee(day_start + timedelta(minutes=minute), exit_ts, policy).fee
         for minute in range(24 * 60)
+        for exit_ts in exits
     )
 
 
