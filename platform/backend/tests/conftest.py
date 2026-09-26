@@ -1,4 +1,4 @@
-"""Shared test setup: the db marker and the throwaway database - spec
+"""Shared test setup: the db marker, the throwaway database and the recorded admin events - spec
 2026-09-24 section 3.3.
 
 A test marked db needs PostgreSQL. It runs only when SPL_TEST_PG_ADMIN_URL
@@ -111,3 +111,25 @@ async def fresh_db():
     yield
     await bus.close_redis()
     await app_db.dispose_engines()
+
+
+@pytest.fixture
+def events(monkeypatch) -> list[dict]:
+    """Every admin event the app publishes, in order, recorded instead of sent;
+    the session engine's gate commands are dropped. So what the engine decided
+    shows in the database and in these, and nothing reaches redis or the
+    broker (spec 2026-09-24 section 6.1)."""
+    from app.core import bus
+    from app.services import session_engine
+
+    published: list[dict] = []
+
+    async def record(channel: str, payload: dict) -> None:
+        published.append(payload)
+
+    async def no_command(gate_id, action, reason, session_id=None) -> None:
+        return None
+
+    monkeypatch.setattr(bus, "publish", record)
+    monkeypatch.setattr(session_engine, "send_gate_command", no_command)
+    return published

@@ -10,132 +10,33 @@ commands dropped, so nothing reaches redis or the broker, and the run logs no
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sp_schemas import (
-    CardEvent,
-    CardKind,
-    CardStatus,
-    Direction,
-    GateEvent,
-    NodeKind,
-    SessionStatus,
-    VehicleClass,
-    uuid7,
-)
-from sp_schemas.plate import format_plate
-from sqlalchemy import func, select
+from sp_schemas import CardStatus, Direction, SessionStatus, VehicleClass
+from sqlalchemy import select
 
-from app.core import bus
 from app.db import WorkerSessionLocal
-from app.models import Alert, Card, Node, ParkingSession, Vehicle
+from app.models import Card, ParkingSession, Vehicle
 from app.services import session_engine
 
-pytestmark = pytest.mark.db
-
-MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
-ROOMY = {
-    "free": 20,
-    "classes": [
-        {"vehicle_class": "motorbike", "free": 10},
-        {"vehicle_class": "car", "free": 10},
-    ],
-}
-LANES = (
-    ("gate-moto-in", "entry", "motorbike"),
-    ("gate-moto-out", "exit", "motorbike"),
-    ("gate-car-in", "entry", "car"),
-    ("gate-car-out", "exit", "car"),
+from .db_helpers import (
+    CAR,
+    MOTO,
+    add_lanes,
+    add_tag,
+    alert_count,
+    capture,
+    card_status,
+    data,
+    open_session,
+    tap,
 )
 
-
-@pytest.fixture
-def events(monkeypatch) -> list[dict]:
-    """Every admin event the engine publishes, in order. Gate commands are
-    dropped: what the engine decided shows in the database and in these."""
-    published: list[dict] = []
-
-    async def record(channel: str, payload: dict) -> None:
-        published.append(payload)
-
-    async def no_command(gate_id, action, reason, session_id=None) -> None:
-        return None
-
-    monkeypatch.setattr(bus, "publish", record)
-    monkeypatch.setattr(session_engine, "send_gate_command", no_command)
-    return published
-
-
-def data(events: list[dict], kind: str) -> list[dict]:
-    """The payloads of every event of one type."""
-    return [event["data"] for event in events if event["type"] == kind]
-
-
-async def add_lanes() -> None:
-    async with WorkerSessionLocal() as db:
-        for gate, direction, accepts in LANES:
-            db.add(
-                Node(
-                    id=gate, kind=NodeKind.GATE, label=gate,
-                    config={"direction": direction, "accepts": accepts},
-                )
-            )
-        await db.commit()
-
-
-async def add_tag(uid: str, plate: str, vehicle_class: VehicleClass) -> None:
-    """A registered tag bound to its vehicle, as the cards API leaves one."""
-    async with WorkerSessionLocal() as db:
-        vehicle = Vehicle(
-            plate_norm=plate, plate_text=format_plate(plate), vehicle_class=vehicle_class
-        )
-        db.add(vehicle)
-        await db.flush()
-        db.add(Card(uid=uid, kind=CardKind.REGISTERED, vehicle_id=vehicle.id))
-        await db.commit()
-
-
-async def capture(
-    gate: str, direction: Direction, plate: str | None, reported=None
-) -> None:
-    event = GateEvent(
-        event_id=uuid7(), node_id=gate, ts=datetime.now(UTC), sim=True,
-        direction=direction, plate_norm=plate, plate_text=plate,
-        plate_conf=0.95 if plate else None, vehicle_class=reported,
-    )
-    async with WorkerSessionLocal() as db:
-        await session_engine.on_gate_event(db, event, ROOMY)
-
-
-async def tap(gate: str, direction: Direction, uid: str) -> None:
-    event = CardEvent(
-        event_id=uuid7(), node_id=gate, ts=datetime.now(UTC), sim=True,
-        card_uid=uid, direction=direction,
-    )
-    async with WorkerSessionLocal() as db:
-        await session_engine.on_card_event(db, event, ROOMY)
-
-
-async def open_session(uid: str) -> ParkingSession | None:
-    async with WorkerSessionLocal() as db:
-        query = select(ParkingSession).where(
-            ParkingSession.card_uid == uid, ParkingSession.status == SessionStatus.OPEN
-        )
-        return (await db.execute(query)).scalars().first()
+pytestmark = pytest.mark.db
 
 
 async def vehicle_class_of(plate: str) -> VehicleClass | None:
     async with WorkerSessionLocal() as db:
         query = select(Vehicle).where(Vehicle.plate_norm == plate)
         return (await db.execute(query)).scalars().one().vehicle_class
-
-
-async def alert_count() -> int:
-    async with WorkerSessionLocal() as db:
-        return (await db.execute(select(func.count()).select_from(Alert))).scalar_one()
-
-
-async def card_status(uid: str) -> CardStatus:
-    async with WorkerSessionLocal() as db:
-        return (await db.get(Card, uid)).status
 
 
 # --- the admin events (spec 2026-09-17 section 3.4) ---------------------------------

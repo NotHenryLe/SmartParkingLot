@@ -11,34 +11,18 @@ import csv
 import io
 from datetime import UTC, datetime, timedelta
 
-import httpx
 import pytest
-from sp_schemas import CardStatus, SessionStatus, UserRole, VehicleClass
+from sp_schemas import CardStatus, SessionStatus
 from sqlalchemy import select
 
-from app.core.security import create_access_token
 from app.db import WorkerSessionLocal
-from app.main import app
-from app.models import AuditLog, Card, ParkingSession, User
+from app.models import AuditLog, Card, ParkingSession
+
+from .db_helpers import CAR, MOTO, api, auth_headers
 
 pytestmark = pytest.mark.db
 
-MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
 UTF8_BOM = "\ufeff"
-
-
-async def operator_headers() -> dict[str, str]:
-    """A bearer token for a real operator row: current_user looks it up."""
-    async with WorkerSessionLocal() as db:
-        user = User(username="operator", password_hash="x", role=UserRole.OPERATOR)
-        db.add(user)
-        await db.commit()
-        token = create_access_token(user.id, user.username, user.role)
-    return {"Authorization": f"Bearer {token}"}
-
-
-def api() -> httpx.AsyncClient:
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
 
 async def add_session(uid: str, card_status=CardStatus.AVAILABLE, **fields) -> int:
@@ -58,7 +42,7 @@ async def card_status_of(uid: str) -> CardStatus:
 
 
 async def test_the_sessions_csv_carries_each_sessions_class(fresh_db):
-    headers = await operator_headers()
+    headers = await auth_headers()
     hour_ago = datetime.now(UTC) - timedelta(hours=1)
     for minute, (uid, vehicle_class) in enumerate(
         [("GUEST-1", MOTO), ("GUEST-2", CAR), ("GUEST-3", None)]
@@ -82,7 +66,7 @@ async def test_the_sessions_csv_carries_each_sessions_class(fresh_db):
 
 
 async def test_a_force_close_returns_the_closed_session_and_frees_its_card(fresh_db):
-    headers = await operator_headers()
+    headers = await auth_headers()
     entry = datetime.now(UTC) - timedelta(hours=1)
     session_id = await add_session(
         "GUEST-1", card_status=CardStatus.IN_USE, status=SessionStatus.OPEN,
@@ -113,7 +97,7 @@ async def test_a_force_close_returns_the_closed_session_and_frees_its_card(fresh
 async def test_a_plate_correction_returns_the_display_form_and_keeps_the_ocrs(fresh_db):
     """The correction answers in display form and keeps the OCR's answer; a
     closed session cannot be force-closed."""
-    headers = await operator_headers()
+    headers = await auth_headers()
     entry = datetime.now(UTC) - timedelta(hours=2)
     session_id = await add_session(
         "GUEST-1", status=SessionStatus.CLOSED, vehicle_class=MOTO,
