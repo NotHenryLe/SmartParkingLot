@@ -34,6 +34,7 @@ the sessions its predecessor left open (retire_previous_run, spec 2026-09-18).
 """
 
 import asyncio
+import contextlib
 import logging
 import os
 import random
@@ -424,21 +425,67 @@ class Mock:
                 bay.obstacle = False
 
 
-async def wait_until_seeded(topology: Topology) -> None:
+async def stopped_within(stop: asyncio.Event, seconds: float) -> bool:
+    """Wait up to `seconds`, ending early when stop is set; True when it was."""
+    try:
+        await asyncio.wait_for(stop.wait(), timeout=seconds)
+    except TimeoutError:
+        return False
+    return True
+
+
+async def until_stopped(awaitable, stop: asyncio.Event):
+    """The awaitable's result, or None when stop is set first, which cancels it.
+    Spec 2026-09-26 section 4.5: nothing at startup may keep a SIGTERM waiting
+    for Docker's SIGKILL."""
+    task = asyncio.ensure_future(awaitable)
+    stopper = asyncio.create_task(stop.wait(), name="stop")
+    try:
+        await asyncio.wait([task, stopper], return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        stopper.cancel()
+    if task.done():
+        return task.result()
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    return None
+
+
+def install_signal_handlers(stop: asyncio.Event) -> None:
+    """SIGINT and SIGTERM set stop. Installed before anything that waits (spec
+    2026-09-26 section 4.5)."""
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except NotImplementedError:
+            pass  # Windows
+
+
+async def wait_until_seeded(
+    topology: Topology,
+    stop: asyncio.Event,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> bool:
     """Refuse to publish for bays the database does not know. The database is
     seeded from the same lot_geometry, so a missing bay means it was not seeded.
     Extra slots are fine: one an operator added in the dashboard (NFR-10) is
-    simply not simulated."""
+    simply not simulated. True once the lot plan has every simulated bay; False
+    when stop is set first."""
     expected = {bay.code for bay in topology.bays}
-    async with httpx.AsyncClient(timeout=5.0) as client:
-        while True:
+    async with httpx.AsyncClient(timeout=5.0, transport=transport) as client:
+        while not stop.is_set():
             try:
-                response = await client.get(f"{API_URL}/api/public/lot-plan")
+                request = client.get(f"{API_URL}/api/public/lot-plan")
+                response = await until_stopped(request, stop)
+                if response is None:
+                    return False
                 response.raise_for_status()
                 missing = expected - {slot["code"] for slot in response.json().get("slots", [])}
                 if not missing:
                     log.info("lot plan has all %d simulated bays", len(expected))
-                    return
+                    return True
                 # A plain seed converges the lot in place. --reset would also
                 # wipe sessions and cards, which a missing bay never calls for.
                 log.error(
@@ -448,44 +495,57 @@ async def wait_until_seeded(topology: Topology) -> None:
                 )
             except Exception as exc:  # the backend may still be starting
                 log.info("waiting for backend (%s)", exc)
-            await asyncio.sleep(SEED_CHECK_S)
+            if await stopped_within(stop, SEED_CHECK_S):
+                return False
+    return False
 
 
 async def retire_previous_run(
-    token: str | None = None, transport: httpx.AsyncBaseTransport | None = None
+    token: str | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+    stop: asyncio.Event | None = None,
 ) -> None:
     """Retire the sessions the previous mock process left open - spec 2026-09-18
-    section 4.
+    section 4, with the retry rule of spec 2026-09-26 section 4.5.
 
     Journeys live in memory, so a new process starts on an empty lot and hands
     out guest cards from SIMG0001 again; their old OPEN sessions would refuse
     every one as DUPLICATE_CARD. Called once, before the first broker
     connection: no journey of this run exists yet, and a reconnect never
-    repeats it. Nothing here stops the mock from starting - a failed reset
-    leaves those sessions to the backend's hourly sweep, as before.
+    repeats it. Retried only while the backend cannot be reached - a connect
+    error or timeout means the request never arrived - and never after a
+    request the backend may have run, so a slow backend gets no second reset
+    piled on. Nothing here stops the mock from starting: a failed reset leaves
+    those sessions to the backend's hourly sweep, as before.
     """
     token = SIM_CONTROL_TOKEN if token is None else token
+    stop = asyncio.Event() if stop is None else stop
     left_to_sweep = "the previous run's sessions are left to the backend's hourly sweep"
     if not token:
         log.warning("no SIM_CONTROL_TOKEN: %s", left_to_sweep)
         return
     async with httpx.AsyncClient(timeout=RESET_TIMEOUT_S, transport=transport) as client:
         while True:
+            request = client.post(
+                f"{API_URL}/api/internal/sim/reset",
+                headers={"Authorization": f"Bearer {token}"},
+            )
             try:
-                response = await client.post(
-                    f"{API_URL}/api/internal/sim/reset",
-                    headers={"Authorization": f"Bearer {token}"},
-                )
-                break
-            except httpx.TransportError as exc:  # the backend may be restarting
-                # Safe to repeat: a reset that did land finds nothing the second time.
+                response = await until_stopped(request, stop)
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                # The request never reached the backend, so repeating it is safe.
                 log.info("waiting for backend to retire the previous run's sessions (%s)", exc)
-                await asyncio.sleep(SEED_CHECK_S)
-            except Exception as exc:  # nothing here may stop the mock from starting
+                if await stopped_within(stop, SEED_CHECK_S):
+                    return
+                continue
+            except Exception as exc:  # the backend may have run it: never repeated
                 log.error(
                     "retiring the previous run's sessions failed (%r): %s", exc, left_to_sweep
                 )
                 return
+            if response is None:  # stopped while waiting for the reply
+                return
+            break
     if response.status_code == 401:
         log.error("SIM_CONTROL_TOKEN does not match the backend's: %s", left_to_sweep)
     elif response.status_code == 404:
@@ -518,18 +578,18 @@ async def retire_previous_run(
 
 
 async def main() -> int:
-    topology = build_topology(load_nodes())
-    await wait_until_seeded(topology)
-    # Once per process, before the first connection: never on a reconnect.
-    await retire_previous_run()
-
+    # Signal handlers first (spec 2026-09-26 section 4.5): a SIGTERM during the
+    # seed check or the reset used to wait out Docker's grace period.
     stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        try:
-            loop.add_signal_handler(sig, stop.set)
-        except NotImplementedError:
-            pass  # Windows
+    install_signal_handlers(stop)
+    topology = build_topology(load_nodes())
+    if await wait_until_seeded(topology, stop):
+        # Once per process, before the first connection: never on a reconnect.
+        await retire_previous_run(stop=stop)
+    else:
+        # False only when stop fired first (wait_until_seeded's contract): make
+        # that explicit here too, so main never opens a broker connection after.
+        stop.set()
 
     while not stop.is_set():
         tasks: list[asyncio.Task] = []
@@ -556,7 +616,7 @@ async def main() -> int:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
         if not stop.is_set():
-            await asyncio.sleep(RECONNECT_S)
+            await stopped_within(stop, RECONNECT_S)
 
     log.info("mock publisher stopped")
     return 0
