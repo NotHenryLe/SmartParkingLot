@@ -444,8 +444,9 @@ async def _find_pending(session: AsyncSession, ev: CardEvent) -> ParkingSession 
     when present and otherwise the newest PENDING session at this gate inside the
     abandonment window is used. The row is locked, and once the lock is held it
     must still be PENDING (spec 2026-09-26 section 4.1): a capture sweep_abandoned
-    or the reset retired a moment before is not bound, and the tap is then
-    treated as one with no capture.
+    or the reset retired a moment before is not bound. The newest-at-gate
+    lookup then takes the next-newest PENDING capture at that gate inside the
+    window, if one is left; otherwise the tap is treated as one with no capture.
     """
     if ev.session_id is not None:
         ps = (

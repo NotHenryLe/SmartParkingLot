@@ -726,7 +726,9 @@ class FeePolicyPatch(APIModel):
     policy and validates the result as a whole FeePolicyIn (spec 2026-09-17
     section 4.5), so a partial body is judged by the policy it makes. A field
     sent as null clears a nullable field; for one that cannot be null, the
-    merged validation answers 422 at ["body", "<field>"].
+    merged validation answers 422 at ["body", "<field>"]. An error the merged
+    policy's validator raises is model-level: its loc is ["body"], and its
+    message starts with the field it is about (spec 2026-09-26 section 5.3).
     """
 
     name: str | None = Field(default=None, min_length=1, max_length=64)
