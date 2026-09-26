@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from sp_schemas.api import HealthOut
 from sqlalchemy import text
 
-from .api import auth, internal, public
+from .api import auth, errors, internal, public
 from .api.v1 import (
     admin_misc,
     cards,
@@ -81,6 +81,9 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+
+# Spec 2026-09-26 section 5.2: a race answers 409 and a lock timeout 503.
+errors.install(app)
 
 app.add_middleware(
     CORSMiddleware,

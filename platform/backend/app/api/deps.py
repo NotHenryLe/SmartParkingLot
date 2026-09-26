@@ -1,4 +1,4 @@
-"""Shared dependencies: the current user, role gates, and the audit helper."""
+"""Shared dependencies: the current user, role gates, the audit helper, and the node check."""
 
 import logging
 from typing import Annotated
@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.security import TOKEN_TYPE_ACCESS, decode_token, role_allows
 from ..db import get_session
-from ..models import AuditLog, User
+from ..models import AuditLog, Node, User
 
 log = logging.getLogger(__name__)
 
@@ -100,3 +100,11 @@ async def audit(
             "actor": user.username if user else None,
         },
     )
+
+
+async def require_node(session: AsyncSession, node_id: str | None) -> None:
+    """404 unless node_id is None or names a node: a zone or a slot may point
+    only at a node that exists (spec 2026-09-26 section 5.1). Checked before the
+    write, so the answer names what is missing rather than a constraint."""
+    if node_id is not None and await session.get(Node, node_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Node {node_id} not found")

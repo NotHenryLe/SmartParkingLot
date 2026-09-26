@@ -6,10 +6,13 @@ API answers with. Nothing is committed here: the route commits, and a refused
 change rolls back with its request.
 """
 
+from datetime import UTC, datetime
+
 from sp_schemas.api import CardOut, CardRegistration, CardVehicle
 from sp_schemas.enums import CardKind, SessionStatus
 from sp_schemas.plate import format_plate, is_valid_plate, normalise_plate
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Card, ParkingSession, Vehicle
@@ -53,17 +56,24 @@ async def _clear_owner(session: AsyncSession, vehicle_id: int) -> None:
 
 async def registered_vehicle(session: AsyncSession, registration: CardRegistration) -> Vehicle:
     """The vehicle a registration names, found by normalised plate or created.
-    Its class and owner fields are set from the registration."""
+    Its class and owner fields are set from the registration.
+
+    The row is made with INSERT ... ON CONFLICT DO NOTHING and then read, so two
+    registrations naming one new plate at the same moment end on the same row
+    (spec 2026-09-26 section 5.1), where a read-then-insert raced them to a 500.
+    """
     plate = normalise_plate(registration.plate)
     if not is_valid_plate(plate):
         raise CardRuleError(422, f"{registration.plate} is not a valid Vietnamese plate.")
+    now = datetime.now(UTC)
+    await session.execute(
+        pg_insert(Vehicle.__table__)
+        .values(plate_norm=plate, plate_text=format_plate(plate), first_seen=now, last_seen=now)
+        .on_conflict_do_nothing(index_elements=["plate_norm"])
+    )
     vehicle = (
         await session.execute(select(Vehicle).where(Vehicle.plate_norm == plate))
-    ).scalars().first()
-    if vehicle is None:
-        vehicle = Vehicle(plate_norm=plate, plate_text=format_plate(plate), visit_count=0)
-        session.add(vehicle)
-        await session.flush()
+    ).scalars().one()
     vehicle.vehicle_class = registration.vehicle_class
     vehicle.owner_name = registration.owner_name
     vehicle.owner_ref = registration.owner_ref

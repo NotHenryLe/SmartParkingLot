@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from ...models import Slot, Zone
 from ...services.config_push import publish_zone_config
-from ..deps import CurrentUser, DbSession, RequireOperator, audit
+from ..deps import CurrentUser, DbSession, RequireOperator, audit, require_node
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +43,7 @@ async def list_zones(session: DbSession, user: CurrentUser) -> list[ZoneOut]:
 async def create_zone(
     body: ZoneCreate, session: DbSession, user: RequireOperator, request: Request
 ) -> ZoneOut:
+    await require_node(session, body.node_id)
     zone = Zone(**body.model_dump())
     session.add(zone)
     await session.flush()
@@ -63,6 +64,7 @@ async def patch_zone(
     if zone is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Zone not found")
     changes = body.model_dump(exclude_unset=True)
+    await require_node(session, changes.get("node_id"))
     for key, value in changes.items():
         setattr(zone, key, value)
     await audit(session, user, "zone.patch", "zone", zone_id, changes, request)

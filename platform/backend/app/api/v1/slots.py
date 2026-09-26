@@ -6,12 +6,11 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from sp_schemas.api import SlotCreate, SlotHistoryPoint, SlotOut, SlotPatch
 from sp_schemas.enums import SlotState, Source, VehicleClass
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 
 from ...models import Slot, SlotEvent, SlotStateRow, Zone
 from ...services import availability
 from ...services.config_push import publish_zone_config
-from ..deps import CurrentUser, DbSession, RequireOperator, audit
+from ..deps import CurrentUser, DbSession, RequireOperator, audit, require_node
 
 router = APIRouter(prefix="/api/v1/slots", tags=["slots"])
 
@@ -29,6 +28,15 @@ def new_slot_fields(body: SlotCreate, zone: Zone | None) -> dict:
     if zone is not None and zone.accepts:
         fields["accepts"] = VehicleClass(zone.accepts)
     return fields
+
+
+async def _refuse_a_taken_code(session: DbSession, code: str, slot_id: int | None = None) -> None:
+    """409 when another slot already has this code (spec 2026-09-26 section 5.1)."""
+    query = select(Slot.id).where(Slot.code == code)
+    if slot_id is not None:
+        query = query.where(Slot.id != slot_id)
+    if (await session.execute(query)).first() is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Slot code '{code}' already exists")
 
 
 def _to_out(slot: Slot, state: SlotStateRow | None) -> SlotOut:
@@ -77,17 +85,20 @@ async def list_slots(
 async def create_slot(
     body: SlotCreate, session: DbSession, user: RequireOperator, request: Request
 ) -> SlotOut:
-    """Adding slot 11 is this call plus a polygon - never a code change (NFR-10)."""
+    """Adding slot 11 is this call plus a polygon - never a code change (NFR-10).
+
+    The zone, the sonar node and the code are checked first, so each refusal
+    names what is wrong (spec 2026-09-26 section 5.1); a change saved at the
+    same moment is the error net's 409 (section 5.2).
+    """
     zone = await session.get(Zone, body.zone_id)
+    if zone is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Zone {body.zone_id} not found")
+    await require_node(session, body.sonar_node_id)
+    await _refuse_a_taken_code(session, body.code)
     slot = Slot(**new_slot_fields(body, zone))
     session.add(slot)
-    try:
-        await session.flush()
-    except IntegrityError:
-        await session.rollback()
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, f"Slot code '{body.code}' already exists"
-        ) from None
+    await session.flush()
 
     session.add(SlotStateRow(slot_id=slot.id, state=SlotState.UNKNOWN))
     await audit(session, user, "slot.create", "slot", slot.id, body.model_dump(), request)
@@ -112,6 +123,9 @@ async def patch_slot(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Slot not found")
 
     changes = body.model_dump(exclude_unset=True)
+    if changes.get("code") is not None:
+        await _refuse_a_taken_code(session, changes["code"], slot_id)
+    await require_node(session, changes.get("sonar_node_id"))
     for key, value in changes.items():
         setattr(slot, key, value)
     await audit(session, user, "slot.patch", "slot", slot_id, changes, request)

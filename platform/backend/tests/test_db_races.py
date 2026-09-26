@@ -14,14 +14,14 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sp_schemas import CardStatus, Direction, SessionStatus
+from sp_schemas import CardKind, CardStatus, Direction, SessionStatus
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.config import settings
 from app.db import WorkerSessionLocal
-from app.models import Card, ParkingSession
+from app.models import Card, ParkingSession, Vehicle
 from app.services import session_engine
 
 from .db_helpers import (
@@ -299,3 +299,74 @@ async def test_the_reset_closes_a_pending_session_an_entry_just_bound(fresh_db, 
     assert counts == session_engine.SimRetirement(closed=1, abandoned=0, failed=0)
     assert (await session_row(pending_id)).status is SessionStatus.FORCE_CLOSED
     assert await card_status("SIMG0001") is CardStatus.AVAILABLE
+
+
+# --- 7: two registrations binding one vehicle ---------------------------------
+
+
+async def test_two_tags_registered_to_one_vehicle_at_once_answer_409(fresh_db, events):
+    """Both pass the one-tag-per-vehicle check before either commits. The second
+    then meets uq_cards_registered_vehicle, and the error net answers 409
+    instead of a 500 (spec 2026-09-26 section 5.2)."""
+    headers = await auth_headers()
+    async with WorkerSessionLocal() as db:
+        vehicle = Vehicle(plate_norm="59F123456", plate_text="59F1-234.56", vehicle_class=MOTO)
+        db.add_all([vehicle, Card(uid="GUEST-1"), Card(uid="GUEST-2")])
+        await db.commit()
+        vehicle_id = vehicle.id
+    async with WorkerSessionLocal() as holder:
+        tag = await holder.get(Card, "GUEST-1")
+        tag.kind, tag.vehicle_id = CardKind.REGISTERED, vehicle_id
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with api() as client:
+            put = client.put(
+                "/api/v1/cards/GUEST-2/registration",
+                json={"plate": "59F1-234.56", "vehicle_class": "motorbike"},
+                headers=headers,
+            )
+            register = asyncio.create_task(put)
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            response = await register
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == (
+        "This conflicts with a change saved at the same time. Reload and try again."
+    )
+    async with WorkerSessionLocal() as db:
+        assert (await db.get(Card, "GUEST-2")).kind is CardKind.GUEST
+
+
+# --- 8: two registrations of one new plate ------------------------------------
+
+
+async def test_a_registration_naming_a_plate_being_created_shares_its_vehicle(
+    fresh_db, events
+):
+    """The vehicle row is an INSERT ... ON CONFLICT DO NOTHING, then a read. The
+    registration waits for the other insert, then binds its vehicle, where a
+    read-then-insert answered 500 (spec 2026-09-26 section 5.1)."""
+    headers = await auth_headers()
+    async with WorkerSessionLocal() as db:
+        db.add(Card(uid="GUEST-1"))
+        await db.commit()
+    async with WorkerSessionLocal() as holder:
+        vehicle = Vehicle(plate_norm="59F123456", plate_text="59F1-234.56")
+        holder.add(vehicle)
+        await holder.flush()
+        vehicle_id = vehicle.id
+        holder_pid = await backend_pid(holder)
+        async with api() as client:
+            put = client.put(
+                "/api/v1/cards/GUEST-1/registration",
+                json={"plate": "59F1-234.56", "vehicle_class": "motorbike"},
+                headers=headers,
+            )
+            register = asyncio.create_task(put)
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            response = await register
+
+    assert response.status_code == 200, response.text
+    assert response.json()["vehicle"]["id"] == vehicle_id

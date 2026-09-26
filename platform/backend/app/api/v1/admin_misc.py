@@ -34,6 +34,7 @@ from ...models import Alert, AuditLog, FeePolicy, User
 from ...services.fee import compute_fee, overnight_fee_error, policy_row
 from ...services.session_engine import get_active_policy
 from ..deps import CurrentUser, DbSession, RequireAdmin, RequireOperator, audit
+from ..errors import UNPROCESSABLE, unprocessable
 
 router = APIRouter(prefix="/api/v1", tags=["admin"])
 
@@ -251,16 +252,10 @@ async def _deactivate_same_class_policies(
     return [policy.id for policy in switched_off]
 
 
-def _unprocessable(errors: list[dict]) -> HTTPException:
-    """A 422 shaped like FastAPI's own validation errors, so the settings page
-    reads both the same way."""
-    return HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, errors)
-
-
 def _check_overnight_fee(policy: FeePolicy) -> None:
     error = overnight_fee_error(policy)
     if error:
-        raise _unprocessable([
+        raise unprocessable([
             {"loc": ["body", "overnight_fee"], "msg": error, "type": "value_error"}
         ])
 
@@ -312,7 +307,7 @@ async def patch_fee_policy(
     try:
         merged = FeePolicyIn.model_validate({**saved, **body.model_dump(exclude_unset=True)})
     except ValidationError as exc:
-        raise _unprocessable([
+        raise unprocessable([
             {"loc": ["body", *error["loc"]], "msg": error["msg"], "type": error["type"]}
             for error in exc.errors()
         ]) from exc
@@ -354,7 +349,7 @@ async def fee_quote(
         # A naive or mixed-awareness entry_ts/exit_ts: a client error, not a
         # server error - reject it the same way FastAPI itself would reject an
         # unparsable query parameter, rather than letting it surface as a 500.
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(UNPROCESSABLE, str(exc)) from exc
     return FeeQuote(
         duration_s=max(0, int((exit_ts - entry_ts).total_seconds())),
         fee=result.fee,
@@ -372,7 +367,7 @@ async def fee_quote_draft(body: FeeQuoteDraft, user: CurrentUser) -> FeeQuote:
     try:
         result = compute_fee(body.entry_ts, body.exit_ts, policy)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+        raise HTTPException(UNPROCESSABLE, str(exc)) from exc
     return FeeQuote(
         duration_s=max(0, int((body.exit_ts - body.entry_ts).total_seconds())),
         fee=result.fee,
