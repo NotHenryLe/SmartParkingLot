@@ -370,3 +370,31 @@ async def test_a_registration_naming_a_plate_being_created_shares_its_vehicle(
 
     assert response.status_code == 200, response.text
     assert response.json()["vehicle"]["id"] == vehicle_id
+
+
+# --- 10: the close loop against an exit -----------------------------------------
+
+
+async def test_the_reset_leaves_a_simulated_session_an_exit_just_closed(fresh_db, events):
+    """The exit's close commits while the reset's close loop waits on the row.
+    The loop's check then skips it: counted neither closed nor failed, left
+    CLOSED with its fee, and no second session_closed (2b follow-ups section 2,
+    the two-session lock test)."""
+    session_id = await add_open("SIMG0001", sim=True, entered=minutes_ago(10))
+    async with WorkerSessionLocal() as holder:
+        row = await locked(holder, session_id)
+        row.status, row.exit_ts, row.fee = SessionStatus.CLOSED, datetime.now(UTC), 2_000
+        (await holder.get(Card, "SIMG0001")).status = CardStatus.AVAILABLE
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with WorkerSessionLocal() as db:
+            reset = asyncio.create_task(session_engine.retire_sim_sessions(db))
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            counts = await reset
+
+    assert counts == session_engine.SimRetirement(closed=0, abandoned=0, failed=0)
+    row = await session_row(session_id)
+    assert (row.status, row.fee) == (SessionStatus.CLOSED, 2_000)
+    assert data(events, "session_closed") == []
+    assert await card_status("SIMG0001") is CardStatus.AVAILABLE

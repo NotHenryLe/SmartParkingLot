@@ -142,3 +142,36 @@ async def test_the_sim_sweep_raises_no_alert_and_leaves_real_cards_alone(
     assert await card_status("SIMG0001") is CardStatus.AVAILABLE
     assert await card_status("REAL-0001") is CardStatus.IN_USE
     assert await open_session("REAL-0001") is not None
+
+
+async def test_the_abandon_sweep_abandons_only_a_stale_capture_and_alerts_once(
+    fresh_db, events
+):
+    """FR-4.3, one UPDATE ... RETURNING since plan 2c-3: a PENDING session older
+    than the timeout is abandoned, with one INFO alert; a fresh one stays PENDING."""
+    now = datetime.now(UTC)
+    async with WorkerSessionLocal() as db:
+        stale = ParkingSession(
+            status=SessionStatus.PENDING, sim=False, vehicle_class=MOTO,
+            entry_gate="gate-moto-in", created_at=now - timedelta(minutes=2),
+        )
+        fresh = ParkingSession(
+            status=SessionStatus.PENDING, sim=False, vehicle_class=MOTO,
+            entry_gate="gate-moto-in", created_at=now,
+        )
+        db.add_all([stale, fresh])
+        await db.commit()
+        stale_id, fresh_id = stale.id, fresh.id
+
+    async with WorkerSessionLocal() as db:
+        assert await session_engine.sweep_abandoned(db) == 1
+
+    async with WorkerSessionLocal() as db:
+        assert (await db.get(ParkingSession, stale_id)).status is SessionStatus.ABANDONED
+        assert (await db.get(ParkingSession, fresh_id)).status is SessionStatus.PENDING
+    assert await alert_count() == 1
+    [alert] = data(events, "alert")
+    assert (alert["kind"], alert["severity"], alert["entity_id"]) == (
+        "session_abandoned", "info", str(stale_id),
+    )
+    assert alert["message"] == f"Session {stale_id} abandoned: no card presented within 60 s"
