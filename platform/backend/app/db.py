@@ -7,18 +7,24 @@ from sqlalchemy.pool import NullPool
 
 from .config import settings
 
+#: Spec 2026-09-26 section 4.4: every backend connection gets a lock timeout, so
+#: a statement stuck behind a row lock fails (SQLSTATE 55P03) instead of hanging
+#: its request, the MQTT ingest loop or the mock's startup reset.
+CONNECT_ARGS = {"server_settings": {"lock_timeout": str(settings.db_lock_timeout_ms)}}
+
 engine = create_async_engine(
     settings.database_url,
     echo=False,
     pool_pre_ping=True,
     pool_size=10,
     max_overflow=20,
+    connect_args=CONNECT_ARGS,
 )
 
 #: A separate engine for the background services. They hold long-lived tasks and
 #: must not exhaust the pool the HTTP handlers share.
 worker_engine = create_async_engine(
-    settings.database_url, echo=False, poolclass=NullPool
+    settings.database_url, echo=False, poolclass=NullPool, connect_args=CONNECT_ARGS
 )
 
 SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

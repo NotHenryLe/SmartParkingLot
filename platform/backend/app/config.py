@@ -4,7 +4,7 @@ default passwords for anything that grants access).
 
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     postgres_db: str = "spl"
     postgres_user: str = "spl"
     postgres_password: str = ""
+    #: Spec 2026-09-26 section 4.4: a statement that waits longer than this for a
+    #: lock fails with SQLSTATE 55P03 instead of hanging its request, the MQTT
+    #: ingest loop or the mock's startup reset. 0 means no limit, as in Postgres.
+    db_lock_timeout_ms: int = Field(default=5000, ge=0)
 
     # --- Redis -------------------------------------------------------------
     redis_url: str = "redis://redis:6379/0"
@@ -129,6 +133,18 @@ class Settings(BaseSettings):
                 "Generate one with: openssl rand -hex 32"
             )
         return v
+
+    @model_validator(mode="after")
+    def _sim_sessions_close_before_their_cards_block(self) -> "Settings":
+        """Spec 2026-09-26 section 6.2: the hourly sim sweep must close a
+        simulated session before sweep_cards_not_returned could block its card.
+        The mock's CARD_REST_S (3 h) assumes the 2 h default."""
+        if not 0 < self.sim_open_session_max_h < self.card_not_returned_after_h:
+            raise ValueError(
+                "SIM_OPEN_SESSION_MAX_H must be above 0 and below CARD_NOT_RETURNED_AFTER_H "
+                f"(got {self.sim_open_session_max_h} and {self.card_not_returned_after_h})"
+            )
+        return self
 
     @property
     def database_url(self) -> str:

@@ -22,23 +22,50 @@ KEY_DEDUPE = "spl:seen:{event_id}"
 CH_ADMIN = "spl:ch:admin"
 CH_BOARD = "spl:ch:board"
 
+#: Spec 2026-09-26 section 4.4. Every command below already fails open, but a
+#: Redis that accepts the connection and never answers would hang it for good.
+REDIS_TIMEOUT_S = 2.0
+
 _client: redis.Redis | None = None
+_subscriber: redis.Redis | None = None
 
 
 def get_redis() -> redis.Redis:
+    """The client for commands: connecting, and each reply, time out."""
     global _client
     if _client is None:
         _client = redis.from_url(
-            settings.redis_url, encoding="utf-8", decode_responses=True
+            settings.redis_url,
+            encoding="utf-8",
+            decode_responses=True,
+            socket_connect_timeout=REDIS_TIMEOUT_S,
+            socket_timeout=REDIS_TIMEOUT_S,
         )
     return _client
 
 
+def get_subscriber() -> redis.Redis:
+    """The client for subscriptions. Connecting times out and reading does not,
+    so an idle subscription waits for its next message however long that takes,
+    whatever the installed redis-py (the pin is redis>=5.2) does with a
+    blocking read."""
+    global _subscriber
+    if _subscriber is None:
+        _subscriber = redis.from_url(
+            settings.redis_url,
+            encoding="utf-8",
+            decode_responses=True,
+            socket_connect_timeout=REDIS_TIMEOUT_S,
+        )
+    return _subscriber
+
+
 async def close_redis() -> None:
-    global _client
-    if _client is not None:
-        await _client.aclose()
-        _client = None
+    global _client, _subscriber
+    for client in (_client, _subscriber):
+        if client is not None:
+            await client.aclose()
+    _client = _subscriber = None
 
 
 async def seen_before(event_id: str) -> bool:
@@ -72,7 +99,7 @@ async def publish(channel: str, payload: dict[str, Any]) -> None:
 
 async def subscribe(channel: str) -> AsyncGenerator[dict[str, Any], None]:
     """Yield decoded messages from a channel until the consumer stops iterating."""
-    pubsub = get_redis().pubsub()
+    pubsub = get_subscriber().pubsub()
     await pubsub.subscribe(channel)
     try:
         async for message in pubsub.listen():
