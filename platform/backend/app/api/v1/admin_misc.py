@@ -15,6 +15,7 @@ from sp_schemas.api import (
     AuditOut,
     FeePolicyIn,
     FeePolicyOut,
+    FeePolicyPatch,
     FeeQuote,
     FeeQuoteDraft,
     Message,
@@ -292,14 +293,16 @@ async def create_fee_policy(
 @router.patch("/settings/fee_policy/{policy_id}", response_model=FeePolicyOut)
 async def patch_fee_policy(
     policy_id: int,
-    body: FeePolicyIn,
+    body: FeePolicyPatch,
     session: DbSession,
     user: RequireAdmin,
     request: Request,
 ) -> FeePolicyOut:
     """Fields the body leaves out keep their saved values, and the merged policy
-    is validated whole. So an older client that sends only the block fields
-    cannot turn a flat policy back into a block one."""
+    is validated whole as a FeePolicyIn (spec 2026-09-17 section 4.5). The body
+    is a FeePolicyPatch, every field optional (spec 2026-09-26 section 3.3), so
+    a partial body is judged by the policy it makes. An older client that sends
+    only the block fields still cannot turn a flat policy back into a block one."""
     policy = await session.get(FeePolicy, policy_id)
     if policy is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Fee policy not found")

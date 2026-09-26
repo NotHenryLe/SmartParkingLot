@@ -117,3 +117,29 @@ def test_a_lane_feature_carries_an_open_path_in_driving_order():
     )
     assert lane.kind is LotFeatureKind.LANE
     assert lane.polygon == [(-3.0, 26.0), (-3.0, 3.0), (45.0, 3.0), (45.0, 26.0)]
+
+
+# ---------------------------------------------------------------------------
+# Plan 2c-3 (spec 2026-09-26 section 3.3)
+# ---------------------------------------------------------------------------
+def test_the_patch_model_has_exactly_the_create_models_fields():
+    assert list(api.FeePolicyPatch.model_fields) == list(api.FeePolicyIn.model_fields)
+
+
+def test_an_empty_patch_is_valid():
+    assert api.FeePolicyPatch().model_dump(exclude_unset=True) == {}
+
+
+def test_a_partial_flat_patch_is_valid_on_its_own():
+    """Only the merged policy has to be a complete flat policy."""
+    patch = api.FeePolicyPatch(mode=FeeMode.FLAT)
+    assert patch.model_dump(exclude_unset=True) == {"mode": FeeMode.FLAT}
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("name", ""), ("flat_fee", -1), ("overtime_block_minutes", 0), ("currency", "VN")],
+)
+def test_a_patch_keeps_the_per_field_limits(field, value):
+    with pytest.raises(ValidationError, match=field):
+        api.FeePolicyPatch(**{field: value})

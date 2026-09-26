@@ -666,10 +666,14 @@ class FeePolicyOut(APIModel):
 
 
 class FeePolicyIn(APIModel):
-    """Create or patch a fee policy (spec 2026-09-17 section 4.5).
+    """Create a fee policy (spec 2026-09-17 section 4.5); also the whole a PATCH
+    must make.
 
-    A PATCH merges the fields it sends onto the saved policy and validates the
-    result as a whole, which is why every field has a default.
+    A PATCH body is a FeePolicyPatch: the route merges the fields it sends onto
+    the saved policy and validates the result as this model. An error the
+    validator below raises is model-level: its loc is ["body"], and its message
+    starts with the field it is about, which is how the settings page places it
+    (spec 2026-09-26 section 5.3).
     """
 
     name: str = Field(min_length=1, max_length=64)
@@ -712,6 +716,38 @@ class FeePolicyIn(APIModel):
                     "overnight_fee: required with a curfew, so a stay past midnight is priced"
                 )
         return self
+
+
+class FeePolicyPatch(APIModel):
+    """PATCH /api/v1/settings/fee_policy/{id} (spec 2026-09-26 section 3.3).
+
+    Every FeePolicyIn field, each optional and with the same limits, and no
+    model validator: the route merges the fields a request sends onto the saved
+    policy and validates the result as a whole FeePolicyIn (spec 2026-09-17
+    section 4.5), so a partial body is judged by the policy it makes. A field
+    sent as null clears a nullable field; for one that cannot be null, the
+    merged validation answers 422 at ["body", "<field>"].
+    """
+
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    vehicle_class: VehicleClass | None = None
+    mode: FeeMode | None = None
+    flat_fee: int | None = Field(default=None, ge=0)
+    night_flat_fee: int | None = Field(default=None, ge=0)
+    night_from: time | None = None
+    night_basis: NightBasis | None = None
+    curfew_at: time | None = None
+    overtime_block_minutes: int | None = Field(default=None, ge=1, le=1440)
+    overtime_block_fee: int | None = Field(default=None, ge=0)
+    overnight_fee: int | None = Field(default=None, ge=0)
+    free_minutes: int | None = Field(default=None, ge=0, le=1440)
+    first_block_minutes: int | None = Field(default=None, ge=1, le=1440)
+    first_block_fee: int | None = Field(default=None, ge=0)
+    additional_block_minutes: int | None = Field(default=None, ge=1, le=1440)
+    additional_block_fee: int | None = Field(default=None, ge=0)
+    daily_cap: int | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    is_active: bool | None = None
 
 
 class FeeQuote(APIModel):

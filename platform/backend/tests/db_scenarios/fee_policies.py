@@ -11,7 +11,7 @@ from datetime import time
 
 from fastapi import HTTPException
 from sp_schemas import FeeMode, UserRole, VehicleClass
-from sp_schemas.api import FeePolicyIn, FeeQuoteDraft
+from sp_schemas.api import FeePolicyIn, FeePolicyPatch, FeeQuoteDraft
 from sqlalchemy import func, select
 
 from app.api.v1 import admin_misc
@@ -75,9 +75,9 @@ async def main() -> None:
 
     # Re-activating the OLDER policy: its id is lower, the statement order that
     # trips the unique index when the switch-off is not flushed first. The body
-    # carries only name and is_active; the flat fields survive the merge.
+    # carries only is_active; the name and the flat fields survive the merge.
     await as_admin(
-        admin_misc.patch_fee_policy, first.id, FeePolicyIn(name="Moto 1", is_active=True)
+        admin_misc.patch_fee_policy, first.id, FeePolicyPatch(is_active=True)
     )
     assert await active_names() == ["Default hourly", "Moto 1"], await active_names()
     async with WorkerSessionLocal() as db:
@@ -92,7 +92,7 @@ async def main() -> None:
     await as_admin(
         admin_misc.patch_fee_policy,
         second.id,
-        FeePolicyIn(name="Moto 2 as car", vehicle_class=VehicleClass.CAR, is_active=True),
+        FeePolicyPatch(name="Moto 2 as car", vehicle_class=VehicleClass.CAR, is_active=True),
     )
     assert await active_names() == [
         "Default hourly", "Moto 1", "Moto 2 as car"
@@ -107,7 +107,7 @@ async def main() -> None:
     await expect_422(
         admin_misc.patch_fee_policy,
         first.id,
-        FeePolicyIn(name="Moto 1", overnight_fee=20_000),
+        FeePolicyPatch(overnight_fee=20_000),
         field="overnight_fee",
     )
 
@@ -115,7 +115,7 @@ async def main() -> None:
     await expect_422(
         admin_misc.patch_fee_policy,
         first.id,
-        FeePolicyIn(name="Moto 1", night_from=None),
+        FeePolicyPatch(night_from=None),
         field="night_from",
     )
     assert await active_names() == [

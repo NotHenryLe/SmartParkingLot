@@ -649,8 +649,10 @@ export interface paths {
         /**
          * Patch Fee Policy
          * @description Fields the body leaves out keep their saved values, and the merged policy
-         *     is validated whole. So an older client that sends only the block fields
-         *     cannot turn a flat policy back into a block one.
+         *     is validated whole as a FeePolicyIn (spec 2026-09-17 section 4.5). The body
+         *     is a FeePolicyPatch, every field optional (spec 2026-09-26 section 3.3), so
+         *     a partial body is judged by the policy it makes. An older client that sends
+         *     only the block fields still cannot turn a flat policy back into a block one.
          */
         patch: operations["patch_fee_policy_api_v1_settings_fee_policy__policy_id__patch"];
         trace?: never;
@@ -755,6 +757,10 @@ export interface paths {
         /**
          * Create Slot
          * @description Adding slot 11 is this call plus a polygon - never a code change (NFR-10).
+         *
+         *     The zone, the sonar node and the code are checked first, so each refusal
+         *     names what is wrong (spec 2026-09-26 section 5.1); a change saved at the
+         *     same moment is the error net's 409 (section 5.2).
          */
         post: operations["create_slot_api_v1_slots_post"];
         delete?: never;
@@ -1407,10 +1413,14 @@ export interface components {
         FeeMode: "flat" | "block";
         /**
          * FeePolicyIn
-         * @description Create or patch a fee policy (spec 2026-09-17 section 4.5).
+         * @description Create a fee policy (spec 2026-09-17 section 4.5); also the whole a PATCH
+         *     must make.
          *
-         *     A PATCH merges the fields it sends onto the saved policy and validates the
-         *     result as a whole, which is why every field has a default.
+         *     A PATCH body is a FeePolicyPatch: the route merges the fields it sends onto
+         *     the saved policy and validates the result as this model. An error the
+         *     validator below raises is model-level: its loc is ["body"], and its message
+         *     starts with the field it is about, which is how the settings page places it
+         *     (spec 2026-09-26 section 5.3).
          */
         FeePolicyIn: {
             /**
@@ -1528,6 +1538,54 @@ export interface components {
              * @default 60
              */
             overtime_block_minutes: number;
+            vehicle_class?: components["schemas"]["VehicleClass"] | null;
+        };
+        /**
+         * FeePolicyPatch
+         * @description PATCH /api/v1/settings/fee_policy/{id} (spec 2026-09-26 section 3.3).
+         *
+         *     Every FeePolicyIn field, each optional and with the same limits, and no
+         *     model validator: the route merges the fields a request sends onto the saved
+         *     policy and validates the result as a whole FeePolicyIn (spec 2026-09-17
+         *     section 4.5), so a partial body is judged by the policy it makes. A field
+         *     sent as null clears a nullable field; for one that cannot be null, the
+         *     merged validation answers 422 at ["body", "<field>"].
+         */
+        FeePolicyPatch: {
+            /** Additional Block Fee */
+            additional_block_fee?: number | null;
+            /** Additional Block Minutes */
+            additional_block_minutes?: number | null;
+            /** Curfew At */
+            curfew_at?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Daily Cap */
+            daily_cap?: number | null;
+            /** First Block Fee */
+            first_block_fee?: number | null;
+            /** First Block Minutes */
+            first_block_minutes?: number | null;
+            /** Flat Fee */
+            flat_fee?: number | null;
+            /** Free Minutes */
+            free_minutes?: number | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            mode?: components["schemas"]["FeeMode"] | null;
+            /** Name */
+            name?: string | null;
+            night_basis?: components["schemas"]["NightBasis"] | null;
+            /** Night Flat Fee */
+            night_flat_fee?: number | null;
+            /** Night From */
+            night_from?: string | null;
+            /** Overnight Fee */
+            overnight_fee?: number | null;
+            /** Overtime Block Fee */
+            overtime_block_fee?: number | null;
+            /** Overtime Block Minutes */
+            overtime_block_minutes?: number | null;
             vehicle_class?: components["schemas"]["VehicleClass"] | null;
         };
         /** FeeQuote */
@@ -3660,7 +3718,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FeePolicyIn"];
+                "application/json": components["schemas"]["FeePolicyPatch"];
             };
         };
         responses: {
