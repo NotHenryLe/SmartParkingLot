@@ -434,15 +434,28 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
 
 
 async def _find_pending(session: AsyncSession, ev: CardEvent) -> ParkingSession | None:
-    """Resolve which capture this tap belongs to.
+    """Resolve which capture this tap belongs to, and lock it.
 
     The gate node cannot know the id the server minted, so session_id is honoured
     when present and otherwise the newest PENDING session at this gate inside the
-    abandonment window is used.
+    abandonment window is used. The row is locked, and once the lock is held it
+    must still be PENDING (spec 2026-09-26 section 4.1): a capture sweep_abandoned
+    or the reset retired a moment before is not bound, and the tap is then
+    treated as one with no capture.
     """
     if ev.session_id is not None:
-        ps = await session.get(ParkingSession, ev.session_id)
-        if ps is not None and ps.status is SessionStatus.PENDING:
+        ps = (
+            await session.execute(
+                select(ParkingSession)
+                .where(
+                    ParkingSession.id == ev.session_id,
+                    ParkingSession.status == SessionStatus.PENDING,
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalars().first()
+        if ps is not None:
             return ps
 
     cutoff = _utc(ev.ts) - timedelta(seconds=settings.pending_session_timeout_s)
@@ -456,6 +469,8 @@ async def _find_pending(session: AsyncSession, ev: CardEvent) -> ParkingSession 
             )
             .order_by(ParkingSession.created_at.desc())
             .limit(1)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
     ).scalars().first()
 
@@ -485,12 +500,18 @@ async def _latest_exit_detection(
 
 
 async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
+    # Locked, and checked again once the lock is held (spec 2026-09-26 section
+    # 4.1): a session the sim sweep, the reset or an operator closed a moment
+    # before is not returned, so it is never finalised twice.
     ps = (
         await session.execute(
-            select(ParkingSession).where(
+            select(ParkingSession)
+            .where(
                 ParkingSession.card_uid == ev.card_uid,
                 ParkingSession.status == SessionStatus.OPEN,
             )
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
     ).scalars().first()
 
@@ -615,29 +636,34 @@ async def sweep_abandoned(session: AsyncSession) -> int:
     """FR-4.3: a PENDING session with no card within 60 s becomes ABANDONED.
 
     This is also how a car that approached the gate and drove off is detected.
+    One UPDATE, which checks the status itself (spec 2026-09-26 section 4.1): a
+    session an entry bound a moment before is left alone.
     """
     cutoff = datetime.now(UTC) - timedelta(seconds=settings.pending_session_timeout_s)
     stale = (
         await session.execute(
-            select(ParkingSession).where(
+            update(ParkingSession)
+            .where(
                 ParkingSession.status == SessionStatus.PENDING,
                 ParkingSession.created_at < cutoff,
             )
+            .values(status=SessionStatus.ABANDONED)
+            .returning(ParkingSession.id)
+            .execution_options(synchronize_session=False)
         )
     ).scalars().all()
-    for ps in stale:
-        ps.status = SessionStatus.ABANDONED
+    for session_id in stale:
         await raise_alert(
             session,
             AlertKind.SESSION_ABANDONED,
             AlertSeverity.INFO,
-            f"Session {ps.id} abandoned: no card presented within "
+            f"Session {session_id} abandoned: no card presented within "
             f"{settings.pending_session_timeout_s} s",
             "session",
-            str(ps.id),
+            str(session_id),
         )
+    await session.commit()
     if stale:
-        await session.commit()
         log.info("abandoned sessions swept", extra={"count": len(stale)})
     return len(stale)
 
@@ -744,14 +770,23 @@ async def retire_sim_sessions(session: AsyncSession) -> SimRetirement:
 
 
 async def sweep_cards_not_returned(session: AsyncSession) -> int:
-    """FR-2.4: an OPEN session older than 24 h means the card never came back."""
+    """FR-2.4: an OPEN session older than 24 h means the card never came back.
+
+    The overdue sessions are locked, so a session an exit closed a moment
+    before is not returned, and its card is not blocked (spec 2026-09-26
+    section 4.1).
+    """
     cutoff = datetime.now(UTC) - timedelta(hours=settings.card_not_returned_after_h)
     overdue = (
         await session.execute(
-            select(ParkingSession).where(
+            select(ParkingSession)
+            .where(
                 ParkingSession.status == SessionStatus.OPEN,
                 ParkingSession.entry_ts < cutoff,
             )
+            .order_by(ParkingSession.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
     ).scalars().all()
 
@@ -774,6 +809,6 @@ async def sweep_cards_not_returned(session: AsyncSession) -> int:
             ps.card_uid,
         )
         count += 1
-    if count:
-        await session.commit()
+    # Always: the commit also releases the rows' locks.
+    await session.commit()
     return count

@@ -1,0 +1,229 @@
+"""Races between the paths that change a session - spec 2026-09-26 sections
+4.1 and 7.3.
+
+Each race happens for real, on separate connections. The holder (connection A)
+takes the row lock the path under test needs, or makes the competing change
+without committing. The path runs as a task on its own connection. A third
+connection waits until the path is really blocked by the holder; then the
+holder commits, and the test checks what the path did once it got the row. A
+path that never waits - its lock is missing - fails the wait, and the test with
+it.
+"""
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sp_schemas import CardStatus, Direction, SessionStatus
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db import WorkerSessionLocal
+from app.models import Card, ParkingSession
+from app.services import session_engine
+
+from .db_helpers import (
+    MOTO,
+    add_lanes,
+    alert_count,
+    api,
+    auth_headers,
+    capture,
+    card_status,
+    data,
+    open_session,
+    tap,
+)
+
+pytestmark = pytest.mark.db
+
+#: How long the path under test may take to reach the holder's lock.
+BLOCKED_DEADLINE_S = 10.0
+
+
+async def backend_pid(db: AsyncSession) -> int:
+    return (await db.execute(text("SELECT pg_backend_pid()"))).scalar_one()
+
+
+async def wait_until_blocked_by(holder_pid: int) -> None:
+    """Return once another backend waits for a lock the holder has.
+
+    pg_locks is read live, not from a per-transaction snapshot as
+    pg_stat_activity is; the watcher still ends its transaction after each look.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + BLOCKED_DEADLINE_S
+    async with WorkerSessionLocal() as watcher:
+        while True:
+            waiting = (
+                await watcher.execute(
+                    text(
+                        "SELECT count(*) FROM pg_locks "
+                        "WHERE NOT granted AND :holder = ANY(pg_blocking_pids(pid))"
+                    ),
+                    {"holder": holder_pid},
+                )
+            ).scalar_one()
+            await watcher.rollback()
+            if waiting:
+                return
+            if loop.time() > deadline:
+                raise AssertionError("the path under test never waited for the holder's lock")
+            await asyncio.sleep(0.02)
+
+
+async def locked(holder: AsyncSession, session_id: int) -> ParkingSession:
+    """The session row, locked by the holder."""
+    query = select(ParkingSession).where(ParkingSession.id == session_id).with_for_update()
+    return (await holder.execute(query)).scalars().one()
+
+
+async def add_open(uid: str, *, sim: bool, entered: datetime) -> int:
+    """A card in use and its OPEN session; the session's id."""
+    async with WorkerSessionLocal() as db:
+        db.add(Card(uid=uid, status=CardStatus.IN_USE))
+        await db.flush()
+        ps = ParkingSession(
+            card_uid=uid, status=SessionStatus.OPEN, sim=sim, vehicle_class=MOTO,
+            entry_ts=entered, created_at=entered,
+        )
+        db.add(ps)
+        await db.commit()
+        return ps.id
+
+
+async def session_row(session_id: int) -> ParkingSession:
+    async with WorkerSessionLocal() as db:
+        return await db.get(ParkingSession, session_id)
+
+
+def minutes_ago(minutes: float) -> datetime:
+    return datetime.now(UTC) - timedelta(minutes=minutes)
+
+
+# --- 1: an exit against the reset's close -------------------------------------
+
+
+async def test_an_exit_after_the_reset_closed_its_session_finds_no_open_session(
+    fresh_db, events
+):
+    """The reset's close commits first. The exit then finds no open session,
+    where it used to close the session a second time, with a fee."""
+    session_id = await add_open("SIMG0001", sim=True, entered=minutes_ago(10))
+    async with WorkerSessionLocal() as holder:
+        row = await locked(holder, session_id)
+        row.status, row.exit_ts = SessionStatus.FORCE_CLOSED, datetime.now(UTC)
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        exit_tap = asyncio.create_task(tap("gate-moto-out", Direction.EXIT, "SIMG0001"))
+        await wait_until_blocked_by(holder_pid)
+        await holder.commit()
+    await exit_tap
+
+    [reject] = data(events, "gate_reject")
+    assert reject["reason"] == "NO_OPEN_SESSION"
+    assert data(events, "session_closed") == []
+    row = await session_row(session_id)
+    assert (row.status, row.fee) == (SessionStatus.FORCE_CLOSED, None)
+
+
+# --- 2: an operator's force-close against an exit -----------------------------
+
+
+async def test_a_force_close_after_an_exit_closed_the_session_is_a_409(fresh_db, events):
+    headers = await auth_headers()
+    session_id = await add_open("GUEST-1", sim=False, entered=minutes_ago(60))
+    async with WorkerSessionLocal() as holder:
+        row = await locked(holder, session_id)
+        row.status, row.exit_ts = SessionStatus.CLOSED, datetime.now(UTC)
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with api() as client:
+            patch = client.patch(
+                f"/api/v1/sessions/{session_id}", json={"force_close": True}, headers=headers
+            )
+            force_close = asyncio.create_task(patch)
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            response = await force_close
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == "Session is already closed"
+    assert (await session_row(session_id)).status is SessionStatus.CLOSED
+
+
+# --- 3: an entry against sweep_abandoned --------------------------------------
+
+
+async def test_a_tap_on_a_capture_the_sweep_abandoned_opens_a_session_of_its_own(
+    fresh_db, events
+):
+    """The abandon commits first. The tap then counts as one with no capture
+    (FR-1.5), where it used to reopen the abandoned session."""
+    await add_lanes()
+    await capture("gate-moto-in", Direction.ENTRY, "59K12345")
+    async with WorkerSessionLocal() as db:
+        [pending_id] = (await db.execute(select(ParkingSession.id))).scalars().all()
+    async with WorkerSessionLocal() as holder:
+        row = await locked(holder, pending_id)
+        row.status = SessionStatus.ABANDONED
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        entry_tap = asyncio.create_task(tap("gate-moto-in", Direction.ENTRY, "GUEST-1"))
+        await wait_until_blocked_by(holder_pid)
+        await holder.commit()
+    await entry_tap
+
+    assert (await session_row(pending_id)).status is SessionStatus.ABANDONED
+    opened = await open_session("GUEST-1")
+    assert opened is not None and opened.id != pending_id
+    assert opened.plate_in is None and opened.needs_review
+
+
+# --- 4: sweep_abandoned against an entry --------------------------------------
+
+
+async def test_the_abandon_sweep_leaves_a_session_an_entry_just_bound(fresh_db, events):
+    async with WorkerSessionLocal() as db:
+        db.add(Card(uid="GUEST-1", status=CardStatus.IN_USE))
+        pending = ParkingSession(
+            status=SessionStatus.PENDING, sim=False, vehicle_class=MOTO,
+            entry_gate="gate-moto-in", created_at=minutes_ago(2),
+        )
+        db.add(pending)
+        await db.commit()
+        pending_id = pending.id
+    async with WorkerSessionLocal() as holder:
+        row = await locked(holder, pending_id)
+        row.status, row.card_uid, row.entry_ts = SessionStatus.OPEN, "GUEST-1", datetime.now(UTC)
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with WorkerSessionLocal() as db:
+            sweep = asyncio.create_task(session_engine.sweep_abandoned(db))
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            assert await sweep == 0
+
+    assert (await session_row(pending_id)).status is SessionStatus.OPEN
+    assert await alert_count() == 0 and data(events, "alert") == []
+
+
+# --- 5: the not-returned sweep against an exit --------------------------------
+
+
+async def test_the_not_returned_sweep_leaves_a_card_an_exit_just_took_back(fresh_db, events):
+    session_id = await add_open("GUEST-1", sim=False, entered=minutes_ago(25 * 60))
+    async with WorkerSessionLocal() as holder:
+        row = await locked(holder, session_id)
+        row.status, row.exit_ts = SessionStatus.CLOSED, datetime.now(UTC)
+        (await holder.get(Card, "GUEST-1")).status = CardStatus.AVAILABLE
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with WorkerSessionLocal() as db:
+            sweep = asyncio.create_task(session_engine.sweep_cards_not_returned(db))
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            assert await sweep == 0
+
+    assert await card_status("GUEST-1") is CardStatus.AVAILABLE
+    assert await alert_count() == 0

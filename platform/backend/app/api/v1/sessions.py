@@ -189,7 +189,17 @@ async def patch_session(
     so "how often was the OCR wrong" stays answerable after the humans have
     tidied up (doc 06 section 7.3).
     """
-    ps = await session.get(ParkingSession, session_id)
+    # Locked before anything changes (spec 2026-09-26 section 4.1), so a
+    # force-close and an exit cannot both close the session: whichever comes
+    # second finds it closed, and here answers 409.
+    ps = (
+        await session.execute(
+            select(ParkingSession)
+            .where(ParkingSession.id == session_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalars().first()
     if ps is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
 
@@ -239,4 +249,8 @@ async def patch_session(
         request,
     )
     await session.commit()
-    return await session_out(session, session_id)
+    out = await session_out(session, session_id)
+    if out is None:
+        # There is no delete endpoint, so this cannot happen today (2b follow-up T4).
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
+    return out
