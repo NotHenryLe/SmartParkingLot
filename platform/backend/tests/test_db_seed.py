@@ -6,14 +6,16 @@ out: the fleet step is what a re-run used to trip over, and history would add
 a minute to every run.
 """
 
+from datetime import UTC, datetime
+
 import pytest
-from sp_schemas import CardKind, VehicleClass
+from sp_schemas import CardKind, NodeKind, VehicleClass
 from sp_schemas.plate import format_plate
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Card, Vehicle
+from app.models import Card, Node, Vehicle, Zone
 from scripts import demo_fleet, seed
 
 pytestmark = pytest.mark.db
@@ -188,3 +190,49 @@ async def test_a_rerun_leaves_a_fleet_tag_moved_to_another_vehicle_where_it_is(
         assert registered_to(db, second_vehicle_id) == [first.tag_uid]
         second_tag = db.get(Card, second.tag_uid)
         assert (second_tag.kind, second_tag.vehicle_id) == (CardKind.GUEST, None)
+
+
+async def test_a_rerun_retires_the_nodes_nodes_yaml_does_not_list(
+    fresh_db, no_history, database, capsys
+):
+    """Spec 2026-10-01 section 2.3. A node nodes.yaml does not list has no broker
+    credentials. It is retired, unless something still uses it: here an
+    operator's zone, which the seed does not rewire."""
+    with Session(database) as db:
+        db.add_all([
+            Node(id="zone-a-node", kind=NodeKind.ZONE, online=True),
+            Node(id="cam-x", kind=NodeKind.ZONE),
+        ])
+        db.flush()
+        db.add(Zone(id=99, name="Operator zone", node_id="cam-x"))
+        db.commit()
+
+    assert seed.main([]) == 0
+
+    printed = capsys.readouterr().out
+    assert "nodes: retired zone-a-node (not in nodes.yaml)" in printed
+    assert "nodes: kept cam-x (not in nodes.yaml), used by zone 99" in printed
+    with Session(database) as db:
+        leftover = db.get(Node, "zone-a-node")
+        assert leftover.retired_at is not None
+        assert leftover.online is False
+        assert db.get(Node, "cam-x").retired_at is None
+        retired = select(func.count()).select_from(Node).where(Node.retired_at.is_not(None))
+        assert db.execute(retired).scalar_one() == 1
+
+
+async def test_a_rerun_leaves_an_operator_retirement_alone(
+    fresh_db, no_history, database, capsys
+):
+    """nodes.yaml lists board-1, but an operator retired it: it stays retired."""
+    assert seed.main([]) == 0
+    with Session(database) as db:
+        db.get(Node, "board-1").retired_at = datetime.now(UTC)
+        db.commit()
+    capsys.readouterr()
+
+    assert seed.main([]) == 0
+
+    assert "nodes: board-1 left retired by an operator" in capsys.readouterr().out
+    with Session(database) as db:
+        assert db.get(Node, "board-1").retired_at is not None

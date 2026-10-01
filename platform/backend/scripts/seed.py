@@ -69,6 +69,7 @@ from app.models import (
 )
 from app.models.base import LOT_TZ
 from app.services.fee import choose_policy, compute_fee
+from app.services.node_lifecycle import describe_users
 from scripts import demo_fleet
 from scripts.gen_nodes import load_nodes
 from scripts.lot_geometry import FEATURES, GATES, ZONES, slots_for
@@ -202,10 +203,11 @@ def seed_lot(session: Session) -> None:
         honours Slot.is_active. Any other slot lot_geometry does not declare -
         for example one an operator added in the dashboard (NFR-10) - is left
         alone.
-      - Retired Node rows (e.g. zone-a-node itself) are left alone - Node has
-        no is_active column, and adding one is out of scope here. Once the
-        zone rewiring above runs, nothing in the current topology points at
-        them any more.
+      - Every node nodes.yaml does not list (e.g. zone-a-node itself) is
+        retired (`retired_at`), never deleted, once the zone rewiring above
+        has run - unless a zone or an active slot still uses it, which the
+        seed prints. A node an operator retired stays retired, even when
+        nodes.yaml lists it (spec 2026-10-01 section 2.3).
 
     Run with `--reset` for a clean topology built from scratch, rather than
     an old one converged in place.
@@ -253,6 +255,10 @@ def seed_lot(session: Session) -> None:
             slot.is_active = False
     session.flush()
 
+    # nodes.yaml is the roster. Last, once the zones are rewired and the old
+    # slots retired, so a node only they used is no longer in use.
+    retire_leftover_nodes(session)
+
     # zones.id is SERIAL, but the loop above pins explicit ids (1-7, matching
     # nodes.yaml's own `zones:` lists) rather than letting the sequence
     # assign them, and an explicit insert never advances a SERIAL sequence.
@@ -267,6 +273,38 @@ def seed_lot(session: Session) -> None:
             "(SELECT MAX(id) FROM zones))"
         )
     )
+
+
+def retire_leftover_nodes(session: Session) -> None:
+    """nodes.yaml is the roster (spec 2026-10-01 section 2.3). A node it does
+    not list has no broker credentials, so it can never publish again: it is
+    retired, unless a zone or an active slot still uses it. A node an operator
+    retired stays retired, even when nodes.yaml lists it. Nodes added through
+    POST /api/v1/nodes count as leftovers too."""
+    declared = {spec.id for spec in load_nodes()}
+    now = datetime.now(UTC)
+    for node in session.execute(select(Node).order_by(Node.id)).scalars().all():
+        if node.retired_at is not None:
+            if node.id in declared:
+                print(f"nodes: {node.id} left retired by an operator")
+            continue
+        if node.id in declared:
+            continue
+        zone_ids = session.execute(
+            select(Zone.id).where(Zone.node_id == node.id).order_by(Zone.id)
+        ).scalars().all()
+        slot_codes = session.execute(
+            select(Slot.code)
+            .where(Slot.sonar_node_id == node.id, Slot.is_active.is_(True))
+            .order_by(Slot.code)
+        ).scalars().all()
+        users = describe_users(zone_ids, slot_codes)
+        if users is not None:
+            print(f"nodes: kept {node.id} (not in nodes.yaml), used by {users}")
+            continue
+        node.retired_at, node.online = now, False
+        print(f"nodes: retired {node.id} (not in nodes.yaml)")
+    session.flush()
 
 
 def seed_site(session: Session) -> None:
