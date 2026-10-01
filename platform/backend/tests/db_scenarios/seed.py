@@ -55,6 +55,21 @@ fleet_share = float(one(
 ))
 assert 0.1 <= fleet_share <= 0.5, fleet_share
 
+# What each stay remembers about its card (spec 2026-10-01 section 5.1): fleet
+# stays are on their member's registered tag, the rest on guest cards, and the
+# synthetic history has no tag on another vehicle.
+assert one(
+    "SELECT count(*) FROM sessions "
+    "WHERE (card_uid LIKE 'REG%') <> (card_kind = 'registered')"
+) == 0
+assert one(
+    "SELECT count(*) FROM sessions s JOIN cards c ON c.uid = s.card_uid "
+    "JOIN vehicles v ON v.id = c.vehicle_id "
+    "WHERE c.kind = 'registered' AND s.tag_plate IS DISTINCT FROM v.plate_norm"
+) == 0
+assert one("SELECT count(*) FROM sessions WHERE card_kind = 'guest' AND tag_plate IS NOT NULL") == 0
+assert one("SELECT count(*) FROM sessions WHERE tag_mismatch") == 0
+
 # One active policy per class.
 assert one("SELECT count(*) FROM fee_policy WHERE is_active") == one(
     "SELECT count(DISTINCT COALESCE(vehicle_class, '')) FROM fee_policy WHERE is_active"

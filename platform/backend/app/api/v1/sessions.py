@@ -4,25 +4,21 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sp_schemas.api import Page, SessionOut, SessionPatch
-from sp_schemas.enums import CardKind, ColorName, SessionStatus, VehicleClass, VehicleType
+from sp_schemas.enums import ColorName, SessionStatus, VehicleClass, VehicleType
 from sp_schemas.plate import format_plate, normalise_plate
-from sqlalchemy import Select, and_, func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from ...models import Card, ParkingSession, Slot, Vehicle
+from ...models import ParkingSession, Slot
 from ...services import linker, session_engine
+from ...services.session_rules import tag_mismatch_at_entry
 from ..deps import CurrentUser, DbSession, RequireOperator, audit
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
 
 
-def _to_out(
-    ps: ParkingSession,
-    slot_code: str | None,
-    card_kind: CardKind | None = None,
-    registered_plate: str | None = None,
-) -> SessionOut:
+def _to_out(ps: ParkingSession, slot_code: str | None) -> SessionOut:
     out = SessionOut.model_validate(ps)
     out.slot_code = slot_code
     # The stored form is normalised; the display form is reconstructed, because
@@ -30,36 +26,26 @@ def _to_out(
     out.plate_in = format_plate(ps.plate_in)
     out.plate_out = format_plate(ps.plate_out)
     out.plate_in_original = format_plate(ps.plate_in_original)
-    out.card_kind = card_kind
-    out.registered_plate = format_plate(registered_plate)
+    out.tag_plate = format_plate(ps.tag_plate)
     return out
 
 
 def session_rows() -> Select:
-    """Sessions with their slot code, card kind and a registered tag's plate.
+    """Sessions with their slot code.
 
-    The tag's plate is read at request time, not stored on the session. A tag
-    cannot be re-registered while its session is open (spec 2026-09-17 section
-    3.3), so for an open session - the kind a reviewer acts on - it is the plate
-    the exit was checked against.
+    A session's card kind and its tag's plate are its own columns, written when
+    the card is read at entry (spec 2026-10-01 section 5.1), so an old session
+    shows what its exit was checked against, not the tag's registration now.
     """
     slot = aliased(Slot)
-    tag_vehicle = aliased(Vehicle)
-    return (
-        select(ParkingSession, slot.code, Card.kind, tag_vehicle.plate_norm)
-        .join(slot, slot.id == ParkingSession.slot_id, isouter=True)
-        .join(Card, Card.uid == ParkingSession.card_uid, isouter=True)
-        .join(
-            tag_vehicle,
-            and_(tag_vehicle.id == Card.vehicle_id, Card.kind == CardKind.REGISTERED),
-            isouter=True,
-        )
+    return select(ParkingSession, slot.code).join(
+        slot, slot.id == ParkingSession.slot_id, isouter=True
     )
 
 
 def row_out(row) -> SessionOut:
-    ps, slot_code, card_kind, registered_plate = row
-    return _to_out(ps, slot_code, card_kind, registered_plate)
+    ps, slot_code = row
+    return _to_out(ps, slot_code)
 
 
 async def session_out(session: AsyncSession, session_id: int) -> SessionOut | None:
@@ -211,6 +197,13 @@ async def patch_session(
             ps.plate_in_original = ps.plate_in
         changes["plate_in"] = [ps.plate_in, corrected]
         ps.plate_in = corrected
+        # The tag check follows the corrected plate (spec 2026-10-01 section
+        # 5.2): a corrected OCR misread stops claiming the tag was on another
+        # vehicle. mismatch_flag, the review flag, is the operator's to clear.
+        flagged = tag_mismatch_at_entry(ps.card_kind, ps.tag_plate, corrected)
+        if flagged != ps.tag_mismatch:
+            changes["tag_mismatch"] = [ps.tag_mismatch, flagged]
+            ps.tag_mismatch = flagged
     if body.plate_out is not None:
         corrected = normalise_plate(body.plate_out)
         changes["plate_out"] = [ps.plate_out, corrected]

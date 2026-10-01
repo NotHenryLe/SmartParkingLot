@@ -401,8 +401,14 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
     ps.entry_ts = _utc(ev.ts)
     card.status = CardStatus.IN_USE
 
+    # What the session remembers about its card (spec 2026-10-01 section 5.1).
+    # The exit, the Review page and the history read these, never the card's
+    # registration at that later moment.
     tag_plate = await _tag_plate(session, card)
-    if tag_mismatch_at_entry(card.kind, tag_plate, ps.plate_in):
+    ps.card_kind = card.kind
+    ps.tag_plate = tag_plate
+    ps.tag_mismatch = tag_mismatch_at_entry(card.kind, tag_plate, ps.plate_in)
+    if ps.tag_mismatch:
         # Flagged for review, and the barrier still opens (FR-1.5).
         ps.mismatch_flag = True
         ps.needs_review = True
@@ -537,9 +543,9 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
 
     ps.exit_gate = ev.node_id
 
-    card = await session.get(Card, ps.card_uid)
-    card_kind = card.kind if card is not None else None
-    expected = exit_comparison_plate(ps.plate_in, card_kind, await _tag_plate(session, card))
+    # The card facts the entry stored (spec 2026-10-01 section 5.1), not the
+    # card's registration now.
+    expected = exit_comparison_plate(ps.plate_in, ps.card_kind, ps.tag_plate)
 
     # FR-4.5 with decision B4: an exit plate that differs from the entry plate -
     # or, when no entry plate was read, from a registered tag's plate - holds the
@@ -571,7 +577,7 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
                     "expected_plate": format_plate(expected),
                     "plate_out": format_plate(ps.plate_out),
                     "vehicle_class": _value(ps.vehicle_class),
-                    "card_kind": _value(card_kind),
+                    "card_kind": _value(ps.card_kind),
                     "ts": now.isoformat(),
                 },
             },
@@ -605,13 +611,10 @@ async def finalise(
         if policy is not None:
             ps.fee = compute_fee(entry, at, policy).fee
 
-    card_kind = None
     if ps.card_uid:
         card = await session.get(Card, ps.card_uid)
-        if card is not None:
-            card_kind = card.kind
-            if card.status is CardStatus.IN_USE:
-                card.status = CardStatus.AVAILABLE
+        if card is not None and card.status is CardStatus.IN_USE:
+            card.status = CardStatus.AVAILABLE
 
     await session.commit()
     await bus.publish(
@@ -623,7 +626,7 @@ async def finalise(
                 "card_uid": ps.card_uid,
                 "plate": format_plate(ps.plate_in),
                 "vehicle_class": _value(ps.vehicle_class),
-                "card_kind": _value(card_kind),
+                "card_kind": _value(ps.card_kind),
                 "duration_s": duration,
                 "fee": ps.fee,
                 "status": status.value,

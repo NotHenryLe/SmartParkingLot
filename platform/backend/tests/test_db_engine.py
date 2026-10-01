@@ -10,7 +10,7 @@ commands dropped, so nothing reaches redis or the broker, and the run logs no
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sp_schemas import CardStatus, Direction, SessionStatus, VehicleClass
+from sp_schemas import CardKind, CardStatus, Direction, SessionStatus, VehicleClass
 from sqlalchemy import select
 
 from app.db import WorkerSessionLocal
@@ -175,3 +175,79 @@ async def test_the_abandon_sweep_abandons_only_a_stale_capture_and_alerts_once(
         "session_abandoned", "info", str(stale_id),
     )
     assert alert["message"] == f"Session {stale_id} abandoned: no card presented within 60 s"
+
+
+# --- what a session remembers about its card (spec 2026-10-01 section 5.1) ----
+
+
+async def stored_card_facts(session_id: int) -> tuple:
+    async with WorkerSessionLocal() as db:
+        ps = await db.get(ParkingSession, session_id)
+        return ps.card_kind, ps.tag_plate, ps.tag_mismatch
+
+
+async def test_an_entry_stores_its_card_facts(fresh_db, events):
+    await add_lanes()
+    await add_tag("REG0001", "59F123456", MOTO)
+    await capture("gate-moto-in", Direction.ENTRY, "59F123456")
+    await tap("gate-moto-in", Direction.ENTRY, "REG0001")
+    await capture("gate-moto-in", Direction.ENTRY, "59F199999")
+    await tap("gate-moto-in", Direction.ENTRY, "GUEST-1")
+
+    tagged = await open_session("REG0001")
+    guest = await open_session("GUEST-1")
+    assert await stored_card_facts(tagged.id) == (CardKind.REGISTERED, "59F123456", False)
+    assert await stored_card_facts(guest.id) == (CardKind.GUEST, None, False)
+
+
+async def test_a_tag_on_another_vehicle_is_stored_as_a_tag_mismatch(fresh_db, events):
+    await add_lanes()
+    await add_tag("REG0001", "59F123456", MOTO)
+    await capture("gate-moto-in", Direction.ENTRY, "59F199999")
+    await tap("gate-moto-in", Direction.ENTRY, "REG0001")
+
+    ps = await open_session("REG0001")
+    assert await stored_card_facts(ps.id) == (CardKind.REGISTERED, "59F123456", True)
+    assert (ps.mismatch_flag, ps.needs_review) == (True, True)
+
+
+async def test_a_misread_plates_match_accepts_is_no_tag_mismatch(fresh_db, events):
+    """One confusable character (plates_match's own example, 1 read as I). The
+    Review page's strict string compare used to flag it (2b follow-ups
+    section 3); the stored verdict does not."""
+    await add_lanes()
+    await add_tag("REG0002", "51K12345", CAR)
+    await capture("gate-car-in", Direction.ENTRY, "51KI2345")
+    await tap("gate-car-in", Direction.ENTRY, "REG0002")
+
+    ps = await open_session("REG0002")
+    assert await stored_card_facts(ps.id) == (CardKind.REGISTERED, "51K12345", False)
+    assert ps.mismatch_flag is False
+
+
+async def test_a_tap_with_no_capture_stores_its_card_facts(fresh_db, events):
+    await add_lanes()
+    await add_tag("REG0001", "59F123456", MOTO)
+    await tap("gate-moto-in", Direction.ENTRY, "REG0001")
+
+    ps = await open_session("REG0001")
+    assert await stored_card_facts(ps.id) == (CardKind.REGISTERED, "59F123456", False)
+
+
+async def test_the_exit_compares_against_the_stored_tag_plate(fresh_db, events):
+    """No entry plate was read, so the exit checks the tag's plate: the one stored
+    at entry, even after the vehicle row has changed (spec 2026-10-01 section
+    5.1). The engine used to look the plate up again, and held this barrier."""
+    await add_lanes()
+    await add_tag("REG0001", "59F123456", MOTO)
+    await tap("gate-moto-in", Direction.ENTRY, "REG0001")
+    async with WorkerSessionLocal() as db:
+        query = select(Vehicle).where(Vehicle.plate_norm == "59F123456")
+        (await db.execute(query)).scalars().one().plate_norm = "59F177777"
+        await db.commit()
+
+    await capture("gate-moto-out", Direction.EXIT, "59F123456")
+    await tap("gate-moto-out", Direction.EXIT, "REG0001")
+
+    assert await open_session("REG0001") is None
+    assert data(events, "session_mismatch") == []

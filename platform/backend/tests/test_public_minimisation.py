@@ -36,6 +36,8 @@ FORBIDDEN = {
     "entry_ts", "exit_ts", "node_id", "user", "username",
     # Plan 2b: registered tags and their owners (spec 2026-09-17 section 4.3).
     "owner_name", "owner_ref", "registered_card_uid", "registered_plate", "card_kind",
+    # Plan 2c-4: what a session stores about its card (spec 2026-10-01 section 5).
+    "tag_plate", "tag_mismatch",
 }
 
 

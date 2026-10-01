@@ -576,6 +576,7 @@ def _add_stay(
     mismatch: bool,
     entry_gate: str,
     exit_gate: str,
+    tag_plate: str | None = None,
 ) -> None:
     """One closed stay: its session row, entry detection, vehicle and bay."""
     index = len(history.sessions)
@@ -605,6 +606,12 @@ def _add_stay(
             "status": "closed",
             "needs_review": failed_ocr or mismatch,
             "mismatch_flag": mismatch,
+            # What the engine stores at entry (spec 2026-10-01 section 5.1): a
+            # fleet stay is on its member's registered tag, any other on a guest
+            # card, and the synthetic history has no tag on another vehicle.
+            "card_kind": CardKind.REGISTERED if tag_plate else CardKind.GUEST,
+            "tag_plate": tag_plate,
+            "tag_mismatch": False,
             "sim": False,
             "created_at": entry - timedelta(seconds=rng.randint(4, 20)),
             "link_confidence": "high" if slot_code else None,
@@ -746,6 +753,7 @@ def _generate_motorbikes(history: History, slots: list[Slot], days: int, now: da
                 mismatch=mismatch,
                 entry_gate=MOTO_ENTRY_GATE,
                 exit_gate=MOTO_EXIT_GATE,
+                tag_plate=member.plate_norm if member is not None else None,
             )
 
 

@@ -20,6 +20,10 @@ MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
 
 def stay(card, vehicle_class, status, fee, exit_ts, **extra) -> ParkingSession:
     entry = exit_ts - timedelta(hours=1)
+    # The card's kind as the engine stores it at entry (spec 2026-10-01
+    # section 5.1); a tag's plate is passed in.
+    kind = CardKind.REGISTERED if card.startswith("REG") else CardKind.GUEST
+    extra.setdefault("card_kind", kind)
     return ParkingSession(
         card_uid=card, vehicle_class=vehicle_class, status=status, fee=fee,
         entry_ts=entry, exit_ts=exit_ts, created_at=entry, **extra,
@@ -51,7 +55,7 @@ async def main() -> None:
             # Closed today, lot time: counted as revenue.
             stay(
                 "REG0001", MOTO, SessionStatus.CLOSED, 2_000, today + timedelta(hours=9),
-                vehicle_id=tagged.id,
+                vehicle_id=tagged.id, tag_plate="59F123456",
             ),
             stay("GUEST-1", MOTO, SessionStatus.FORCE_CLOSED, 13_000, today + timedelta(hours=22)),
             stay("GUEST-1", CAR, SessionStatus.CLOSED, 0, today + timedelta(hours=10)),
@@ -77,17 +81,30 @@ async def main() -> None:
         assert [item.vehicle_class for item in cars.items] == [CAR], cars.items
 
         detail = await sessions.get_session_detail(tag_session_id, db, viewer)
-        assert (detail.card_kind, detail.registered_plate) == (
+        assert (detail.card_kind, detail.tag_plate) == (
             CardKind.REGISTERED, "59F1-234.56"
         ), detail
 
         history = await vehicles.vehicle_sessions(tagged_id, db, viewer, page=1, page_size=50)
-        assert [item.registered_plate for item in history.items] == ["59F1-234.56"], history.items
+        assert [item.tag_plate for item in history.items] == ["59F1-234.56"], history.items
 
         guests = await listing(db, viewer, card="GUEST-1")
         assert len(guests.items) == 5, guests.items
         assert {item.card_kind for item in guests.items} == {CardKind.GUEST}, guests.items
-        assert all(item.registered_plate is None for item in guests.items), guests.items
+        assert all(item.tag_plate is None for item in guests.items), guests.items
+
+    # The tag moves to another vehicle. The session still shows the plate its
+    # exit was checked against, not the tag's registration now.
+    async with WorkerSessionLocal() as db:
+        other = Vehicle(plate_norm="59F177777", plate_text="59F1-777.77", vehicle_class=MOTO)
+        db.add(other)
+        await db.flush()
+        (await db.get(Card, "REG0001")).vehicle_id = other.id
+        await db.commit()
+    async with WorkerSessionLocal() as db:
+        viewer = await db.get(User, viewer_id)
+        detail = await sessions.get_session_detail(tag_session_id, db, viewer)
+        assert detail.tag_plate == "59F1-234.56", detail
 
     print("SESSIONS OK")
 

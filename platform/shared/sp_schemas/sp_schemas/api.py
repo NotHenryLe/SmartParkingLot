@@ -190,11 +190,15 @@ class SessionOut(APIModel):
     plate_crop_out_ref: str | None
     created_at: datetime
     vehicle_class: VehicleClass | None = None
-    #: The session's card's kind, null without a card (spec 2026-09-17 section 4.4).
+    #: The session's card's kind, null without a card. Stored when the card is
+    #: read at entry (spec 2026-10-01 section 5.1), not looked up now.
     card_kind: CardKind | None = None
-    #: A registered tag's plate, read when the session is loaded, so the review
-    #: drawer shows what an exit plate was checked against.
-    registered_plate: str | None = None
+    #: A registered tag's plate as it was at entry, in display form: what an exit
+    #: with no entry plate is checked against.
+    tag_plate: str | None = None
+    #: The tag's plate failed plates_match against plate_in. Recomputed when an
+    #: operator corrects plate_in; mismatch_flag stays the review flag.
+    tag_mismatch: bool = False
 
 
 class SessionPatch(APIModel):

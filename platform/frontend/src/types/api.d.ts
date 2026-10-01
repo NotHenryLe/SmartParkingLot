@@ -2199,8 +2199,6 @@ export interface components {
             plate_out: string | null;
             /** Plate Out Conf */
             plate_out_conf: number | null;
-            /** Registered Plate */
-            registered_plate?: string | null;
             /** Sim */
             sim: boolean;
             /** Slot Code */
@@ -2208,6 +2206,13 @@ export interface components {
             /** Slot Id */
             slot_id: number | null;
             status: components["schemas"]["SessionStatus"];
+            /**
+             * Tag Mismatch
+             * @default false
+             */
+            tag_mismatch: boolean;
+            /** Tag Plate */
+            tag_plate?: string | null;
             vehicle_class?: components["schemas"]["VehicleClass"] | null;
             /** Vehicle Id */
             vehicle_id: number | null;

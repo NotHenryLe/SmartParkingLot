@@ -12,7 +12,7 @@ import io
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sp_schemas import CardStatus, SessionStatus
+from sp_schemas import CardKind, CardStatus, SessionStatus
 from sqlalchemy import select
 
 from app.db import WorkerSessionLocal
@@ -70,7 +70,8 @@ async def test_a_force_close_returns_the_closed_session_and_frees_its_card(fresh
     entry = datetime.now(UTC) - timedelta(hours=1)
     session_id = await add_session(
         "GUEST-1", card_status=CardStatus.IN_USE, status=SessionStatus.OPEN,
-        vehicle_class=MOTO, plate_in="59K12345", entry_ts=entry, created_at=entry,
+        card_kind=CardKind.GUEST, vehicle_class=MOTO, plate_in="59K12345",
+        entry_ts=entry, created_at=entry,
     )
     async with api() as client:
         response = await client.patch(
@@ -118,3 +119,32 @@ async def test_a_plate_correction_returns_the_display_form_and_keeps_the_ocrs(fr
     assert (body["plate_in"], body["plate_in_original"]) == ("59K-123.46", "59K-123.45")
     assert again.status_code == 409, again.text
     assert again.json()["detail"] == "Session is already closed"
+
+
+async def test_a_plate_correction_recomputes_the_tag_mismatch(fresh_db, events):
+    """Spec 2026-10-01 section 5.2: the corrected plate is the tag's own, so the
+    tag was not on another vehicle. mismatch_flag stays the operator's to clear."""
+    headers = await auth_headers()
+    async with WorkerSessionLocal() as db:
+        ps = ParkingSession(
+            status=SessionStatus.OPEN, card_kind=CardKind.REGISTERED, tag_plate="59F123456",
+            plate_in="59F199999", tag_mismatch=True, mismatch_flag=True, needs_review=True,
+            created_at=datetime.now(UTC),
+        )
+        db.add(ps)
+        await db.commit()
+        session_id = ps.id
+    async with api() as client:
+        response = await client.patch(
+            f"/api/v1/sessions/{session_id}", json={"plate_in": "59F1-234.56"}, headers=headers
+        )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["tag_mismatch"], body["mismatch_flag"], body["tag_plate"]) == (
+        False, True, "59F1-234.56"
+    )
+    async with WorkerSessionLocal() as db:
+        query = select(AuditLog).where(AuditLog.action == "session.patch")
+        entry = (await db.execute(query)).scalars().one()
+    assert entry.detail["changes"]["tag_mismatch"] == [True, False]
