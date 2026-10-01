@@ -23,7 +23,7 @@ from sqlalchemy import func, select
 from app.core.security import create_access_token
 from app.db import WorkerSessionLocal
 from app.main import app
-from app.models import Alert, Card, Node, ParkingSession, User, Vehicle
+from app.models import Alert, Card, Node, ParkingSession, Slot, User, Vehicle, Zone
 from app.services import session_engine
 
 MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
@@ -140,3 +140,31 @@ async def add_node(node_id: str, kind: NodeKind = NodeKind.ZONE, **fields) -> No
 async def node_row(node_id: str) -> Node | None:
     async with WorkerSessionLocal() as db:
         return await db.get(Node, node_id)
+
+
+async def add_zone(name: str, node_id: str | None = None, accepts: VehicleClass = MOTO) -> int:
+    """A zone row; its id."""
+    async with WorkerSessionLocal() as db:
+        zone = Zone(name=name, node_id=node_id, accepts=accepts)
+        db.add(zone)
+        await db.commit()
+        return zone.id
+
+
+async def add_slot(
+    zone_id: int,
+    code: str,
+    sonar_node_id: str | None = None,
+    *,
+    active: bool = True,
+    accepts: VehicleClass = MOTO,
+) -> int:
+    """A slot row; its id."""
+    async with WorkerSessionLocal() as db:
+        slot = Slot(
+            zone_id=zone_id, code=code, sonar_node_id=sonar_node_id, is_active=active,
+            accepts=accepts,
+        )
+        db.add(slot)
+        await db.commit()
+        return slot.id

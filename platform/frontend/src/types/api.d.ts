@@ -507,7 +507,9 @@ export interface paths {
         };
         /**
          * List Nodes
-         * @description Offline nodes first - they are the ones needing attention (doc 06 s7.6).
+         * @description Offline nodes first - they are the ones needing attention (doc 06 s7.6) -
+         *     then the ones not seen yet, then the online ones. Retired nodes only on
+         *     request, after the rest (spec 2026-10-01 sections 2.1 and 4).
          */
         get: operations["list_nodes_api_v1_nodes_get"];
         put?: never;
@@ -547,6 +549,53 @@ export interface paths {
         put?: never;
         /** Restart Node */
         post: operations["restart_node_api_v1_nodes__node_id__restart_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nodes/{node_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Node
+         * @description Bring a retired node back - spec 2026-10-01 section 2.1. It stays
+         *     offline until its next live heartbeat.
+         */
+        post: operations["restore_node_api_v1_nodes__node_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nodes/{node_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire Node
+         * @description Retire a node no zone and no active slot uses - spec 2026-10-01 section
+         *     2.1. Its row and history stay; it leaves the node list, the offline counts
+         *     and the sweep. Admin only: retiring silences the node's monitoring.
+         *
+         *     The row is locked before its users are counted (section 8). A zone or slot
+         *     route naming the node holds it FOR SHARE, so it either commits first and is
+         *     counted here, or waits and then sees the retirement.
+         */
+        post: operations["retire_node_api_v1_nodes__node_id__retire_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1930,6 +1979,8 @@ export interface components {
             mem_pct?: number | null;
             /** Online */
             online: boolean;
+            /** Retired At */
+            retired_at?: string | null;
             /** Rssi */
             rssi?: number | null;
             /** Temp C */
@@ -3400,7 +3451,10 @@ export interface operations {
     };
     list_nodes_api_v1_nodes_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Also list retired nodes, last. */
+                include_retired?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3414,6 +3468,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NodeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3502,6 +3565,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_node_api_v1_nodes__node_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retire_node_api_v1_nodes__node_id__retire_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeOut"];
                 };
             };
             /** @description Validation Error */

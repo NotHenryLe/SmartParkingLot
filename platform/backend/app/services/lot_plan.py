@@ -150,8 +150,13 @@ async def load(session: AsyncSession):
             .order_by(Slot.code)
         )
     ).all()
+    # A retired gate is left off both plans (spec 2026-10-01 section 4).
     gate_nodes = (
-        await session.execute(select(Node).where(Node.kind == NodeKind.GATE).order_by(Node.id))
+        await session.execute(
+            select(Node)
+            .where(Node.kind == NodeKind.GATE, Node.retired_at.is_(None))
+            .order_by(Node.id)
+        )
     ).scalars().all()
     features = (await session.execute(select(LotFeature).order_by(LotFeature.id))).scalars().all()
     return zones, rows, gate_nodes, features

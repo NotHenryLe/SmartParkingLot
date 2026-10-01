@@ -125,7 +125,12 @@ async def patch_slot(
     changes = body.model_dump(exclude_unset=True)
     if changes.get("code") is not None:
         await _refuse_a_taken_code(session, changes["code"], slot_id)
-    await require_node(session, changes.get("sonar_node_id"))
+    # A slot may not be pointed at a retired sonar node, nor reactivated onto
+    # one (spec 2026-10-01 section 2.1).
+    node_id = changes["sonar_node_id"] if "sonar_node_id" in changes else slot.sonar_node_id
+    reactivating = changes.get("is_active") is True and not slot.is_active
+    if "sonar_node_id" in changes or reactivating:
+        await require_node(session, node_id)
     for key, value in changes.items():
         setattr(slot, key, value)
     await audit(session, user, "slot.patch", "slot", slot_id, changes, request)

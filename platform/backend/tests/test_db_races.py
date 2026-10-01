@@ -14,7 +14,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sp_schemas import CardKind, CardStatus, Direction, SessionStatus
+from sp_schemas import CardKind, CardStatus, Direction, SessionStatus, UserRole
 from sp_schemas.mqtt import NodeHealth
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -22,13 +22,14 @@ from sqlalchemy.pool import NullPool
 
 from app.config import settings
 from app.db import WorkerSessionLocal
-from app.models import Card, Node, ParkingSession, Vehicle
+from app.models import Card, Node, ParkingSession, Vehicle, Zone
 from app.services import health, session_engine
 
 from .db_helpers import (
     MOTO,
     add_lanes,
     add_node,
+    add_zone,
     alert_count,
     api,
     auth_headers,
@@ -458,3 +459,65 @@ async def test_the_offline_sweep_leaves_a_node_a_heartbeat_just_refreshed(fresh_
     assert swept == 0
     assert (await node_row("zone-m-1")).online is True
     assert await alert_count() == 0
+
+
+# --- 13: a zone patch naming a node being retired -----------------------------
+
+
+async def test_a_zone_patch_naming_a_node_being_retired_is_refused(fresh_db, events):
+    """require_node reads the node FOR SHARE, so it waits for the retire and
+    then sees it: 422, where the zone used to end up on a retired node
+    (spec 2026-10-01 section 8)."""
+    headers = await auth_headers()
+    await add_node("zone-m-9")
+    zone_id = await add_zone("Z9")
+    async with WorkerSessionLocal() as holder:
+        node = await locked_node(holder, "zone-m-9")
+        node.retired_at, node.online = datetime.now(UTC), False
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with api() as client:
+            patch = client.patch(
+                f"/api/v1/zones/{zone_id}", json={"node_id": "zone-m-9"}, headers=headers
+            )
+            rewire = asyncio.create_task(patch)
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            response = await rewire
+
+    assert (response.status_code, response.json()["detail"]) == (
+        422, "Node zone-m-9 is retired"
+    )
+
+
+# --- 14: a retire against a zone patch naming its node ------------------------
+
+
+async def test_a_retire_waits_for_a_zone_patch_naming_its_node(fresh_db, events):
+    """The retire locks the node FOR UPDATE before it counts the node's users,
+    so it waits for a zone route holding the node FOR SHARE, then counts that
+    zone: 409, where the node used to be retired under the zone."""
+    headers = await auth_headers(UserRole.ADMIN)
+    await add_node("zone-m-9")
+    zone_id = await add_zone("Z9")
+    async with WorkerSessionLocal() as holder:
+        await holder.execute(
+            select(Node).where(Node.id == "zone-m-9").with_for_update(read=True)
+        )
+        (await holder.get(Zone, zone_id)).node_id = "zone-m-9"
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with api() as client:
+            retire = asyncio.create_task(
+                client.post("/api/v1/nodes/zone-m-9/retire", headers=headers)
+            )
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            response = await retire
+
+    assert (response.status_code, response.json()["detail"]) == (
+        409,
+        f"Node zone-m-9 is used by zone {zone_id}. "
+        "Point them at another node or deactivate them first.",
+    )
+    assert (await node_row("zone-m-9")).retired_at is None

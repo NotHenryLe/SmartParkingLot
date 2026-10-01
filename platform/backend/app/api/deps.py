@@ -6,11 +6,13 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sp_schemas.enums import UserRole
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.security import TOKEN_TYPE_ACCESS, decode_token, role_allows
 from ..db import get_session
 from ..models import AuditLog, Node, User
+from .errors import UNPROCESSABLE
 
 log = logging.getLogger(__name__)
 
@@ -103,8 +105,29 @@ async def audit(
 
 
 async def require_node(session: AsyncSession, node_id: str | None) -> None:
-    """404 unless node_id is None or names a node: a zone or a slot may point
-    only at a node that exists (spec 2026-09-26 section 5.1). Checked before the
-    write, so the answer names what is missing rather than a constraint."""
-    if node_id is not None and await session.get(Node, node_id) is None:
+    """404 unless node_id is None or names a node, and 422 when that node is
+    retired: a zone or a slot may point only at a node that exists and is in
+    service (spec 2026-09-26 section 5.1, spec 2026-10-01 section 2.1).
+    Checked before the write, so the answer names what is wrong rather than a
+    constraint.
+
+    The node row is read FOR SHARE and held until the caller commits (spec
+    2026-10-01 section 8). A retire takes it FOR UPDATE, so the two cannot pass
+    each other: whichever comes second sees the other's result. Callers check
+    the node before they lock a zone or a slot - node, then zone, then slot is
+    the one lock order.
+    """
+    if node_id is None:
+        return
+    node = (
+        await session.execute(
+            select(Node)
+            .where(Node.id == node_id)
+            .with_for_update(read=True)
+            .execution_options(populate_existing=True)
+        )
+    ).scalars().first()
+    if node is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Node {node_id} not found")
+    if node.retired_at is not None:
+        raise HTTPException(UNPROCESSABLE, f"Node {node_id} is retired")

@@ -12,7 +12,7 @@ from sp_schemas.api import GateActionRequest, GateActionResult
 from sp_schemas.enums import GateAction
 from sqlalchemy import select
 
-from ...models import GateStatusRow
+from ...models import GateStatusRow, Node
 from ...services.session_engine import send_gate_command
 from ..deps import CurrentUser, DbSession, RequireOperator, audit
 
@@ -21,8 +21,15 @@ router = APIRouter(prefix="/api/v1/gates", tags=["gates"])
 
 @router.get("", response_model=list[dict])
 async def list_gates(session: DbSession, user: CurrentUser) -> list[dict]:
+    # A retired gate leaves the gate strip (spec 2026-10-01 section 4). A row
+    # whose gate has no node at all stays: nothing retired it.
     rows = (
-        await session.execute(select(GateStatusRow).order_by(GateStatusRow.gate_id))
+        await session.execute(
+            select(GateStatusRow)
+            .outerjoin(Node, Node.id == GateStatusRow.gate_id)
+            .where(Node.retired_at.is_(None))
+            .order_by(GateStatusRow.gate_id)
+        )
     ).scalars().all()
     return [
         {

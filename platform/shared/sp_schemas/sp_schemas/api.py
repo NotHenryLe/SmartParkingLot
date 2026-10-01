@@ -474,6 +474,8 @@ class NodeOut(APIModel):
     temp_c: float | None = None
     rssi: int | None = None
     created_at: datetime
+    #: Set when an admin retired the node (spec 2026-10-01 section 2.1).
+    retired_at: datetime | None = None
 
 
 class NodeCreate(APIModel):
