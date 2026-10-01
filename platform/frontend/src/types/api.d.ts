@@ -807,9 +807,12 @@ export interface paths {
          * Create Slot
          * @description Adding slot 11 is this call plus a polygon - never a code change (NFR-10).
          *
-         *     The zone, the sonar node and the code are checked first, so each refusal
-         *     names what is wrong (spec 2026-09-26 section 5.1); a change saved at the
-         *     same moment is the error net's 409 (section 5.2).
+         *     The node, the zone, the code and the plan position are checked first, so
+         *     each refusal names what is wrong (spec 2026-09-26 section 5.1); a change
+         *     saved at the same moment is the error net's 409 (section 5.2). The node is
+         *     locked before the zone - the one lock order (spec 2026-10-01 section 8) -
+         *     and the zone is read FOR SHARE, so a class change either waits for this
+         *     slot or this slot takes the new class.
          */
         post: operations["create_slot_api_v1_slots_post"];
         delete?: never;
@@ -1116,7 +1119,16 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Patch Zone */
+        /**
+         * Patch Zone
+         * @description Rename, rewire or re-class a zone.
+         *
+         *     The node is checked first and the zone locked FOR UPDATE after it - node,
+         *     then zone, then slot is the one lock order (spec 2026-10-01 section 8). A
+         *     slot create reads the zone FOR SHARE, so a class change waits for it and
+         *     then counts it. A class change is refused while the zone has active slots,
+         *     and re-classes its inactive ones in the same transaction (section 6).
+         */
         patch: operations["patch_zone_api_v1_zones__zone_id__patch"];
         trace?: never;
     };
@@ -2256,6 +2268,11 @@ export interface components {
              * @default true
              */
             is_active: boolean;
+            /** Map Polygon */
+            map_polygon?: [
+                number,
+                number
+            ][] | null;
             /** Polygon */
             polygon?: [
                 number,
@@ -2347,6 +2364,11 @@ export interface components {
             code?: string | null;
             /** Is Active */
             is_active?: boolean | null;
+            /** Map Polygon */
+            map_polygon?: [
+                number,
+                number
+            ][] | null;
             /** Polygon */
             polygon?: [
                 number,
@@ -2606,6 +2628,7 @@ export interface components {
         VehicleType: "sedan" | "suv_crossover" | "hatchback" | "pickup" | "van_minibus" | "truck" | "scooter" | "underbone" | "manual_moto" | "big_bike" | "electric_moto" | "other";
         /** ZoneCreate */
         ZoneCreate: {
+            accepts: components["schemas"]["VehicleClass"];
             /** Camera Url */
             camera_url?: string | null;
             /** Name */
@@ -2615,6 +2638,7 @@ export interface components {
         };
         /** ZoneOut */
         ZoneOut: {
+            accepts: components["schemas"]["VehicleClass"];
             /** Calibration Frame Ref */
             calibration_frame_ref: string | null;
             /** Camera Url */
@@ -2638,6 +2662,8 @@ export interface components {
         };
         /** ZonePatch */
         ZonePatch: {
+            /** @description Refused with 409 while the zone has active slots; re-classes its inactive ones (spec 2026-10-01 section 6). */
+            accepts?: components["schemas"]["VehicleClass"] | null;
             /** Calibration Frame Ref */
             calibration_frame_ref?: string | null;
             /** Camera Url */

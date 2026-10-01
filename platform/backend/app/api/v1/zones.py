@@ -6,9 +6,10 @@ import logging
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from sp_schemas.api import ZoneCreate, ZoneOut, ZonePatch
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from ...models import Slot, Zone
+from ...services import availability
 from ...services.config_push import publish_zone_config
 from ..deps import CurrentUser, DbSession, RequireOperator, audit, require_node
 
@@ -52,6 +53,28 @@ async def create_zone(
     return ZoneOut.model_validate(zone)
 
 
+async def _refuse_a_class_change_with_active_slots(session, zone: Zone) -> None:
+    """409 while the zone has active slots: a slot's class is always its zone's
+    (spec 2026-10-01 section 6), and an active slot's class cannot change under
+    its counts."""
+    active = (
+        await session.execute(
+            select(func.count())
+            .select_from(Slot)
+            .where(Slot.zone_id == zone.id, Slot.is_active.is_(True))
+        )
+    ).scalar_one()
+    if active == 1:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"Zone {zone.name} has 1 active slot; deactivate it first"
+        )
+    if active:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Zone {zone.name} has {active} active slots; deactivate them first",
+        )
+
+
 @router.patch("/{zone_id}", response_model=ZoneOut)
 async def patch_zone(
     zone_id: int,
@@ -60,16 +83,39 @@ async def patch_zone(
     user: RequireOperator,
     request: Request,
 ) -> ZoneOut:
-    zone = await session.get(Zone, zone_id)
-    if zone is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Zone not found")
+    """Rename, rewire or re-class a zone.
+
+    The node is checked first and the zone locked FOR UPDATE after it - node,
+    then zone, then slot is the one lock order (spec 2026-10-01 section 8). A
+    slot create reads the zone FOR SHARE, so a class change waits for it and
+    then counts it. A class change is refused while the zone has active slots,
+    and re-classes its inactive ones in the same transaction (section 6).
+    """
     changes = body.model_dump(exclude_unset=True)
     await require_node(session, changes.get("node_id"))
+    zone = (
+        await session.execute(
+            select(Zone)
+            .where(Zone.id == zone_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalars().first()
+    if zone is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Zone not found")
+    reclassed = "accepts" in changes and changes["accepts"] != zone.accepts
+    if reclassed:
+        await _refuse_a_class_change_with_active_slots(session, zone)
+        await session.execute(
+            update(Slot).where(Slot.zone_id == zone_id).values(accepts=changes["accepts"])
+        )
     for key, value in changes.items():
         setattr(zone, key, value)
     await audit(session, user, "zone.patch", "zone", zone_id, changes, request)
     await session.commit()
     await publish_zone_config(session, zone_id)
+    if reclassed:
+        await availability.refresh(session)
     return ZoneOut.model_validate(zone)
 
 

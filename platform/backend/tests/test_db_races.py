@@ -22,10 +22,11 @@ from sqlalchemy.pool import NullPool
 
 from app.config import settings
 from app.db import WorkerSessionLocal
-from app.models import Card, Node, ParkingSession, Vehicle, Zone
+from app.models import Card, Node, ParkingSession, Slot, Vehicle, Zone
 from app.services import health, session_engine
 
 from .db_helpers import (
+    CAR,
     MOTO,
     add_lanes,
     add_node,
@@ -521,3 +522,58 @@ async def test_a_retire_waits_for_a_zone_patch_naming_its_node(fresh_db, events)
         "Point them at another node or deactivate them first.",
     )
     assert (await node_row("zone-m-9")).retired_at is None
+
+
+# --- 15: a slot created in a zone being re-classed ----------------------------
+
+
+async def test_a_slot_created_in_a_zone_being_reclassed_takes_the_new_class(fresh_db, events):
+    """create_slot reads its zone FOR SHARE, so it waits for the class change
+    and then takes the zone's new class, where it used to take the old one and
+    leave a motorbike bay in a car zone (spec 2026-10-01 section 8)."""
+    headers = await auth_headers()
+    zone_id = await add_zone("Z9", accepts=MOTO)
+    async with WorkerSessionLocal() as holder:
+        query = select(Zone).where(Zone.id == zone_id).with_for_update()
+        (await holder.execute(query)).scalars().one().accepts = CAR
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with api() as client:
+            post = client.post(
+                "/api/v1/slots", json={"zone_id": zone_id, "code": "Z9-01"}, headers=headers
+            )
+            create = asyncio.create_task(post)
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            response = await create
+
+    assert response.status_code == 201, response.text
+    assert response.json()["accepts"] == "car"
+
+
+# --- 16: a class change against a slot being created -------------------------
+
+
+async def test_a_class_change_waits_for_a_slot_being_created_in_the_zone(fresh_db, events):
+    """patch_zone locks the zone FOR UPDATE before it counts the active slots,
+    so it waits for a slot create holding the zone FOR SHARE, then counts that
+    slot: 409, where the zone used to change class under an active slot."""
+    headers = await auth_headers()
+    zone_id = await add_zone("Z9", accepts=MOTO)
+    async with WorkerSessionLocal() as holder:
+        await holder.execute(select(Zone).where(Zone.id == zone_id).with_for_update(read=True))
+        holder.add(Slot(zone_id=zone_id, code="Z9-01", accepts=MOTO))
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with api() as client:
+            patch = client.patch(
+                f"/api/v1/zones/{zone_id}", json={"accepts": "car"}, headers=headers
+            )
+            reclass = asyncio.create_task(patch)
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            response = await reclass
+
+    assert (response.status_code, response.json()["detail"]) == (
+        409, "Zone Z9 has 1 active slot; deactivate it first"
+    )

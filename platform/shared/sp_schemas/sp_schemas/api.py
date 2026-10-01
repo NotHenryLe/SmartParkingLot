@@ -6,9 +6,9 @@ from exactly these definitions. There is no second description of the API.
 """
 
 from datetime import datetime, time
-from typing import Generic, TypeVar
+from typing import Annotated, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .enums import (
     AlertKind,
@@ -251,6 +251,8 @@ class ZoneOut(APIModel):
     camera_url: str | None
     node_id: str | None
     calibration_frame_ref: str | None
+    #: Every slot in the zone has this class (spec 2026-10-01 section 6).
+    accepts: VehicleClass
     slot_count: int = 0
     created_at: datetime
 
@@ -259,6 +261,8 @@ class ZoneCreate(APIModel):
     name: str = Field(min_length=1, max_length=64)
     camera_url: str | None = None
     node_id: str | None = None
+    #: Required: a zone's class is never guessed (spec 2026-10-01 section 6).
+    accepts: VehicleClass
 
 
 class ZonePatch(APIModel):
@@ -266,6 +270,19 @@ class ZonePatch(APIModel):
     camera_url: str | None = None
     node_id: str | None = None
     calibration_frame_ref: str | None = None
+    accepts: VehicleClass | None = Field(
+        default=None,
+        description="Refused with 409 while the zone has active slots; re-classes its "
+        "inactive ones (spec 2026-10-01 section 6).",
+    )
+
+    @field_validator("accepts")
+    @classmethod
+    def _a_class_is_never_null(cls, value: VehicleClass | None) -> VehicleClass:
+        """Leave the field out to keep the class: zones.accepts is not null."""
+        if value is None:
+            raise ValueError("accepts cannot be null; leave it out to keep the zone's class")
+        return value
 
 
 class SlotOut(APIModel):
@@ -296,6 +313,15 @@ class SlotOut(APIModel):
     disagree: bool = False
 
 
+#: A lot-plan coordinate in metres: finite, never NaN or infinity.
+PlanCoordinate = Annotated[float, Field(allow_inf_nan=False)]
+#: A bay on the lot plan: exactly four [x, z] corners in metres, the shape every
+#: seeded bay has (spec 2026-10-01 section 7).
+PlanQuad = Annotated[
+    list[tuple[PlanCoordinate, PlanCoordinate]], Field(min_length=4, max_length=4)
+]
+
+
 class SlotCreate(APIModel):
     zone_id: int
     code: SlotCode
@@ -304,6 +330,9 @@ class SlotCreate(APIModel):
     sonar_index: int | None = Field(default=None, ge=0)
     primary_source: PrimarySource = PrimarySource.CAMERA
     is_active: bool = True
+    #: Where the bay is drawn on the lot plan. The route refuses a corner outside
+    #: the lot's features.
+    map_polygon: PlanQuad | None = None
 
 
 class SlotPatch(APIModel):
@@ -313,6 +342,8 @@ class SlotPatch(APIModel):
     sonar_index: int | None = Field(default=None, ge=0)
     primary_source: PrimarySource | None = None
     is_active: bool | None = None
+    #: An explicit null takes the slot off the lot plan.
+    map_polygon: PlanQuad | None = None
 
 
 # ---------------------------------------------------------------------------

@@ -12,9 +12,13 @@ async def test_a_zone_naming_no_node_is_a_404(fresh_db, events):
     headers = await auth_headers()
     async with api() as client:
         created = await client.post(
-            "/api/v1/zones", json={"name": "Z1", "node_id": "nope"}, headers=headers
+            "/api/v1/zones",
+            json={"name": "Z1", "node_id": "nope", "accepts": "car"},
+            headers=headers,
         )
-        zone = await client.post("/api/v1/zones", json={"name": "Z1"}, headers=headers)
+        zone = await client.post(
+            "/api/v1/zones", json={"name": "Z1", "accepts": "car"}, headers=headers
+        )
         patched = await client.patch(
             f"/api/v1/zones/{zone.json()['id']}", json={"node_id": "nope"}, headers=headers
         )
@@ -26,7 +30,9 @@ async def test_a_zone_naming_no_node_is_a_404(fresh_db, events):
 async def test_a_slot_is_checked_for_its_zone_its_node_and_its_code(fresh_db, events):
     headers = await auth_headers()
     async with api() as client:
-        zone = await client.post("/api/v1/zones", json={"name": "Z1"}, headers=headers)
+        zone = await client.post(
+            "/api/v1/zones", json={"name": "Z1", "accepts": "car"}, headers=headers
+        )
         zone_id = zone.json()["id"]
 
         async def create(**body):

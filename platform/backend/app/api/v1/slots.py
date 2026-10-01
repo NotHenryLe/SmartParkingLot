@@ -7,27 +7,23 @@ from sp_schemas.api import SlotCreate, SlotHistoryPoint, SlotOut, SlotPatch
 from sp_schemas.enums import SlotState, Source, VehicleClass
 from sqlalchemy import select
 
-from ...models import Slot, SlotEvent, SlotStateRow, Zone
-from ...services import availability
+from ...models import LotFeature, Slot, SlotEvent, SlotStateRow, Zone
+from ...services import availability, lot_plan
 from ...services.config_push import publish_zone_config
 from ..deps import CurrentUser, DbSession, RequireOperator, audit, require_node
+from ..errors import UNPROCESSABLE
 
 router = APIRouter(prefix="/api/v1/slots", tags=["slots"])
 
 
-def new_slot_fields(body: SlotCreate, zone: Zone | None) -> dict:
+def new_slot_fields(body: SlotCreate, zone: Zone) -> dict:
     """The columns a slot added from the dashboard is created with: the
-    request, plus its zone's vehicle class when the zone declares one.
-
-    SlotCreate has no `accepts` (a settable class waits for plan 2b), so
-    without this every such slot took the model default, car, and the board's
-    per-class counts put a new M1 bay among the cars (spec 2026-09-15 sections
-    3.4 and 3.5). A zone that declares no class leaves the model default.
-    """
-    fields = body.model_dump()
-    if zone is not None and zone.accepts:
-        fields["accepts"] = VehicleClass(zone.accepts)
-    return fields
+    request, plus its zone's vehicle class. A slot's class is always its
+    zone's (spec 2026-10-01 section 6), so SlotCreate has none of its own.
+    Before plan 2a every such slot took the model default, car, and the
+    board's per-class counts put a new M1 bay among the cars (spec 2026-09-15
+    sections 3.4 and 3.5)."""
+    return {**body.model_dump(), "accepts": VehicleClass(zone.accepts)}
 
 
 async def _refuse_a_taken_code(session: DbSession, code: str, slot_id: int | None = None) -> None:
@@ -37,6 +33,30 @@ async def _refuse_a_taken_code(session: DbSession, code: str, slot_id: int | Non
         query = query.where(Slot.id != slot_id)
     if (await session.execute(query)).first() is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Slot code '{code}' already exists")
+
+
+async def _refuse_a_point_off_the_lot(session: DbSession, map_polygon) -> None:
+    """422 naming the first corner outside the lot: outside the bounding box of
+    the lot's features (spec 2026-10-01 section 7). The plan's own bounds grow
+    to fit its slots, so a typo would otherwise shrink the whole drawing rather
+    than be refused. With no features yet, only the model's shape check
+    applies."""
+    if not map_polygon:
+        return
+    features = (await session.execute(select(LotFeature))).scalars().all()
+    box = lot_plan.feature_box(features)
+    if box is None:
+        return
+    index = lot_plan.first_point_outside(map_polygon, box)
+    if index is None:
+        return
+    x, z = map_polygon[index]
+    min_x, min_z, max_x, max_z = box
+    raise HTTPException(
+        UNPROCESSABLE,
+        f"Point {index + 1} ({x:.1f}, {z:.1f}) is outside the lot "
+        f"(x {min_x:.1f} to {max_x:.1f}, z {min_z:.1f} to {max_z:.1f})",
+    )
 
 
 def _to_out(slot: Slot, state: SlotStateRow | None) -> SlotOut:
@@ -87,15 +107,26 @@ async def create_slot(
 ) -> SlotOut:
     """Adding slot 11 is this call plus a polygon - never a code change (NFR-10).
 
-    The zone, the sonar node and the code are checked first, so each refusal
-    names what is wrong (spec 2026-09-26 section 5.1); a change saved at the
-    same moment is the error net's 409 (section 5.2).
+    The node, the zone, the code and the plan position are checked first, so
+    each refusal names what is wrong (spec 2026-09-26 section 5.1); a change
+    saved at the same moment is the error net's 409 (section 5.2). The node is
+    locked before the zone - the one lock order (spec 2026-10-01 section 8) -
+    and the zone is read FOR SHARE, so a class change either waits for this
+    slot or this slot takes the new class.
     """
-    zone = await session.get(Zone, body.zone_id)
+    await require_node(session, body.sonar_node_id)
+    zone = (
+        await session.execute(
+            select(Zone)
+            .where(Zone.id == body.zone_id)
+            .with_for_update(read=True)
+            .execution_options(populate_existing=True)
+        )
+    ).scalars().first()
     if zone is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Zone {body.zone_id} not found")
-    await require_node(session, body.sonar_node_id)
     await _refuse_a_taken_code(session, body.code)
+    await _refuse_a_point_off_the_lot(session, body.map_polygon)
     slot = Slot(**new_slot_fields(body, zone))
     session.add(slot)
     await session.flush()
@@ -131,6 +162,8 @@ async def patch_slot(
     reactivating = changes.get("is_active") is True and not slot.is_active
     if "sonar_node_id" in changes or reactivating:
         await require_node(session, node_id)
+    if "map_polygon" in changes:
+        await _refuse_a_point_off_the_lot(session, changes["map_polygon"])
     for key, value in changes.items():
         setattr(slot, key, value)
     await audit(session, user, "slot.patch", "slot", slot_id, changes, request)

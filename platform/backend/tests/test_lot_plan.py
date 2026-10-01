@@ -12,7 +12,14 @@ import pytest
 from sp_schemas import LotFeatureKind
 from sp_schemas.api import LotPlanSlot, SlotOut
 
-from app.services.lot_plan import build_lot_map, build_lot_plan, gate_marker, plan_bounds
+from app.services.lot_plan import (
+    build_lot_map,
+    build_lot_plan,
+    feature_box,
+    first_point_outside,
+    gate_marker,
+    plan_bounds,
+)
 
 ZONE = Row(id=1, name="Finger M1", map_label="M1", accepts="motorbike", node_id="zone-m-1")
 SLOT = Row(code="M1-01", zone_id=1, accepts="motorbike",
@@ -135,3 +142,16 @@ def test_a_lane_passes_through_as_an_open_path_in_driving_order():
     features = build_lot_plan([ZONE], [SLOT], [GATE], [ROAD, LANE]).features
     assert [f.kind for f in features] == [LotFeatureKind.ROAD, LotFeatureKind.LANE]
     assert [list(point) for point in features[1].polygon] == LANE.polygon
+
+
+def test_the_feature_box_covers_every_feature_and_is_none_without_any():
+    """Spec 2026-10-01 section 7: the box a plan position must lie in."""
+    assert feature_box([ROAD, LANE]) == (-6.0, 0.0, 45.0, 26.0)
+    assert feature_box([]) is None
+
+
+def test_the_first_corner_outside_the_box_is_found():
+    box = (0.0, 0.0, 40.0, 20.0)
+    on_the_edges = [(0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (0.0, 20.0)]
+    assert first_point_outside(on_the_edges, box) is None
+    assert first_point_outside([(1.0, 1.0), (2.0, 1.0), (512.0, 10.0), (1.0, 2.0)], box) == 2

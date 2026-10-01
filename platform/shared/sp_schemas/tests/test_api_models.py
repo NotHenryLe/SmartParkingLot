@@ -143,3 +143,37 @@ def test_a_partial_flat_patch_is_valid_on_its_own():
 def test_a_patch_keeps_the_per_field_limits(field, value):
     with pytest.raises(ValidationError, match=field):
         api.FeePolicyPatch(**{field: value})
+
+
+# --- plan 2c-4: the zone's class and a slot's plan position (spec 2026-10-01) ---
+
+
+def test_a_zone_needs_a_class():
+    with pytest.raises(ValidationError):
+        api.ZoneCreate(name="Z1")
+    assert api.ZoneCreate(name="Z1", accepts="car").accepts is VehicleClass.CAR
+
+
+def test_a_zone_class_cannot_be_patched_to_null():
+    with pytest.raises(ValidationError):
+        api.ZonePatch.model_validate({"accepts": None})
+    assert api.ZonePatch.model_validate({}).accepts is None
+
+
+QUAD = [[0.0, 0.0], [2.2, 0.0], [2.2, 1.0], [0.0, 1.0]]
+
+
+@pytest.mark.parametrize("model", [api.SlotCreate, api.SlotPatch])
+def test_a_plan_position_is_four_finite_points(model):
+    base = {"zone_id": 1, "code": "M1-11"} if model is api.SlotCreate else {}
+    placed = model.model_validate({**base, "map_polygon": QUAD})
+    assert placed.map_polygon == [tuple(point) for point in QUAD]
+    assert model.model_validate({**base, "map_polygon": None}).map_polygon is None
+    for bad in (
+        QUAD[:3],
+        [*QUAD, [1.0, 1.0]],
+        [[float("nan"), 0.0], *QUAD[1:]],
+        [[float("inf"), 0.0], *QUAD[1:]],
+    ):
+        with pytest.raises(ValidationError):
+            model.model_validate({**base, "map_polygon": bad})

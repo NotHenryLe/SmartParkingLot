@@ -42,6 +42,27 @@ def plan_bounds(points: Iterable[Sequence[float]]) -> tuple[float, float, float,
     return (min(xs), min(zs), max(xs), max(zs))
 
 
+def feature_box(features) -> tuple[float, float, float, float] | None:
+    """(min_x, min_z, max_x, max_z) of every lot feature's points, or None when
+    the lot has no features yet: the box a plan position must lie in (spec
+    2026-10-01 section 7). The plan's own bounds grow to fit its slots, so they
+    cannot be the check."""
+    points = [point for feature in features for point in feature.polygon]
+    return plan_bounds(points) if points else None
+
+
+def first_point_outside(
+    points: Sequence[Sequence[float]], box: tuple[float, float, float, float]
+) -> int | None:
+    """The index of the first point outside the box, or None. A point on an
+    edge is inside."""
+    min_x, min_z, max_x, max_z = box
+    for index, (x, z) in enumerate(points):
+        if not (min_x <= x <= max_x and min_z <= z <= max_z):
+            return index
+    return None
+
+
 def gate_marker(node) -> dict | None:
     """A gate node's position and label, from the nodes.config the seed writes.
 
