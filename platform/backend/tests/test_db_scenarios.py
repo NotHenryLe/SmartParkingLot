@@ -23,8 +23,8 @@ from .db_harness import (
 )
 
 SCENARIOS = sorted((Path(__file__).parent / "db_scenarios").glob("*.py"))
-#: It walks the revisions itself, so it gets an empty database.
-UNMIGRATED = {"migration_0004"}
+#: They walk the revisions themselves, so they get an empty database.
+UNMIGRATED = {"migration_0004", "migration_0005"}
 TAIL = 40
 
 

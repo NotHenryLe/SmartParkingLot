@@ -71,6 +71,9 @@ SCHEMA_0001_SQL = MIGRATIONS_DIR / "0001_initial_schema.sql"
 #: Migrations after the freeze create tables with plain op.create_table().
 LATER_CREATE_TABLE_MIGRATIONS = [MIGRATIONS_DIR / "0003_lot_features.py"]
 
+#: Migrations after 0002 that add columns with a plain op.add_column() (plan 2c-4).
+LATER_ADD_COLUMN_MIGRATIONS = [MIGRATIONS_DIR / "0005_node_lifecycle_and_session_card.py"]
+
 
 def _columns_created_by_create_table(path: Path) -> dict[str, set[str]]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -91,6 +94,32 @@ def _columns_created_by_create_table(path: Path) -> dict[str, set[str]]:
             }
             created[node.args[0].value] = columns
     return created
+
+
+def _columns_added_by_add_column(path: Path) -> dict[str, set[str]]:
+    """{table: columns} for every op.add_column("<table>", sa.Column("<name>", ...))
+    in a migration's upgrade(), parsed like create_table above."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    upgrade = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "upgrade")
+    added: dict[str, set[str]] = {}
+    for node in ast.walk(upgrade):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "add_column"
+        ):
+            column = node.args[1]
+            added.setdefault(node.args[0].value, set()).add(column.args[0].value)
+    return added
+
+
+def _columns_added_after_0002() -> dict[str, set[str]]:
+    """Every column the migrations after 0002 add with op.add_column, by table."""
+    added: dict[str, set[str]] = {}
+    for path in LATER_ADD_COLUMN_MIGRATIONS:
+        for table, columns in _columns_added_by_add_column(path).items():
+            added.setdefault(table, set()).update(columns)
+    return added
 
 
 #: The sixteen tables migration 0001 creates: the dev database's own table list
@@ -369,7 +398,13 @@ def test_every_model_column_is_in_migration_0001_or_0002(table, added_by_0002):
     for instead of silently passing (proven by the mutation test in task 4's
     fix report)."""
     model_columns = set(SQLModel.metadata.tables[table].columns.keys())
-    expected = PRE_EXISTING_COLUMNS_BY_TABLE[table] | added_by_0002.get(table, set())
+    # Plan 2c-4: a later migration's add_column calls count too - 0005 adds
+    # the session's card columns.
+    expected = (
+        PRE_EXISTING_COLUMNS_BY_TABLE[table]
+        | added_by_0002.get(table, set())
+        | _columns_added_after_0002().get(table, set())
+    )
 
     unaccounted = model_columns - expected
     assert not unaccounted, (
@@ -597,6 +632,7 @@ def _all_created_columns() -> dict[str, set[str]]:
     created: dict[str, set[str]] = {}
     sources = [_columns_created_by_0001(), _added_columns_by_table()]
     sources += [_columns_created_by_create_table(path) for path in LATER_CREATE_TABLE_MIGRATIONS]
+    sources += [_columns_added_by_add_column(path) for path in LATER_ADD_COLUMN_MIGRATIONS]
     for source in sources:
         for table, columns in source.items():
             created.setdefault(table, set()).update(columns)
@@ -613,3 +649,11 @@ def test_every_model_column_is_created_by_a_migration():
             f"{sorted(model_columns - created[table_name])}; created but not on the model: "
             f"{sorted(created[table_name] - model_columns)}"
         )
+
+
+def test_migration_0005_adds_exactly_the_2c4_columns():
+    """Spec 2026-10-01 section 9.1: one node column, three session columns."""
+    assert _columns_added_after_0002() == {
+        "nodes": {"retired_at"},
+        "sessions": {"card_kind", "tag_plate", "tag_mismatch"},
+    }

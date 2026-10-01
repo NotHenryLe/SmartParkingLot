@@ -62,6 +62,10 @@ class Node(SQLModel, table=True):
     online: bool = Field(
         default=False, sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false())
     )
+    #: Set when an admin retires the node (spec 2026-10-01 section 2). A
+    #: retired node keeps its row and its history, and leaves the device list,
+    #: the offline counts and the offline sweep.
+    retired_at: datetime | None = Field(default=None, sa_column=sa.Column(TZDateTime))
     config: dict | None = Field(default=None, sa_column=sa.Column(JSONB))
     created_at: datetime = Field(
         default_factory=utcnow, sa_column=sa.Column(TZDateTime, nullable=False)
@@ -304,7 +308,9 @@ class ParkingSession(SQLModel, table=True):
     entry_gate: str | None = Field(default=None, sa_column=sa.Column(sa.String(64)))
     exit_gate: str | None = Field(default=None, sa_column=sa.Column(sa.String(64)))
     entry_ts: datetime | None = Field(default=None, sa_column=sa.Column(TZDateTime, index=True))
-    exit_ts: datetime | None = Field(default=None, sa_column=sa.Column(TZDateTime))
+    #: Indexed: the revenue and time-bucket stats range on it (spec 2026-10-01
+    #: section 9.1).
+    exit_ts: datetime | None = Field(default=None, sa_column=sa.Column(TZDateTime, index=True))
     duration_s: int | None = Field(default=None, sa_column=sa.Column(sa.Integer))
     fee: int | None = Field(default=None, sa_column=sa.Column(sa.Integer))
 
@@ -324,6 +330,19 @@ class ParkingSession(SQLModel, table=True):
     mismatch_flag: bool = Field(
         default=False,
         sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false(), index=True),
+    )
+    #: What the session remembers about its card, written when the card is
+    #: read at entry (spec 2026-10-01 section 5.1): the card's kind, a
+    #: registered tag's plate (normalised, like plate_in), and whether that
+    #: plate failed plates_match against plate_in. mismatch_flag stays the
+    #: review flag; tag_mismatch is the fact.
+    card_kind: CardKind | None = Field(
+        default=None, sa_column=sa.Column(enum_column(CardKind))
+    )
+    tag_plate: str | None = Field(default=None, sa_column=sa.Column(sa.String(16)))
+    tag_mismatch: bool = Field(
+        default=False,
+        sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false()),
     )
     #: Doc 06 section 7.2 shows sim as a session flag; FR-10 excludes simulated
     #: rows from every evaluation query.
