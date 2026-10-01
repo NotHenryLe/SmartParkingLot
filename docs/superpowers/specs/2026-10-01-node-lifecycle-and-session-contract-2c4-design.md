@@ -3,8 +3,9 @@
 **Date:** 2026-10-01
 **Series:** plan 2c. 2c-3 (session and card rules, and concurrency) merged on 2026-10-01 as
 `7517bdb` and is live. After 2c-4 comes 2c-5 (the docs 01–07 amendments).
-**Status:** design approved in brainstorming on 2026-10-01. The implementation plan will be
-`docs/superpowers/plans/2026-10-01-node-lifecycle-and-session-contract-2c4.md`.
+**Status:** design approved in brainstorming on 2026-10-01. The implementation plan is
+`docs/superpowers/plans/2026-10-01-node-lifecycle-and-session-contract-2c4.md`; §15 records the
+clarifications made while writing it.
 
 ---
 
@@ -460,3 +461,38 @@ parser and the review badge helper.
   live nodes offline before their next heartbeat arrives.
 - **A slot class that differs from its zone's.**
 - **The LED board's per-class `BoardDisplay` payload** (backlog group I).
+
+---
+
+## 15. Clarifications made while planning (2026-10-01)
+
+The plan is `docs/superpowers/plans/2026-10-01-node-lifecycle-and-session-contract-2c4.md`.
+
+- **Six race tests, one per lock (§8, §10).** Cases 11 to 16 replace §10's three:
+  - 11: a heartbeat against a retire.
+  - 12: the offline sweep against a heartbeat.
+  - 13: a zone patch naming a node being retired.
+  - 14: a retire against a zone patch naming its node.
+  - 15: a slot created in a zone being re-classed.
+  - 16: a class change against a slot being created.
+
+  The mutation check (§11) removes each lock in turn, so each lock needs its own race test.
+- **The Zones page has no zone forms today (§6).** The plan adds a Zone card: the active zone's
+  class select, and a New zone form with a name and a class.
+- **The plan-position block edits the selected slot (§7).** A new slot is still created with its
+  camera polygon first, then placed.
+- **The node list order is the API's (§2.1, §4).** The Devices page always fetches
+  `include_retired=true` and hides retired rows behind its toggle, so the toggle can show the count.
+- **Wording.**
+  - The in-use 409 always ends `Point them at another node or deactivate them first.`, for one
+    zone too.
+  - The zone class 409 reads `Zone <name> has 1 active slot; deactivate it first`, or
+    `Zone <name> has <n> active slots; deactivate them first`.
+  - The plan-position 422 prints every number with one decimal.
+- **`ZonePatch` refuses `"accepts": null`** with a 422, since `zones.accepts` is not null.
+- **`require_node` keeps its name** and gains the `FOR SHARE` lock and the retired check.
+  `create_slot` and `patch_zone` check the node before they lock the zone.
+- **`MessageHandler` is a Protocol** with a keyword-only `retained`. `MqttService._dispatch` hands
+  over one message, so the flag is unit-tested without a broker.
+- **A replayed offline message for an unknown, retired or already offline node is `IGNORED`.**
+- **0005's backfill is tested by a db scenario,** `migration_0005`, as 0004's is.
