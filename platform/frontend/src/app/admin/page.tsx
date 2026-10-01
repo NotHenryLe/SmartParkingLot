@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { api, can, qs, tokens } from "@/lib/api";
 import { coalesce } from "@/lib/coalesce";
+import { nodeStatus, type NodeStatus } from "@/lib/node-status";
 import { useAdminEvents, useAvailability } from "@/lib/live";
 import { ageSeconds, fmtAge, fmtDateTime, fmtDong, fmtTime, labelise } from "@/lib/format";
 import {
@@ -58,6 +59,27 @@ function shownState(slot: Slot, view: SourceView): SlotState {
 const LIVE_EVENT_TYPES = new Set(["slot_state", "node_health", "gate_status"]);
 const LIVE_QUERY_KEYS = ["slots", "lot-map", "nodes", "gates"] as const;
 const LIVE_REFETCH_MS = 1000;
+
+/** A node dot's colours. GET /api/v1/nodes leaves retired nodes out, and a
+ * node never seen is grey, not red (spec 2026-10-01 section 4). */
+const NODE_CHIP: Record<NodeStatus, { chip: string; dot: string }> = {
+  online: {
+    chip: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300",
+    dot: "bg-emerald-500",
+  },
+  offline: {
+    chip: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300",
+    dot: "bg-rose-500",
+  },
+  not_seen: {
+    chip: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+    dot: "bg-slate-400",
+  },
+  retired: {
+    chip: "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
+    dot: "bg-slate-300",
+  },
+};
 
 export default function OverviewPage() {
   const queryClient = useQueryClient();
@@ -376,24 +398,26 @@ export default function OverviewPage() {
 
           <Card title="Nodes">
             <div className="flex flex-wrap gap-1.5">
-              {(nodes.data ?? []).map((node) => (
-                <span
-                  key={node.id}
-                  title={`${node.kind} · last seen ${fmtDateTime(node.last_seen)}`}
-                  className={[
-                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs",
-                    node.online
-                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
-                      : "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300",
-                  ].join(" ")}
-                >
+              {(nodes.data ?? []).map((node) => {
+                const status = nodeStatus(node);
+                return (
                   <span
-                    className={`h-1.5 w-1.5 rounded-full ${node.online ? "bg-emerald-500" : "bg-rose-500"}`}
-                  />
-                  {node.id}
-                  <span className="opacity-60">{fmtAge(node.age_s ?? Infinity)}</span>
-                </span>
-              ))}
+                    key={node.id}
+                    title={
+                      status === "not_seen"
+                        ? `${node.kind} · not seen yet`
+                        : `${node.kind} · last seen ${fmtDateTime(node.last_seen)}`
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${NODE_CHIP[status].chip}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${NODE_CHIP[status].dot}`} />
+                    {node.id}
+                    {status !== "not_seen" && (
+                      <span className="opacity-60">{fmtAge(node.age_s ?? Infinity)}</span>
+                    )}
+                  </span>
+                );
+              })}
               {(nodes.data ?? []).length === 0 && (
                 <p className="text-sm text-slate-500">No nodes registered yet.</p>
               )}

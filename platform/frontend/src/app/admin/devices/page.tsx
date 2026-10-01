@@ -1,13 +1,25 @@
 "use client";
 
-/** Device inventory - doc 06 section 7.6, FR-8.6. Offline nodes sort to the top. */
+/**
+ * Device inventory - doc 06 section 7.6, FR-8.6. Nodes needing attention sort
+ * first: offline, then not seen yet, then online - the API's order. Retired
+ * nodes hide behind a toggle, and admins retire and restore nodes here (spec
+ * 2026-10-01 sections 2.1 and 4).
+ */
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Line, LineChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 
 import { api, can, tokens } from "@/lib/api";
 import { fmtAge, fmtDateTime } from "@/lib/format";
+import {
+  STATUS_LABEL,
+  STATUS_TONE,
+  countStatuses,
+  nodeStatus,
+  nodeSummary,
+} from "@/lib/node-status";
 import { Badge, Button, Card, ErrorNote, Sheet, Spinner, Table } from "@/components/ui";
 import type { Node } from "@/lib/types";
 
@@ -22,12 +34,15 @@ interface HealthPoint {
 
 export default function DevicesPage() {
   const user = tokens.user();
+  const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Node | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [showRetired, setShowRetired] = useState(false);
 
+  // Retired nodes are always fetched, so the toggle can say how many there are.
   const nodes = useQuery({
-    queryKey: ["nodes"],
-    queryFn: () => api.get<Node[]>("/api/v1/nodes"),
+    queryKey: ["nodes", "with-retired"],
+    queryFn: () => api.get<Node[]>("/api/v1/nodes?include_retired=true"),
     refetchInterval: 15_000,
   });
 
@@ -46,23 +61,57 @@ export default function DevicesPage() {
     }
   };
 
+  const changeRetirement = async (node: Node, action: "retire" | "restore") => {
+    if (
+      action === "retire" &&
+      !window.confirm(
+        `Retire ${node.id}? It leaves this list and the offline counts. Its health history is kept.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      await api.post<Node>(`/api/v1/nodes/${node.id}/${action}`);
+      setNote(
+        action === "retire"
+          ? `${node.id} retired.`
+          : `${node.id} restored. It shows online again at its next heartbeat.`,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["nodes"] });
+    } catch (exc) {
+      setNote(exc instanceof Error ? exc.message : `Could not ${action} ${node.id}`);
+    }
+  };
+
   if (nodes.isLoading) return <Spinner />;
   if (nodes.error) return <ErrorNote error={nodes.error} />;
 
-  const offline = (nodes.data ?? []).filter((n) => !n.online);
+  const all = nodes.data ?? [];
+  const active = all.filter((node) => !node.retired_at);
+  const retiredCount = all.length - active.length;
+  const counts = countStatuses(active);
+  const shown = showRetired ? all : active;
+  const summaryTone =
+    counts.offline > 0
+      ? "text-rose-600 dark:text-rose-400"
+      : counts.not_seen > 0
+        ? "text-slate-600 dark:text-slate-300"
+        : "text-emerald-600 dark:text-emerald-400";
 
   return (
     <div className="space-y-4">
-      <header>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Devices</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          {nodes.data?.length ?? 0} node(s) ·{" "}
-          {offline.length > 0 ? (
-            <span className="text-rose-600 dark:text-rose-400">{offline.length} offline</span>
-          ) : (
-            <span className="text-emerald-600 dark:text-emerald-400">all online</span>
-          )}
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Devices</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {active.length} node(s) · <span className={summaryTone}>{nodeSummary(counts)}</span>
+          </p>
+        </div>
+        {retiredCount > 0 && (
+          <Button size="sm" onClick={() => setShowRetired((value) => !value)}>
+            {showRetired ? "Hide retired" : `Show retired (${retiredCount})`}
+          </Button>
+        )}
       </header>
 
       {note && (
@@ -75,51 +124,77 @@ export default function DevicesPage() {
         <Table
           head={["Node", "Kind", "State", "Last seen", "Firmware", "IP", "CPU", "Mem", "Temp", "RSSI", ""]}
         >
-          {(nodes.data ?? []).map((node) => (
-            <tr
-              key={node.id}
-              className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
-              onClick={() => setSelected(node)}
-            >
-              <td className="px-3 py-2 font-mono font-medium">{node.id}</td>
-              <td className="px-3 py-2">{node.kind}</td>
-              <td className="px-3 py-2">
-                <Badge tone={node.online ? "green" : "red"}>
-                  {node.online ? "online" : "offline"}
-                </Badge>
-              </td>
-              <td className="px-3 py-2 whitespace-nowrap">
-                {fmtDateTime(node.last_seen)}
-                <span className="ml-1 text-xs text-slate-500">
-                  ({fmtAge(node.age_s ?? Infinity)} ago)
-                </span>
-              </td>
-              <td className="px-3 py-2">{node.fw_version ?? "—"}</td>
-              <td className="px-3 py-2">{node.ip ?? "—"}</td>
-              <td className="px-3 py-2 tabular-nums">
-                {node.cpu_pct !== null ? `${node.cpu_pct.toFixed(0)} %` : "—"}
-              </td>
-              <td className="px-3 py-2 tabular-nums">
-                {node.mem_pct !== null ? `${node.mem_pct.toFixed(0)} %` : "—"}
-              </td>
-              <td className="px-3 py-2 tabular-nums">
-                {node.temp_c !== null ? `${node.temp_c.toFixed(0)} °C` : "—"}
-              </td>
-              <td className="px-3 py-2 tabular-nums">{node.rssi ?? "—"}</td>
-              <td className="px-3 py-2">
-                {can(user?.role, "operator") && (
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      void restart(node.id);
-                    }}
-                  >
-                    Restart
-                  </Button>
-                )}
-              </td>
-            </tr>
-          ))}
+          {shown.map((node) => {
+            const status = nodeStatus(node);
+            const retired = status === "retired";
+            return (
+              <tr
+                key={node.id}
+                className={[
+                  "cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60",
+                  retired ? "opacity-60" : "",
+                ].join(" ")}
+                onClick={() => setSelected(node)}
+              >
+                <td className="px-3 py-2 font-mono font-medium">{node.id}</td>
+                <td className="px-3 py-2">{node.kind}</td>
+                <td className="px-3 py-2">
+                  <Badge tone={STATUS_TONE[status]}>
+                    {retired ? `Retired ${fmtDateTime(node.retired_at)}` : STATUS_LABEL[status]}
+                  </Badge>
+                </td>
+                <td className="px-3 py-2 whitespace-nowrap">
+                  {node.last_seen ? (
+                    <>
+                      {fmtDateTime(node.last_seen)}
+                      <span className="ml-1 text-xs text-slate-500">
+                        ({fmtAge(node.age_s ?? Infinity)} ago)
+                      </span>
+                    </>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+                <td className="px-3 py-2">{node.fw_version ?? "—"}</td>
+                <td className="px-3 py-2">{node.ip ?? "—"}</td>
+                <td className="px-3 py-2 tabular-nums">
+                  {node.cpu_pct !== null ? `${node.cpu_pct.toFixed(0)} %` : "—"}
+                </td>
+                <td className="px-3 py-2 tabular-nums">
+                  {node.mem_pct !== null ? `${node.mem_pct.toFixed(0)} %` : "—"}
+                </td>
+                <td className="px-3 py-2 tabular-nums">
+                  {node.temp_c !== null ? `${node.temp_c.toFixed(0)} °C` : "—"}
+                </td>
+                <td className="px-3 py-2 tabular-nums">{node.rssi ?? "—"}</td>
+                {/* The actions must not also open the health sheet. */}
+                <td className="px-3 py-2" onClick={(event) => event.stopPropagation()}>
+                  <div className="flex gap-1.5">
+                    {!retired && can(user?.role, "operator") && (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          void restart(node.id);
+                        }}
+                      >
+                        Restart
+                      </Button>
+                    )}
+                    {can(user?.role, "admin") && (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          void changeRetirement(node, retired ? "restore" : "retire");
+                        }}
+                      >
+                        {retired ? "Restore" : "Retire"}
+                      </Button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </Table>
       </Card>
 

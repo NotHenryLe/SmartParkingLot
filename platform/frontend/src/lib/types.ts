@@ -190,6 +190,8 @@ export interface Node {
   temp_c: number | null;
   rssi: number | null;
   created_at: string;
+  /** Set when an admin retired the node (spec 2026-10-01 section 2.1). */
+  retired_at: string | null;
 }
 
 export interface GateStatus {
