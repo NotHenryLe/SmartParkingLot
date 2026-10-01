@@ -128,9 +128,12 @@ export interface ParkingSession {
   plate_crop_out_ref: string | null;
   created_at: string;
   vehicle_class: VehicleClass | null;
+  /** Stored when the card was read at entry (spec 2026-10-01 section 5). */
   card_kind: CardKind | null;
-  /** A registered tag's plate: what an exit plate is checked against. */
-  registered_plate: string | null;
+  /** The registered tag's plate as it was at entry. */
+  tag_plate: string | null;
+  /** The engine's verdict at entry: the tag's plate failed plates_match against plate_in. */
+  tag_mismatch: boolean;
 }
 
 export interface Vehicle {

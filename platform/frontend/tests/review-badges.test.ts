@@ -1,0 +1,43 @@
+/**
+ * Which mismatch badges the Review page shows - spec 2026-10-01 section 5.3.
+ *
+ * Run from platform/frontend:
+ *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.ts"
+ */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { reviewBadges } from "../src/lib/review-badges.ts";
+
+const quiet = { mismatch_flag: false, status: "open", plate_out: null, tag_mismatch: false } as const;
+const none = { barrierHeld: false, tagOnAnotherVehicle: false, plainMismatch: false };
+
+test("the tag badge is the engine's stored verdict", () => {
+  assert.deepEqual(reviewBadges({ ...quiet, mismatch_flag: true, tag_mismatch: true }), {
+    ...none,
+    tagOnAnotherVehicle: true,
+  });
+});
+
+test("a misread the engine accepted shows no badge", () => {
+  // The page used to compare plate_in with the tag's plate as strings, and
+  // flagged a single confusable character the engine had accepted.
+  assert.deepEqual(reviewBadges(quiet), none);
+});
+
+test("an exit plate that mismatched holds the barrier, and is no plain mismatch too", () => {
+  assert.deepEqual(reviewBadges({ ...quiet, mismatch_flag: true, plate_out: "59F1-999.99" }), {
+    ...none,
+    barrierHeld: true,
+  });
+});
+
+test("a mismatch left after a manual release is a plain mismatch", () => {
+  const released = { ...quiet, mismatch_flag: true, status: "closed", plate_out: "59F1-999.99" } as const;
+  assert.deepEqual(reviewBadges(released), { ...none, plainMismatch: true });
+});
+
+test("no session, no badge", () => {
+  assert.deepEqual(reviewBadges(undefined), none);
+});

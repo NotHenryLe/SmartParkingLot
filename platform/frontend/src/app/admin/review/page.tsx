@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
 import { fmtDateTime, labelise } from "@/lib/format";
+import { reviewBadges } from "@/lib/review-badges";
 import { Badge, Button, Card, ErrorNote, Spinner, inputClass } from "@/components/ui";
 import type { Page, ParkingSession } from "@/lib/types";
 
@@ -31,18 +32,9 @@ export default function ReviewPage() {
   const items = queue.data?.items ?? [];
   const current = items[index];
 
-  // mismatch_flag is set in two places (session_engine.py): a registered tag
-  // entering on another vehicle's plate (the barrier still opens, session
-  // stays open with no plate_out), and an exit plate that mismatches (the
-  // barrier is held, session stays open with plate_out set, until a manual
-  // release closes it and the flag stays).
-  const barrierHeld = Boolean(current?.mismatch_flag) && current?.status === "open" && Boolean(current?.plate_out);
-  const tagOnAnotherVehicle =
-    current?.card_kind === "registered" &&
-    Boolean(current?.registered_plate) &&
-    Boolean(current?.plate_in) &&
-    current?.plate_in !== current?.registered_plate;
-  const plainMismatch = Boolean(current?.mismatch_flag) && !barrierHeld && !tagOnAnotherVehicle;
+  // Which mismatch badges to show (spec 2026-10-01 section 5.3). The tag badge
+  // is the engine's stored verdict, not a compare of two display plates.
+  const { barrierHeld, tagOnAnotherVehicle, plainMismatch } = reviewBadges(current);
 
   useEffect(() => {
     setValue(current?.plate_in ?? "");
@@ -147,10 +139,10 @@ export default function ReviewPage() {
                     </span>{" "}
                     (confidence {current.plate_in_conf?.toFixed(3) ?? "—"}). Exit read:{" "}
                     <span className="font-mono">{current.plate_out ?? "—"}</span>
-                    {current.registered_plate && (
+                    {current.tag_plate && (
                       <>
-                        . Tag registered to:{" "}
-                        <span className="font-mono">{current.registered_plate}</span>
+                        . Tag registered at entry to:{" "}
+                        <span className="font-mono">{current.tag_plate}</span>
                       </>
                     )}
                   </p>

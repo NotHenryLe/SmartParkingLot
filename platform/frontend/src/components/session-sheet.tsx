@@ -38,9 +38,9 @@ export function SessionSheet({
             />
           </div>
 
-          {session.registered_plate && (
+          {session.tag_plate && (
             <p className="text-center text-xs text-slate-500">
-              Tag registered to <span className="font-mono">{session.registered_plate}</span>
+              Tag registered to <span className="font-mono">{session.tag_plate}</span> at entry
             </p>
           )}
 
