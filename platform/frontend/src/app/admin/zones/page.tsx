@@ -11,11 +11,20 @@
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api, can, tokens } from "@/lib/api";
+import {
+  type PositionRow,
+  parsePosition,
+  previewViewBox,
+  rowsFrom,
+  svgPoints,
+} from "@/lib/plan-position";
 import { Badge, Button, Card, ErrorNote, Field, Spinner, StateDot, inputClass } from "@/components/ui";
-import type { Node, Slot, Zone } from "@/lib/types";
+import type { LotMap, Node, Slot, VehicleClass, Zone } from "@/lib/types";
+
+const CLASS_LABEL: Record<VehicleClass, string> = { motorbike: "Motorbike", car: "Car" };
 
 type Point = [number, number];
 
@@ -36,12 +45,32 @@ export default function ZonesPage() {
     enabled: Boolean(activeZone),
   });
 
+  // The plan-position preview draws the zone's other bays (spec 2026-10-01
+  // section 7).
+  const lotMap = useQuery({
+    queryKey: ["lot-map"],
+    queryFn: () => api.get<LotMap>("/api/v1/lot-map"),
+  });
+
   const [draft, setDraft] = useState<Point[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [newCode, setNewCode] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [frameKey, setFrameKey] = useState(0);
   const svgRef = useRef<SVGSVGElement>(null);
+  const [newZone, setNewZone] = useState<{ name: string; accepts: VehicleClass }>({
+    name: "",
+    accepts: "motorbike",
+  });
+  const [position, setPosition] = useState<PositionRow[]>(rowsFrom(null));
+
+  const selected = slots.data?.find((slot) => slot.id === selectedSlot) ?? null;
+  // The rows follow the selected slot's saved position; serialised, so a
+  // refetch that returns the same polygon does not wipe what is being typed.
+  const savedPosition = JSON.stringify(selected?.map_polygon ?? null);
+  useEffect(() => {
+    setPosition(rowsFrom(JSON.parse(savedPosition) as Point[] | null));
+  }, [selectedSlot, savedPosition]);
 
   const framePath = useMemo(
     () => (activeZone ? `/api/v1/zones/${activeZone.id}/frame?k=${frameKey}` : null),
@@ -101,8 +130,63 @@ export default function ZonesPage() {
     setStatus("Saved and pushed to the node.");
   };
 
+  const changeClass = async (accepts: VehicleClass) => {
+    if (!activeZone) return;
+    try {
+      await api.patch(`/api/v1/zones/${activeZone.id}`, { accepts });
+      await queryClient.invalidateQueries({ queryKey: ["zones"] });
+      await queryClient.invalidateQueries({ queryKey: ["slots"] });
+      setStatus(`Zone ${activeZone.name} now takes: ${CLASS_LABEL[accepts]}.`);
+    } catch (exc) {
+      setStatus(exc instanceof Error ? exc.message : "Save failed");
+    }
+  };
+
+  const createZone = async () => {
+    const name = newZone.name.trim();
+    if (!name) {
+      setStatus("Give the new zone a name first.");
+      return;
+    }
+    try {
+      const created = await api.post<Zone>("/api/v1/zones", { name, accepts: newZone.accepts });
+      await queryClient.invalidateQueries({ queryKey: ["zones"] });
+      setZoneId(created.id);
+      setNewZone({ name: "", accepts: newZone.accepts });
+      setStatus(`Zone ${created.name} created.`);
+    } catch (exc) {
+      setStatus(exc instanceof Error ? exc.message : "Create failed");
+    }
+  };
+
+  const savePosition = async (polygon: Point[] | null) => {
+    if (!selected) return;
+    try {
+      await api.patch(`/api/v1/slots/${selected.id}`, { map_polygon: polygon });
+      await queryClient.invalidateQueries({ queryKey: ["slots"] });
+      await queryClient.invalidateQueries({ queryKey: ["lot-map"] });
+      setStatus(
+        polygon
+          ? `${selected.code} placed on the lot plan.`
+          : `${selected.code} taken off the lot plan.`,
+      );
+    } catch (exc) {
+      setStatus(exc instanceof Error ? exc.message : "Save failed");
+    }
+  };
+
   if (zones.isLoading) return <Spinner />;
   if (zones.error) return <ErrorNote error={zones.error} />;
+
+  const activeSlots = (slots.data ?? []).filter((slot) => slot.is_active).length;
+  const parsed = parsePosition(position);
+  const neighbours = (lotMap.data?.slots ?? [])
+    .filter(
+      (slot) =>
+        slot.zone_id === activeZone?.id && slot.id !== selected?.id && slot.map_polygon,
+    )
+    .map((slot) => slot.map_polygon as Point[]);
+  const viewBox = previewViewBox(parsed.ok ? [...neighbours, parsed.polygon] : neighbours);
 
   return (
     <div className="space-y-4">
@@ -141,6 +225,56 @@ export default function ZonesPage() {
       {frame.error && (
         <ErrorNote error={`Could not load the calibration frame: ${frame.error.message}`} />
       )}
+
+      <Card title="Zone">
+        <div className="flex flex-wrap items-end gap-4">
+          {activeZone && (
+            <Field
+              label={`Vehicle class of ${activeZone.name}`}
+              hint={
+                activeSlots > 0
+                  ? `Deactivate this zone's ${activeSlots} active slot${activeSlots === 1 ? "" : "s"} to change its class.`
+                  : undefined
+              }
+            >
+              <select
+                className={inputClass}
+                value={activeZone.accepts}
+                disabled={!editable || activeSlots > 0}
+                onChange={(e) => void changeClass(e.target.value as VehicleClass)}
+              >
+                <option value="motorbike">{CLASS_LABEL.motorbike}</option>
+                <option value="car">{CLASS_LABEL.car}</option>
+              </select>
+            </Field>
+          )}
+          {editable && (
+            <div className="ml-auto flex flex-wrap items-end gap-2">
+              <Field label="New zone">
+                <input
+                  className={inputClass}
+                  placeholder="M6"
+                  value={newZone.name}
+                  onChange={(e) => setNewZone({ ...newZone, name: e.target.value })}
+                />
+              </Field>
+              <Field label="Its class">
+                <select
+                  className={inputClass}
+                  value={newZone.accepts}
+                  onChange={(e) =>
+                    setNewZone({ ...newZone, accepts: e.target.value as VehicleClass })
+                  }
+                >
+                  <option value="motorbike">{CLASS_LABEL.motorbike}</option>
+                  <option value="car">{CLASS_LABEL.car}</option>
+                </select>
+              </Field>
+              <Button onClick={() => void createZone()}>Create zone</Button>
+            </div>
+          )}
+        </div>
+      </Card>
 
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2" title="Calibration canvas">
@@ -321,6 +455,97 @@ export default function ZonesPage() {
           )}
         </Card>
       </div>
+
+      {selected && (
+        <Card title={`Plan position · ${selected.code}`}>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <p className="text-xs text-slate-500">
+                Four corners in metres on the lot plan: x grows east, z grows north.
+              </p>
+              {position.map((row, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <span className="w-14 text-xs text-slate-500">Point {index + 1}</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    aria-label={`Point ${index + 1} x`}
+                    placeholder="x"
+                    className={`${inputClass} py-1 text-xs`}
+                    value={row.x}
+                    disabled={!editable}
+                    onChange={(e) =>
+                      setPosition(
+                        position.map((cell, i) => (i === index ? { ...cell, x: e.target.value } : cell)),
+                      )
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    aria-label={`Point ${index + 1} z`}
+                    placeholder="z"
+                    className={`${inputClass} py-1 text-xs`}
+                    value={row.z}
+                    disabled={!editable}
+                    onChange={(e) =>
+                      setPosition(
+                        position.map((cell, i) => (i === index ? { ...cell, z: e.target.value } : cell)),
+                      )
+                    }
+                  />
+                </div>
+              ))}
+              {editable && (
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      if (!parsed.ok) {
+                        setStatus(parsed.error);
+                        return;
+                      }
+                      void savePosition(parsed.polygon);
+                    }}
+                  >
+                    Save position
+                  </Button>
+                  <Button onClick={() => void savePosition(null)} disabled={!selected.map_polygon}>
+                    Take off the plan
+                  </Button>
+                </div>
+              )}
+            </div>
+            <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-900">
+              {viewBox ? (
+                <svg viewBox={viewBox} className="h-48 w-full">
+                  {neighbours.map((polygon, index) => (
+                    <polygon
+                      key={index}
+                      points={svgPoints(polygon)}
+                      fill="rgba(100,116,139,0.25)"
+                      stroke="rgba(100,116,139,0.8)"
+                      strokeWidth={1}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                  {parsed.ok && (
+                    <polygon
+                      points={svgPoints(parsed.polygon)}
+                      fill="rgba(56,189,248,0.35)"
+                      stroke="#0EA5E9"
+                      strokeWidth={2}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                </svg>
+              ) : (
+                <p className="text-xs text-slate-500">Nothing to preview yet.</p>
+              )}
+            </div>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }

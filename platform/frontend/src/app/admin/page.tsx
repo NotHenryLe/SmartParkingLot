@@ -319,7 +319,9 @@ export default function OverviewPage() {
               />
               {plan.unplaced.length > 0 && (
                 <div>
-                  <p className="mb-1.5 text-xs text-slate-500">Not on the plan yet (no map polygon):</p>
+                  <p className="mb-1.5 text-xs text-slate-500">
+                    Not on the plan yet (no map polygon). Set a plan position on the Zones page.
+                  </p>
                   <div className="flex flex-wrap gap-1.5">
                     {plan.unplaced.map((slot) => (
                       <button

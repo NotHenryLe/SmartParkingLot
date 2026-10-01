@@ -93,6 +93,8 @@ export interface Zone {
   camera_url: string | null;
   node_id: string | null;
   calibration_frame_ref: string | null;
+  /** Every slot in the zone has this class (spec 2026-10-01 section 6). */
+  accepts: VehicleClass;
   slot_count: number;
   created_at: string;
 }
