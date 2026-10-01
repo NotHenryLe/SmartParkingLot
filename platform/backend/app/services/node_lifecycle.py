@@ -8,7 +8,7 @@ event below are the API's.
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import bus
@@ -62,18 +62,28 @@ def sort_key(node) -> tuple[bool, int, str]:
     return (node.retired_at is not None, rank, node.id)
 
 
+def zone_ids_using(node_id: str) -> Select:
+    """The API's retire and the seed both use this, so "in use" means the same
+    in both (spec 2026-10-01 sections 2.1 and 2.3)."""
+    return select(Zone.id).where(Zone.node_id == node_id).order_by(Zone.id)
+
+
+def active_slot_codes_using(node_id: str) -> Select:
+    """The API's retire and the seed both use this, so "in use" means the same
+    in both (spec 2026-10-01 sections 2.1 and 2.3)."""
+    return select(Slot.code).where(
+        Slot.sonar_node_id == node_id, Slot.is_active.is_(True)
+    ).order_by(Slot.code)
+
+
 async def users_of(session: AsyncSession, node_id: str) -> tuple[list[int], list[str]]:
     """The ids of the zones that use the node, and the codes of the active slots
     wired to it as their sonar."""
     zone_ids = (
-        await session.execute(select(Zone.id).where(Zone.node_id == node_id).order_by(Zone.id))
+        await session.execute(zone_ids_using(node_id))
     ).scalars().all()
     slot_codes = (
-        await session.execute(
-            select(Slot.code)
-            .where(Slot.sonar_node_id == node_id, Slot.is_active.is_(True))
-            .order_by(Slot.code)
-        )
+        await session.execute(active_slot_codes_using(node_id))
     ).scalars().all()
     return list(zone_ids), list(slot_codes)
 

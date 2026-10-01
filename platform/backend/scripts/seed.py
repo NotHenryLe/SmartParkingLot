@@ -69,7 +69,11 @@ from app.models import (
 )
 from app.models.base import LOT_TZ
 from app.services.fee import choose_policy, compute_fee
-from app.services.node_lifecycle import describe_users
+from app.services.node_lifecycle import (
+    active_slot_codes_using,
+    describe_users,
+    zone_ids_using,
+)
 from scripts import demo_fleet
 from scripts.gen_nodes import load_nodes
 from scripts.lot_geometry import FEATURES, GATES, ZONES, slots_for
@@ -290,14 +294,8 @@ def retire_leftover_nodes(session: Session) -> None:
             continue
         if node.id in declared:
             continue
-        zone_ids = session.execute(
-            select(Zone.id).where(Zone.node_id == node.id).order_by(Zone.id)
-        ).scalars().all()
-        slot_codes = session.execute(
-            select(Slot.code)
-            .where(Slot.sonar_node_id == node.id, Slot.is_active.is_(True))
-            .order_by(Slot.code)
-        ).scalars().all()
+        zone_ids = session.execute(zone_ids_using(node.id)).scalars().all()
+        slot_codes = session.execute(active_slot_codes_using(node.id)).scalars().all()
         users = describe_users(zone_ids, slot_codes)
         if users is not None:
             print(f"nodes: kept {node.id} (not in nodes.yaml), used by {users}")

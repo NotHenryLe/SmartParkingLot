@@ -9,13 +9,13 @@ a minute to every run.
 from datetime import UTC, datetime
 
 import pytest
-from sp_schemas import CardKind, NodeKind, VehicleClass
+from sp_schemas import CardKind, NodeKind, PrimarySource, VehicleClass
 from sp_schemas.plate import format_plate
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Card, Node, Vehicle, Zone
+from app.models import Card, Node, Slot, Vehicle, Zone
 from scripts import demo_fleet, seed
 
 pytestmark = pytest.mark.db
@@ -236,3 +236,25 @@ async def test_a_rerun_leaves_an_operator_retirement_alone(
     assert "nodes: board-1 left retired by an operator" in capsys.readouterr().out
     with Session(database) as db:
         assert db.get(Node, "board-1").retired_at is not None
+
+
+async def test_a_rerun_keeps_a_leftover_node_an_active_slot_uses(
+    fresh_db, no_history, database, capsys
+):
+    """A leftover sonar node used by an active slot in an operator zone is kept."""
+    with Session(database) as db:
+        db.add(Node(id="sonar-x9", kind=NodeKind.SONAR))
+        db.add(Zone(id=98, name="Operator zone", node_id=None, accepts=VehicleClass.CAR))
+        db.flush()
+        db.add(Slot(
+            zone_id=98, code="X9-01", sonar_node_id="sonar-x9", is_active=True,
+            accepts=VehicleClass.CAR, primary_source=PrimarySource.CAMERA
+        ))
+        db.commit()
+
+    assert seed.main([]) == 0
+
+    printed = capsys.readouterr().out
+    assert "nodes: kept sonar-x9 (not in nodes.yaml), used by 1 active slot (X9-01)" in printed
+    with Session(database) as db:
+        assert db.get(Node, "sonar-x9").retired_at is None
