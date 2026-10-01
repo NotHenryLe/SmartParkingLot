@@ -51,6 +51,8 @@ columns the migrations create.
   database leaves the retired node rows in place, although nothing points at
   them any more. Add a retirement flag, or delete them once no history refers to
   them.
+  **Resolved in plan 2c-4:** a retirement flag, retire and restore for admins, and the seed retires
+  every node nodes.yaml does not list (spec 2026-10-01 §2).
 - **Per-class fee policies in the admin API and UI** (resolved in plan 2b).
   `FeePolicyIn` takes the class, the mode and every flat-tariff field. The settings
   page edits policies per class with a draft preview, and `tests/test_fee.py`

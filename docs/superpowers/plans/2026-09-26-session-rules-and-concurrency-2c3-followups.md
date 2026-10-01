@@ -80,7 +80,8 @@ Nothing on the live stack changed during the plan. It runs the old code until st
 
 Out of scope by design (spec §11):
 - The mock's traffic robustness (backlog group H). Persisting mock journeys stays dropped.
-- The Review page's plate comparison and review badge, which go to 2c-4.
+- The Review page's plate comparison and review badge, which go to 2c-4. **Resolved in plan 2c-4**
+  (spec 2026-10-01 §5.3).
 - 2c-1's tooling follow-ups.
 - A `statement_timeout`, and locking card rows for operator edits.
 - An alert when a lost card comes back at an exit.

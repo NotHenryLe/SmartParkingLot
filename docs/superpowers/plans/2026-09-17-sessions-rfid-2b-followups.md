@@ -104,6 +104,8 @@ case a rollback is ever needed.
   a plate the exit never saw. Consider storing the compared plate on the session
   at exit time.
   **Goes to plan 2c-4,** with the other contract changes.
+  **Resolved in plan 2c-4:** the session stores `card_kind`, `tag_plate` and `tag_mismatch` at entry
+  (spec 2026-10-01 §5).
 - **`free_for_class` falls back to the lot-wide count for a class with no bays**
   (`platform/backend/app/services/session_rules.py:31-42`). A class absent from
   the availability snapshot's `classes` list is checked against the whole lot's
@@ -189,6 +191,7 @@ wiring runs in CI today.
 - **Revenue query index.** `stats.py:411` filters on the unindexed
   `sessions.exit_ts`, and the mock adds about 8,000 sessions a day. Fine for now;
   add an index on `(status, exit_ts)` once that stops being true.
+  **Resolved in plan 2c-4:** `ix_sessions_exit_ts`, on `exit_ts` alone (spec 2026-10-01 §9.1).
 - **`_close_exit` takes no row lock** (mock-restart reset, spec 2026-09-18). The
   sweep and the startup reset now lock and re-check each row
   (`_close_open_sim_sessions`), but a real exit reading a simulated session just
@@ -259,6 +262,7 @@ wiring runs in CI today.
   A misread the engine accepted can still show the amber badge. Fix: let the
   backend say whether the entry tag check failed, instead of re-deriving it in
   the page.
+  **Resolved in plan 2c-4:** the badge reads the stored `tag_mismatch` (spec 2026-10-01 §5.3).
 - **`internal.py`'s "does not exist".** `require_sim_token`'s docstring says the
   route does not exist when `SIM_CONTROL_TOKEN` is unset, but it is registered: a
   GET gets `405 Allow: POST`. Reword to "answers 404".

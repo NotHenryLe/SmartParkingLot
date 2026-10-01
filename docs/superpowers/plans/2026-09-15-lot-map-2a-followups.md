@@ -43,6 +43,8 @@ applies from its next restart.
   than the offline window never brings a node online. **Why it waits:** it needs
   a decision on the window, and on how far a real node's clock may drift before
   its heartbeats count as stale.
+  **Resolved in plan 2c-4:** a heartbeat the broker replays never brings a node online. The MQTT
+  retain flag decides, with no clock assumption (spec 2026-10-01 §3.1).
 - **M6. `/admin` refetches too eagerly** (resolved in plan 2c-2). Sensor, node and gate
   events now invalidate the four queries at most once a second, and a superseded fetch
   is aborted (spec 2026-09-19 §5.2).
@@ -119,6 +121,7 @@ The mock and heartbeat ingestion (Task 7):
   bounds remain.
 - `ingestor._on_node_health` commits unconditionally, including an empty
   transaction for a replayed heartbeat.
+  **Resolved in plan 2c-4** (spec 2026-10-01 §3.3).
 - Older ruff items in `app/services/health.py`: `datetime.timezone.utc` rather
   than `datetime.UTC`, and an unused loop variable in `sweep_offline`.
   **Resolved in plan 2c-1.**
