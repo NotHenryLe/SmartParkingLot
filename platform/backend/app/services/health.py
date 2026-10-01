@@ -8,6 +8,7 @@ within node_offline_after_s and raises an alert.
 
 import logging
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 
 from sp_schemas.enums import AlertKind, AlertSeverity, NodeKind, Source
 from sp_schemas.mqtt import NodeHealth
@@ -22,6 +23,23 @@ from .alerts import raise_alert
 from .slot_state import mark_source_unknown, publish_state
 
 log = logging.getLogger(__name__)
+
+#: The retired nodes a live heartbeat has already been logged for in this
+#: process (spec 2026-10-01 section 3.2): one warning per node, not one per
+#: heartbeat.
+_warned_retired: set[str] = set()
+
+
+class HealthOutcome(StrEnum):
+    """What record_health did with one message - spec 2026-10-01 section 3.3."""
+
+    #: Nothing was written: a replay of a stored row, or a replayed message
+    #: that changes nothing.
+    IGNORED = "ignored"
+    #: Written, and the node's online state did not change.
+    RECORDED = "recorded"
+    #: The node went online or offline.
+    CHANGED = "changed"
 
 
 def _infer_kind(node_id: str) -> NodeKind:
@@ -68,19 +86,25 @@ def node_health_insert(node_id: str, ts: datetime, health: NodeHealth):
     )
 
 
-async def record_health(session: AsyncSession, node_id: str, health: NodeHealth) -> bool:
-    """Apply a heartbeat or an LWT. Returns True if the node changed state.
+async def record_health(
+    session: AsyncSession, node_id: str, health: NodeHealth, *, retained: bool = False
+) -> HealthOutcome:
+    """Apply a heartbeat or an LWT - spec 2026-10-01 section 3.
 
-    A replayed retained heartbeat changes nothing here: the idempotent insert
-    runs first, and its RETURNING result says whether this (ts, node_id) row
-    is new. When it is not, this function returns False immediately, before
-    the node is registered or touched, before any slot is taken UNKNOWN, and
-    before any alert or admin event - otherwise a node the sweep already took
-    offline gets flipped back online by its own stale retained heartbeat on
-    every backend restart, then taken offline again by the next sweep, each
-    time raising a fresh CRITICAL alert.
+    `retained` is the broker's retain flag. Under MQTT 3.1.1 it is set only on a
+    retained message replayed to a new subscription, so it marks a message from
+    before this backend connected (section 3.1), handled by _apply_replayed.
+
+    A live message is inserted first, idempotently. When its (ts, node_id) row
+    is already stored, nothing else happens - before any node is registered or
+    touched, any slot taken UNKNOWN, any alert raised. Then the node row is
+    locked (section 8), so a retire committing meanwhile is seen: a retired
+    node, or a heartbeat older than the node's last_seen, is history only.
     """
     now = datetime.now(UTC)
+    if retained:
+        return await _apply_replayed(session, node_id, health, now)
+
     ts = health.ts or now
     if ts.tzinfo is None:
         ts = ts.replace(tzinfo=UTC)
@@ -90,14 +114,22 @@ async def record_health(session: AsyncSession, node_id: str, health: NodeHealth)
         log.debug(
             "replayed heartbeat ignored", extra={"node_id": node_id, "ts": ts.isoformat()}
         )
-        return False
+        return HealthOutcome.IGNORED
 
-    node = await session.get(Node, node_id)
+    node = await _locked_node(session, node_id)
     if node is None:
         node = Node(id=node_id, kind=_infer_kind(node_id), created_at=now)
         session.add(node)
         await session.flush()
         log.info("node auto-registered", extra={"node_id": node_id, "kind": node.kind})
+
+    if node.retired_at is not None:
+        if node_id not in _warned_retired:
+            _warned_retired.add(node_id)
+            log.warning("heartbeat from retired node", extra={"node_id": node_id})
+        return HealthOutcome.RECORDED
+    if node.last_seen is not None and ts < _aware(node.last_seen):
+        return HealthOutcome.RECORDED
 
     was_online = node.online
     node.online = health.online
@@ -107,8 +139,47 @@ async def record_health(session: AsyncSession, node_id: str, health: NodeHealth)
     if health.ip:
         node.ip = health.ip
 
-    changed = was_online != health.online
-    if changed and not health.online:
+    if was_online == health.online:
+        return HealthOutcome.RECORDED
+    await _announce(session, node_id, health.online, ts, now)
+    return HealthOutcome.CHANGED
+
+
+def _aware(ts: datetime) -> datetime:
+    return ts if ts.tzinfo else ts.replace(tzinfo=UTC)
+
+
+async def _locked_node(session: AsyncSession, node_id: str) -> Node | None:
+    """The node row, locked until the caller commits (spec 2026-10-01 section
+    8), and read fresh rather than from the session's identity map."""
+    return await session.get(Node, node_id, with_for_update=True, populate_existing=True)
+
+
+async def _apply_replayed(
+    session: AsyncSession, node_id: str, health: NodeHealth, now: datetime
+) -> HealthOutcome:
+    """A retained message the broker replayed on subscribe (spec 2026-10-01
+    section 3.1). It is never written to history and never moves last_seen. An
+    online one changes nothing, so after seed --reset or the 30-day retention a
+    restart no longer brings stopped nodes online. An offline one is an LWT the
+    backend missed while it was down, so it still takes the node offline."""
+    if health.online:
+        log.debug("replayed heartbeat ignored", extra={"node_id": node_id})
+        return HealthOutcome.IGNORED
+    node = await _locked_node(session, node_id)
+    if node is None or node.retired_at is not None or not node.online:
+        return HealthOutcome.IGNORED
+    node.online = False
+    await _announce(session, node_id, False, now, now)
+    return HealthOutcome.CHANGED
+
+
+async def _announce(
+    session: AsyncSession, node_id: str, online: bool, ts: datetime, now: datetime
+) -> None:
+    """A node's online state changed. An offline node's slots go UNKNOWN and a
+    CRITICAL alert is raised; either way the admin dashboards hear of it."""
+    if not online:
         await _take_slots_unknown(session, node_id, now)
         await raise_alert(
             session,
@@ -118,16 +189,14 @@ async def record_health(session: AsyncSession, node_id: str, health: NodeHealth)
             "node",
             node_id,
         )
-    if changed:
-        await bus.publish(
-            bus.CH_ADMIN,
-            {
-                "type": "node_health",
-                "data": {"node_id": node_id, "online": health.online, "ts": ts.isoformat()},
-            },
-        )
-        log.info("node state changed", extra={"node_id": node_id, "online": health.online})
-    return changed
+    await bus.publish(
+        bus.CH_ADMIN,
+        {
+            "type": "node_health",
+            "data": {"node_id": node_id, "online": online, "ts": ts.isoformat()},
+        },
+    )
+    log.info("node state changed", extra={"node_id": node_id, "online": online})
 
 
 async def _slots_fed_by(session: AsyncSession, node_id: str) -> list[tuple[Slot, Source]]:
@@ -175,12 +244,23 @@ async def sweep_offline(session: AsyncSession) -> int:
     An LWT only fires on an ungraceful disconnect the broker notices. A node that
     is powered but wedged keeps its TCP session and never triggers one, so the
     heartbeat age is the backstop.
+
+    A retired node is never swept (spec 2026-10-01 section 3.2).
     """
     now = datetime.now(UTC)
     cutoff = now - timedelta(seconds=settings.node_offline_after_s)
+    # Locked (spec 2026-10-01 section 8): Postgres checks the condition again on
+    # a row a heartbeat or a retire has just changed, so neither is overwritten.
     stale = (
         await session.execute(
-            select(Node).where(Node.online.is_(True), Node.last_seen < cutoff)
+            select(Node)
+            .where(
+                Node.online.is_(True),
+                Node.last_seen < cutoff,
+                Node.retired_at.is_(None),
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
     ).scalars().all()
 

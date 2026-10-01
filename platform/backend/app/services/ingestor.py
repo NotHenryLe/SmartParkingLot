@@ -56,8 +56,9 @@ async def _availability(session: AsyncSession) -> dict:
     return await availability.build_snapshot(session)
 
 
-async def handle(topic: str, payload: bytes) -> None:
-    """Entry point wired into MqttService."""
+async def handle(topic: str, payload: bytes, *, retained: bool = False) -> None:
+    """Entry point wired into MqttService. `retained` is the broker's retain
+    flag; only node health reads it (spec 2026-10-01 section 3.1)."""
     parts = topic.split("/")
     if len(parts) < 5 or parts[0] != "spl" or parts[1] != "v1":
         return
@@ -76,7 +77,7 @@ async def handle(topic: str, payload: bytes) -> None:
             elif kind == "sensor" and leaf == "readings":
                 await _on_sensor_readings(session, payload)
             elif kind == "node" and leaf == "health":
-                await _on_node_health(session, device_id, payload)
+                await _on_node_health(session, device_id, payload, retained=retained)
     except ValidationError as exc:
         log.warning(
             "invalid payload dropped",
@@ -240,14 +241,20 @@ async def _finish_slot_batch(
 # ---------------------------------------------------------------------------
 # Node health
 # ---------------------------------------------------------------------------
-async def _on_node_health(session: AsyncSession, node_id: str, payload: bytes) -> None:
+async def _on_node_health(
+    session: AsyncSession, node_id: str, payload: bytes, *, retained: bool = False
+) -> None:
     msg = NodeHealth.model_validate_json(payload)
     # The LWT carries neither node id nor timestamp, so the topic supplies one
     # and the server clock the other.
     resolved = msg.node_id or topics.parse_node_id(f"spl/v1/node/{node_id}/health") or node_id
-    changed = await health.record_health(session, resolved, msg)
+    outcome = await health.record_health(session, resolved, msg, retained=retained)
+    if outcome is health.HealthOutcome.IGNORED:
+        # Nothing was written, so there is nothing to commit (2a follow-ups
+        # section 4). Closing the session releases any lock taken.
+        return
     await session.commit()
-    if changed:
+    if outcome is health.HealthOutcome.CHANGED:
         await availability.refresh(session)
 
 

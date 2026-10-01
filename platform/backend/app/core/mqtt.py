@@ -8,8 +8,8 @@ the broker must not turn into a 500 on the operator's screen with no explanation
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
-from typing import Any
+from collections.abc import Awaitable
+from typing import Any, Protocol
 
 import aiomqtt
 from pydantic import BaseModel
@@ -18,7 +18,12 @@ from ..config import settings
 
 log = logging.getLogger(__name__)
 
-MessageHandler = Callable[[str, bytes], Awaitable[None]]
+
+class MessageHandler(Protocol):
+    """What the service hands each message to: its topic, its payload, and the
+    broker's retain flag (spec 2026-10-01 section 3.1)."""
+
+    def __call__(self, topic: str, payload: bytes, *, retained: bool) -> Awaitable[None]: ...
 
 
 class MqttService:
@@ -88,6 +93,24 @@ class MqttService:
             log.warning("mqtt publish failed", extra={"topic": topic, "error": str(exc)})
             return False
 
+    # --- one message -------------------------------------------------------
+    async def _dispatch(self, message: aiomqtt.Message) -> None:
+        """Hand one message to the handler. The client connects as MQTT 3.1.1,
+        aiomqtt's default, under which the broker sets the retain flag only on
+        a retained message replayed to a new subscription, never on one
+        forwarded live - so `retained` marks a message from before this
+        connection (spec 2026-10-01 section 3.1)."""
+        if self._handler is None:
+            return
+        try:
+            await self._handler(
+                str(message.topic), bytes(message.payload), retained=bool(message.retain)
+            )
+        except Exception:
+            # One malformed payload must never end the loop and
+            # take every other node's events down with it.
+            log.exception("message handler raised", extra={"topic": str(message.topic)})
+
     # --- supervisor --------------------------------------------------------
     async def _run(self) -> None:
         backoff = 1.0
@@ -113,17 +136,7 @@ class MqttService:
                         log.info("mqtt subscribed", extra={"topic": topic})
 
                     async for message in client.messages:
-                        if self._handler is None:
-                            continue
-                        try:
-                            await self._handler(str(message.topic), bytes(message.payload))
-                        except Exception:
-                            # One malformed payload must never end the loop and
-                            # take every other node's events down with it.
-                            log.exception(
-                                "message handler raised",
-                                extra={"topic": str(message.topic)},
-                            )
+                        await self._dispatch(message)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

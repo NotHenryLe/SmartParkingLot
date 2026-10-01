@@ -8,7 +8,9 @@ from datetime import UTC, datetime
 from sp_schemas.mqtt import NodeHealth
 from sqlalchemy.dialects import postgresql
 
-from app.services.health import node_health_insert, record_health
+from app.services import health as health_service
+from app.services import ingestor
+from app.services.health import HealthOutcome, node_health_insert, record_health
 
 
 def test_a_replayed_heartbeat_is_ignored_not_an_error():
@@ -62,4 +64,66 @@ def test_a_replayed_heartbeat_changes_nothing():
             _RefusesEverythingElseSession(), "zone-m-1", NodeHealth(online=True, ts=ts)
         )
 
-    assert asyncio.run(scenario()) is False
+    assert asyncio.run(scenario()) is HealthOutcome.IGNORED
+
+
+class _NoDatabaseSession:
+    """A replayed online heartbeat must be dropped before any SQL at all: no
+    history row and no node read (spec 2026-10-01 section 3.1)."""
+
+    async def execute(self, statement):
+        raise AssertionError("a replayed online heartbeat reached the database")
+
+    async def get(self, *args, **kwargs):
+        raise AssertionError("a replayed online heartbeat read the node")
+
+
+def test_a_replayed_online_heartbeat_touches_nothing():
+    async def scenario():
+        return await record_health(
+            _NoDatabaseSession(), "zone-m-1", NodeHealth(online=True), retained=True
+        )
+
+    assert asyncio.run(scenario()) is HealthOutcome.IGNORED
+
+
+class _NoCommitSession:
+    async def commit(self):
+        raise AssertionError("_on_node_health committed a message that wrote nothing")
+
+
+def test_an_ignored_message_is_not_committed(monkeypatch):
+    """2a follow-ups section 4: nothing written, nothing to commit."""
+    seen = {}
+
+    async def ignored(session, node_id, health, *, retained=False):
+        seen.update(node_id=node_id, retained=retained)
+        return HealthOutcome.IGNORED
+
+    monkeypatch.setattr(health_service, "record_health", ignored)
+    asyncio.run(
+        ingestor._on_node_health(
+            _NoCommitSession(), "zone-m-1", b'{"online": true}', retained=True
+        )
+    )
+    assert seen == {"node_id": "zone-m-1", "retained": True}
+
+
+def test_handle_passes_the_retain_flag_to_node_health(monkeypatch):
+    calls = []
+
+    async def on_node_health(session, node_id, payload, *, retained=False):
+        calls.append((node_id, payload, retained))
+
+    class _Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(ingestor, "_on_node_health", on_node_health)
+    monkeypatch.setattr(ingestor, "WorkerSessionLocal", _Session)
+    asyncio.run(ingestor.handle("spl/v1/node/zone-m-1/health", b"{}", retained=True))
+    asyncio.run(ingestor.handle("spl/v1/node/zone-m-1/health", b"{}"))
+    assert calls == [("zone-m-1", b"{}", True), ("zone-m-1", b"{}", False)]

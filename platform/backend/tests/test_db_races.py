@@ -15,24 +15,27 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sp_schemas import CardKind, CardStatus, Direction, SessionStatus
+from sp_schemas.mqtt import NodeHealth
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.config import settings
 from app.db import WorkerSessionLocal
-from app.models import Card, ParkingSession, Vehicle
-from app.services import session_engine
+from app.models import Card, Node, ParkingSession, Vehicle
+from app.services import health, session_engine
 
 from .db_helpers import (
     MOTO,
     add_lanes,
+    add_node,
     alert_count,
     api,
     auth_headers,
     capture,
     card_status,
     data,
+    node_row,
     open_session,
     tap,
 )
@@ -101,6 +104,12 @@ async def session_row(session_id: int) -> ParkingSession:
 
 def minutes_ago(minutes: float) -> datetime:
     return datetime.now(UTC) - timedelta(minutes=minutes)
+
+
+async def locked_node(holder: AsyncSession, node_id: str) -> Node:
+    """The node row, locked by the holder (spec 2026-10-01 section 8)."""
+    query = select(Node).where(Node.id == node_id).with_for_update()
+    return (await holder.execute(query)).scalars().one()
 
 
 # --- 1: an exit against the reset's close -------------------------------------
@@ -398,3 +407,54 @@ async def test_the_reset_leaves_a_simulated_session_an_exit_just_closed(fresh_db
     assert (row.status, row.fee) == (SessionStatus.CLOSED, 2_000)
     assert data(events, "session_closed") == []
     assert await card_status("SIMG0001") is CardStatus.AVAILABLE
+
+
+# --- 11: a heartbeat against a retire -----------------------------------------
+
+
+async def test_a_heartbeat_waits_for_a_retire_and_leaves_the_node_retired(fresh_db, events):
+    """record_health locks the node row before it writes. A retire committing
+    meanwhile is then seen, and the heartbeat is history only, where it used to
+    write online = true onto the node just retired (spec 2026-10-01 section 8)."""
+    await add_node("zone-m-1", online=False, last_seen=minutes_ago(10))
+    async with WorkerSessionLocal() as holder:
+        node = await locked_node(holder, "zone-m-1")
+        node.retired_at = datetime.now(UTC)
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with WorkerSessionLocal() as db:
+            message = NodeHealth(online=True, ts=datetime.now(UTC))
+            beat = asyncio.create_task(health.record_health(db, "zone-m-1", message))
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            outcome = await beat
+            await db.commit()
+
+    assert outcome is health.HealthOutcome.RECORDED
+    node = await node_row("zone-m-1")
+    assert node.retired_at is not None
+    assert node.online is False
+
+
+# --- 12: the offline sweep against a heartbeat --------------------------------
+
+
+async def test_the_offline_sweep_leaves_a_node_a_heartbeat_just_refreshed(fresh_db, events):
+    """The sweep selects its stale nodes FOR UPDATE, so Postgres checks the
+    condition again on a row a heartbeat has just changed. The node stays
+    online, with no CRITICAL alert, where the sweep used to overwrite it."""
+    await add_node("zone-m-1", online=True, last_seen=minutes_ago(10))
+    async with WorkerSessionLocal() as holder:
+        node = await locked_node(holder, "zone-m-1")
+        node.last_seen = datetime.now(UTC)
+        await holder.flush()
+        holder_pid = await backend_pid(holder)
+        async with WorkerSessionLocal() as db:
+            sweep = asyncio.create_task(health.sweep_offline(db))
+            await wait_until_blocked_by(holder_pid)
+            await holder.commit()
+            swept = await sweep
+
+    assert swept == 0
+    assert (await node_row("zone-m-1")).online is True
+    assert await alert_count() == 0

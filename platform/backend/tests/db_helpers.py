@@ -128,3 +128,15 @@ def api() -> httpx.AsyncClient:
     """The whole app, in process. httpx's ASGI transport sends no lifespan
     events, so MQTT and the scheduler never start."""
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+
+
+async def add_node(node_id: str, kind: NodeKind = NodeKind.ZONE, **fields) -> None:
+    """A node row, labelled with its id; `fields` sets any other column."""
+    async with WorkerSessionLocal() as db:
+        db.add(Node(id=node_id, kind=kind, label=node_id, **fields))
+        await db.commit()
+
+
+async def node_row(node_id: str) -> Node | None:
+    async with WorkerSessionLocal() as db:
+        return await db.get(Node, node_id)
