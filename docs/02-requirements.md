@@ -35,7 +35,7 @@ Two scales appear below. **The lot** is what the platform runs: 60 bays (50 moto
 | FR-1.6 | The station shall expose local status indication (traffic light / buzzer) | S | Green on open, red on closed/full, distinct buzzer on reject |
 | FR-1.7 | The exit station shall implement the exit flow of `01` §4.5 | M | Card lookup → plate check (FR-4.5) → fee → close session → open |
 | FR-1.8 | Each gate lane shall admit one vehicle class, and the lane, not the type classifier, shall set the session's class | M | A session's `vehicle_class` equals its entry lane's, whatever the classifier said |
-| FR-1.9 | Entry shall be refused when the lane's class has no free bay | M | Reject `LOT_FULL` with a `rejected_full` alert; a class with no active bays counts as full |
+| FR-1.9 | Entry shall be refused when the lane's class has no free bay | M | Checked when the capture arrives (the PENDING session is abandoned) and again when the card is read (rejected `LOT_FULL`), with a `rejected_full` alert either way; a class with no active bays counts as full |
 
 ## 3. FR-2 — RFID
 
@@ -47,7 +47,7 @@ Two scales appear below. **The lot** is what the platform runs: 60 bays (50 moto
 | FR-2.4 | An OPEN session older than 24 h shall raise a "card not returned" alert | S | A guest card gets the alert and is auto-blocked; a registered tag gets one alert per session and stays active |
 | FR-2.5 | The card UID shall be stored hashed at rest if the card is a personal credential | C | Not required for anonymous visitor cards |
 | FR-2.6 | A registered tag shall be bound to one vehicle, and a vehicle to at most one registered tag | M | A second binding is refused with 409; a tag cannot be rebound or unregistered while its session is open |
-| FR-2.7 | At entry, a registered tag on a vehicle whose plate does not match the tag's shall be flagged for review, and the barrier shall still open | M | `mismatch_flag`, `needs_review` and a `tag_vehicle_mismatch` alert; one confusable character is tolerated (`plates_match`) |
+| FR-2.7 | At entry, a registered tag on a vehicle whose plate does not match the tag's shall be flagged for review, and the barrier shall still open | M | `mismatch_flag`, `needs_review` and a `tag_vehicle_mismatch` alert; the plates are compared with `plates_match` (FR-4.5, `03` §2.1) |
 
 ## 4. FR-3 — Vehicle recognition (plate, type, colour)
 
@@ -227,7 +227,7 @@ Eleven classes. Rationale in `03` §5: white/silver/grey/black are ~75 % of Viet
 6. `eval/` regenerates the full comparison — accuracy, latency, cost, scalability, reliability — from stored data, with confusion matrices for both sources.
 7. A motorbike parks in a pilot bay and both sources report it within 30 s.
 8. The board shows the motorbike and car free counts separately.
-9. A registered tag whose vehicle leaves on another plate is held at the exit barrier.
+9. A registered tag's session whose exit plate fails FR-4.5's comparison is held at the exit barrier.
 10. `/admin` draws all 60 bays of the lot on the lot plan.
 
 ---
@@ -237,4 +237,4 @@ Eleven classes. Rationale in `03` §5: white/silver/grey/black are ~75 % of Viet
 | Date | Plan | Sections | Change |
 |---|---|---|---|
 | 2026-09-17 | 2a (`docs/superpowers/specs/2026-09-15-lot-map-2a-design.md` §12) | FR-9.2 | The board shows two free counts, one per vehicle class, beside the lot plan. The criterion was "count occupies ≥ 30 % of viewport height" and became "each class's free count ≥ 320 px digits at kiosk resolutions": two counts cannot each take 30 % of a portrait screen and leave room for the plan. |
-| 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §3) | Intro, FR-1.7–1.9, FR-2.3–2.7, FR-3.1, FR-3.3, FR-3.5, §4.1, FR-4.5, FR-4.8, FR-4.9, FR-5.1, FR-6.1, FR-6.8, FR-7.6, FR-7.11, FR-8.2, FR-8.5, FR-8.6, FR-9.3, FR-9.7, NFR-7, NFR-10, CON-7, §14 | Motorbikes moved into scope on 2026-09-09 (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md`): a 60-bay lot of 50 motorbike and 10 car bays, four lanes, and a ten-bay motorbike pilot. Plans 1 to 2c-4 built it: lanes by class, registered tags, per-class fees, the lot plan, and the node lifecycle. Seven requirements are new; none is renumbered. |
+| 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §3) | Intro, FR-1.7–1.9, FR-2.3, FR-2.4, FR-2.6, FR-2.7, FR-3.1, FR-3.3, §4.1, FR-4.5, FR-4.8, FR-4.9, FR-5.1, FR-6.1, FR-6.8, FR-7.6, FR-7.11, FR-8.2, FR-8.5, FR-8.6, FR-9.3, FR-9.7, NFR-7, NFR-10, CON-7, §14 | Motorbikes moved into scope on 2026-09-09 (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md`): a 60-bay lot of 50 motorbike and 10 car bays, four lanes, and a ten-bay motorbike pilot. Plans 1 to 2c-4 built it: lanes by class, registered tags, per-class fees, the lot plan, and the node lifecycle. Seven requirements are new; none is renumbered. |

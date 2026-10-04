@@ -493,3 +493,30 @@ text and the arithmetic. Where they differ from §3 to §12, these win.
   all ten sensors at once, against round-robin) and §11 (marked done, in Task 7 rather than Task 8);
   the 2c-3 spec's §10 (its risk row's "row-lock hold"); the 2c-4 spec's §10 (six race cases, as its
   §15 records). The mock-restart spec's §4 note goes in §4.1, where `retire_previous_run` is.
+
+---
+
+## 15. Corrections made during execution (2026-10-04)
+
+Found by the task reviews and the final review; the docs carry the corrected statements, and §1 to
+§14 above keep the original wording.
+
+- **Seven zones, not seven fingers.** The lot is five motorbike fingers of ten bays and two car rows
+  of five, one zone and one camera each (§1, §3.1 FR-5.1, §6). FR-5.1 reads "One zone camera shall
+  monitor one zone: a motorbike finger of 10 bays from straight overhead (nadir), or a car row of 5
+  bays obliquely".
+- **The driven distance** is about 39–56 m for a motorbike and about 66 m for a car, not ≈ 25 m
+  (§4; parent spec §2.1, now with a dated note). The straight line is ≈ 20 m only to finger M4.
+- **FR-1.9's capture check** abandons the PENDING session with a `rejected_full` alert; only the
+  card read rejects with `LOT_FULL` (§3.2).
+- **FR-2.7 and definition-of-done item 9** compare plates under FR-4.5 with `plates_match`, which
+  corrects every determined position and tolerates one known confusion at index 3, not "one
+  confusable character".
+- **Sonar timing:** two agreeing sweeps confirm a change within 6 s, three bound it at 9 s; nodes are
+  sized against NFR-1's 10 s maximum as well as FR-6.8's 30 s. Doc 04 §6.4 now predicts 3–6 s for
+  the ultrasonic p95, against NFR-1's 5 s target: a question for the evaluation.
+- **Smaller corrections:** a timed-out PENDING session reserved no capacity (doc 01 §4.4); doc 07's
+  C2 pole is 5–6 m, since a car row's camera stands at 5.5 m; a dashboard slot's `map_polygon` must
+  lie inside the bounding box of the lot's features, not "the box of its finger or row" (doc 06
+  §7.5, the 2a spec's §3.5 note); the JSN-SR04T's 60° is a conservative cross-talk figure, not one
+  doc 04 §4.2 gives.

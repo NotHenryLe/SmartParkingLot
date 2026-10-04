@@ -222,7 +222,7 @@ A standard car bay is 2.5 m wide. Even the worst-case 1.75 m footprint stays **i
 | 40° | +0.18 m | +0.06 m | **−0.02 m bleed** |
 | 60° (JSN-SR04T) | −0.10 m | −0.29 m | −0.42 m |
 
-At these distances (1.3–1.85 m from the sensor) the bench-measured HC-SR04 cone is about 20° (§4.2), so 30° is the design figure with margin, and at 40°, the large-flat-target case, only a low scooter bleeds, by 2 cm. The worst case, a low scooter pushed hard against the shared boundary, leaves 30° with no margin (0.004 m). So:
+At these distances (1.3–1.85 m from the sensor) the bench-measured HC-SR04 cone is about 20° (§4.2), so 30° is the design figure with margin, and at 40°, the low end of §4.2's cross-talk range, only a low scooter bleeds, by 2 cm. At 47°, its top (a large flat target aimed at the sensor), the saddle and the low scooter would bleed too (−0.05 and −0.15 m); a saddle is smaller and more curved than that target, so the pilot measures this case with T9's reference targets. The worst case, a low scooter pushed hard against the shared boundary, leaves 30° with no margin (0.004 m). So:
 - **HC-SR04 is usable per bay on motorbikes.** Round-robin firing (§4.5) already guarantees no two sensors fire together, so this is beam geometry only.
 - **JSN-SR04T is excluded from motorbike bays** (§4.3).
 
@@ -287,12 +287,12 @@ per sensor, per sweep:
     state changes only after 2 of the last 3 sweeps agree
 ```
 
-A node of 10 sensors therefore sweeps in 10 × 300 ms = **3.0 s**. Two agreeing sweeps confirm a change, at most 6 s after it; three bound it if one reading in between is lost, 9 s, well inside the 30 s the definition of done allows (FR-6.8). That is what sets the number of sensors per node:
+A node of 10 sensors therefore sweeps in 10 × 300 ms = **3.0 s**. Two agreeing sweeps confirm a change, at most 6 s after it; three bound it if one reading in between is lost, 9 s: inside NFR-1's 10 s maximum, and well inside the 30 s of FR-6.8. That is what sets the number of sensors per node:
 
-| Layout | Sweep | Confirm, worst case (3 sweeps) | Within 30 s? |
+| Layout | Sweep | Confirm, worst case (3 sweeps) | Within NFR-1's 10 s? |
 |---|---|---|---|
 | 60 sensors, 1 node | 18.0 s | 54 s | **No** |
-| 30 × 2 nodes | 9.0 s | 27 s | Yes, with no margin |
+| 30 × 2 nodes | 9.0 s | 27 s | No |
 | **10 × 6 nodes** | **3.0 s** | **9 s** | **Yes** |
 
 The lot therefore has six sonar nodes of ten sensors, one per motorbike finger and one for the two car rows. The pilot has one.
@@ -409,4 +409,4 @@ The interesting expected finding is that **ultrasonic wins on raw per-slot accur
 
 | Date | Plan | Sections | Change |
 |---|---|---|---|
-| 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §6) | §1, §3.1, §3.2, §3.5, §3.6, §4.3, §4.4, §4.5, §6.4 | The 60-bay lot (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §3): motorbike fingers watched from straight overhead, since an oblique camera in a 2.5 m aisle would need 130°; mask classes that follow the zone's class; the ultrasonic cone judged at the object's height, which keeps the HC-SR04 per bay on motorbikes and excludes the JSN-SR04T there; the sweep timing that puts ten sensors on a node; the 10-slot figures restated as the pilot finger's. |
+| 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §6) | §1, §3.1, §3.2, §3.5, §3.6, §4.3, §4.4, §4.5, §6.4 | The 60-bay lot (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §3): motorbike fingers watched from straight overhead, since an oblique camera in a 2.5 m aisle would need 130°; mask classes that follow the zone's class; the ultrasonic cone judged at the object's height, which keeps the HC-SR04 per bay on motorbikes and excludes the JSN-SR04T there; the sweep timing that puts ten sensors on a node; the 10-slot figures restated as the pilot finger's. §6.4's ultrasonic latency prediction rose from 2–3 s to 3–6 s, since a change needs two 3.0 s sweeps. |

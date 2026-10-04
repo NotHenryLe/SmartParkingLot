@@ -88,7 +88,7 @@ len 8  →  [0,1] digit   [2] letter   [3] LEAVE   [4..7] digit
 len 9  →  [0,1] digit   [2] letter   [3] LEAVE   [4..8] digit
 ```
 
-Index 3 is a free position. At length 8 it is a digit in `51K12345` and a letter in `51AB1234`, both car plates; at length 9, a digit in `59F123456` and a letter in `59AB23456`, both motorbike plates. Knowing the vehicle class does not help, so index 3 is never rewritten. At the positions every reading agrees on, apply the confusion map *directionally*:
+Index 3 is a free position. At length 8 it is a digit in `51K12345` and a letter in `51AB1234`, both car plates; at length 9, a digit in `59F123456` and a letter in `59AB23456`, both motorbike plates. Knowing the vehicle class does not help, so at length 8 or 9 index 3 is never rewritten. At the positions every reading agrees on, apply the confusion map *directionally*:
 
 | At a digit position, if OCR said | replace with |
 |---|---|
@@ -289,8 +289,8 @@ class CardReader(Protocol):
       - no free bay of the lane's class          → LOT_FULL
       - the PENDING session to bind: the one named, else the newest PENDING
         capture at this gate within 60 s, else a new session with no plate
-6. backend sets status=OPEN, entry_ts=now, and stores the card's kind and,
-   for a registered tag, the tag's plate
+6. backend sets status=OPEN, entry_ts = the card event's ts, and stores the
+   card's kind and, for a registered tag, the tag's plate
 7. registered tag whose plate does not match the entry plate (plates_match)
       → mismatch_flag, needs_review, tag_vehicle_mismatch alert; carry on
 8. backend publishes gate cmd { action: "open" }
@@ -301,7 +301,7 @@ class CardReader(Protocol):
 
 **Idempotency.** Every event carries a client-generated `event_id` (UUIDv7). The backend deduplicates on it. This matters because MQTT QoS 1 is *at-least-once* — a redelivered card event must not open a second session.
 
-**Guest cards and registered tags.** A guest card is dispensed at the entry and collected at the exit; it identifies nothing but the session. A registered tag is bound to one vehicle (FR-2.6), as a student card is, and stays with its owner. Tapping it tells the backend which plate to expect, which turns ANPR from identification into verification: at the entry a mismatch is flagged and the barrier still opens (FR-2.7); at the exit a mismatch holds the barrier (FR-4.5). Both kinds use the same readers and the same session table, and the session stores the card's kind and the tag's plate as they were at entry (FR-4.9).
+**Guest cards and registered tags.** A guest card is dispensed at the entry and collected at the exit; it identifies nothing but the session. A registered tag is bound to one vehicle (FR-2.6), as a student card is, and stays with its owner. Tapping it tells the backend which plate to expect, which turns ANPR from identification into verification: at the entry a mismatch is flagged and the barrier still opens (FR-2.7); at the exit the plate is compared under FR-4.5, with the entry plate or, when none was read, with the tag's plate, and a mismatch holds the barrier. Both kinds use the same readers and the same session table, and the session stores the card's kind and the tag's plate as they were at entry (FR-4.9).
 
 ---
 

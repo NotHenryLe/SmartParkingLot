@@ -72,7 +72,7 @@ The project is deliberately built as a **comparison experiment**, not just a wor
 
 **Why the motorbike fingers are watched from straight overhead.** A 2.5 m aisle leaves no room for an oblique camera: to see 5 m of row each way from the aisle, it would need 130° horizontal. A camera 4.5 m over the aisle centre, looking straight down, sees the whole finger, and no vehicle hides another. The car rows keep an oblique camera, 5.5 m up. Doc `04` §3.5 has the figures.
 
-**Why the gate-to-bay distance matters.** An entry barrier is ≈ 20 m in a straight line from the nearest bay, and 35–40 m driven along the one-way lane. That gives several seconds of travel between the entry event and the first slot-state change, the window that lets you *soft-link* a session to a slot without a plate-reading camera at each bay (see §5.3).
+**Why the gate-to-bay distance matters.** The motorbike entry barrier is ≈ 20 m in a straight line from the nearest finger (M4) and ≈ 30 m from the pilot finger M1. Driven along the one-way lane, a motorbike covers about 39–56 m to its finger's aisle and a car about 66 m to the car aisle. That gives several seconds of travel between the entry event and the first slot-state change, the window that lets you *soft-link* a session to a slot without a plate-reading camera at each bay (see §5.3).
 
 **The pilot** builds finger M1 for real, marked `**` above: its ten motorbike bays under one nadir camera and one sonar node of ten sensors, with the motorbike entry and exit lanes. Everything else, cars included, runs in the simulation (doc `05`) and the platform's mock publisher.
 
@@ -197,7 +197,7 @@ flowchart TD
     V -- Yes --> W[mismatch_flag, needs_review<br/>alert tag_vehicle_mismatch]
     V -- No --> X
     W --> X[Barrier opens<br/>close after pass-through OR 15 s timeout]
-    X --> Y[Vehicle drives 35–40 m to its bay]
+    X --> Y[Vehicle drives about 39–66 m to its bay]
     Y --> Z([handled by the slot-monitoring loop])
     L --> A
 ```
@@ -335,7 +335,7 @@ Gate-side ANPR is stricter (a driver is waiting): **budget 1.5 s** from presence
 | Registered tag inside > 24 h | Open session > 24 h | One `card_not_returned` alert per session; the tag stays active, since blocking it would refuse its own vehicle at the next entry |
 | Lost card presented at entry | Card status | Refused as a blocked card is (`CARD_BLOCKED`); the card keeps its lost mark |
 | Card presented twice | Open-session lookup | Rejected, `DUPLICATE_CARD` event |
-| No free bay of the lane's class | Per-class availability, when the capture arrives and again when the card is read | Entry refused: `LOT_FULL` and a `rejected_full` alert. A class with no active bays counts as full |
+| No free bay of the lane's class | Per-class availability, when the capture arrives and again when the card is read | Entry refused: at the capture the session is abandoned, at the card read the tap is rejected `LOT_FULL`, with a `rejected_full` alert either way. A class with no active bays counts as full |
 | Plate mismatch at exit | `plates_match` after normalisation, against the entry plate, or against a registered tag's plate when no entry plate was read | Barrier held, operator sees entry and exit crops side by side. A plate missing on either side never holds the barrier |
 | Slot occupied by a non-vehicle (rubbish bin, a pallet) | fill_ratio from vehicle-class masks only | Non-vehicle → no mask → slot stays FREE. Ultrasonic *will* report occupied. **This is a real disagreement case and belongs in the comparison chapter.** |
 

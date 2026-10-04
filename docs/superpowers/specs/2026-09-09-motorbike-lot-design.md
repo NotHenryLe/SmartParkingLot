@@ -43,7 +43,7 @@ Straight-line distance from a barrier to the nearest bay is ≈ 20 m; the driven
 is ≈ 25 m. The barriers are therefore genuinely remote from the parking area, which
 is what the queueing behaviour at a busy gate needs in order to be realistic.
 
-*Amended 2026-10-04 (plan 2c-5): along the one-way lane the driven path from an entry barrier to the nearest bay is about 35 m from the car lane and about 40 m from the motorbike lane, not ≈ 25 m; the straight line is ≈ 20 m (doc `01` §2).*
+*Amended 2026-10-04 (plan 2c-5): along the one-way lane the driven path from an entry barrier to a finger's aisle is about 39–56 m for a motorbike (M1 and M4 nearest) and about 66 m to the car aisle, not ≈ 25 m; the straight line is ≈ 20 m only from the motorbike barrier to the nearest finger, M4 (doc `01` §2).*
 
 ### 2.2 Parking fingers
 

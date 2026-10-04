@@ -213,7 +213,7 @@ For the pilot finger's motorbike bays:
 | Why not 2? | What decides bleed is the cone at the object's height. At 30° a handlebar, a saddle and a low scooter all stay clear of the next bay (+0.30, +0.22 and +0.15 m), and every occupied reading (1.30–1.62 m) is at least 0.28 m clear of the 1.90 m threshold. A second sensor adds nothing | doc `04` §4.4 |
 | When would you need 2? | Only in the side-facing geometry, which is not recommended | doc `04` §4.4, Option 3 |
 | How do I stop sensors interfering? | Round-robin firing, 60 ms apart. With 5 readings a sensor, a node of 10 sweeps in 3.0 s and confirms a change within 9 s at worst | doc `04` §4.5 |
-| How many sensors per node? | 10, one finger. A node of 30 would need 27 s at worst to confirm, with no margin against the 30 s requirement | doc `04` §4.5 |
+| How many sensors per node? | 10, one finger. A node of 30 would need 27 s at worst to confirm, far past NFR-1's 10 s maximum | doc `04` §4.5 |
 | How many cameras for the pilot's 10 bays? | 1, nadir, 4.5 m over the aisle centre: 139 px on a bay's short side at 1280×720 | doc `04` §3.5 |
 | Total to buy for the pilot? | 12 HC-SR04 (10 + 2 spares), 2 VL53L1X as a comparison modality, 1 zone camera, 2 gate cameras, 2 context cameras and 1 self-built camera head | this document |
 

@@ -267,7 +267,7 @@ What a lock timeout does to each caller:
   is installed (the pin is `redis>=5.2`).
 - `close_redis` closes both clients.
 
-*Amended 2026-10-04 (plan 2c-5): "a Redis that hangs blocks them forever" holds only for redis-py older than 8, which gives every connection a default socket timeout. The lock timeout covers every lock wait, not only row locks: the daily retention job queued behind a long export, or the seed's `--reset`, can make other statements wait past it too (the 2c-3 follow-ups §2, §3).*
+*Amended 2026-10-04 (plan 2c-5): "a Redis that hangs blocks them forever" holds only for redis-py before 8; from 8 on, every connection has a default socket timeout. The lock timeout covers every lock wait, not only row locks: the daily retention job queued behind a long export, or the seed's `--reset`, can make other statements fail on it too (a 503 for a request) (the 2c-3 follow-ups §2, §3).*
 
 ### 4.5 The mock
 
