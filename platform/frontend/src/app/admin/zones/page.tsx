@@ -233,7 +233,7 @@ export default function ZonesPage() {
               label={`Vehicle class of ${activeZone.name}`}
               hint={
                 activeSlots > 0
-                  ? `Deactivate this zone's ${activeSlots} active slot${activeSlots === 1 ? "" : "s"} to change its class.`
+                  ? `This zone has ${activeSlots} active slot${activeSlots === 1 ? "" : "s"}, so its class cannot change.`
                   : undefined
               }
             >

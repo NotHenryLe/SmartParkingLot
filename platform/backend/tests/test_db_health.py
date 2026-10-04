@@ -106,6 +106,21 @@ async def test_a_replayed_lwt_takes_an_online_node_offline(fresh_db, events, log
     assert [event["online"] for event in data(events, "node_health")] == [False]
 
 
+async def test_a_replayed_lwt_for_an_offline_node_changes_nothing(fresh_db, events, log):
+    """The not-online guard in _apply_replayed: without it every backend restart
+    would raise a node_offline alert again for each dead node whose LWT is still
+    retained on the broker."""
+    seen = ago(60)
+    await add_node("zone-m-1", online=False, last_seen=seen)
+    outcome = await beat("zone-m-1", NodeHealth(online=False), retained=True)
+    node = await node_row("zone-m-1")
+    assert outcome is HealthOutcome.IGNORED
+    assert (node.online, node.last_seen) == (False, seen)
+    assert await history("zone-m-1") == 0
+    assert await offline_alerts() == 0
+    assert events == []
+
+
 async def test_a_live_heartbeat_from_a_retired_node_is_history_only(fresh_db, events, log):
     seen = ago(60)
     await add_node(
@@ -130,6 +145,23 @@ async def test_an_older_live_heartbeat_leaves_the_node_alone(fresh_db, events, l
     assert (node.online, node.last_seen) == (True, seen)
     assert await history("zone-m-1") == 1
     assert await offline_alerts() == 0
+
+
+async def test_a_live_lwt_takes_a_node_offline_whatever_its_clock_says(fresh_db, events, log):
+    """Spec 2026-10-01 section 3.3 and decision E4: only a heartbeat whose own ts
+    is older than last_seen is history only. An LWT carries no ts, so it is
+    stamped with the server's clock; a node whose clock runs ahead has a
+    last_seen in the future, and the LWT must still take it offline. It is not a
+    sighting, so last_seen stays where it was."""
+    seen = datetime.now(UTC) + timedelta(minutes=5)
+    await add_node("zone-m-1", online=True, last_seen=seen)
+    outcome = await beat("zone-m-1", NodeHealth(online=False))
+    node = await node_row("zone-m-1")
+    assert outcome is HealthOutcome.CHANGED
+    assert (node.online, node.last_seen) == (False, seen)
+    assert await offline_alerts() == 1
+    assert await history("zone-m-1") == 1
+    assert [event["online"] for event in data(events, "node_health")] == [False]
 
 
 async def test_a_live_heartbeat_registers_an_unknown_node(fresh_db, events, log):

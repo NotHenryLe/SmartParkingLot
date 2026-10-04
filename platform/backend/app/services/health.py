@@ -99,15 +99,24 @@ async def record_health(
     is already stored, nothing else happens - before any node is registered or
     touched, any slot taken UNKNOWN, any alert raised. Then the node row is
     locked (section 8), so a retire committing meanwhile is seen: a retired
-    node, or a heartbeat older than the node's last_seen, is history only.
+    node, or a heartbeat whose own ts is older than the node's last_seen
+    (section 3.3), is history only.
+
+    Two rules rest on whether the message carries a ts of its own, which only a
+    heartbeat does (decision E4: the stale check assumes nothing about any
+    clock):
+    - Only a heartbeat can be stale. An LWT has no ts and is stamped with the
+      server's clock, so comparing it with a last_seen written from the node's
+      clock would drop a real LWT whenever that clock runs ahead.
+    - Only a heartbeat is a sighting. An LWT takes the node offline but does not
+      move last_seen, as a replayed one does not, so a node whose clock is
+      behind is not held offline after it reconnects.
     """
     now = datetime.now(UTC)
     if retained:
         return await _apply_replayed(session, node_id, health, now)
 
-    ts = health.ts or now
-    if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=UTC)
+    ts = _aware(health.ts) if health.ts is not None else now
 
     inserted = (await session.execute(node_health_insert(node_id, ts, health))).first()
     if inserted is None:
@@ -128,12 +137,17 @@ async def record_health(
             _warned_retired.add(node_id)
             log.warning("heartbeat from retired node", extra={"node_id": node_id})
         return HealthOutcome.RECORDED
-    if node.last_seen is not None and ts < _aware(node.last_seen):
+    if (
+        health.ts is not None
+        and node.last_seen is not None
+        and ts < _aware(node.last_seen)
+    ):
         return HealthOutcome.RECORDED
 
     was_online = node.online
     node.online = health.online
-    node.last_seen = ts
+    if health.ts is not None:
+        node.last_seen = ts
     if health.fw_version:
         node.fw_version = health.fw_version
     if health.ip:
