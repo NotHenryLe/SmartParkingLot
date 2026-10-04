@@ -72,7 +72,7 @@ The project is deliberately built as a **comparison experiment**, not just a wor
 
 **Why the motorbike fingers are watched from straight overhead.** A 2.5 m aisle leaves no room for an oblique camera: to see 5 m of row each way from the aisle, it would need 130° horizontal. A camera 4.5 m over the aisle centre, looking straight down, sees the whole finger, and no vehicle hides another. The car rows keep an oblique camera, 5.5 m up. Doc `04` §3.5 has the figures.
 
-**Why the gate-to-bay distance matters.** A barrier is ≈ 20 m in a straight line from the nearest bay, and ≈ 25 m driven. That gives several seconds of travel between the entry event and the first slot-state change, the window that lets you *soft-link* a session to a slot without a plate-reading camera at each bay (see §5.3).
+**Why the gate-to-bay distance matters.** An entry barrier is ≈ 20 m in a straight line from the nearest bay, and 35–40 m driven along the one-way lane. That gives several seconds of travel between the entry event and the first slot-state change, the window that lets you *soft-link* a session to a slot without a plate-reading camera at each bay (see §5.3).
 
 **The pilot** builds finger M1 for real, marked `**` above: its ten motorbike bays under one nadir camera and one sonar node of ten sensors, with the motorbike entry and exit lanes. Everything else, cars included, runs in the simulation (doc `05`) and the platform's mock publisher.
 
@@ -197,7 +197,7 @@ flowchart TD
     V -- Yes --> W[mismatch_flag, needs_review<br/>alert tag_vehicle_mismatch]
     V -- No --> X
     W --> X[Barrier opens<br/>close after pass-through OR 15 s timeout]
-    X --> Y[Vehicle drives about 25 m to its bay]
+    X --> Y[Vehicle drives 35–40 m to its bay]
     Y --> Z([handled by the slot-monitoring loop])
     L --> A
 ```
@@ -231,7 +231,7 @@ flowchart TD
     O --> P[Availability counter +1 confirmed<br/>by the slot loop, not assumed]
 ```
 
-The comparison is FR-4.5's. `plates_match` compares normalised plates and tolerates one known OCR confusion. A plate missing on either side is an unknown, never a mismatch: holding the barrier whenever a camera is dirty would strand every driver.
+The comparison is FR-4.5's. `plates_match` compares the normalised plates after positional correction, and also accepts two reads that differ only by a known OCR confusion at the one position correction cannot settle (doc `03` §2.1). A plate missing on either side is an unknown, never a mismatch: holding the barrier whenever a camera is dirty would strand every driver.
 
 Note the last box: **do not increment the free-slot counter from the exit event.** The counter is derived from slot state only. Deriving it from two places is how these systems drift out of sync by lunchtime.
 
