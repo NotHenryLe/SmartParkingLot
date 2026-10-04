@@ -7,7 +7,7 @@ Requirement IDs are stable and are referenced from every other document and from
 - **CON** = constraint
 - Priority: **M** = must (graded), **S** = should, **C** = could
 
-Two scales appear below. **The lot** is what the platform runs: 60 bays (50 motorbike, 10 car) in seven fingers, four gate lanes. **The pilot** is what is built physically for the comparison study: finger M1, ten motorbike bays, with the motorbike entry and exit lanes (doc `07`).
+Two scales appear below. **The lot** is what the platform runs: 60 bays (50 motorbike, 10 car) in seven zones (five motorbike fingers of ten bays, two car rows of five), four gate lanes. **The pilot** is what is built physically for the comparison study: finger M1, ten motorbike bays, with the motorbike entry and exit lanes (doc `07`).
 
 ---
 
@@ -98,7 +98,7 @@ Eleven classes. Rationale in `03` §5: white/silver/grey/black are ~75 % of Viet
 
 | ID | Requirement | Pri | Acceptance criterion |
 |---|---|---|---|
-| FR-5.1 | One zone camera shall monitor one finger of 10 bays: from straight overhead (nadir) over a motorbike aisle, obliquely over a car row | M | The lot's 60 bays covered by 7 cameras; the pilot's 10 by 1 |
+| FR-5.1 | One zone camera shall monitor one zone: a motorbike finger of 10 bays from straight overhead (nadir), or a car row of 5 bays obliquely | M | The lot's 60 bays covered by 7 cameras; the pilot's 10 by 1 |
 | FR-5.2 | Slot regions shall be defined as polygons in image space, editable from the dashboard | M | Admin draws/edits polygons on a live frame; saved to DB; takes effect without restarting the node |
 | FR-5.3 | Occupancy shall be computed as an area ratio, not a bounding-box hit test | M | `fill_ratio = area(vehicle_mask ∩ polygon) / area(polygon)`, stored per event |
 | FR-5.4 | State transition shall use hysteresis and N-of-M confirmation | M | Occupied ≥ 0.45, free ≤ 0.25, hold in between; 2 of last 3 ticks |

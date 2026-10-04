@@ -11,11 +11,14 @@ from pathlib import Path
 import pytest
 from sp_schemas.enums import VEHICLE_TYPE_CLASS, ColorName, VehicleClass
 
-#: The repository's docs/, three levels above platform/backend/tests.
-DOCS = Path(__file__).resolve().parents[3] / "docs"
+_PARENTS = Path(__file__).resolve().parents
+
+#: The repository's docs/, three levels above platform/backend/tests. In the
+#: backend image the test sits at /app/tests, with no such level above it.
+DOCS = _PARENTS[3] / "docs" if len(_PARENTS) > 3 else None
 
 pytestmark = pytest.mark.skipif(
-    not DOCS.is_dir(), reason=f"no {DOCS}: not a source checkout"
+    DOCS is None or not DOCS.is_dir(), reason="no docs/: not a source checkout"
 )
 
 #: A `snake_case` word in backticks: a taxonomy value as the docs print it.
