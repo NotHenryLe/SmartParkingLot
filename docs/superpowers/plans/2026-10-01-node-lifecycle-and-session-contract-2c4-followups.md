@@ -93,6 +93,8 @@ Nothing on the live stack changed during the plan. It runs the old code until st
 
 ## 2. For 2c-5 (the docs 01–07 amendments)
 
+*Resolved 2026-10-04 by plan 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md`): the docs items in §3, §4 and §7 of that spec, the spec notes in its §9.*
+
 - **Doc 06 §5.**
   - A replayed retained heartbeat never brings a node online, and a replayed LWT is applied.
   - A heartbeat's `ts` must be UTC with an offset, from a synchronised clock. `last_seen` comes from

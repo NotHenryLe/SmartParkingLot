@@ -60,6 +60,8 @@ Nothing on the live stack changed during the plan. It runs the old code until st
 
 ## 2. For 2c-5 (the docs 01–07 amendments)
 
+*Resolved 2026-10-04 by plan 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md`): the docs items in §3, §4 and §7 of that spec, the spec notes in its §9.*
+
 - **FR-2.4.** Its acceptance ("the card is auto-blocked") holds for guest cards only; a registered
   tag gets the alert and stays active. Doc 01's "Card not returned" row changes the same way.
 - **FR-2.3:** a lost card is refused at entry, as a blocked card is.
