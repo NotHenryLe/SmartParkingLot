@@ -3,8 +3,8 @@
 **Date:** 2026-10-04
 **Series:** plan 2c, last cycle. 2c-4 (node lifecycle and the session contract, migration 0005)
 merged on 2026-10-04 as `220745a` and is live.
-**Status:** design approved in brainstorming on 2026-10-04. The implementation plan will be
-`docs/superpowers/plans/2026-10-04-docs-amendments-2c5.md`.
+**Status:** design approved in brainstorming on 2026-10-04. The implementation plan is
+`docs/superpowers/plans/2026-10-04-docs-amendments-2c5.md`; §14 records what planning clarified.
 
 ---
 
@@ -442,3 +442,54 @@ computed (NFR-7, §4.3, both budgets) carry their arithmetic.
 | The doc-facts test is brittle to table formatting | It parses one marked table per doc by row label and the enum values as words, not columns or line numbers |
 | Budget arithmetic errors in doc `07` | The plan carries every total's sum; the review re-adds them |
 | A doc grows hard to read with two scales | Every table and paragraph that sizes something says "lot" or "pilot" in its heading or first words |
+
+---
+
+## 14. Clarifications made while planning (2026-10-04)
+
+Made while writing `docs/superpowers/plans/2026-10-04-docs-amendments-2c5.md`, which carries the
+text and the arithmetic. Where they differ from §3 to §12, these win.
+
+- **Doc `01`'s diagrams are Mermaid, not ASCII** (§4 said ASCII). They stay Mermaid. The new site
+  sketch in §2 is ASCII, like the one it replaces.
+- **Doc `01` §4.4 checks capacity twice, as the engine does:** when the capture creates the PENDING
+  session (`session_engine._create_pending`), and again when the card is read, after the
+  lost/blocked and duplicate checks (`session_engine._bind_entry`).
+- **Doc `02` FR-9.7's acceptance** names the lot-plan endpoint too: the public plan carries
+  geometry, and the minimisation test covers it (`tests/test_public_minimisation.py`). FR-6.1's
+  reference to "`04` §5" becomes "`04` §4.4", the section that justifies the geometry.
+- **Doc `03` §6.2 follows the engine's order** (blocked or lost, duplicate, capacity, then the session
+  to bind) and states that a card event's `session_id` is optional: MQTT has no reply, so a node
+  often cannot know it (`sp_schemas.mqtt.CardEvent`, `session_engine._find_pending`). §7 gains the
+  one sentence naming doc `08` that §5 allowed.
+- **Doc `04` §3.1 and §3.6** are touched: the mask class set follows the zone's vehicle class
+  (`zones.accepts`), so a motorbike finger counts `motorcycle` masks. §3.6's row assumed motorbikes
+  were out of scope, and §3.1's class set (car, bus, truck) would have contradicted the new row.
+- **Doc `04` §4.4's motorbike margins** are `0.65 m − D/2`: the neighbouring motorbike's nearest part
+  stands 0.15 m inside its own bay. That reproduces every cell of parent spec §3.2's table, and the
+  doc now says so.
+- **Doc `06`:**
+  - §5's topic tree gains the two topics the code has and the doc lacks, `spl/v1/zone/{zone_id}/config`
+    and `spl/v1/node/{node_id}/cmd`; the slot topic is `{slot_code}`, as the code names it.
+  - §4.1 lists every table and column of `app/models/core.py`, including `slot_state`'s per-source
+    columns, `vehicles.inconsistent`, `sessions.plate_in_original` and `gate_status`, which predate
+    the listed items but sit in the same block.
+  - §7 gains §7.10, `/admin/cards`, the page plan 2b added for registered tags.
+  - §8's dated notes move to the revision history (§2.1), and §8.1's "Per-zone breakdown
+    (FR-9.3)" drops its FR reference, since FR-9.3 now asks for the class counts. Nothing else in
+    §8 changes.
+- **Doc `07`:**
+  - Each priced section is one table with a lot and a pilot column (a quantity and a total for each),
+    rather than two sets of tables: one item, one unit price, both scales on one row.
+  - The Quantities table is an unnumbered `### Quantities` under §2, like `### Recommendation`
+    under §1, so the item ids and section numbers doc `08` cites stay.
+  - The lot prices deployment only; test and calibration equipment is the pilot's. The guest card
+    pool is one card per bay plus spares (70 for the lot, 20 for the pilot). The lot's gate inference
+    node includes the Hailo-8L, because doc `08` §7 shows a Pi 5 CPU failing NFR-2 at four lanes.
+  - Both scales include the one self-built Option A camera head (G13, USD 16) that doc `08` §8
+    decided to build first. The totals, recomputed item by item: lot ≈ USD 3 434, pilot
+    ≈ USD 1 481, the pilot's reduced path ≈ USD 1 080. The plan carries every sum.
+- **More spec notes than §9 lists:** the parent spec's §3.3 (a shared trigger line would fire
+  all ten sensors at once, against round-robin) and §11 (marked done, in Task 7 rather than Task 8);
+  the 2c-3 spec's §10 (its risk row's "row-lock hold"); the 2c-4 spec's §10 (six race cases, as its
+  §15 records). The mock-restart spec's §4 note goes in §4.1, where `retire_previous_run` is.
