@@ -135,40 +135,77 @@ class Envelope(BaseModel):
 users(id, username UNIQUE, password_hash, role, is_active, created_at)
 
 nodes(id TEXT PK, kind, label, fw_version, ip, last_seen, online BOOL,
-      config JSONB, created_at)
+      retired_at NULL, config JSONB, created_at)
 -- kind ∈ ('gate','zone','sonar','board')
+-- retired_at: set when an admin retires the node, or by the seed for a node
+--   nodes.yaml leaves out that no zone or active slot uses; a retired node
+--   stays retired whatever it publishes
+-- config on a gate: accepts (the vehicle class its lane admits) and
+--   map_xy (its barrier on the lot plan)
 
-zones(id, name, camera_url, calibration_frame_ref, node_id FK, created_at)
+zones(id, name, camera_url, calibration_frame_ref, node_id FK,
+      accepts, map_label NULL, created_at)
+-- accepts ∈ ('car','motorbike'): the zone's vehicle class, required on
+--   create, locked while the zone has active slots
+-- map_label: the finger or row name on the lot plan ('M1', 'C2')
 
-slots(id, zone_id FK, code UNIQUE, polygon JSONB, sonar_node_id FK NULL,
-      sonar_index INT NULL, primary_source TEXT DEFAULT 'camera',
-      is_active BOOL, created_at)
--- polygon = [[x,y],…] in NORMALISED image coords (0..1)
+slots(id, zone_id FK, code UNIQUE, polygon JSONB, accepts,
+      map_polygon JSONB NULL, sonar_node_id FK NULL, sonar_index INT NULL,
+      primary_source TEXT DEFAULT 'camera', is_active BOOL, created_at)
+-- polygon = [[x,y],…] in NORMALISED image coords (0..1), for fill_ratio
+-- map_polygon = [[x,z],…] in lot-plan METRES, for the lot plan; a
+--   different space from polygon, never interchangeable
+-- accepts: its zone's class
 -- primary_source ∈ ('camera','ultrasonic')
 
+lot_features(id, kind, label, polygon JSONB)
+-- kind ∈ ('plaza','road','aisle','lane'); polygon in lot-plan metres; a
+--   lane's points are an open path in driving order. Every seed run
+--   rewrites the table from scripts/lot_geometry.py
+
 slot_state(slot_id PK FK, state, fill_ratio, distance_mm, source,
-           confidence, updated_at)
+           confidence, updated_at,
+           camera_state, camera_fill_ratio, camera_updated_at,
+           ultrasonic_state, ultrasonic_distance_mm, ultrasonic_updated_at)
 -- current state only, one row per slot; derived, never the source of truth
+-- the per-source columns keep each source's latest reading
 
-cards(uid TEXT PK, label, status, issued_at, blocked_reason)
+cards(uid TEXT PK, label, status, kind, vehicle_id FK NULL, issued_at,
+      blocked_reason)
 -- status ∈ ('available','in_use','blocked','lost')
+-- kind ∈ ('guest','registered'); a registered tag names its vehicle, and
+--   a vehicle has at most one registered tag
 
-vehicles(id, plate_norm UNIQUE, plate_text, vehicle_type, color_name,
-         color_hex, first_seen, last_seen, visit_count)
+vehicles(id, plate_norm UNIQUE, plate_text, vehicle_type, vehicle_class,
+         color_name, color_hex, owner_name, owner_ref, first_seen,
+         last_seen, visit_count, inconsistent BOOL)
 
 sessions(id, card_uid FK NULL, vehicle_id FK NULL, slot_id FK NULL,
          link_confidence,
-         plate_in, plate_in_conf, plate_out, plate_out_conf,
-         vehicle_type, color_name, color_hex,
+         plate_in, plate_in_conf, plate_in_original, plate_out, plate_out_conf,
+         vehicle_class, vehicle_type, color_name, color_hex,
+         card_kind, tag_plate, tag_mismatch BOOL,
          entry_gate, exit_gate, entry_ts, exit_ts, duration_s, fee,
-         status, needs_review BOOL, mismatch_flag BOOL,
+         status, needs_review BOOL, mismatch_flag BOOL, sim BOOL,
          image_in_ref, image_out_ref, plate_crop_in_ref, plate_crop_out_ref,
          created_at)
 -- status ∈ ('pending','open','closed','abandoned','force_closed')
+-- vehicle_class: the entry lane's class
+-- card_kind, tag_plate, tag_mismatch: the card as it was at entry; never
+--   re-read from the card later
 
-fee_policy(id, name, free_minutes, first_block_minutes, first_block_fee,
-           additional_block_minutes, additional_block_fee, daily_cap,
-           currency DEFAULT 'VND', is_active)
+fee_policy(id, name, vehicle_class, mode, is_active, currency DEFAULT 'VND',
+           flat_fee, night_flat_fee, night_from, night_basis, curfew_at,
+           overtime_block_minutes, overtime_block_fee, overnight_fee,
+           free_minutes, first_block_minutes, first_block_fee,
+           additional_block_minutes, additional_block_fee, daily_cap)
+-- one active policy per vehicle_class; mode ∈ ('flat','block')
+-- flat: a per-visit fee, a night rate, curfew overtime and an overnight flat fee
+-- block: the original per-hour columns, retained
+
+gate_status(gate_id PK, barrier, online BOOL, last_action, last_reason,
+            updated_at)
+-- the latest retained barrier status per gate, for the dashboard's gate strip
 
 audit_log(id, ts, user_id FK, action, entity, entity_id, detail JSONB, ip)
 
@@ -207,7 +244,7 @@ SELECT create_hypertable('node_health','ts');
 
 ### 4.3 Volume sanity check
 
-10 slots × 2 sources × 1 event / 3 s = 576 000 rows/day worst case if every tick is emitted. **Only emit on state change plus a 60 s keep-alive**, which cuts this to a few thousand rows/day. Emitting every tick is the single easiest way to make this database unmanageable — do not do it.
+The lot's 60 bays × 2 sources × 1 event / 3 s = 3 456 000 rows/day worst case if every tick is emitted (60 × 2 × 28 800 ticks). **Only emit on state change plus a 60 s keep-alive**, which cuts this to tens of thousands: the simulated lot stored 30 727 `slot_events` rows in the day up to 2026-10-04 05:20 UTC (10 031 camera, 20 696 ultrasonic). At about 300 bytes a row with its indexes (533 MB for 1 862 605 rows), one year's retention is about 3.4 GB (NFR-7). Emitting every tick is the single easiest way to make this database unmanageable — do not do it.
 
 ---
 
@@ -219,53 +256,64 @@ spl/v1/gate/{gate_id}/card           edge→srv  QoS1        RFID UID read
 spl/v1/gate/{gate_id}/cmd            srv→edge  QoS1        open/close/hold
 spl/v1/gate/{gate_id}/status         edge→srv  QoS1 RET    barrier + LWT
 spl/v1/zone/{zone_id}/slots          edge→srv  QoS1        batch slot states
-spl/v1/slot/{slot_id}/state          srv→all   QoS1 RET    canonical slot state
+spl/v1/zone/{zone_id}/config         srv→edge  QoS1 RET    polygons + thresholds, hot reload
+spl/v1/slot/{slot_code}/state        srv→all   QoS1 RET    canonical slot state
 spl/v1/sensor/{node_id}/readings     edge→srv  QoS0        raw distances
 spl/v1/node/{node_id}/health         edge→srv  QoS1 RET    heartbeat, LWT payload
+spl/v1/node/{node_id}/cmd            srv→edge  QoS1        restart / reload_config / identify
 spl/v1/board/{board_id}/display      srv→edge  QoS1 RET    what the board shows
 ```
 
-Every node registers an **LWT** on `spl/v1/node/{node_id}/health` with `{"online": false}`. The health service marks a node offline within 30 s and flips its slots to `UNKNOWN`.
+`{zone_id}` is the zone's integer id; `{slot_code}` is a slot code such as `M1-01`.
+
+Every node registers an **LWT** on `spl/v1/node/{node_id}/health` with `{"online": false}`, and publishes its heartbeat there, retained, every 5 s. The health service:
+- marks a node offline once its heartbeat has been silent for `NODE_OFFLINE_AFTER_S` (18 s), and flips its slots to `UNKNOWN`, inside the 30 s of FR-5.7;
+- applies an LWT at once. An LWT carries no `ts`, so it is never compared with `last_seen` and never moves it;
+- never lets a heartbeat the broker **replays** from its retained copy (the MQTT retain flag is set) bring a node online, since it proves only that the node was alive once. A replayed LWT is still applied;
+- leaves a retired node retired, whatever it publishes.
+
+A heartbeat's `ts` is UTC with an offset, from a synchronised clock; a `ts` without an offset is read as UTC. `last_seen` is that node-clock time, so a node whose clock runs more than `NODE_OFFLINE_AFTER_S` behind is swept offline while it is alive.
 
 ### 5.1 Payload examples
 
 ```jsonc
-// spl/v1/gate/gate-in-01/event
+// spl/v1/gate/gate-moto-in/event
 {
   "event_id": "0192f0c1-...", "schema_version": 1,
-  "node_id": "gate-in-01", "ts": "2026-09-07T08:14:22.310Z", "sim": false,
+  "node_id": "gate-moto-in", "ts": "2026-09-07T08:14:22.310Z", "sim": false,
   "direction": "entry",
-  "plate_text": "51K-123.45", "plate_norm": "51K12345", "plate_conf": 0.94,
+  "plate_text": "59F1-234.56", "plate_norm": "59F123456", "plate_conf": 0.94,
   "plate_line_type": "single",           // "single" | "double"
   "plate_bg_class": "white",
-  "vehicle_type": "sedan", "type_conf": 0.88,
+  "vehicle_type": "scooter", "vehicle_class": "motorbike", "type_conf": 0.88,
   "color_name": "silver", "color_hex": "#B7BCC0", "color_conf": 0.81,
-  "image_ref": "s3://spl/2026/09/07/gate-in-01/0192f0c1.jpg",
-  "plate_crop_ref": "s3://spl/2026/09/07/gate-in-01/0192f0c1_plate.jpg",
+  "image_ref": "s3://spl/2026/09/07/gate-moto-in/0192f0c1.jpg",
+  "plate_crop_ref": "s3://spl/2026/09/07/gate-moto-in/0192f0c1_plate.jpg",
   "needs_review": false
 }
 
-// spl/v1/gate/gate-in-01/card
-{ "event_id":"…", "node_id":"gate-in-01", "ts":"…", "sim":false,
-  "session_id": 4821, "card_uid": "04A2B7C1", "direction": "entry" }
+// spl/v1/gate/gate-moto-in/card
+{ "event_id":"…", "node_id":"gate-moto-in", "ts":"…", "sim":false,
+  "card_uid": "04A2B7C1", "direction": "entry",
+  "session_id": null }   // set only when the node knows the PENDING session's id
 
-// spl/v1/gate/gate-in-01/cmd   (server → edge)
+// spl/v1/gate/gate-moto-in/cmd   (server → edge)
 { "event_id":"…", "ts":"…", "action":"open",
   "reason":"session_opened", "auto_close_s":15, "session_id":4821 }
 
-// spl/v1/zone/zone-a/slots
-{ "event_id":"…", "node_id":"zone-a-node", "ts":"…", "sim":false,
+// spl/v1/zone/1/slots   (zone 1 is finger M1)
+{ "event_id":"…", "node_id":"zone-m-1", "ts":"…", "sim":false,
   "source":"camera", "inference_ms": 1180,
-  "slots":[ {"slot_id":"A1","state":"occupied","fill_ratio":0.72,"confidence":0.91},
-            {"slot_id":"A2","state":"free","fill_ratio":0.04,"confidence":0.95} ] }
+  "slots":[ {"slot_id":"M1-01","state":"occupied","fill_ratio":0.72,"confidence":0.91},
+            {"slot_id":"M1-02","state":"free","fill_ratio":0.04,"confidence":0.95} ] }
 
-// spl/v1/sensor/sonar-a/readings
-{ "event_id":"…", "node_id":"sonar-a", "ts":"…", "sim":false,
-  "readings":[ {"slot_id":"A1","sensor_index":0,"distance_mm":952,"raw_state":"occupied"},
-               {"slot_id":"A2","sensor_index":1,"distance_mm":2398,"raw_state":"free"} ] }
+// spl/v1/sensor/sonar-m1/readings
+{ "event_id":"…", "node_id":"sonar-m1", "ts":"…", "sim":false,
+  "readings":[ {"slot_id":"M1-01","sensor_index":0,"distance_mm":1302,"raw_state":"occupied"},
+               {"slot_id":"M1-02","sensor_index":1,"distance_mm":2398,"raw_state":"free"} ] }
 
-// spl/v1/node/zone-a-node/health   (retained; LWT sets online:false)
-{ "node_id":"zone-a-node","ts":"…","online":true,"fw_version":"1.2.0",
+// spl/v1/node/zone-m-1/health   (retained; LWT sets online:false)
+{ "node_id":"zone-m-1","ts":"…","online":true,"fw_version":"1.2.0",
   "cpu_pct":41.2,"mem_pct":58.0,"temp_c":56.1,"rssi":-58,"uptime_s":83421 }
 ```
 
@@ -295,10 +343,16 @@ Every node registers an **LWT** on `spl/v1/node/{node_id}/health` with `{"online
 ```
 GET  /api/public/availability
      → { total, free, occupied, unknown,
-         zones:[{id,name,total,free,occupied,unknown}],
+         zones:[{id,name,label,accepts,total,free,occupied,unknown}],
+         classes:[{vehicle_class,total,free,occupied,unknown}],
          slots:[{code,state}],                 // NO plate, NO session
          updated_at, stale:false }
-WS   /ws/public/availability                   // same payload on change
+GET  /api/public/lot-plan                      // static geometry for the board
+     → { bounds, zones:[{id,label,accepts}],
+         slots:[{code,zone_id,accepts,map_polygon}],
+         gates:[{label,direction,accepts,map_xy}],
+         features:[{kind,label,polygon}] }     // NO state, NO node id
+WS   /ws/public/availability                   // the availability payload on change
 ```
 
 **Admin (JWT):**
@@ -309,14 +363,19 @@ GET    /api/v1/sessions/{id}
 PATCH  /api/v1/sessions/{id}          # correct plate, resolve review, force-close
 GET    /api/v1/vehicles?q=&page
 GET    /api/v1/vehicles/{id}/sessions
-GET    /api/v1/zones | POST | PATCH
+GET    /api/v1/zones | POST | PATCH  # accepts: the zone's class
 GET    /api/v1/zones/{id}/frame       # live JPEG for the calibration editor
-GET    /api/v1/slots | POST | PATCH   # includes polygon + primary_source
+GET    /api/v1/slots | POST | PATCH | DELETE   # polygon, map_polygon, primary_source
 GET    /api/v1/slots/{id}/history?from&to&source
 GET    /api/v1/cards | POST | PATCH   # block / unblock / mark lost
+PUT    /api/v1/cards/{uid}/registration   # bind a registered tag to a vehicle
+DELETE /api/v1/cards/{uid}/registration   # make it a guest card again
+GET    /api/v1/lot-map                    # the lot plan with state and both sources
+GET    /api/v1/settings/fee_policy | POST | PATCH /{id}   # one active policy per class
+GET    /api/v1/settings/fee_quote | POST  # what a stay would cost, for the editor
 POST   /api/v1/gates/{id}/open        # audited manual override
 POST   /api/v1/gates/{id}/close
-GET    /api/v1/nodes | POST /api/v1/nodes/{id}/restart
+GET    /api/v1/nodes | POST /api/v1/nodes/{id}/restart | retire | restore
 GET    /api/v1/stats/occupancy?bucket=1h&from&to&zone
 GET    /api/v1/stats/traffic?bucket=1h&from&to
 GET    /api/v1/stats/dwell?from&to
@@ -337,20 +396,20 @@ WS     /ws/admin                                  # all live events
 Route group `(admin)`, authenticated, dark/light aware, sidebar navigation.
 
 ### 7.1 `/admin` — Live Overview
-- **KPI row (5 tiles):** Total slots · Free · Occupied · Unknown · Occupancy %. Each tile shows a 24 h sparkline.
-- **Lot map:** SVG rendered from `slots.polygon`, laid out in the zone's real geometry. Green = free, red = occupied, grey hatched = unknown. Click a slot → side sheet with its state history, both sources side by side, and the linked session.
+- **KPI row (9 tiles):** Total slots · Free · Motorbike free · Car free · Occupied · Unknown · Occupancy % · Vehicles inside · Revenue today.
+- **Lot plan:** the whole lot drawn in metres from each slot's `map_polygon`, with the plazas, the roads, the one-way lane and the gates (`GET /api/v1/lot-map`). Green = free, red = occupied, grey hatched = unknown. Click a slot → side sheet with its state history and both sources side by side.
 - **Source toggle:** a segmented control `Camera | Ultrasonic | Both`. In `Both`, a slot where the two sources disagree is outlined in amber. *This one control is the most compelling live demo of your whole comparison study — build it.*
-- **Gate strip:** for each gate, last capture thumbnail, plate, type, colour swatch, barrier state, and manual open/close buttons (role-gated).
-- **Activity ticker:** last 20 entry/exit events, streaming over WS.
-- **Node health strip:** one chip per node, green/red, with last-seen age.
-- **Alert banner:** unacknowledged alerts, dismissible.
+- **Gate strip:** for each gate, its barrier state and last update, an online badge, and manual open/close buttons (role-gated).
+- **Activity ticker:** the last 20 session events, gate rejections and alerts, streaming over WS.
+- **Node health strip:** one chip per node that is not retired, green (online), red (offline) or grey (not seen yet), with last-seen age.
+- **Alert banner:** unacknowledged alerts; operators and admins acknowledge one with a button.
 
 ### 7.2 `/admin/sessions` — Entry/exit history
 Table columns: thumbnail · plate (display form) · type · colour swatch + name · card UID · entry time · exit time · duration · fee · slot · flags (`needs_review`, `mismatch`, `sim`).
 Filters: date range, status, plate contains, card, type, colour, flags-only. Server-side pagination. CSV export of the current filter. Row click → detail drawer with entry and exit images side by side and the full event timeline.
 
 ### 7.3 `/admin/review` — Review queue
-Only `needs_review` or `mismatch_flag` sessions. Large plate crop, an editable text field pre-filled with the OCR guess, keyboard-first (`Enter` = confirm, `↓` = next). Every correction writes to `audit_log` and **keeps the original OCR value** so you can measure how often the model was wrong.
+Only `needs_review` or `mismatch_flag` sessions. Large plate crop, an editable text field pre-filled with the OCR guess, keyboard-first (`Enter` = confirm, `↓` = next). A session whose registered tag belongs to another plate shows a "tag on another vehicle" badge; it reads the stored verdict (`sessions.tag_mismatch`), and correcting `plate_in` recomputes it. Every correction writes to `audit_log` and **keeps the original OCR value** so you can measure how often the model was wrong.
 
 ### 7.4 `/admin/vehicles`
 Searchable registry by plate. Per-vehicle: visit count, first/last seen, type, colour, full visit history, and a flag if the type/colour has ever been inconsistent across visits (a useful data-quality signal).
@@ -358,13 +417,14 @@ Searchable registry by plate. Per-vehicle: visit count, first/last seen, type, c
 ### 7.5 `/admin/zones` — Calibration editor
 The important one.
 - Live frame from `GET /api/v1/zones/{id}/frame` as the canvas background.
-- Draw a polygon by clicking points; close with double-click. Drag vertices to adjust. Assign a slot code, a sonar node + index, and a `primary_source`.
+- Draw a polygon by clicking points; close with double-click. To adjust a slot's polygon, select it and draw it again. Assign a slot code, a sonar node + index, and a `primary_source`.
 - Overlay the current fill_ratio on each polygon as a translucent fill, so the operator sees immediately whether the polygon is well-placed.
+- **Zone card.** Sets the zone's vehicle class, which its slots take; while the zone has active slots the select is locked and says why. A new zone is created with a name and a class.
+- **Plan position.** Places the selected slot on the lot plan as a `map_polygon` in metres, inside the bounding box of the lot's plazas, roads, aisles and lane (a point outside it is refused with 422), or clears it.
 - Save → `PATCH /api/v1/slots` → backend publishes a config-changed message → the zone node reloads polygons **without restarting** (FR-5.2).
-- A "test" button that runs one inference and shows the returned masks over the frame.
 
 ### 7.6 `/admin/devices`
-Node table: id, kind, online, last seen, firmware, IP, RSSI, CPU/mem/temp sparklines, restart button. Offline nodes at the top.
+Node table: id, kind, state, last seen, firmware, IP, CPU, memory, temperature, RSSI, restart button; a row opens CPU, memory, temperature and RSSI sparklines over the last 24 h. A node is in one of four states: **online**, **offline**, **not seen yet** (it has never sent a heartbeat, and is not counted as offline) and **retired**. Offline nodes are at the top; retired nodes are hidden behind a "Show retired" toggle. Admins can retire a node no zone or active slot uses, and restore it; the health history is kept either way.
 
 ### 7.7 `/admin/analytics`
 - Occupancy over time (area chart, `time_bucket`), selectable range and zone.
@@ -386,6 +446,9 @@ Node table: id, kind, online, last seen, firmware, IP, RSSI, CPU/mem/temp sparkl
 ### 7.9 `/admin/settings`
 Fee policy editor, retention settings, thresholds (`T_occupied`, `T_free`, tick interval, sonar mount height per slot) pushed to nodes as config, users and roles, audit log viewer.
 
+### 7.10 `/admin/cards`
+Card inventory: UID, kind, status, the vehicle a registered tag belongs to. Operators block a card or mark it lost (FR-2.3), and register a tag to a vehicle by plate or unregister it (FR-2.6). A change that would disturb a session in progress is refused (409), and the page shows the API's reason.
+
 ---
 
 ## 8. Frontend — Public User view (`/board`)
@@ -393,11 +456,6 @@ Fee policy editor, retention settings, thresholds (`T_occupied`, `T_free`, tick 
 This is the screen at the entrance. Different constraints from everything else: read at distance, unattended, never lies.
 
 ### 8.1 Layout (1920×1080 landscape, also 1080×1920 portrait)
-
-*Amended 2026-09-17 for the 60-bay lot: layout A of
-`docs/superpowers/specs/2026-09-15-lot-map-2a-design.md` §4.3, with the sizes of its §12. It
-replaces the single count over zone bars and a slot strip. That layout suited two zones of five
-slots, but not two vehicle classes on a 60-bay plan.*
 
 Landscape: one counter per vehicle class on the left, the lot plan on the right.
 
@@ -445,11 +503,11 @@ beside its two label lines and its total, so the plan keeps as much height as po
 - **Sizes.** Every size is in `vmin`, so both kiosk orientations get the same counters and any
   other screen a proportional copy. Each count is `30vmin`: 324 px at both 1920×1080 and
   1080×1920.
-- **Per-zone breakdown (FR-9.3).** It is on the plan: each finger's and car row's label carries
+- **Per-zone breakdown.** It is on the plan: each finger's and car row's label carries
   its free count.
 - **The plan is read-only.** It shows no slot codes and takes no input. Its labels are drawn at
   2.4× their `/admin` size, each on two lines, so the smallest (a gate's) stays above 32 px on
-  both screens: about 35 px at 1920×1080 and 33 px at 1080×1920 (plan 2c-2). Each zone's label
+  both screens: about 35 px at 1920×1080 and 33 px at 1080×1920. Each zone's label
   stands at its outer end, away from the road. Each gate reads `Vào` over `In` (or `Ra` over
   `Out`), with a car or motorbike pictogram in its lane.
 - **The phone variant (§8.3)** stacks everything and may use smaller type.
@@ -457,9 +515,9 @@ beside its two label lines and its total, so the plan keeps as much height as po
 ### 8.2 Rules
 | Rule | Implementation |
 |---|---|
-| Readable from 15 m | Each vehicle class's free count ≥ 320 px (its font size) at both kiosk resolutions (FR-9.2, amended 2026-09-17); nothing below 32 px anywhere on the page |
-| Contrast ≥ 7:1 | Near-black background `#0A0E14`; free count `#22C55E` (8.5:1); FULL state white on `#991B1B` (8.3:1), with all text on the red full white; secondary text 70% white (9.6:1); stale and unknown grey `#A1ADC0` (7.7:1 on a class panel, 8.5:1 on the ground). Amended 2026-09-19 (plan 2c-2): `#EF4444` gave only 3.8:1, and `#94A3B8` only 6.8:1 on a panel |
-| Bilingual | Vietnamese primary, English secondary, on one line each: a counter reads `XE MÁY · CÒN TRỐNG` over `MOTORBIKES · AVAILABLE`. The plan's gate captions follow the same rule (`Vào` over `In`, `Ra` over `Out`), and the vehicle class is a pictogram rather than words (plan 2c-2) |
+| Readable from 15 m | Each vehicle class's free count ≥ 320 px (its font size) at both kiosk resolutions (FR-9.2); nothing below 32 px anywhere on the page |
+| Contrast ≥ 7:1 | Near-black background `#0A0E14`; free count `#22C55E` (8.5:1); FULL state white on `#991B1B` (8.3:1), with all text on the red full white; secondary text 70% white (9.6:1); stale and unknown grey `#A1ADC0` (7.7:1 on a class panel, 8.5:1 on the ground). |
+| Bilingual | Vietnamese primary, English secondary, on one line each: a counter reads `XE MÁY · CÒN TRỐNG` over `MOTORBIKES · AVAILABLE`. The plan's gate captions follow the same rule (`Vào` over `In`, `Ra` over `Out`), and the vehicle class is a pictogram rather than words |
 | FULL state | **Per class:** when a class has no free bay and no unknown one, on fresh data, its counter turns red and reads `HẾT CHỖ` / `FULL`. **Whole lot:** when every class is full, the whole viewport turns red — unmissable from the approach road. Unknown bays or stale data never show FULL. |
 | Freshness | `updated N s ago` always visible. At > 30 s, the number desaturates to grey and a `ĐANG CẬP NHẬT / UPDATING` chip appears. **Never show a confident number over stale data.** |
 | Unknown slots | Rendered as `▨` grey hatch and **subtracted from the free count**, never counted as free. Show `+N chưa xác định` when any exist. |
@@ -486,7 +544,7 @@ Build: repo layout, `docker-compose.yml` (mosquitto, postgres+timescale, redis, 
 - [ ] `mosquitto_sub -t 'spl/#'` connects with credentials and is refused without
 
 ### Phase 1 — Data model + ingestor + mock + board
-Build: all tables and hypertables, the ingestor, the availability aggregator, the health service, `sim/mock_publisher.py` (10 slots, realistic arrival/departure, both sources, occasional disagreement and occasional node dropout), public API + WS, `/board`.
+Build: all tables and hypertables, the ingestor, the availability aggregator, the health service, `sim/mock_publisher.py` (the 60-bay lot of `lot_geometry.py` and `nodes.yaml`, realistic arrival/departure, both sources, occasional disagreement and occasional node dropout), public API + WS, `/board`.
 
 **DoD**
 - [ ] Mock publisher runs; `/board` shows a live changing count
@@ -640,3 +698,13 @@ Do not implement Phase 1. When Phase 0 is done, run every Phase 0 DoD check
 and report the results. If anything in the spec is ambiguous, tell me which
 section and what you assumed rather than guessing silently.
 ```
+
+---
+
+## Revision history
+
+| Date | Plan | Sections | Change |
+|---|---|---|---|
+| 2026-09-17 | 2a (`docs/superpowers/specs/2026-09-15-lot-map-2a-design.md` §4.3, §12) | §8.1, §8.2 | The board became layout A for the 60-bay lot: one counter per vehicle class beside the lot plan, each count ≥ 320 px (FR-9.2). It replaced a single count over zone bars and a slot strip, which suited two zones of five slots but not two vehicle classes on a 60-bay plan. |
+| 2026-09-19 | 2c-2 (`docs/superpowers/specs/2026-09-19-lot-plan-redesign-2c2-design.md` §4, §8) | §8.1, §8.2 | The plan's labels on the board drawn at 2.4× their `/admin` size; bilingual gate captions with a class pictogram; the FULL red and the stale grey changed for contrast, since `#EF4444` gave only 3.8:1 and `#94A3B8` only 6.8:1 on a panel. |
+| 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §7) | §4.1, §4.3, §5, §5.1, §6.1, §7.1, §7.3, §7.5, §7.6, §7.10, §8, §9 | The data model, topics, routes and pages that plans 1 to 2c-4 added: vehicle classes, registered tags, per-class fee policies, the lot plan, the session's card facts and the node lifecycle. The health rules for retained heartbeats and LWTs. The volume check measured on the simulated lot. §8's dated notes moved to this table. |
