@@ -4,62 +4,77 @@
 
 The system manages a parking lot end to end: it identifies every vehicle at the gate, links that identity to a physical RFID card, tracks which slots are free or occupied by two independent sensing modalities, stores everything on a self-hosted IoT platform, and exposes the result through two very different UIs — an operator dashboard and a public availability board at the gate.
 
-The project is deliberately built as a **comparison experiment**, not just a working system: two slot-monitoring solutions (camera + deep learning, and ultrasonic ranging) run **at the same time on the same 10 slots**, writing to the same database with a `source` discriminator, so accuracy / cost / scalability / reliability can be measured against a common ground truth rather than argued about.
+The lot is motorbike-first, as a Vietnamese university lot is: **60 bays, 50 for motorbikes and 10 for cars**, with an entry and an exit lane for each class. The platform, the simulation and the scaling argument all assume this lot.
+
+The project is deliberately built as a **comparison experiment**, not just a working system: two slot-monitoring solutions (camera + deep learning, and ultrasonic ranging) run **at the same time on the same ten bays — the pilot finger M1 (§2)**, writing to the same database with a `source` discriminator, so accuracy / cost / scalability / reliability can be measured against a common ground truth rather than argued about.
 
 ### 1.1 Scope
 
 **In scope**
-- One entry barrier station and one exit barrier station (may share a lane in Phase 1).
-- Automatic Number Plate Recognition (ANPR) for Vietnamese car plates, 1-line and 2-line.
-- Vehicle body-type classification and dominant-colour extraction.
-- RFID card issue/return and binding of card UID to a parking session.
-- 10 monitored slots, each covered by **both** a camera-based detector and an ultrasonic sensor.
+- Four barrier lanes, an entry and an exit lane for each vehicle class, at two plazas set back from the lot. The pilot builds the two motorbike lanes.
+- Automatic Number Plate Recognition (ANPR) for Vietnamese car and motorbike plates, 1-line and 2-line, including the one-line motorbike form `59-F1 234.56` (doc `03` §2).
+- Vehicle body-type classification (twelve types in two classes) and dominant-colour extraction. The lane, not the classifier, decides a vehicle's class.
+- RFID: guest cards issued and returned per visit, registered tags bound to one vehicle, and the binding of a card UID to a parking session.
+- A fee policy per vehicle class: a per-visit motorbike tariff with night, curfew and overnight tiers; cars free by an explicit zero-fee policy.
+- 60 monitored bays in the platform and the simulation. The pilot's ten are covered physically by **both** a camera-based detector and an ultrasonic sensor.
 - Self-hosted IoT platform: MQTT broker, time-series storage, REST + WebSocket API.
-- Admin dashboard and a public LED-board/user view.
+- Admin dashboard with a live lot plan, and a public LED-board/user view with a free count per class.
 - A simulation environment used to develop and test before hardware exists.
 
 **Out of scope (Phase 1)**
-- Motorbikes and mixed 2-wheel/4-wheel lots.
 - Payment gateway / cashless payment integration (fee is *computed and displayed*, not collected).
 - Multi-storey / multi-lot federation.
 - ANPR of foreign or military/special plates.
+- Overnight parking. The lot's policy forbids it: a stay that crosses midnight pays the overnight flat fee (FR-4.8), and one longer than 24 h raises "card not returned" (FR-2.4).
+- A separate card pool per class: one guest pool serves both.
 - Vehicles themselves (the BOM in `07` deliberately excludes them).
 
 ### 1.2 Actors
 
 | Actor | Interacts with | Needs |
 |---|---|---|
-| Driver | Gate station, LED board | Know if the lot is full before entering; get a card; leave without friction |
-| Operator / guard | Admin dashboard | See live state, override the barrier, resolve a failed plate read, handle a lost card |
-| Administrator | Admin dashboard | Configure zones/slots, manage users, manage cards, export data |
+| Driver | Gate station, LED board | Know whether there is a free bay of their class before entering; take a guest card or tap a registered tag; leave without friction |
+| Operator / guard | Admin dashboard | See live state, override the barrier, resolve a failed plate read or a plate mismatch, handle a lost card |
+| Administrator | Admin dashboard | Configure zones (their vehicle class) and slots (polygon, sensor, plan position), manage users, manage cards and register tags to vehicles, set each class's fee policy, retire and restore nodes, export data |
 | Researcher (you) | Comparison page + `eval/` | Compare the two monitoring solutions against ground truth |
 | Edge nodes | MQTT broker | Publish events, receive commands, report health |
 
 ---
 
-## 2. Physical layout (pilot)
+## 2. Physical layout
 
 ```
-                         ┌──────────── zone camera on 5 m pole ────────────┐
-                         │                                                  │
-    ┌─────────┐          │   ┌────┬────┬────┬────┬────┐                     │
-    │  ENTRY  │          │   │ A1 │ A2 │ A3 │ A4 │ A5 │   row A             │
-──▶ │ barrier │──── ~10 m ──▶├────┼────┼────┼────┼────┤   (drive aisle)     │
-    │ cam+RFID│              │ B1 │ B2 │ B3 │ B4 │ B5 │   row B             │
-    └─────────┘              └────┴────┴────┴────┴────┘                     │
-    ┌─────────┐                    ▲ 1 ultrasonic sensor overhead per slot  │
-◀── │  EXIT   │ ◀──────────────────┘                                        │
-    │ barrier │                                                             │
-    │ cam+RFID│                                                             │
-    └─────────┘                                                             │
-    ┌─────────┐
-    │LED BOARD│  ← faces the approach road, shows FREE / FULL
-    └─────────┘
+  N ↑                                                         (not to scale)
+  ENTRY PLAZA                                       EXIT PLAZA
+  [moto in][car in]                                 [car out][moto out]
+    barriers ▬▬▬▬▬                                  ▬▬▬▬▬ barriers
+  LED board ▣  ║                                      ║
+               ║ entry road ↓            exit road ↑  ║
+               ║    ┌────┐ ┌────┐                     ║
+               ║    │ M4 │ │ M5 │                     ║
+               ║    └────┘ └────┘                     ║
+               ║   central road, one-way, west → east ║
+               ╚══════════════════════════════════════╝
+                    ┌────┐ ┌────┐ ┌────┐   ┌─────────┐
+                    │ M1 │ │ M2 │ │ M3 │   │ C1 · C2 │
+                    │ ** │ │    │ │    │   │car rows │
+                    └────┘ └────┘ └────┘   └─────────┘
+                    ** the pilot finger
 ```
 
-**Why 2 rows × 5 and not 1 row × 10.** A single row of 10 standard slots is ~25 m wide. From a 4 m pole the elevation angle to the farthest slot would be `atan(4/12.5) = 17.7°`, which is too oblique — cars occlude each other and the slot polygon degenerates into a sliver. A 2×5 block is ~12.5 m × 11 m; from a 5 m pole at the block corner the worst-case elevation angle is `atan(5/12) ≈ 22.6°`, which is acceptable. **Design rule: keep the elevation angle to the farthest monitored slot ≥ 20°, and keep the slot's short side ≥ 80 px in the frame.** If you cannot raise the camera, use two cameras of 5 slots each instead.
+**The lot.** Every position is in metres in `platform/backend/scripts/lot_geometry.py`, the single source the seed, the lot plan and the simulation read.
+- **Two plazas, set back from the parking area.** The entry plaza holds the motorbike and car entry lanes, the exit plaza the car and motorbike exit lanes. Both classes share one entry road, the central road (6 m, one-way west → east) and one exit road.
+- **Five motorbike fingers, M1–M5**, three south of the central road and two north of it, and **the car area** to the south-east: rows C1 and C2 of five bays each, either side of a 6 m aisle.
+- Motorbike bays are 1.0 × 2.2 m on a 2.5 m aisle; car bays are 2.5 × 5.0 m. Every bay opens onto an aisle, and every aisle onto the central road. Slot codes run `M1-01` … `M5-10` (west row 01–05, east row 06–10) and `C1-1` … `C2-5`.
+- The LED board stands at the entry plaza, facing the approach road.
 
-**Why the 10 m gate→lot distance matters.** It gives 5–15 s of travel time between the entry event and the first slot-state change. That window is what lets you *soft-link* a session to a slot without needing a plate-reading camera at each slot (see §5.3).
+**One finger = one aisle = 10 bays = one zone = one camera = one sonar node.** This rule is what makes the rest line up: a zone camera covers exactly one finger, and a sonar node of ten sensors sweeps it within the timing budget (doc `04` §4.5). The car area is two zones of five bays, a camera each, sharing one sonar node. The lot has seven zones and seven zone cameras, driven by four zone nodes, and six sonar nodes.
+
+**Why the motorbike fingers are watched from straight overhead.** A 2.5 m aisle leaves no room for an oblique camera: to see 5 m of row each way from the aisle, it would need 130° horizontal. A camera 4.5 m over the aisle centre, looking straight down, sees the whole finger, and no vehicle hides another. The car rows keep an oblique camera, 5.5 m up. Doc `04` §3.5 has the figures.
+
+**Why the gate-to-bay distance matters.** A barrier is ≈ 20 m in a straight line from the nearest bay, and ≈ 25 m driven. That gives several seconds of travel between the entry event and the first slot-state change, the window that lets you *soft-link* a session to a slot without a plate-reading camera at each bay (see §5.3).
+
+**The pilot** builds finger M1 for real, marked `**` above: its ten motorbike bays under one nadir camera and one sonar node of ten sensors, with the motorbike entry and exit lanes. Everything else, cars included, runs in the simulation (doc `05`) and the platform's mock publisher.
 
 ---
 
@@ -155,7 +170,7 @@ The camera fires when the vehicle is detected at the gate; the card UID only app
 
 ```mermaid
 flowchart TD
-    A[Vehicle approaches entry gate] --> B{Presence sensor triggered<br/>and stable 300 ms?}
+    A[Vehicle approaches its class's entry lane] --> B{Presence sensor triggered<br/>and stable 300 ms?}
     B -- No --> A
     B -- Yes --> C[Capture burst: 5 frames @ 5 fps]
     C --> D[ANPR: detect plate -> rectify -> OCR -> validate format]
@@ -165,44 +180,58 @@ flowchart TD
     G --> H{Still failed?}
     H -- No --> J
     H -- Yes --> I[plate = UNKNOWN<br/>needs_review = true<br/>store all frames]
-    F -- Yes --> J[Create session status=PENDING<br/>plate, type, colour, images, ts]
+    F -- Yes --> J[Create session status=PENDING<br/>class = the lane's class<br/>plate, type, colour, images, ts]
     I --> J
-    J --> K{available_slots > 0?}
-    K -- No --> L[Board: FULL<br/>no card dispensed<br/>barrier stays closed<br/>log REJECTED_FULL]
-    K -- Yes --> M[Driver takes / taps RFID card]
+    J --> K{A free bay of<br/>the lane's class?}
+    K -- No --> L[Session ABANDONED<br/>no card dispensed<br/>barrier stays closed<br/>alert rejected_full]
+    K -- Yes --> M[Driver takes a guest card<br/>or taps a registered tag]
     M --> N[Reader publishes card_uid]
-    N --> O{card_uid already in<br/>an OPEN session?}
-    O -- Yes --> P[Reject, alert operator<br/>log DUPLICATE_CARD]
-    O -- No --> Q[Bind card_uid to session<br/>status = OPEN, entry_ts set]
-    Q --> R[Barrier opens<br/>close after pass-through OR 15 s timeout]
-    R --> S[Vehicle drives ~10 m into the lot]
-    S --> T([handled by the slot-monitoring loop])
+    N --> O{Card blocked or lost?}
+    O -- Yes --> P[Reject CARD_BLOCKED<br/>alert operator]
+    O -- No --> Q{card_uid already in<br/>an OPEN session?}
+    Q -- Yes --> R[Reject DUPLICATE_CARD<br/>alert operator]
+    Q -- No --> S{Still a free bay<br/>of the lane's class?}
+    S -- No --> T[Reject LOT_FULL<br/>alert rejected_full]
+    S -- Yes --> U[Bind card_uid to session<br/>status = OPEN, entry_ts set<br/>store the card kind and the tag's plate]
+    U --> V{Registered tag whose plate<br/>does not match the entry plate?}
+    V -- Yes --> W[mismatch_flag, needs_review<br/>alert tag_vehicle_mismatch]
+    V -- No --> X
+    W --> X[Barrier opens<br/>close after pass-through OR 15 s timeout]
+    X --> Y[Vehicle drives about 25 m to its bay]
+    Y --> Z([handled by the slot-monitoring loop])
     L --> A
 ```
 
 Timeout guard on the whole PENDING branch: if no card is taken within 60 s, expire the session (`status = ABANDONED`) and release the reserved capacity.
 
+Capacity is checked twice, per vehicle class (FR-1.9): when the capture creates the session, and again when the card is read, because the class may have filled while the driver reached for a card. A class with no active bays counts as full.
+
+A card read with no capture to bind (the plate pipeline is down) still opens a session, with `plate = UNKNOWN` and `needs_review` (FR-1.5). A registered tag on the wrong vehicle is flagged, never refused (FR-2.7): a model's reading must not gate a physical barrier at the entry.
+
 ### 4.5 Exit activity diagram (missing from your version)
 
 ```mermaid
 flowchart TD
-    A[Vehicle at exit gate] --> B{Presence sensor triggered?}
+    A[Vehicle at its class's exit lane] --> B{Presence sensor triggered?}
     B -- Yes --> C[Capture burst + ANPR -> plate_out]
-    C --> D[Driver returns / taps card]
+    C --> D[Driver returns the guest card<br/>or taps the registered tag]
     D --> E[Reader publishes card_uid]
     E --> F{Open session for this card_uid?}
     F -- No --> G[Reject: unknown / already-closed card<br/>alert operator, barrier stays closed]
-    F -- Yes --> H[Load session: plate_in, entry_ts, type, colour]
-    H --> I{normalised plate_out == plate_in?}
-    I -- No --> J[mismatch_flag = true<br/>alert operator with both crops<br/>require manual release]
-    I -- Yes --> K[duration = exit_ts - entry_ts<br/>fee = fee_policy duration]
-    J --> L{Operator approves?}
-    L -- No --> G
-    L -- Yes --> K
-    K --> M[status = CLOSED, card status = AVAILABLE]
-    M --> N[Barrier opens, display duration + fee]
-    N --> O[Availability counter +1 confirmed<br/>by the slot loop, not assumed]
+    F -- Yes --> H[Load session: plate_in, entry_ts,<br/>the card kind and tag plate stored at entry]
+    H --> I[Expected plate = plate_in, or the tag's<br/>plate when no entry plate was read]
+    I --> J{Expected plate and plate_out<br/>both read, and plates_match fails?}
+    J -- Yes --> K[mismatch_flag = true<br/>alert plate_mismatch with both crops<br/>require manual release]
+    J -- No --> L[duration = exit_ts - entry_ts<br/>fee = the class's fee policy]
+    K --> M{Operator approves?}
+    M -- No --> G
+    M -- Yes --> L
+    L --> N[status = CLOSED, card status = AVAILABLE]
+    N --> O[Barrier opens, display duration + fee]
+    O --> P[Availability counter +1 confirmed<br/>by the slot loop, not assumed]
 ```
+
+The comparison is FR-4.5's. `plates_match` compares normalised plates and tolerates one known OCR confusion. A plate missing on either side is an unknown, never a mismatch: holding the barrier whenever a camera is dirty would strand every driver.
 
 Note the last box: **do not increment the free-slot counter from the exit event.** The counter is derived from slot state only. Deriving it from two places is how these systems drift out of sync by lunchtime.
 
@@ -302,10 +331,13 @@ Gate-side ANPR is stricter (a driver is waiting): **budget 1.5 s** from presence
 | Broker down | Node reconnect loop with backoff | Nodes buffer up to 500 events locally and replay on reconnect |
 | Backend down | Frontend WS reconnect | Board shows last known values **with a visible "as of hh:mm:ss" timestamp**, greys out after 30 s |
 | ANPR fails | Confidence + format validation | Session opens with `UNKNOWN` plate, `needs_review`; barrier still opens |
-| Card not returned | Open session > 24 h | Auto-flag; card blocked; operator notified |
+| Guest card not returned | Open session > 24 h | `card_not_returned` alert; the card is auto-blocked |
+| Registered tag inside > 24 h | Open session > 24 h | One `card_not_returned` alert per session; the tag stays active, since blocking it would refuse its own vehicle at the next entry |
+| Lost card presented at entry | Card status | Refused as a blocked card is (`CARD_BLOCKED`); the card keeps its lost mark |
 | Card presented twice | Open-session lookup | Rejected, `DUPLICATE_CARD` event |
-| Plate mismatch at exit | String compare after normalisation | Barrier held, operator sees entry and exit crops side by side |
-| Slot occupied by a non-vehicle (rubbish bin, motorbike) | fill_ratio from vehicle-class masks only | Non-vehicle → no mask → slot stays FREE. Ultrasonic *will* report occupied. **This is a real disagreement case and belongs in the comparison chapter.** |
+| No free bay of the lane's class | Per-class availability, when the capture arrives and again when the card is read | Entry refused: `LOT_FULL` and a `rejected_full` alert. A class with no active bays counts as full |
+| Plate mismatch at exit | `plates_match` after normalisation, against the entry plate, or against a registered tag's plate when no entry plate was read | Barrier held, operator sees entry and exit crops side by side. A plate missing on either side never holds the barrier |
+| Slot occupied by a non-vehicle (rubbish bin, a pallet) | fill_ratio from vehicle-class masks only | Non-vehicle → no mask → slot stays FREE. Ultrasonic *will* report occupied. **This is a real disagreement case and belongs in the comparison chapter.** |
 
 ---
 
@@ -323,3 +355,11 @@ Gate-side ANPR is stricter (a driver is waiting): **budget 1.5 s** from presence
 | P7 | Comparison study: ground-truth logger, metrics page, report | P2, P4 |
 
 P6 can start any time after P1 and is what lets P5 be developed without waiting for hardware.
+
+---
+
+## Revision history
+
+| Date | Plan | Sections | Change |
+|---|---|---|---|
+| 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §4) | §1, §1.1, §1.2, §2, §4.4, §4.5, §7 | Motorbikes moved into scope on 2026-09-09 (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §1), because a Vietnamese university lot is mostly two-wheelers: the lot became 50 motorbike and 10 car bays with four lanes, and the comparison moved to a ten-bay motorbike pilot. The entry and exit diagrams follow the session engine that plans 2b to 2c-4 built: capacity per class, lost cards, registered tags and the exit comparison of FR-4.5. |
