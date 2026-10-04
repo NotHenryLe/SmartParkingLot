@@ -57,18 +57,38 @@ Design point: **type and colour are computed from the vehicle box, not the plate
 
 | Property | Detail | Consequence for the pipeline |
 |---|---|---|
-| Two physical formats | Long 1-line plate and square 2-line plate; a car often has a long plate at the front and a square plate at the rear | The OCR stage **must** handle 2 lines. This is the single biggest reason generic international OCR models underperform here. |
-| Current civilian format | `NNL-NNN.NN` (2-digit province code, 1 series letter, 5 digits), e.g. `51K-123.45`. Older 4-digit plates and 2-letter series (`NNLL-NNN.NN`) still circulate. | Your validation regex must accept several variants, not just the newest one. Store both `plate_text` (display) and `plate_norm` (`51K12345`). |
+| Two physical formats | Long 1-line plate and square 2-line plate. A car often has a long plate at the front and a square plate at the rear; a motorbike carries a square 2-line plate, or the one-line form `59-F1 234.56` | The OCR stage **must** handle 2 lines. This is the single biggest reason generic international OCR models underperform here. |
+| Plate grammar | Two province digits, then a series of one or two characters whose second may be a letter **or a digit**, then four or five digits. Lengths 7, 8 and 9 are the only legal ones. The five printed forms are below. | The validation regex is `^(\d{2})([A-Z][A-Z0-9]??)(\d{4,5})$`. Store both `plate_text` (display) and `plate_norm` (`51K12345`). |
 | Province code | Leading two digits, valid range roughly 11–99 with gaps | A code outside the valid set is strong evidence of an OCR error — use it to trigger a re-read rather than to reject the car. |
-| Plate colours | White/black = private; yellow/black = commercial; blue/white = government; red/white = military | The background colour is a **free extra feature** — a cheap HSV classification of the plate crop gives you `plate_class` with near-zero cost, and it is a nice addition to the report. |
+| Plate colours | White/black = private; yellow/black = commercial; blue/white = government; red/white = military | The background colour is a **free extra feature** — a cheap HSV classification of the plate crop gives you `plate_bg_class` with near-zero cost, and it is a nice addition to the report. |
 | Separator rendering | The dot and dash are printed inconsistently and sometimes omitted | Strip all separators in `plate_norm`; reconstruct them for display from the known format. |
 | Physical size | Long plate approx. 470 × 110 mm | Drives the camera/lens choice — see §7. |
+
+Every plate in scope, one-line or two-line, car or motorbike, reduces to one string:
+
+| Printed form | Example | `plate_norm` | Length | Display (`plate_text`) |
+|---|---|---|---|---|
+| `NN-AA` / `NNN.NN` | `51AB-123.45` | `51AB12345` | 9 | `51AB-123.45` |
+| `NN-A` / `NNN.NN` | `51K-123.45` | `51K12345` | 8 | `51K-123.45` |
+| `NN-AA` / `NNNN` | `51AB-1234` | `51AB1234` | 8 | `51AB-1234` |
+| `NN-A` / `NNNN` | `51K-1234` | `51K1234` | 7 | `51K-1234` |
+| one line, series letter + digit | `59-F1 234.56` | `59F123456` | 9 | `59F1-234.56` |
+
+The regex matches the series' second character lazily, so a string that reads both ways is taken as one series letter and five digits.
 
 ### 2.1 Post-OCR correction
 
 Build a two-stage corrector. It is cheap and it is worth several accuracy points.
 
-**Stage 1 — positional confusion mapping.** Vietnamese plates have fixed character *classes* per position: positions 1–2 are digits, position 3 (and sometimes 4) is a letter, the rest are digits. So apply the confusion map *directionally*:
+**Stage 1 — positional confusion mapping, only where every legal reading agrees.** Counting from 0, indexes 0 and 1 are digits and index 2 is a letter on every legal plate. After that it depends on the length:
+
+```
+len 7  →  [0,1] digit   [2] letter   [3..6] digit
+len 8  →  [0,1] digit   [2] letter   [3] LEAVE   [4..7] digit
+len 9  →  [0,1] digit   [2] letter   [3] LEAVE   [4..8] digit
+```
+
+Index 3 is a free position. At length 8 it is a digit in `51K12345` and a letter in `51AB1234`, both car plates; at length 9, a digit in `59F123456` and a letter in `59AB23456`, both motorbike plates. Knowing the vehicle class does not help, so index 3 is never rewritten. At the positions every reading agrees on, apply the confusion map *directionally*:
 
 | At a digit position, if OCR said | replace with |
 |---|---|
@@ -82,10 +102,21 @@ Build a two-stage corrector. It is cheap and it is worth several accuracy points
 
 | At a letter position, if OCR said | replace with |
 |---|---|
-| `0` | `D` or `O` (decide from the allowed series set) |
+| `0` | `D` |
 | `1` | `L` |
-| `8` | `B` |
+| `2` | `Z` |
 | `5` | `S` |
+| `6` | `G` |
+| `7` | `T` |
+| `8` | `B` |
+
+**Why the rule is this narrow.** The corrector used to infer the series length from the plate's length, and it mangled valid plates without raising an error, because the corrupted plate still validated:
+- `59-F1 234.56` → `59F123456` became `59FL23456`: the series digit was forced to a letter.
+- `51AB-1234` → `51AB1234` became `51A81234`: the series letter was forced to a digit.
+
+The narrow rule leaves all five forms of §2 untouched and still fixes genuine confusions at the determined positions: `5IK12345` → `51K12345`, `59F1Z3456` → `59F123456`, `29X1234S6` → `29X123456`.
+
+Comparing two reads of one vehicle is a different question. `plates_match` (FR-4.5) accepts two reads that differ only at index 3, by a known confusion pair such as `B`/`8` or `1`/`L`: they are one plate read twice. That tolerance lives in the comparison and never in the corrector, because a single read cannot tell which side is right.
 
 **Stage 2 — whitelist validation.** Compile the allowed province codes and the allowed series letters from the current registration regulation into a lookup table, and reject/repair candidates outside it. Do this once, store it as a JSON asset in `ml/assets/vn_plate_rules.json`, and cite the regulation in the report.
 
@@ -247,20 +278,30 @@ class CardReader(Protocol):
 ```
 1. gate_node publishes  entry.detected  { gate_id, plate, plate_conf, type, color,
                                           image_refs, ts }
-2. backend creates session status=PENDING, returns session_id
+2. backend creates session status=PENDING, class = the lane's class
+      - no free bay of the lane's class          → ABANDONED, rejected_full alert
 3. gate_node polls the reader for up to 60 s
-4. on UID read, gate_node publishes  entry.card  { gate_id, session_id, card_uid, ts }
-5. backend validates:
-      - session exists and is PENDING
-      - card_uid is not in any OPEN session      → else DUPLICATE_CARD
-      - card status is AVAILABLE                 → else CARD_BLOCKED
-6. backend sets status=OPEN, entry_ts=now, publishes gate cmd { action: "open" }
-7. gate_node raises the barrier
+4. on UID read, gate_node publishes  entry.card  { gate_id, card_uid, ts,
+                                                   session_id when the node knows it }
+5. backend validates, in this order:
+      - card is blocked or lost                  → CARD_BLOCKED
+      - card_uid is in an OPEN session           → DUPLICATE_CARD
+      - no free bay of the lane's class          → LOT_FULL
+      - the PENDING session to bind: the one named, else the newest PENDING
+        capture at this gate within 60 s, else a new session with no plate
+6. backend sets status=OPEN, entry_ts=now, and stores the card's kind and,
+   for a registered tag, the tag's plate
+7. registered tag whose plate does not match the entry plate (plates_match)
+      → mismatch_flag, needs_review, tag_vehicle_mismatch alert; carry on
+8. backend publishes gate cmd { action: "open" }
+9. gate_node raises the barrier
 ```
 
-**Why the session ID travels with the card event.** Without it, two cars arriving 4 s apart at two gates can have their cards crossed. Carrying `session_id` makes the binding explicit rather than inferred from timing.
+**Why the session ID travels with the card event, when it can.** Without it, two vehicles arriving 4 s apart at one lane could have their cards crossed; carrying `session_id` makes the binding explicit rather than inferred from timing. But MQTT has no reply to a publish, so a node often cannot know the id the backend minted. Then the backend binds the newest PENDING capture at that same gate within the 60 s window, or the next-newest if that one was retired a moment before.
 
 **Idempotency.** Every event carries a client-generated `event_id` (UUIDv7). The backend deduplicates on it. This matters because MQTT QoS 1 is *at-least-once* — a redelivered card event must not open a second session.
+
+**Guest cards and registered tags.** A guest card is dispensed at the entry and collected at the exit; it identifies nothing but the session. A registered tag is bound to one vehicle (FR-2.6), as a student card is, and stays with its owner. Tapping it tells the backend which plate to expect, which turns ANPR from identification into verification: at the entry a mismatch is flagged and the barrier still opens (FR-2.7); at the exit a mismatch holds the barrier (FR-4.5). Both kinds use the same readers and the same session table, and the session stores the card's kind and the tag's plate as they were at entry (FR-4.9).
 
 ---
 
@@ -278,6 +319,8 @@ class CardReader(Protocol):
 | Angle to the sun | Do not point the camera east or west along the approach | Direct low sun into the lens is unrecoverable. |
 
 Practical note: mount a second, wider camera capturing the whole vehicle if the plate camera's FoV is too tight for good type/colour extraction. One tight camera for the plate + one wide camera for the vehicle is a cleaner design than one compromise camera, and it costs ~25 USD.
+
+Doc `08` compares the gate camera options for the lot's four lanes, prices them, and puts the models on one inference node shared by all four lanes. Where the two differ on hardware, doc `08` is the later decision.
 
 ---
 
@@ -317,3 +360,11 @@ Practical note: mount a second, wider camera capturing the whole vehicle if the 
 - [Kaggle — Vietnam License Plate Segment dataset](https://www.kaggle.com/datasets/duydieunguyen/licenseplates)
 - [Vehicle registration plates of Vietnam — formats and colours](https://en.wikipedia.org/wiki/Vehicle_registration_plates_of_Vietnam)
 - [Quy định về biển số xe từ 15/8/2023 (TT 24/2023/TT-BCA)](https://thuvienphapluat.vn/chinh-sach-phap-luat-moi/vn/iThong/51902/quy-dinh-ve-bien-so-xe-tu-ngay-15-8-2023)
+
+---
+
+## Revision history
+
+| Date | Plan | Sections | Change |
+|---|---|---|---|
+| 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §5) | §2, §2.1, §6.2, §7 | Motorbike plates (the series digit of `59-F1 234.56`), the plate grammar and its five forms. The corrector fixes only the positions every legal reading agrees on, after the old rule was found mangling valid car and motorbike plates (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §4.2–§4.4). The binding protocol gains lost cards, capacity per class and the registered-tag check. §7 points at doc `08`. |
