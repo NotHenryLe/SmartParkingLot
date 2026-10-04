@@ -202,7 +202,7 @@ flowchart TD
     L --> A
 ```
 
-Timeout guard on the whole PENDING branch: if no card is taken within 60 s, expire the session (`status = ABANDONED`) and release the reserved capacity.
+Timeout guard on the whole PENDING branch: if no card is taken within 60 s, expire the session (`status = ABANDONED`). It held no bay: availability comes from slot state only.
 
 Capacity is checked twice, per vehicle class (FR-1.9): when the capture creates the session, and again when the card is read, because the class may have filled while the driver reached for a card. A class with no active bays counts as full.
 
