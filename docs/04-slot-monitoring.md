@@ -118,7 +118,7 @@ Both clear the ≥ 80 px floor below and its ≥ 120 px preference at 1280×720.
 | Elevation angle to the farthest monitored bay | ≥ 20°, prefer ≥ 25° | Below this, cars occlude each other and the polygon degenerates |
 | Bay short side in the image | ≥ 80 px, prefer ≥ 120 px | Below this the mask is too coarse for a meaningful area ratio. Nadir cameras must meet it too |
 | Height | 4–6 m | The lot's car cameras stand at 5.5 m and see their row at 25° |
-| Lens | Wide (2.8–4 mm on 1/2.8") | The nadir footprint of 9.2 × 5.2 m from 4.5 m needs about 91° × 60° (`2 · atan(4.6 / 4.5)`, `2 · atan(2.6 / 4.5)`) |
+| Lens | Wide: 2.8 mm on 1/2.8" over a finger; 2.8–4 mm over a car row | The nadir footprint of 9.2 × 5.2 m from 4.5 m needs about 91° × 60° (`2 · atan(4.6 / 4.5)`, `2 · atan(2.6 / 4.5)`) |
 | Direction | Not facing the low sun; prefer looking north (or south) | |
 | Night | IR illuminator + IR-cut removal | |
 | Weatherproofing | IP66 housing if outdoors | |
@@ -222,7 +222,7 @@ A standard car bay is 2.5 m wide. Even the worst-case 1.75 m footprint stays **i
 | 40° | +0.18 m | +0.06 m | **−0.02 m bleed** |
 | 60° (JSN-SR04T) | −0.10 m | −0.29 m | −0.42 m |
 
-At these distances (1.3–1.85 m from the sensor) the bench-measured HC-SR04 cone is about 20° (§4.2), so 30° is the design figure with margin, and at 40°, the large-flat-target case, only a low scooter bleeds, by 2 cm. The worst case, a low scooter pushed hard against the shared boundary, leaves 30° at exactly 0.00 m. So:
+At these distances (1.3–1.85 m from the sensor) the bench-measured HC-SR04 cone is about 20° (§4.2), so 30° is the design figure with margin, and at 40°, the large-flat-target case, only a low scooter bleeds, by 2 cm. The worst case, a low scooter pushed hard against the shared boundary, leaves 30° with no margin (0.004 m). So:
 - **HC-SR04 is usable per bay on motorbikes.** Round-robin firing (§4.5) already guarantees no two sensors fire together, so this is beam geometry only.
 - **JSN-SR04T is excluded from motorbike bays** (§4.3).
 
@@ -382,7 +382,7 @@ Write this down *before* running the study; it is good practice and examiners no
 | Accuracy, heavy occlusion | 80–90 % | 97–99 % |
 | False positive on non-vehicle object | Low (class-filtered) | **High** |
 | False negative on curved surface | Low | Moderate |
-| Latency p95 | 3–5 s | 2–3 s |
+| Latency p95 | 3–5 s | 3–6 s (a change needs two 3.0 s sweeps) |
 | CapEx @ the pilot's 10 bays | ~USD 120 (1 cam + share of compute) | ~USD 60 (10 sensors + node) |
 | CapEx @ 200 slots | ~USD 1 400 (20 cams + 4 nodes) | ~USD 1 500 + far more labour and structure |
 | Install labour @ the pilot's 10 bays | ~3 h | ~12 h |
