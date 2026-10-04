@@ -6,6 +6,7 @@ amends its §3.5 and §6.4 (§9 below).
 **Builds on:** plan 2b, merged to `main` at `3f39495`, and its follow-ups doc
 `docs/superpowers/plans/2026-09-17-sessions-rfid-2b-followups.md`
 **Status:** design approved in brainstorming on 2026-09-18; implemented by `docs/superpowers/plans/2026-09-18-mock-restart-sim-sessions.md`
+**Amended by:** `docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` (§3.3, §4.1)
 
 ---
 
@@ -123,6 +124,8 @@ The route then writes one `audit_log` row and commits it:
 
 It also logs one INFO line with the counts.
 
+*Amended 2026-10-04 (plan 2c-5): the reset commits its abandonments, the ids of the sessions it will close and its audit row, with the detail `{abandoned, to_close}`, before it closes any of them; then each session closes on its own (spec 2026-09-26 §4.2).*
+
 ### 3.4 One close loop for the reset and the sweep
 
 The reset and `sweep_open_sim_sessions` share a single close loop. The sweep keeps its
@@ -159,6 +162,8 @@ A new coroutine in `platform/sim/mock_publisher.py`. `main()` awaits it right af
 - It sends one `POST {INTERNAL_API_URL}/api/internal/sim/reset` with `Authorization: Bearer <token>`
   and a 30 s timeout. Closing about 70 sessions takes well under that.
 - It takes an optional `httpx` transport, so tests can run it without a backend.
+
+*Amended 2026-10-04 (plan 2c-5): `retire_previous_run` retries the reset only while the backend is unreachable (`httpx.ConnectError`, `httpx.ConnectTimeout`). Any other failure is logged once and the mock starts (spec 2026-09-26 §4.5).*
 
 ### 4.2 Outcomes
 

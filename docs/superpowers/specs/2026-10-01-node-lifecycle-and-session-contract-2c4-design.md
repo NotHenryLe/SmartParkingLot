@@ -6,6 +6,7 @@
 **Status:** design approved in brainstorming on 2026-10-01. The implementation plan is
 `docs/superpowers/plans/2026-10-01-node-lifecycle-and-session-contract-2c4.md`; §15 records the
 clarifications made while writing it.
+**Amended by:** `docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` (§3.3, §6, §10)
 
 ---
 
@@ -168,6 +169,8 @@ set. The backend connects as 3.1.1 (aiomqtt's default).
   `_on_node_health` commits only when the outcome is not `IGNORED`, and refreshes availability
   only on `CHANGED`. This removes the empty commit.
 
+*Amended 2026-10-04 (plan 2c-5): the rule that a heartbeat older than `last_seen` changes nothing covers only a message that carries its own `ts`. An LWT carries none: it is never compared with `last_seen` and never moves it (the final fix wave, `2ed5c8e`).*
+
 ---
 
 ## 4. Showing nodes
@@ -280,6 +283,8 @@ member's plate, and guest stays get `guest`. None is a tag mismatch.
   - The edit form shows the class. The select is disabled, with a one-line reason, while the zone
     has active slots.
 
+*Amended 2026-10-04 (plan 2c-5): the locked select's one-line reason states a fact, `This zone has N active slots, so its class cannot change.`, since no screen can deactivate a slot (the 2c-4 follow-ups §2).*
+
 ---
 
 ## 7. A plan position for dashboard slots (F3)
@@ -390,6 +395,8 @@ Everything runs through `platform/check.py`.
 
 **Frontend** (node:test, `platform/frontend/tests/`): the node status helper, the plan-position
 parser and the review badge helper.
+
+*Amended 2026-10-04 (plan 2c-5): race cases 11 to 13 became 11 to 16, one per lock; §15 records why.*
 
 ---
 

@@ -3,6 +3,7 @@
 **Date:** 2026-09-09
 **Status:** awaiting review
 **Supersedes nothing.** Extends docs `01`–`07` and the Unity design of `2026-09-08`.
+**Amended by:** `docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` (§2.1, §3.3, §5.1, §11)
 
 ---
 
@@ -41,6 +42,8 @@ Coordinates in metres. Origin at the west end of the central road's south edge;
 Straight-line distance from a barrier to the nearest bay is ≈ 20 m; the driven path
 is ≈ 25 m. The barriers are therefore genuinely remote from the parking area, which
 is what the queueing behaviour at a busy gate needs in order to be realistic.
+
+*Amended 2026-10-04 (plan 2c-5): along the one-way lane the driven path from an entry barrier to the nearest bay is about 35 m from the car lane and about 40 m from the motorbike lane, not ≈ 25 m; the straight line is ≈ 20 m (doc `01` §2).*
 
 ### 2.2 Parking fingers
 
@@ -159,6 +162,8 @@ Doc `04` §4.5's protocol is 5 readings 60 ms apart per sensor, median-of-5. Tha
 Six nodes of ten is also exactly what `SonarNode.cs` already implements
 (`10 × 5 × 60 ms = 3 s`), and 10 echo pins + 1 shared trigger = 11 GPIO fits an
 ESP32 with no multiplexer. **The node code does not change; only the node count.**
+
+*Amended 2026-10-04 (plan 2c-5): a shared trigger line would fire all ten sensors at once, which the round-robin of doc `04` §4.5 forbids. Each sensor keeps its own trigger pin: 20 GPIO a node, which still fits one ESP32 (doc `07` U4).*
 
 ### 3.4 Node registry
 
@@ -349,6 +354,8 @@ what a per-started-hour penalty means and it is presumably intended as a deterre
 but if it should be softened, an `overtime_grace_minutes` field is a one-line
 addition.
 
+*Amended 2026-10-04 (plan 2c-5): the check that the overnight fee exceeds the most a same-day stay can cost tries two exits for every entry, 23:59:59 and exactly `night_from`, since a same-day fee peaks at one or the other (spec 2026-09-26 §3.2, D4).*
+
 ### 5.2 Cars
 
 `mode=FLAT`, `flat_fee=0`, everything else null.
@@ -474,6 +481,8 @@ holds the barrier; `/admin` renders all 60 bays on the lot plan.
 | `04` §4.4 | Cone diameter measured at object height, not floor |
 | `07` | 60 sensors, 6 ESP32 nodes, 7 zone cameras, 4 gate cameras; **U2 JSN-SR04T excluded from motorbike bays**; gate hardware ×4 lanes; one shared inference node rather than one per gate |
 | **`08` (new)** | Gate camera and inference placement — the ESP32-versus-SBC question, cost and accuracy across four lanes. Written; see `docs/08-gate-camera-options.md` |
+
+*Amended 2026-10-04 (plan 2c-5): done. Plan 2c-5 made every amendment this table lists for docs `01`–`04` and `07` (spec 2026-10-04 §3–§8); doc `08` was already written.*
 
 ---
 

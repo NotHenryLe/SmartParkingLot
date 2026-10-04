@@ -7,6 +7,7 @@ migration 0005) and 2c-5 (docs), in that order.
 **Status:** design approved in brainstorming on 2026-09-26. The implementation plan is
 `docs/superpowers/plans/2026-09-26-session-rules-and-concurrency-2c3.md`; §12 records the
 clarifications made while writing it.
+**Amended by:** `docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` (§4.1, §4.4, §10)
 
 ---
 
@@ -207,6 +208,8 @@ status themselves.
   - Operator edits to a card (`PATCH /api/v1/cards/{uid}`). The last write wins, as today.
   - The linker's slot updates. They change other columns.
 
+*Amended 2026-10-04 (plan 2c-5): when the PENDING capture `_find_pending` chose is no longer PENDING once its lock is held, the tap binds the next-newest PENDING capture at that gate inside the window; only when none is left does it count as a tap with no capture (the 2c-3 follow-ups §2).*
+
 ### 4.2 The reset, reordered
 
 `POST /api/internal/sim/reset` (spec 2026-09-18 §3.3) becomes three steps:
@@ -263,6 +266,8 @@ What a lock timeout does to each caller:
   timeout and no read timeout. So an idle subscription is never cut off, whichever redis-py version
   is installed (the pin is `redis>=5.2`).
 - `close_redis` closes both clients.
+
+*Amended 2026-10-04 (plan 2c-5): "a Redis that hangs blocks them forever" holds only for redis-py older than 8, which gives every connection a default socket timeout. The lock timeout covers every lock wait, not only row locks: the daily retention job queued behind a long export, or the seed's `--reset`, can make other statements wait past it too (the 2c-3 follow-ups §2, §3).*
 
 ### 4.5 The mock
 
@@ -509,6 +514,8 @@ These pin today's behaviour, so they change with it:
 | A Redis read timeout cuts the WebSocket subscriptions | Subscriptions use a separate client without one (§4.4). |
 | A registered tag the old sweep blocked stays blocked | The rollout lists them, and unblocking waits for the user (§8). |
 | The mock starts after a read timeout while the backend is still resetting | The reset touches only sessions that existed at its first commit (§4.2). |
+
+*Amended 2026-10-04 (plan 2c-5): the first row's "row-lock hold" understates the case; the lock timeout also covers waits on table locks (§4.4's note).*
 
 ---
 

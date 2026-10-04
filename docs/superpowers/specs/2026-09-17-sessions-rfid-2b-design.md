@@ -9,7 +9,7 @@ the session flow (§6). §12 below amends §6's exit rule.
 - plan 2a, `docs/superpowers/specs/2026-09-15-lot-map-2a-design.md`, merged to `main` at `69643e2`
 - their follow-ups docs
 **Status:** design approved in brainstorming on 2026-09-17; implementation plan not yet written
-**Amended by:** `docs/superpowers/specs/2026-09-18-mock-restart-sim-sessions-design.md` (§3.5, §6.4)
+**Amended by:** `docs/superpowers/specs/2026-09-18-mock-restart-sim-sessions-design.md` (§3.5, §6.4); `docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` (§3.2, §4.4)
 
 ---
 
@@ -93,6 +93,8 @@ In 2b the count is **the free bays of the lane's class**, from the same snapshot
 - **Fallback.** The lot-wide count is used only when the lane has no class, or the snapshot
   has no entry for it.
 - **UNKNOWN** bays are still never counted free.
+
+*Amended 2026-10-04 (plan 2c-5): a class the availability snapshot does not list counts as 0 free, so its lanes close (spec 2026-09-26 §3.1, D3).*
 
 ### 3.3 Registered tags
 
@@ -215,6 +217,8 @@ it can never reach a public model (FR-9.7).
   open (§3.3), so for a held exit it is the plate the exit was checked against.
 - `GET /api/v1/sessions` gains a `vehicle_class` filter, and `sessions.csv` gains a
   `vehicle_class` column.
+
+*Amended 2026-10-04 (plan 2c-5): a session stores its card's kind and the registered tag's plate at entry, rather than reading the card when a request comes in. `SessionOut.registered_plate` became `tag_plate`, and `tag_mismatch` was added (spec 2026-10-01 §5).*
 
 ### 4.5 Fee policies and quotes (`/api/v1/settings/...`)
 

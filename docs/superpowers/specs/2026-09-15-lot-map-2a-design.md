@@ -7,6 +7,7 @@ the authority for everything it already decides (site layout §2, lot map §8)
 merged to `main`) and its follow-ups doc
 **Status:** design approved in brainstorming on 2026-09-15; implementation plan:
 `docs/superpowers/plans/2026-09-15-lot-map-2a.md`
+**Amended by:** `docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` (§3.4, §3.5)
 
 ---
 
@@ -156,6 +157,8 @@ change. It forbids unknown fields, so `refresh()` publishes a projection of the
 snapshot onto its original fields, and the public payload uses API-only zone and
 class models (amended while planning; see §11).
 
+*Amended 2026-10-04 (plan 2c-5): a zone owns the vehicle class. `ZoneCreate.accepts` is required, a slot takes its zone's class, and a zone with active slots keeps its class (spec 2026-10-01 §6).*
+
 ### 3.5 The two lot-map endpoints
 
 Both return geometry in lot-plan metres plus `bounds: [min_x, min_z, max_x, max_z]`,
@@ -177,6 +180,8 @@ computed from features, bays and gates.
 - **Gates without `map_xy`** are omitted from the drawing.
 - **Data minimisation (FR-9.7).** The existing public-endpoint test is extended to
   `/api/public/lot-plan`: no plate, card, session or vehicle field may appear.
+
+*Amended 2026-10-04 (plan 2c-5): a slot created or edited from the dashboard can carry a `map_polygon`, which must lie inside the bounding box of the lot's features (spec 2026-10-01 §7).*
 
 ### 3.6 Contract
 
