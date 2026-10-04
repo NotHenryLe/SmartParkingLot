@@ -80,7 +80,7 @@ Per lane, G3, G4 and G6–G12 come to USD 70, doc `08` §5's common per-lane har
 | # | Item | Unit USD | Lot qty | Lot USD | Pilot qty | Pilot USD | Basis and notes |
 |---|---|---|---|---|---|---|---|
 | C1 | Zone camera — IP 2 MP wide (2.8 mm), IR, IP66 | 35 | 7 | 245 | 1 | 35 | 1 per zone camera: nadir over each motorbike finger, oblique over each car row (doc `04` §3.5) |
-| C2 | Mounting pole 5 m + base + cross-arm | 60 | 7 | 420 | 1 | 60 | 1 per zone camera. Over a finger, the cross-arm holds the camera 4.5 m above the aisle centre; a car row's camera stands at 5.5 m |
+| C2 | Mounting pole 5–6 m + base + cross-arm | 60 | 7 | 420 | 1 | 60 | 1 per zone camera. Over a finger, a 5 m pole's cross-arm holds the camera 4.5 m above the aisle centre; a car row's camera stands at 5.5 m, on a 6 m pole. USD 60 is the estimate for either |
 | C3 | PoE injector or 12 V PSU + cable run | 10 | 7 | 70 | 1 | 10 | 1 per zone camera |
 | C4 | Cat6 outdoor cable, 50 m | 15 | 7 | 105 | 1 | 15 | One run per zone camera |
 | | **Subtotal** | | | **840** | | **120** | |
