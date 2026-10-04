@@ -177,7 +177,7 @@ Also critical: **detection depends on target area and orientation, not just angl
 | Sensor | Range | Beam angle | Notes |
 |---|---|---|---|
 | **HC-SR04** | 2–400 cm | ≤ 15° nominal (~20° effective mid-range) | ~2 USD, 5 V, not waterproof, 40 kHz. The default choice for indoor/covered. |
-| **JSN-SR04T (v2/v3)** | 25–450 cm | **< 50°** | Waterproof probe, 40 kHz, 5 V. **Note the 25 cm blind zone** and the much wider beam. **Excluded from motorbike bays:** for cross-talk assume the wide figure (§4.2), 60°, and at 60° its cone reaches a motorbike in the neighbouring bay at every object height (§4.4). On a car bay, use it only if the install is exposed to rain. |
+| **JSN-SR04T (v2/v3)** | 25–450 cm | **< 50°** | Waterproof probe, 40 kHz, 5 V. **Note the 25 cm blind zone** and the much wider beam. **Excluded from motorbike bays:** taking 60° as the conservative cross-talk figure for this wider beam, its cone reaches a motorbike in the neighbouring bay at every object height (§4.4); even at its nominal 50°, the saddle and the low scooter already bleed. On a car bay, use it only if the install is exposed to rain. |
 | **VL53L1X (laser ToF, not ultrasonic)** | up to 4 m (long mode), ~1.3 m (short mode) | **27°, and the ROI is programmable** so you can narrow it | I²C, mm resolution, immune to target colour/texture. **But** long-distance mode range is significantly degraded by ambient light — a problem in Vietnamese daylight. Excellent indoors, questionable in an open lot. |
 | Magnetometer (in-ground) | — | — | The most robust outdoor option in industry, but out of scope for this budget. Mention it in the "scalability" discussion as the commercial alternative. |
 
@@ -287,9 +287,9 @@ per sensor, per sweep:
     state changes only after 2 of the last 3 sweeps agree
 ```
 
-A node of 10 sensors therefore sweeps in 10 × 300 ms = **3.0 s**, and 2-of-3 confirmation needs three sweeps, 9 s, well inside the 30 s the definition of done allows (FR-6.8). That is what sets the number of sensors per node:
+A node of 10 sensors therefore sweeps in 10 × 300 ms = **3.0 s**. Two agreeing sweeps confirm a change, at most 6 s after it; three bound it if one reading in between is lost, 9 s, well inside the 30 s the definition of done allows (FR-6.8). That is what sets the number of sensors per node:
 
-| Layout | Sweep | 2-of-3 confirm | Within 30 s? |
+| Layout | Sweep | Confirm, worst case (3 sweeps) | Within 30 s? |
 |---|---|---|---|
 | 60 sensors, 1 node | 18.0 s | 54 s | **No** |
 | 30 × 2 nodes | 9.0 s | 27 s | Yes, with no margin |
