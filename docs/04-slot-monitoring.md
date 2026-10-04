@@ -8,7 +8,7 @@ Covers FR-5.x (camera + deep learning) and FR-6.x (ultrasonic), and the framewor
 
 | | **Solution A — Zone camera + DL** | **Solution B — Ultrasonic per slot** |
 |---|---|---|
-| Unit of deployment | 1 camera per 5–10 slots | 1 sensor per slot |
+| Unit of deployment | 1 camera per zone: a motorbike finger of 10 bays (nadir) or a car row of 5 (oblique) | 1 sensor per bay |
 | Output | `fill_ratio ∈ [0,1]` → state | distance in mm → state |
 | Sees | Whether a *vehicle-shaped object* covers the slot | Whether *anything* is above/in front of the sensor |
 | Fails when | Heavy occlusion, extreme glare, camera down | Curved surface scatters the echo, non-vehicle obstacle, no ceiling to mount on |
@@ -38,7 +38,7 @@ So: **use instance segmentation, not detection**, and store the ratio, not just 
 ### 3.1 Method
 
 ```
-frame  →  YOLO11n-seg (COCO: car, bus, truck)  →  N instance masks
+frame  →  YOLO11n-seg (COCO, the zone's class set)  →  N instance masks
                                                           │
 for each slot polygon P_i:                                │
     fill_i = area( ⋃_j (mask_j ∩ P_i) ) / area(P_i)  ◀────┘
@@ -46,6 +46,8 @@ for each slot polygon P_i:                                │
     confirm with N-of-M over the last 3 ticks
     emit slot_event(slot_id, state, fill_ratio, source='camera', conf)
 ```
+
+**The class set follows the zone's vehicle class** (`zones.accepts`): a motorbike finger counts `motorcycle` masks, a car row counts `car`, `bus` and `truck` masks (§3.6).
 
 **Thresholds (starting values, to be tuned on your own data):**
 
@@ -71,9 +73,9 @@ A published benchmark of exactly this problem (pixel-wise ROI selection for park
 | YOLOv11n | 17 ms | ~1 s | ~2 s | ~94–97 % |
 | YOLOv9e | 31 ms | ~16 s | ~92 s | **99.68 %** (best) |
 
-**What this means for your 10-slot pilot.** Your latency ceiling is 10 s and your target is 5 s, with a 3 s tick. A nano model on a **Raspberry Pi 4 CPU** already fits (~1 s inference). A Raspberry Pi 5 is roughly 2–3× faster again. So:
+**What this means for the pilot finger's 10 bays.** Your latency ceiling is 10 s and your target is 5 s, with a 3 s tick. A nano model on a **Raspberry Pi 4 CPU** already fits (~1 s inference). A Raspberry Pi 5 is roughly 2–3× faster again. So:
 
-> **You do not need an AI accelerator for 10 slots.** Buy one only if you scale past ~4 zone cameras or drop the tick below 1 s.
+> **You do not need an AI accelerator for the pilot's 10 bays**, nor for any zone node of the lot, each of which runs one or two cameras. Buy one only if a node runs more than ~4 zone cameras or the tick drops below 1 s.
 
 That is a concrete, defensible finding, and it is the kind of engineering judgement that reads well in a report. Note the flip side honestly: the accuracy gap between nano (~95 %) and the heaviest model (~99.7 %) is real. Your FR-5.6 target of ≥ 95 % is reachable with a nano model **after fine-tuning on your own lot**; without fine-tuning, expect 88–94 %.
 
@@ -96,17 +98,32 @@ Slot polygons are configuration, not code.
 
 ### 3.5 Camera placement rules
 
+**Motorbike fingers are watched from straight overhead.** A motorbike aisle is 2.5 m wide, so a camera in it stands 2.35 m from the centreline of either row. To see 5 m of row each way from there it would need **130° horizontal**, and no lens at this price does that: oblique placement is arithmetically impossible in a motorbike aisle. A camera **4.5 m over the aisle centre, looking straight down (nadir)**, sees the whole finger:
+
+| | Motorbike finger | Car row |
+|---|---|---|
+| Pose | nadir, over the aisle centre | oblique, across the aisle |
+| Height | 4.5 m | 5.5 m |
+| Footprint | 9.2 × 5.2 m, over a 6.9 × 5.0 m finger | — |
+| Bay short side in the image, at 1280×720 | **139 px** | **138 px** |
+| Elevation | 90° (nadir) | **25.0°** |
+| Bays off the frame | 0 | 0 |
+
+Both clear the ≥ 80 px floor below and its ≥ 120 px preference at 1280×720. Nadir also removes vehicle-on-vehicle occlusion entirely, and it costs nothing here: a zone camera only measures occupancy, and the vehicle is classified at the gate camera, where the view is oblique and the plate is legible.
+
+**Rules for an oblique camera (the car rows), and the pixel floor for both:**
+
 | Rule | Value | Why |
 |---|---|---|
-| Elevation angle to the farthest monitored slot | ≥ 20°, prefer ≥ 25° | Below this, cars occlude each other and the polygon degenerates |
-| Slot short-side in the image | ≥ 80 px, prefer ≥ 120 px | Below this the mask is too coarse for a meaningful area ratio |
-| Height | 4–6 m | 5 m on a pole at the corner of a 2×5 block gives ~22.6° to the far corner |
-| Lens | Wide (2.8–4 mm on 1/2.8") | A 2×5 block at 12 m needs ~90° horizontal FoV |
+| Elevation angle to the farthest monitored bay | ≥ 20°, prefer ≥ 25° | Below this, cars occlude each other and the polygon degenerates |
+| Bay short side in the image | ≥ 80 px, prefer ≥ 120 px | Below this the mask is too coarse for a meaningful area ratio. Nadir cameras must meet it too |
+| Height | 4–6 m | The lot's car cameras stand at 5.5 m and see their row at 25° |
+| Lens | Wide (2.8–4 mm on 1/2.8") | The nadir footprint of 9.2 × 5.2 m from 4.5 m needs about 91° × 60° (`2 · atan(4.6 / 4.5)`, `2 · atan(2.6 / 4.5)`) |
 | Direction | Not facing the low sun; prefer looking north (or south) | |
 | Night | IR illuminator + IR-cut removal | |
 | Weatherproofing | IP66 housing if outdoors | |
 
-If you cannot achieve ≥ 20° for all 10 slots from one position, **use two cameras of 5 slots each.** Two cheap cameras beat one badly-placed one, and the marginal cost is small compared with the accuracy you lose to obliquity.
+If one position cannot give ≥ 20° to every bay of a row, **use two cameras.** Two cheap cameras beat one badly-placed one, and the marginal cost is small compared with the accuracy you lose to obliquity.
 
 ### 3.6 Robustness measures
 
@@ -116,7 +133,7 @@ If you cannot achieve ≥ 20° for all 10 slots from one position, **use two cam
 | Blur / lens dirt | Laplacian variance below a threshold → mark zone slots UNKNOWN |
 | Sudden darkness / lights off | Mean brightness check → UNKNOWN |
 | Pedestrian crossing a slot | Dead band + N-of-M confirmation; also, `person` is not in the vehicle class set so it produces no mask |
-| Motorbike parked in a car slot | It *is* a COCO class (`motorcycle`). Decide explicitly whether it counts. Recommendation: exclude it from the mask union but log it as `slot_misuse` — that is a feature, not a bug |
+| Motorbike parked in a car bay | The class set follows the zone's class (§3.1), so a motorbike in a car bay produces no mask there: the camera sees the bay FREE while the ultrasonic sensor reports it occupied. Recommendation: log it as `slot_misuse` — that is a feature, not a bug — and keep the disagreement for the comparison chapter |
 | Shadows | Segmentation masks are far less shadow-sensitive than background subtraction; this is a reason to prefer DL over classical CV, and worth one paragraph in the report |
 | Water/reflection on wet tarmac | Fine-tune with rainy-day frames |
 
@@ -160,7 +177,7 @@ Also critical: **detection depends on target area and orientation, not just angl
 | Sensor | Range | Beam angle | Notes |
 |---|---|---|---|
 | **HC-SR04** | 2–400 cm | ≤ 15° nominal (~20° effective mid-range) | ~2 USD, 5 V, not waterproof, 40 kHz. The default choice for indoor/covered. |
-| **JSN-SR04T (v2/v3)** | 25–450 cm | **< 50°** | Waterproof probe, 40 kHz, 5 V. **Note the 25 cm blind zone** and the much wider beam — the wide beam is a real cross-talk liability. Use only if the install is exposed to rain. |
+| **JSN-SR04T (v2/v3)** | 25–450 cm | **< 50°** | Waterproof probe, 40 kHz, 5 V. **Note the 25 cm blind zone** and the much wider beam. **Excluded from motorbike bays:** for cross-talk assume the wide figure (§4.2), 60°, and at 60° its cone reaches a motorbike in the neighbouring bay at every object height (§4.4). On a car bay, use it only if the install is exposed to rain. |
 | **VL53L1X (laser ToF, not ultrasonic)** | up to 4 m (long mode), ~1.3 m (short mode) | **27°, and the ROI is programmable** so you can narrow it | I²C, mm resolution, immune to target colour/texture. **But** long-distance mode range is significantly degraded by ambient light — a problem in Vietnamese daylight. Excellent indoors, questionable in an open lot. |
 | Magnetometer (in-ground) | — | — | The most robust outdoor option in industry, but out of scope for this budget. Mention it in the "scalability" discussion as the commercial alternative. |
 
@@ -168,7 +185,7 @@ Also critical: **detection depends on target area and orientation, not just angl
 
 #### Option 1: OVERHEAD (recommended)
 
-Sensor on the ceiling / gantry, pointing straight down at the middle of the slot.
+Sensor on the ceiling / gantry, pointing straight down at the slot.
 
 ```
             sensor at H = 2.4 m
@@ -184,7 +201,9 @@ Sensor on the ceiling / gantry, pointing straight down at the middle of the slot
         |◀── slot width 2.5 m ──▶|
 ```
 
-**Footprint at H = 2.4 m:**
+**What decides bleed is the cone's diameter at the height of the object, not at the floor.** The sensor sees a neighbouring vehicle only if its cone is wider than the gap at the height where that vehicle is.
+
+**On a car bay the floor is the worst case**, because a car fills its bay from the floor up and the cone is widest there. Footprint at H = 2.4 m:
 
 | Assumed beam | D = 2 · 2.4 · tan(θ/2) |
 |---|---|
@@ -192,14 +211,27 @@ Sensor on the ceiling / gantry, pointing straight down at the middle of the slot
 | 20° (effective mid-range) | 0.85 m |
 | 40° (worst case, large flat target) | **1.75 m** |
 
-A standard car slot is 2.5 m wide. Even the worst-case 1.75 m footprint stays **inside** the slot with 0.37 m clearance on each side. → **No cross-talk into the neighbouring slot.**
+A standard car bay is 2.5 m wide. Even the worst-case 1.75 m footprint stays **inside** the bay with 0.37 m clearance on each side. → **No cross-talk into the neighbouring bay.**
 
-**Decision threshold:** `occupied if measured_distance < H − 0.50 m` (i.e. < 1.90 m).
-Margins: sedan roof 1.45 m → reads 0.95 m; SUV roof 1.75 m → reads 0.65 m; bonnet 1.10 m → reads 1.30 m. Every case is at least 0.6 m clear of the threshold. This is an enormous signal-to-noise margin — which is why overhead is the right answer.
+**A motorbike bay is 1.0 m wide**, narrower than the cone at the floor (1.29 m at 30°). But a motorbike's parts stand well above the floor: a handlebar is 1.10 m up, only 1.30 m from the sensor, where the cone at 30° is `2 × 1.30 × tan 15° = 0.70 m` across. The margin between the cone's edge and a motorbike parked normally in the next bay (its nearest part 0.15 m inside its own bay, so `margin = 0.65 m − D/2`):
 
-> **Answer to your question: 1 sensor per slot, mounted overhead, is sufficient.** Place it over the middle of the slot, ~2.0–2.5 m back from the front line, so it sits above the bonnet/windscreen/roof region of a typical car regardless of how far forward it parks.
+| Beam | Handlebar 1.10 m | Saddle 0.78 m | Low scooter 0.55 m |
+|---|---|---|---|
+| 20° | +0.42 m clear | +0.36 m | +0.32 m |
+| **30° (HC-SR04)** | **+0.30 m** | **+0.22 m** | **+0.15 m** |
+| 40° | +0.18 m | +0.06 m | **−0.02 m bleed** |
+| 60° (JSN-SR04T) | −0.10 m | −0.29 m | −0.42 m |
 
-**Requirement:** you need something to mount on at ~2.4 m. A covered car park has this. An open lot does not — you need a gantry or a pole-and-cross-arm per row. **This mounting requirement is the single biggest practical disadvantage of the ultrasonic solution and belongs prominently in your comparison chapter**, because the camera needs exactly one pole for ten slots while the ultrasonic needs a structure over every slot.
+At these distances (1.3–1.85 m from the sensor) the bench-measured HC-SR04 cone is about 20° (§4.2), so 30° is the design figure with margin, and at 40°, the large-flat-target case, only a low scooter bleeds, by 2 cm. The worst case, a low scooter pushed hard against the shared boundary, leaves 30° at exactly 0.00 m. So:
+- **HC-SR04 is usable per bay on motorbikes.** Round-robin firing (§4.5) already guarantees no two sensors fire together, so this is beam geometry only.
+- **JSN-SR04T is excluded from motorbike bays** (§4.3).
+
+**Decision threshold:** `occupied if measured_distance < H − 0.50 m` (i.e. < 1.90 m), for both classes.
+Car margins: sedan roof 1.45 m → reads 0.95 m; SUV roof 1.75 m → reads 0.65 m; bonnet 1.10 m → reads 1.30 m. Motorbike margins: handlebar → reads 1.30 m; saddle → 1.62 m; rear rack → 1.55 m. Every case is at least 0.28 m clear of the threshold, so a two-wheeler needs no other threshold. Overhead is the right answer for both.
+
+> **Answer to your question: 1 sensor per bay, mounted overhead, is sufficient.** On a car bay, place it over the middle of the bay, ~2.0–2.5 m back from the front line, above the bonnet/windscreen/roof region of a typical car regardless of how far forward it parks. On a motorbike bay, place it **1.0 m behind the front line**, over the saddle and handlebar; the car rule would land behind the bike on a 2.2 m bay.
+
+**Requirement:** you need something to mount on at ~2.4 m. A covered car park has this. An open lot does not — you need a gantry or a pole-and-cross-arm per row. **This mounting requirement is the single biggest practical disadvantage of the ultrasonic solution and belongs prominently in your comparison chapter**, because the camera needs one pole per zone (a motorbike finger of ten bays, a car row of five) while the ultrasonic needs a structure over every bay.
 
 #### Option 2: FRONT-FACING (cheap outdoor fallback)
 
@@ -220,15 +252,15 @@ Sensor on a post at the slot's side, ~0.55 m high, aiming across the 2.5 m width
 - Worst reliability of the three: aisle traffic triggers it, the car's curved flank scatters the echo (false negative), and adjacent slots' sensors face each other.
 - If you must use it: OR-logic across the two sensors, ≥ 3 s sustain, and stagger the trigger timing so opposing sensors never fire together.
 
-**Summary of sensors per slot:**
+**Summary of sensors per bay:**
 
-| Geometry | Sensors/slot for 10 slots | Total | Recommended? |
-|---|---|---|---|
-| Overhead | 1 | 10 | ✅ **Yes** |
-| Front-facing | 1 | 10 | ⚠️ Only if no overhead structure |
-| Side-facing | 2 | 20 | ❌ No |
+| Geometry | Sensors per bay | Pilot (10 bays) | Lot (60 bays) | Recommended? |
+|---|---|---|---|---|
+| Overhead | 1 | 10 | 60 | ✅ **Yes** |
+| Front-facing | 1 | 10 | 60 | ⚠️ Only if no overhead structure |
+| Side-facing | 2 | 20 | 120 | ❌ No |
 
-Budget **12** sensors (10 + 2 spares). Optionally add 2 × VL53L1X on two slots to produce a third sensing row in the comparison table — that costs ~10 USD and buys you a whole extra paragraph of analysis.
+For the pilot, budget **12** sensors (10 + 2 spares). Optionally add 2 × VL53L1X on two bays to produce a third sensing row in the comparison table — that costs ~10 USD and buys you a whole extra paragraph of analysis. Doc `07` §2 has the lot's quantities.
 
 ### 4.5 Timing, cross-talk and the sampling loop
 
@@ -238,22 +270,32 @@ Speed of sound ≈ 343 m/s.
 - Round trip at max 4 m = 8 m → **23 ms**.
 - Module timeout when nothing is detected ≈ **38 ms**.
 
-→ **Allocate 60 ms per sensor**, fired strictly round-robin (never in parallel), so a stale echo from sensor *k* cannot be received by sensor *k+1*.
+→ **Allocate 60 ms per reading**, fired strictly round-robin (never in parallel), so a stale echo from sensor *k* cannot be received by sensor *k+1*.
 
 ```
-full sweep = 10 sensors × 60 ms = 600 ms  →  1.67 Hz
+one reading from each of 10 sensors = 10 × 60 ms = 600 ms
 ```
 
-Against a 10 s requirement this is ~16× faster than needed. Use the headroom for filtering rather than for speed:
+Use that headroom for filtering rather than for speed:
 
 ```
 per sensor, per sweep:
-    take 5 readings (5 × 60 ms = 300 ms, still fine at 1 sweep / 2 s)
+    take 5 readings, 60 ms apart (5 × 60 ms = 300 ms)
     d = median(readings)                     ← kills single-ping dropouts
     reject if d outside [0.05, 4.00] m       ← physical sanity
     candidate = OCCUPIED if d < H - 0.50 else FREE
     state changes only after 2 of the last 3 sweeps agree
 ```
+
+A node of 10 sensors therefore sweeps in 10 × 300 ms = **3.0 s**, and 2-of-3 confirmation needs three sweeps, 9 s, well inside the 30 s the definition of done allows (FR-6.8). That is what sets the number of sensors per node:
+
+| Layout | Sweep | 2-of-3 confirm | Within 30 s? |
+|---|---|---|---|
+| 60 sensors, 1 node | 18.0 s | 54 s | **No** |
+| 30 × 2 nodes | 9.0 s | 27 s | Yes, with no margin |
+| **10 × 6 nodes** | **3.0 s** | **9 s** | **Yes** |
+
+The lot therefore has six sonar nodes of ten sensors, one per motorbike finger and one for the two car rows. The pilot has one.
 
 Publish **both** the filtered state (to `slot_events`) and the raw median distance (to `sensor_readings`). The raw distance is what lets you plot "distance vs time" for a park/leave event in the report, which is a far more convincing figure than a binary trace.
 
@@ -341,9 +383,9 @@ Write this down *before* running the study; it is good practice and examiners no
 | False positive on non-vehicle object | Low (class-filtered) | **High** |
 | False negative on curved surface | Low | Moderate |
 | Latency p95 | 3–5 s | 2–3 s |
-| CapEx @ 10 slots | ~USD 120 (1 cam + share of compute) | ~USD 60 (10 sensors + node) |
+| CapEx @ the pilot's 10 bays | ~USD 120 (1 cam + share of compute) | ~USD 60 (10 sensors + node) |
 | CapEx @ 200 slots | ~USD 1 400 (20 cams + 4 nodes) | ~USD 1 500 + far more labour and structure |
-| Install labour @ 10 slots | ~3 h | ~12 h |
+| Install labour @ the pilot's 10 bays | ~3 h | ~12 h |
 | Extra features | Position, orientation, bad-parking detection, occupancy % | None |
 
 The interesting expected finding is that **ultrasonic wins on raw per-slot accuracy while camera wins on total cost of ownership, scalability, and information richness** — and that neither dominates. A comparison that concludes "the camera is better at everything" is almost certainly a badly-run comparison.
@@ -360,3 +402,11 @@ The interesting expected finding is that **ultrasonic wins on raw per-slot accur
 - [JSN-SR04T datasheet and specifications (components101)](https://components101.com/sensors/jsnsr04t-waterproof-ultrasonic-sensor-pinout-datasheet-working-application-alternative)
 - [Pololu — VL53L1X carrier: 27° FoV, programmable ROI, ambient-light behaviour](https://www.pololu.com/product/3415)
 - [Intelligent Car Park Occupancy Monitoring Based on Slot and Vehicle Detection with YOLOv11 (MDPI AI)](https://www.mdpi.com/2673-2688/7/2/74)
+
+---
+
+## Revision history
+
+| Date | Plan | Sections | Change |
+|---|---|---|---|
+| 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §6) | §1, §3.1, §3.2, §3.5, §3.6, §4.3, §4.4, §4.5, §6.4 | The 60-bay lot (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §3): motorbike fingers watched from straight overhead, since an oblique camera in a 2.5 m aisle would need 130°; mask classes that follow the zone's class; the ultrasonic cone judged at the object's height, which keeps the HC-SR04 per bay on motorbikes and excludes the JSN-SR04T there; the sweep timing that puts ten sensors on a node; the 10-slot figures restated as the pilot finger's. |
