@@ -7,6 +7,8 @@ Requirement IDs are stable and are referenced from every other document and from
 - **CON** = constraint
 - Priority: **M** = must (graded), **S** = should, **C** = could
 
+Two scales appear below. **The lot** is what the platform runs: 60 bays (50 motorbike, 10 car) in seven fingers, four gate lanes. **The pilot** is what is built physically for the comparison study: finger M1, ten motorbike bays, with the motorbike entry and exit lanes (doc `07`).
+
 ---
 
 ## 1. Traceability to the supervisor's requirements
@@ -31,7 +33,9 @@ Requirement IDs are stable and are referenced from every other document and from
 | FR-1.4 | An operator shall be able to force-open/force-close from the dashboard | M | Action succeeds within 1 s and writes an `audit_log` row with the operator identity |
 | FR-1.5 | The barrier shall never be blocked by a failed model inference | M | With the ANPR service stopped, a card tap still opens the barrier and creates a session with `plate = UNKNOWN` |
 | FR-1.6 | The station shall expose local status indication (traffic light / buzzer) | S | Green on open, red on closed/full, distinct buzzer on reject |
-| FR-1.7 | The exit station shall implement the exit flow of `01` §4.5 | M | Card lookup → plate match → fee → close session → open |
+| FR-1.7 | The exit station shall implement the exit flow of `01` §4.5 | M | Card lookup → plate check (FR-4.5) → fee → close session → open |
+| FR-1.8 | Each gate lane shall admit one vehicle class, and the lane, not the type classifier, shall set the session's class | M | A session's `vehicle_class` equals its entry lane's, whatever the classifier said |
+| FR-1.9 | Entry shall be refused when the lane's class has no free bay | M | Reject `LOT_FULL` with a `rejected_full` alert; a class with no active bays counts as full |
 
 ## 3. FR-2 — RFID
 
@@ -39,17 +43,19 @@ Requirement IDs are stable and are referenced from every other document and from
 |---|---|---|---|
 | FR-2.1 | The reader shall read a card UID and publish it within 500 ms of presentation | M | Measured over 50 presentations, p95 < 500 ms |
 | FR-2.2 | A card UID shall be bound to exactly one session at a time | M | Presenting a UID that is already in an OPEN session is rejected with `DUPLICATE_CARD` |
-| FR-2.3 | Card inventory (issued / available / blocked / lost) shall be manageable from the dashboard | M | Admin can block a card; a blocked card is rejected at entry |
-| FR-2.4 | An OPEN session older than 24 h shall raise a "card not returned" alert | S | Alert appears on the dashboard and the card is auto-blocked |
+| FR-2.3 | Card inventory (issued / available / blocked / lost) shall be manageable from the dashboard | M | Admin can block a card or mark it lost; a blocked or lost card is rejected at entry with `CARD_BLOCKED` |
+| FR-2.4 | An OPEN session older than 24 h shall raise a "card not returned" alert | S | A guest card gets the alert and is auto-blocked; a registered tag gets one alert per session and stays active |
 | FR-2.5 | The card UID shall be stored hashed at rest if the card is a personal credential | C | Not required for anonymous visitor cards |
+| FR-2.6 | A registered tag shall be bound to one vehicle, and a vehicle to at most one registered tag | M | A second binding is refused with 409; a tag cannot be rebound or unregistered while its session is open |
+| FR-2.7 | At entry, a registered tag on a vehicle whose plate does not match the tag's shall be flagged for review, and the barrier shall still open | M | `mismatch_flag`, `needs_review` and a `tag_vehicle_mismatch` alert; one confusable character is tolerated (`plates_match`) |
 
 ## 4. FR-3 — Vehicle recognition (plate, type, colour)
 
 | ID | Requirement | Pri | Acceptance criterion |
 |---|---|---|---|
-| FR-3.1 | The system shall detect and read Vietnamese car plates, both 1-line (long) and 2-line (square) | M | ≥ 92 % exact-string accuracy on a held-out set of ≥ 300 real gate images, daytime |
+| FR-3.1 | The system shall detect and read Vietnamese car and motorbike plates, both 1-line (long) and 2-line (square), including the one-line motorbike form `59-F1 234.56` | M | ≥ 92 % exact-string accuracy on a held-out set of ≥ 300 real gate images, daytime |
 | FR-3.2 | Character-level accuracy shall be reported separately from plate-level | M | Both figures in the evaluation report |
-| FR-3.3 | Plate text shall be normalised and format-validated before storage | M | Stored as `plate_norm` (uppercase, no separators) plus `plate_text` (display form `51K-123.45`) |
+| FR-3.3 | Plate text shall be normalised and format-validated before storage, and normalisation shall never rewrite a position whose character class differs between legal readings (`03` §2.1) | M | Stored as `plate_norm` (uppercase, no separators) plus `plate_text` (display form `51K-123.45`) |
 | FR-3.4 | A confidence score shall be stored with every read | M | `plate_conf ∈ [0,1]` present on every `detections` row |
 | FR-3.5 | The system shall classify vehicle body type into a fixed taxonomy | M | Taxonomy of §4.1 below; ≥ 85 % top-1 on a held-out set |
 | FR-3.6 | The system shall extract the dominant vehicle colour and map it to a named colour | M | ≥ 85 % agreement with human labelling on 200 daytime images |
@@ -60,9 +66,13 @@ Requirement IDs are stable and are referenced from every other document and from
 
 ### 4.1 Vehicle type taxonomy (fixed)
 
-`sedan` · `suv_crossover` · `hatchback` · `pickup` · `van_minibus` · `truck` · `other`
+| Class | Types |
+|---|---|
+| Car | `sedan` · `suv_crossover` · `hatchback` · `pickup` · `van_minibus` · `truck` |
+| Motorbike | `scooter` · `underbone` · `manual_moto` · `big_bike` · `electric_moto` |
+| Either | `other` |
 
-Seven classes. `other` is mandatory — it is what stops the model from confidently mislabelling a vehicle it has never seen, and it gives you a clean bucket for the report.
+Twelve types. The lane sets the vehicle class (FR-1.8), so a type from the other class is a classifier error, not a reclassification. `other` is mandatory — it is what stops the model from confidently mislabelling a vehicle it has never seen, and it gives you a clean bucket for the report.
 
 ### 4.2 Colour taxonomy (fixed)
 
@@ -78,15 +88,17 @@ Eleven classes. Rationale in `03` §5: white/silver/grey/black are ~75 % of Viet
 | FR-4.2 | The session shall be bound to the RFID card UID presented at that entry | M | `sessions.card_uid` non-null for every OPEN session |
 | FR-4.3 | A PENDING session with no card within 60 s shall become ABANDONED | M | Verified by test |
 | FR-4.4 | Exit shall close the session by card UID and record `plate_out`, `exit_ts`, `duration`, `fee` | M | All fields populated on CLOSED sessions |
-| FR-4.5 | A plate mismatch between entry and exit shall raise a flag and require manual release | M | `mismatch_flag = true`, barrier held, operator sees both crops |
+| FR-4.5 | The exit plate shall be compared with the entry plate, or, when no entry plate was read and the card is a registered tag, with the tag's plate; a mismatch shall raise a flag and require manual release | M | `mismatch_flag = true`, barrier held, operator sees both crops; plates compared with `plates_match`; a missing plate on either side is an unknown, never a mismatch |
 | FR-4.6 | Sessions shall be soft-linked to a slot per `01` §5.3 | S | `slot_id` and `link_confidence` populated where determinable |
 | FR-4.7 | Full entry/exit history shall be queryable and exportable | M | Filter by date range, plate, card, type, colour, flag; CSV export |
+| FR-4.8 | Each vehicle class shall have exactly one active fee policy, editable by an admin | M | Motorbike: the four tiers of the motorbike-lot design (base, night, curfew overtime, overnight flat) and its ten example rows; car: an explicit zero. A policy whose overnight fee is not more than the most a same-day stay can cost is refused |
+| FR-4.9 | A session shall record its card's kind, a registered tag's plate and the tag check as they were at entry | M | Changing a tag's registration later does not change a past session; correcting `plate_in` recomputes the tag check |
 
 ## 6. FR-5 — Slot monitoring, camera solution
 
 | ID | Requirement | Pri | Acceptance criterion |
 |---|---|---|---|
-| FR-5.1 | One zone camera shall monitor ≥ 5 slots | M | 10 pilot slots covered by ≤ 2 cameras |
+| FR-5.1 | One zone camera shall monitor one finger of 10 bays: from straight overhead (nadir) over a motorbike aisle, obliquely over a car row | M | The lot's 60 bays covered by 7 cameras; the pilot's 10 by 1 |
 | FR-5.2 | Slot regions shall be defined as polygons in image space, editable from the dashboard | M | Admin draws/edits polygons on a live frame; saved to DB; takes effect without restarting the node |
 | FR-5.3 | Occupancy shall be computed as an area ratio, not a bounding-box hit test | M | `fill_ratio = area(vehicle_mask ∩ polygon) / area(polygon)`, stored per event |
 | FR-5.4 | State transition shall use hysteresis and N-of-M confirmation | M | Occupied ≥ 0.45, free ≤ 0.25, hold in between; 2 of last 3 ticks |
@@ -100,14 +112,14 @@ Eleven classes. Rationale in `03` §5: white/silver/grey/black are ~75 % of Viet
 
 | ID | Requirement | Pri | Acceptance criterion |
 |---|---|---|---|
-| FR-6.1 | Each of the 10 slots shall have ultrasonic coverage | M | 1 overhead sensor per slot (geometry justified in `04` §5) |
+| FR-6.1 | Every bay shall have ultrasonic coverage | M | 1 overhead sensor per bay (geometry justified in `04` §4.4): 60 for the lot, 10 for the pilot |
 | FR-6.2 | Sensors shall be triggered round-robin to prevent cross-talk | M | ≥ 60 ms between adjacent triggers; verified by logging simultaneous readings |
 | FR-6.3 | Raw distance readings shall be filtered before a state decision | M | Median-of-5 + hysteresis on distance thresholds |
 | FR-6.4 | The node shall publish per-slot state with `source = ultrasonic` and raw distance | M | Both `slot_events` and `sensor_readings` rows written |
 | FR-6.5 | The node shall publish a heartbeat and register an MQTT LWT | M | Unplugging the node marks its slots UNKNOWN within 30 s |
 | FR-6.6 | The solution shall not require the camera solution to function | M | Stop the zone node; ultrasonic states continue to update |
 | FR-6.7 | Known false-negative modes shall be characterised, not hidden | M | Report includes the curved-surface echo-scatter case and the empty-slot-with-obstacle case |
-| FR-6.8 | Full sweep of 10 sensors shall complete within 2 s | S | Measured; expected ≈ 0.6 s |
+| FR-6.8 | Each sonar node shall sweep its 10 sensors, 5 readings each, within 3.0 s | S | Measured; 10 × 5 × 60 ms = 3.0 s, and 2-of-3 confirmation completes within 30 s |
 
 ## 8. FR-7 — IoT platform
 
@@ -118,22 +130,23 @@ Eleven classes. Rationale in `03` §5: white/silver/grey/black are ~75 % of Viet
 | FR-7.3 | All slot events shall be persisted to a time-series store with a `source` discriminator | M | `slot_events` hypertable with `source ∈ {camera, ultrasonic, manual}` |
 | FR-7.4 | The two monitoring sources shall never overwrite each other | M | Both sources present for the same slot and timestamp in the same table |
 | FR-7.5 | A per-slot `primary_source` shall decide the displayed state | M | Switchable at runtime from the dashboard |
-| FR-7.6 | Node health shall be tracked via heartbeat + LWT | M | `nodes.last_seen` and online/offline state visible |
+| FR-7.6 | Node health shall be tracked via heartbeat + LWT | M | `nodes.last_seen` and online/offline state visible; a heartbeat the broker replays from its retained copy never brings a node online; a node's LWT always takes it offline and never moves `last_seen`; a retired node stays retired whatever it publishes |
 | FR-7.7 | REST + WebSocket API shall serve the frontend; OpenAPI shall be published | M | `/docs` reachable; TS types generated from it |
 | FR-7.8 | Payload schemas shall be defined once and shared by backend, edge nodes and frontend types | M | `shared/sp_schemas` imported by backend and edge; TS generated in CI |
 | FR-7.9 | Retention: raw sensor readings 30 days, slot events 1 year, sessions indefinite | S | Timescale retention policies configured |
 | FR-7.10 | Data shall be exportable as CSV and via a JSON API for the evaluation study | M | `/api/v1/export/slot_events?from=&to=&source=` |
+| FR-7.11 | `platform/nodes.yaml` shall be the single source of the MQTT ACL, the MQTT users and the node table | M | `python -m scripts.gen_nodes --check` fails on a hand-edited ACL; a seed run retires every node the file does not list, unless a zone or an active slot still uses it |
 
 ## 9. FR-8 — Admin dashboard
 
 | ID | Requirement | Pri | Acceptance criterion |
 |---|---|---|---|
 | FR-8.1 | Live overview with KPI tiles: total / free / occupied / occupancy % / vehicles inside | M | Updates over WebSocket within 1 s of a state change |
-| FR-8.2 | Live lot map rendered from the slot polygons, colour-coded by state | M | Click a slot → its history and current source |
+| FR-8.2 | Live lot plan drawn from each slot's plan position in metres, with the roads, the one-way lane and the gates, colour-coded by state; the public board draws the same plan | M | Click a slot → its history and both sources |
 | FR-8.3 | Entry/exit history table with plate crop thumbnail, type, colour, card UID, times, duration, fee, flags | M | Sortable, filterable, paginated, CSV export |
 | FR-8.4 | Vehicle registry searchable by plate with per-vehicle visit history | M | Search returns in < 500 ms on 100 k rows |
-| FR-8.5 | Zone/slot calibration editor: draw and edit polygons over a live frame | M | Changes apply to the running node without redeploy |
-| FR-8.6 | Device page: node list, last heartbeat, online state, firmware version, restart command | M | |
+| FR-8.5 | Zone/slot calibration editor: draw and edit polygons over a live frame, set each zone's vehicle class and each slot's plan position | M | Changes apply to the running node without redeploy; a zone with active slots keeps its class |
+| FR-8.6 | Device page: node list, last heartbeat, state (online / offline / not seen yet / retired), firmware version, restart command; admins retire and restore nodes | M | A node that has never sent a heartbeat is shown as not seen yet, not offline; a node a zone or an active slot uses cannot be retired |
 | FR-8.7 | Analytics: occupancy over time, peak-hour heatmap, average dwell time, entries/exits per hour, type and colour distribution | M | Backed by Timescale `time_bucket` / continuous aggregates |
 | FR-8.8 | Review queue for `needs_review` plates and `mismatch_flag` sessions | M | Operator can correct and resolve; all corrections audited |
 | FR-8.9 | Comparison page (see FR-10) | M | |
@@ -146,20 +159,15 @@ Eleven classes. Rationale in `03` §5: white/silver/grey/black are ~75 % of Viet
 |---|---|---|---|
 | FR-9.1 | A dedicated unauthenticated route shall render the availability board | M | `/board` loads with no login |
 | FR-9.2 | The board shall show the free-slot count of each vehicle class as its dominant elements, readable from 15 m | M | Each class's free count ≥ 320 px digits at kiosk resolutions (1920×1080 and 1080×1920); contrast ratio ≥ 7:1 |
-| FR-9.3 | The board shall show a per-zone breakdown and a simplified colour-coded map | M | |
+| FR-9.3 | The board shall show each vehicle class's free count beside a simplified, colour-coded lot plan | M | |
 | FR-9.4 | The board shall show a FULL banner when free = 0 | M | |
 | FR-9.5 | The board shall update over WebSocket with polling fallback | M | Kill the WS; board still updates within 15 s |
 | FR-9.6 | The board shall display an "as of hh:mm:ss" freshness stamp and grey out after 30 s of staleness | M | |
-| FR-9.7 | The board endpoint shall expose no plate, card or session data | M | Response body contains only counts and slot states |
+| FR-9.7 | The board endpoints shall expose no plate, card, session, vehicle or node data | M | The availability and lot-plan responses carry only counts, slot states and geometry |
 | FR-9.8 | The board shall be kiosk-safe: no scrollbars, no interactive chrome, auto-recover from reload | M | Runs 24 h unattended without intervention |
 | FR-9.9 | A mobile-friendly variant of the same data shall exist for drivers | S | Same endpoint, responsive layout |
 
-**FR-9.2, amended 2026-09-17** (plan 2a; `docs/superpowers/specs/2026-09-15-lot-map-2a-design.md`
-§12). The board now shows two free counts, one per vehicle class, beside the lot plan (doc `06`
-§8.1). The criterion was "count occupies ≥ 30 % of viewport height" and is now "each class's free
-count ≥ 320 px digits at kiosk resolutions". Two counts cannot each take 30 % of a portrait
-screen and leave room for the plan. As the board has always been measured, "320 px digits" means
-the count's computed font size.
+"320 px digits" in FR-9.2 means the count's computed font size, as the board has always been measured (doc `06` §8.1).
 
 ## 11. FR-10 — Evaluation and comparison
 
@@ -186,10 +194,10 @@ the count's computed font size.
 | NFR-4 | Platform availability during a 72 h soak test | ≥ 99 % |
 | NFR-5 | Data durability | No event loss on broker restart (QoS 1 + node-side buffer of 500 events) |
 | NFR-6 | Concurrent dashboard clients | ≥ 10 without degradation |
-| NFR-7 | DB sizing | 10 slots × 3 s tick ≈ 288 k events/day/source; retention policy must keep the DB under 20 GB/year |
+| NFR-7 | DB sizing | The lot's 60 bays × 2 sources at a 3 s tick could produce 3 456 000 rows/day if every tick were stored. Publishing on change plus a 60 s keep-alive (doc `06` §4.3) keeps it to tens of thousands: 30 727 `slot_events` rows in one day of the simulated lot (2026-10-04), at about 300 bytes a row with indexes, about 3.4 GB/year at one-year retention. Retention policy must keep the DB under 20 GB/year |
 | NFR-8 | Security | No default passwords; MQTT ACL per device; JWT with refresh; public board endpoint read-only and data-minimised |
 | NFR-9 | Privacy | Plate images retained 30 days by default; retention configurable; export/erase by plate supported |
-| NFR-10 | Maintainability | Every service starts from compose; a new slot is added by drawing a polygon + assigning a sensor index, with no code change |
+| NFR-10 | Maintainability | Every service starts from compose; a new slot is added by drawing a polygon, assigning a sensor index and placing it on the lot plan, and takes its zone's vehicle class, with no code change |
 | NFR-11 | Portability | Edge node code runs on both x86 and ARM64; models exported to ONNX |
 | NFR-12 | Observability | Structured JSON logs, health endpoints, per-node metrics |
 
@@ -205,15 +213,28 @@ the count's computed font size.
 | CON-4 | Ultrasonic solution restricted to a covered/overhead-mountable area (see `04` §5.4) |
 | CON-5 | Student budget; hardware BOM in `07` must stay within the chosen tier |
 | CON-6 | No vehicles in the BOM |
-| CON-7 | Both monitoring solutions must be installable on the same 10 slots simultaneously, since the comparison depends on it |
+| CON-7 | Both monitoring solutions must be installable on the same bays simultaneously — the pilot finger's ten — since the comparison depends on it |
 
 ---
 
 ## 14. Definition of done for the whole project
 
 1. `docker compose up` on a clean machine brings up the full platform.
-2. A real car drives to the entry gate; within 1.5 s the plate, type and colour appear on the dashboard; the card taps; the barrier opens.
-3. The car parks in a slot; within 5 s both the LED board and the dashboard show one fewer free slot, from *both* sources independently.
-4. The car leaves; the card is returned; the session closes with a duration and fee; the plate matched.
+2. A real vehicle drives to the entry gate; within 1.5 s the plate, type and colour appear on the dashboard; the card taps; the barrier opens.
+3. The vehicle parks in a bay; within 5 s both the LED board and the dashboard show one fewer free bay of its class, from *both* sources independently.
+4. The vehicle leaves; the card is returned; the session closes with a duration and fee; the plate matched.
 5. A node is unplugged; its slots go UNKNOWN within 30 s and the board degrades honestly instead of lying.
 6. `eval/` regenerates the full comparison — accuracy, latency, cost, scalability, reliability — from stored data, with confusion matrices for both sources.
+7. A motorbike parks in a pilot bay and both sources report it within 30 s.
+8. The board shows the motorbike and car free counts separately.
+9. A registered tag whose vehicle leaves on another plate is held at the exit barrier.
+10. `/admin` draws all 60 bays of the lot on the lot plan.
+
+---
+
+## Revision history
+
+| Date | Plan | Sections | Change |
+|---|---|---|---|
+| 2026-09-17 | 2a (`docs/superpowers/specs/2026-09-15-lot-map-2a-design.md` §12) | FR-9.2 | The board shows two free counts, one per vehicle class, beside the lot plan. The criterion was "count occupies ≥ 30 % of viewport height" and became "each class's free count ≥ 320 px digits at kiosk resolutions": two counts cannot each take 30 % of a portrait screen and leave room for the plan. |
+| 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §3) | Intro, FR-1.7–1.9, FR-2.3–2.7, FR-3.1, FR-3.3, FR-3.5, §4.1, FR-4.5, FR-4.8, FR-4.9, FR-5.1, FR-6.1, FR-6.8, FR-7.6, FR-7.11, FR-8.2, FR-8.5, FR-8.6, FR-9.3, FR-9.7, NFR-7, NFR-10, CON-7, §14 | Motorbikes moved into scope on 2026-09-09 (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md`): a 60-bay lot of 50 motorbike and 10 car bays, four lanes, and a ten-bay motorbike pilot. Plans 1 to 2c-4 built it: lanes by class, registered tags, per-class fees, the lot plan, and the node lifecycle. Seven requirements are new; none is renumbered. |
