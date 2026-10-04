@@ -6,10 +6,14 @@ Prose is checked by review, not here. Without docs/ - the backend image ships
 none - every test skips."""
 
 import re
+from collections import Counter
 from pathlib import Path
 
 import pytest
 from sp_schemas.enums import VEHICLE_TYPE_CLASS, ColorName, VehicleClass
+
+from scripts.gen_nodes import load_nodes
+from scripts.lot_geometry import GATES, ZONES, slots_for
 
 _PARENTS = Path(__file__).resolve().parents
 
@@ -83,4 +87,59 @@ def test_doc_02_lists_exactly_the_colour_names():
     assert listed == expected, (
         "doc 02 section 4.2 must list exactly the ColorName values.\n"
         f"  doc:  {sorted(listed)}\n  code: {sorted(expected)}"
+    )
+
+
+#: The pilot: finger M1 and its class's two lanes (spec 2026-10-04 decision S6).
+PILOT_ZONES = {"M1"}
+
+#: Doc 07's Quantities rows, in the order the doc lists them.
+QUANTITY_ROWS = [
+    "Motorbike bays",
+    "Car bays",
+    "Ultrasonic sensors",
+    "Sonar nodes",
+    "Zone cameras",
+    "Zone nodes",
+    "Gate lanes",
+]
+
+
+def quantities_from_code() -> dict[str, tuple[int, int]]:
+    """Each Quantities row's (lot, pilot) count, from nodes.yaml and lot_geometry."""
+    kinds = Counter(node.kind for node in load_nodes())
+    pilot = [zone for zone in ZONES if zone.map_label in PILOT_ZONES]
+    pilot_classes = {zone.accepts for zone in pilot}
+
+    def bays(zones, vehicle_class: VehicleClass) -> int:
+        return sum(len(slots_for(zone)) for zone in zones if zone.accepts is vehicle_class)
+
+    def sensors(zones) -> int:
+        return sum(1 for zone in zones for slot in slots_for(zone) if slot.sonar_node_id)
+
+    return {
+        "Motorbike bays": (
+            bays(ZONES, VehicleClass.MOTORBIKE), bays(pilot, VehicleClass.MOTORBIKE)
+        ),
+        "Car bays": (bays(ZONES, VehicleClass.CAR), bays(pilot, VehicleClass.CAR)),
+        "Ultrasonic sensors": (sensors(ZONES), sensors(pilot)),
+        "Sonar nodes": (kinds["sonar"], len({zone.sonar_node_id for zone in pilot})),
+        "Zone cameras": (len(ZONES), len(pilot)),
+        "Zone nodes": (kinds["zone"], len({zone.node_id for zone in pilot})),
+        "Gate lanes": (
+            kinds["gate"], sum(1 for gate in GATES if gate.accepts in pilot_classes)
+        ),
+    }
+
+
+@pytest.mark.parametrize("label", QUANTITY_ROWS)
+def test_doc_07_quantities_match_the_lot(label):
+    lines = section("07-hardware-bom.md", "### Quantities")
+    rows = {cells[0]: cells for cells in table_rows(lines)}
+    assert label in rows, f"doc 07 section 2, Quantities: no row {label!r}"
+    listed = (int(rows[label][1]), int(rows[label][2]))
+    expected = quantities_from_code()[label]
+    assert listed == expected, (
+        f"doc 07 section 2, Quantities, row {label!r}: (lot, pilot) must match nodes.yaml "
+        f"and lot_geometry.py.\n  doc:  {listed}\n  code: {expected}"
     )
