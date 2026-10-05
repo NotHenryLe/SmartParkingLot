@@ -186,7 +186,7 @@ dimensions are what the sensors respond to, and nothing needs a licence (CON-3).
 | Car | hatchback | 4.0 × 1.75 × 1.50 | |
 | Car | pickup | 5.3 × 1.90 × 1.85 | |
 | Car | van_minibus | 5.2 × 1.95 × 2.10 | |
-| Car | truck | **5.0 × 2.0 × 2.3** | Corrected: a 2.6 m truck cannot pass under the 2.4 m sonar frame, and a 6.5 m one does not fit a 5.0 m bay |
+| Car | truck | **5.0 × 2.0 × 2.3** | Corrected: a 2.6 m truck cannot pass under the 2.4 m sonar frame, and a 6.5 m one does not fit a 5.0 m bay. Superseded by §14: light vehicles only, no truck |
 | Car | other | 3.8–4.8 × 1.70–1.90 × 1.45–1.90, drawn per vehicle | |
 
 - A motorbike has a body, two wheels, a saddle at 0.78 m and a handlebar at 1.05–1.10 m.
@@ -503,3 +503,79 @@ Each adapted file of the 2026-09-08 code arrives with its tests. The live soak (
 | The simulators fight over the node ids | The guards (§6.3, §7), and the reset at every start |
 | The throwaway stack collides with the live one | Its own project name, absolute `-f`, its own ports, as the db gate does |
 | The live soak disturbs live data | Only with the user's OK; the calibration values are saved and restored; the reset retires the soak's sessions |
+
+---
+
+## 14. Clarifications made while planning
+
+Made on 2026-10-05 while writing `docs/superpowers/plans/2026-10-05-unity-lot-simulation-3.md`. Where one differs from a section above, it wins.
+
+- **Light vehicles only, one bay size** (the user, after the spec). Car bays stay 2.5 × 5.0 m. The
+  simulation never spawns a truck, and `demo_fleet.py`'s car mix gives the truck's 0.04 to the
+  pickup, which keeps the registered fleet identical. The car catalog becomes:
+
+  | Type | L × W × H (m) | Like |
+  |---|---|---|
+  | sedan | 4.60 × 1.80 × 1.45 | Toyota Vios, Camry |
+  | hatchback | 4.00 × 1.75 × 1.50 | Hyundai i10, VinFast Fadil |
+  | suv_crossover | 4.70 × 1.90 × 1.75 | Toyota Fortuner, Mazda CX-5 |
+  | van_minibus (minivan) | 4.90 × 1.90 × 1.80 | Toyota Innova, Kia Carnival |
+  | pickup | 5.37 × 1.92 × 1.88 | Ford Ranger, Mitsubishi Triton |
+  | other | 3.80–4.80 × 1.70–1.90 × 1.45–1.85, drawn per vehicle | |
+
+  A pickup overhangs its 5.0 m bay by about 0.4 m into the 6 m aisle, as it does in a real 5 m bay (a
+  parked vehicle's far end sits 0.05 m inside the back line).
+- **The sonar sweep is sensor-major.** Each sensor takes its 5 pings 60 ms apart, then the next
+  sensor fires, and each sensor's decision is stamped at its last ping's scheduled time. The
+  2026-09-08 code interleaved the pings across sensors and stamped all ten decisions in one frame,
+  which gave them one timestamp: fixed.
+- **A dropout publishes the last-will payload itself.** The node publishes `{"online": false}`,
+  retained, then pauses its heartbeats and sensor messages for the window, as the mock does. Closing
+  the connection could send a clean DISCONNECT, which suppresses the broker's will; the real will
+  stays registered for a crash.
+- **Rendering goes through `RenderPipeline.SubmitRenderRequest`** with a `StandardRequest` into a
+  render texture, the URP-supported path (URP does not support `Camera.Render`). One helper,
+  `CameraCapture.RenderInto`, holds it; Task 1's spike confirms it on this machine.
+- **The acceptance run is a PlayMode test** (`-runTests -testPlatform PlayMode`), the supported way to
+  enter Play mode in batch mode with graphics. It is a separate test assembly that the `unity` gate
+  (EditMode only) never runs.
+- **Ground truth is "a vehicle is in the bay".** An obstacle is not a vehicle, so the bay's ground
+  truth stays free while the sonar reads it occupied: its documented false positive (doc `04` §6.4).
+- **The acceptance run posts ground truth with the throwaway stack's admin account** (admins hold
+  operator rights), so no extra account is created.
+- **The local settings file is `sim/unity/UserSettings/SplLocal.json`.** It holds the secrets and the
+  broker and API addresses; `SPL_*` environment variables win over it.
+- **The project's settings are seeded from the local Unity 6000.6 URP template**
+  (`E:\Unity 3D\SmartParkingSim`): `ProjectSettings/` and `Assets/Settings/` are copied, then the two
+  layers, `runInBackground: 1` and `activeInputHandler: 0` are set.
+- **The barrier closes after pass-through** (FR-1.3), as well as on `auto_close_s`; the mock only
+  times out. **Arrivals are Poisson draws** (exponential gaps) rather than the mock's per-second coin
+  flip. Unity's MQTT client ids are `spl-unity-<node id>`.
+- **The 2026-09-08 scripts are removed in Task 1** so the project compiles from the start; later
+  tasks recreate what carries over, with tests. Git history keeps the originals.
+- **The bootstrap scene is generated** by an editor batch method in Task 8, not authored by hand.
+- **`SimConfig` is a serialisable class on the `SimRunner` object**, edited in the inspector, not a
+  ScriptableObject asset. The acceptance profile is `SimConfig.Acceptance()`, picked by
+  `"profile": "acceptance"` in `SplLocal.json` or `SPL_PROFILE`. Besides cars every 20 s and a 10 % exit
+  mismatch, it raises the tag-on-another-vehicle rate to 25 % of fleet arrivals, so a
+  `tag_vehicle_mismatch` alert happens within 20 minutes (at the demo's 5 %, about one run in ten has none).
+- **MQTTnet's netstandard2.1 DLL** (the spec said 2.0): Unity 6 runs .NET Standard 2.1.
+- **Vehicles follow one another on the barrier approaches**, where queues form. Elsewhere vehicles at
+  one speed keep the spacing the barrier gave them, and two in one aisle may briefly overlap.
+- **A motorbike's body is 0.85 W × 0.8 L and a car's cabin 0.6 L**, so a parked vehicle's mask fills at
+  least 0.51 of a motorbike bay and 0.48 of a car bay in its camera's image (the threshold is 0.45). A
+  projection check while planning found the 2026-09-08 proportions gave 0.27.
+- **Dropouts take zone and sonar nodes only**, as the mock's do; gates never drop out.
+- **A barrier's status is published as open or closed** when it is commanded, as the mock does, not as
+  `moving`.
+- **Ground truth is posted for every bay once at the start**, then on change, checked once a second.
+- **The guards' probe client ids** are `simulator-probe-unity-…` and `simulator-probe-mock-…`. The mock's
+  guard runs between its seed check and its reset.
+- **`push_calibration.py` takes the password from `SPL_OPERATOR_PASSWORD` or a prompt**, never an
+  argument, and can `--save` and `--restore` what it replaces (the live soak).
+- **The throwaway stack** names its database `spl_unity`, seeds one day of history, and builds the mock's
+  image, which runs only for the guard checks.
+- **`verify_simbridge.py` checks each sonar node's timestamps** (distinct, at least 60 ms apart) instead
+  of adjacent-sensor pairs, and counts only live messages from the 14 simulated nodes.
+- **The live soak posts no ground truth** (no operator login in its `SplLocal.json`), so only simulated
+  rows land in the live database.
