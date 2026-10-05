@@ -110,10 +110,19 @@ namespace SmartParkingSim.Tests
         [TestCase(0.55f, TestName = "A low scooter in the next bay stays unseen at 30 degrees")]
         public void A_part_in_the_next_bay_stays_unseen(float height)
         {
-            // Doc 04 section 4.4: the next bike's nearest part is 0.15 m inside its
-            // own bay, 0.65 m from this sensor's axis.
-            Box(new Vector3(0.8f, height / 2f, 0f), new Vector3(0.3f, height, 1.0f));
+            // Doc 04 section 4.4: the next bay is along the row (z), and its bike's
+            // nearest part is 0.15 m inside its own bay, 0.65 m from this sensor's axis.
+            Box(new Vector3(0f, height / 2f, 0.8f), new Vector3(1.0f, height, 0.3f));
             Assert.AreEqual(2.40f, PingAtOrigin(), 1e-3f);
+        }
+
+        [Test]
+        public void The_cones_outer_ring_hears_a_part_just_inside_its_reach()
+        {
+            // At the floor the ring at θ/2 reaches 2.4·tan 15° = 0.643 m along the row: a
+            // 0.2 m-high face at 0.60 m is inside it, so the nearest echo is that face.
+            Box(new Vector3(0f, 0.1f, 0.75f), new Vector3(1.0f, 0.2f, 0.3f));
+            Assert.Less(PingAtOrigin(), 2.39f, "the outer ring is cast, not only the axis");
         }
 
         [Test]
