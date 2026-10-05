@@ -4,5 +4,8 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/SmartParkingSim/Scenes/Lot.unity
+    guid: fd9e582a3e2109542a97a9dd8e910110
   m_configObjects: {}

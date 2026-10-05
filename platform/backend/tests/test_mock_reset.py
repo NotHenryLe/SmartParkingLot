@@ -35,6 +35,17 @@ def _load_mock():
 
 mock = _load_mock()
 
+
+@pytest.fixture(autouse=True)
+def no_other_simulator(monkeypatch):
+    """The guard's broker probe (plan 3) is test_mock_guard.py's; here nobody else is live."""
+
+    async def clear(topology, stop):
+        return True
+
+    monkeypatch.setattr(mock, "wait_for_other_simulators", clear)
+
+
 TOKEN = "t" * 64
 RESET_URL = f"{mock.API_URL}/api/internal/sim/reset"
 
@@ -305,3 +316,29 @@ def test_stop_ends_the_wait_before_a_reconnect_at_once(monkeypatch):
         return loop.time() - started
 
     assert asyncio.run(scenario()) < 2.0
+
+
+def test_the_mock_waits_for_any_other_simulator_after_the_seed_check_and_before_the_reset(
+    monkeypatch,
+):
+    """Plan 3 (spec 2026-10-05 section 7): the guard runs once the lot is seeded,
+    and a stop while it waits ends the mock before the reset or a connection."""
+    calls: list[str] = []
+
+    async def seeded(topology, stop):
+        calls.append("seeded")
+        return True
+
+    async def guard(topology, stop):
+        calls.append("guard")
+        stop.set()
+        return False
+
+    async def retired(stop=None):
+        calls.append("retired")
+
+    monkeypatch.setattr(mock, "wait_until_seeded", seeded)
+    monkeypatch.setattr(mock, "wait_for_other_simulators", guard)
+    monkeypatch.setattr(mock, "retire_previous_run", retired)
+    assert asyncio.run(mock.main()) == 0
+    assert calls == ["seeded", "guard"]

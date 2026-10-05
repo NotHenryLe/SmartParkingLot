@@ -126,7 +126,8 @@ topic read spl/v1/slot/+/state
 
 # --- simulator (mock publisher and the Unity SimBridge) --------------------
 # Everything it publishes carries sim=true, which every evaluation query
-# filters out (FR-10, Phase 6 DoD).
+# filters out (FR-10, Phase 6 DoD). It reads every node's health for the
+# guard that keeps the mock and Unity from running at once (plan 3).
 user simulator
 topic write spl/v1/gate/gate-moto-in/event
 topic write spl/v1/gate/gate-moto-in/card
@@ -170,4 +171,5 @@ topic write spl/v1/node/sonar-c1/health
 topic read spl/v1/gate/+/cmd
 topic read spl/v1/zone/+/config
 topic read spl/v1/node/+/cmd
+topic read spl/v1/node/+/health
 topic read spl/v1/slot/+/state

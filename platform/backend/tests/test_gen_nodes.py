@@ -63,6 +63,20 @@ def test_zone_node_reaches_only_its_own_zones(acl):
     assert "spl/v1/zone/3/slots" not in block
 
 
+def test_the_simulator_reads_node_health_for_its_guard_and_writes_no_wildcard(acl):
+    """Plan 3: a simulator listens on spl/v1/node/+/health before it starts, so
+    the mock and Unity never run at once. A '+' is fine in a read; the simulator
+    still has no wildcard write (FR-7.2)."""
+    rules = [
+        line for line in acl.split("user simulator\n")[1].splitlines() if line.startswith("topic ")
+    ]
+    assert "topic read spl/v1/node/+/health" in rules
+    for rule in rules:
+        assert "#" not in rule, rule
+        if rule.startswith("topic write"):
+            assert "+" not in rule, rule
+
+
 def test_committed_acl_matches_the_generator():
     """The CI gate, run locally.
 

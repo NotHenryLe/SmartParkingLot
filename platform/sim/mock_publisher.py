@@ -29,6 +29,9 @@ bays and "vehicles inside" agree. Journeys live on the Topology, not on the
 connection, so a broker reconnect keeps them; a process restart does not
 (spec section 6.4). A new process therefore first asks the backend to retire
 the sessions its predecessor left open (retire_previous_run, spec 2026-09-18).
+Before that it waits while another simulator - the Unity simulation - is live
+as its nodes (sim_guard.py, spec 2026-10-05 section 7), and starts on its own
+once that one stops.
 
     python sim/mock_publisher.py
 """
@@ -69,6 +72,7 @@ from sp_schemas.mqtt import (
 from sp_schemas.plate import format_plate
 
 import journeys
+import sim_guard
 from scripts import demo_fleet
 from scripts.gen_nodes import NodeSpec, load_nodes
 from scripts.lot_geometry import GATES, ZONES, GateSpec, ZoneSpec, slots_for
@@ -577,18 +581,27 @@ async def retire_previous_run(
             )
 
 
+async def wait_for_other_simulators(topology: Topology, stop: asyncio.Event) -> bool:
+    """Spec 2026-10-05 section 7: never alongside the Unity simulation. True to
+    start; False when stop was set while waiting."""
+    own = set(topology.heartbeat_nodes)
+    return await sim_guard.wait_while_another_simulator_runs(
+        lambda: sim_guard.probe(MQTT_HOST, MQTT_PORT, MQTT_USER, MQTT_PASS, own), stop
+    )
+
+
 async def main() -> int:
     # Signal handlers first (spec 2026-09-26 section 4.5): a SIGTERM during the
     # seed check or the reset used to wait out Docker's grace period.
     stop = asyncio.Event()
     install_signal_handlers(stop)
     topology = build_topology(load_nodes())
-    if await wait_until_seeded(topology, stop):
+    if await wait_until_seeded(topology, stop) and await wait_for_other_simulators(topology, stop):
         # Once per process, before the first connection: never on a reconnect.
         await retire_previous_run(stop=stop)
     else:
-        # False only when stop fired first (wait_until_seeded's contract): make
-        # that explicit here too, so main never opens a broker connection after.
+        # False only when stop fired first (both waits' contract): make that
+        # explicit here too, so main never opens a broker connection after.
         stop.set()
 
     while not stop.is_set():

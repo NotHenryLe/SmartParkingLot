@@ -86,7 +86,8 @@ def render_acl(nodes: list[NodeSpec]) -> str:
 
     out.append("\n# --- simulator (mock publisher and the Unity SimBridge) --------------------")
     out.append("# Everything it publishes carries sim=true, which every evaluation query")
-    out.append("# filters out (FR-10, Phase 6 DoD).")
+    out.append("# filters out (FR-10, Phase 6 DoD). It reads every node's health for the")
+    out.append("# guard that keeps the mock and Unity from running at once (plan 3).")
     out.append("user simulator")
     for node in nodes:
         out.extend(rule for rule in _rules(node) if rule.startswith("topic write"))
@@ -94,6 +95,7 @@ def render_acl(nodes: list[NodeSpec]) -> str:
         "topic read spl/v1/gate/+/cmd",
         "topic read spl/v1/zone/+/config",
         "topic read spl/v1/node/+/cmd",
+        "topic read spl/v1/node/+/health",
         "topic read spl/v1/slot/+/state",
     ])
     return "\n".join(out) + "\n"
