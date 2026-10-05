@@ -28,7 +28,7 @@ from typing import Any
 REPO = pathlib.Path(__file__).resolve().parents[3]
 SCHEMA_DIR = REPO / "platform" / "shared" / "schemas"
 OUTPUT = (
-    REPO / "sim" / "unity" / "Assets" / "SmartParkingSim" / "Scripts" / "Bridge"
+    REPO / "sim" / "unity" / "Assets" / "SmartParkingSim" / "Runtime" / "Generated"
     / "SplSchemas.generated.cs"
 )
 

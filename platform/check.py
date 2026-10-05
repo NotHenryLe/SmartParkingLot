@@ -2,12 +2,12 @@
 """Every check this project has, in one command - plan 2c-1, spec
 docs/superpowers/specs/2026-09-24-checks-and-tests-2c1-design.md.
 
-    platform/.venv/Scripts/python.exe platform/check.py                 all seven gates
-    platform/.venv/Scripts/python.exe platform/check.py --fast          no build, no db
+    platform/.venv/Scripts/python.exe platform/check.py                 all eight gates
+    platform/.venv/Scripts/python.exe platform/check.py --fast          no build, db or unity
     platform/.venv/Scripts/python.exe platform/check.py --only lint,db  just these gates
 
 The gates, in order: lint, schemas-tests, backend-tests, contract, frontend,
-build, db. Each gate runs as a subprocess whose working directory and
+build, db, unity. Each gate runs as a subprocess whose working directory and
 environment are set here, so nothing depends on the caller's shell or current
 directory, and PYTHONPATH is built in Python, not in a shell. Every gate runs
 even after an earlier one fails, and a table at the end shows each gate's
@@ -16,16 +16,19 @@ failed, 2 for a usage error or a missing precondition, and 130 for an
 interrupt.
 
 No gate writes into the working tree: the contract checks generate into a
-temporary folder or render in memory, then compare. The exception is next
-build's git-ignored output, .next/ and next-env.d.ts.
+temporary folder or render in memory, then compare. The exceptions are next
+build's git-ignored output, .next/ and next-env.d.ts, and the Unity editor's,
+sim/unity/Library/, Temp/, Logs/ and UserSettings/.
 
-.github/workflows/contract.yml runs the same checks on GitHub. A gate added
-here is added there too.
+.github/workflows/contract.yml runs the same checks on GitHub, except unity,
+which needs a licensed Unity editor. A gate added here is added there too
+otherwise.
 """
 
 import argparse
 import difflib
 import importlib.util
+import json
 import os
 import secrets
 import shutil
@@ -34,6 +37,7 @@ import sys
 import tempfile
 import time
 import traceback
+import xml.etree.ElementTree as ET
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -50,10 +54,15 @@ NEXT = NODE_MODULES / "next" / "dist" / "bin" / "next"
 OPENAPI_TYPESCRIPT = NODE_MODULES / "openapi-typescript" / "bin" / "cli.js"
 CSHARP_DTOS = REPO / "sim" / "unity" / "tools" / "generate_csharp_dtos.py"
 API_TYPES = FRONTEND / "src" / "types" / "api.d.ts"
+UNITY_PROJECT = REPO / "sim" / "unity"
+#: Long enough for a first import of a fresh Library folder.
+UNITY_TIMEOUT_S = 1800
 
-GATES = ("lint", "schemas-tests", "backend-tests", "contract", "frontend", "build", "db")
+GATES = (
+    "lint", "schemas-tests", "backend-tests", "contract", "frontend", "build", "db", "unity",
+)
 #: What --fast leaves out.
-SLOW_GATES = ("build", "db")
+SLOW_GATES = ("build", "db", "unity")
 #: The gates that need the host venv's packages, and those that need Node.
 PYTHON_GATES = {"lint", "schemas-tests", "backend-tests", "contract", "db"}
 PYTHON_MODULES = ("ruff", "pytest", "pytest_asyncio", "psycopg", "yaml")
@@ -336,9 +345,84 @@ def gate_db(scratch: Path, keep: bool = False) -> bool:
                 say(f"  remove it by hand: docker rm --force --volumes {name}")
 
 
+# --- the Unity simulation ---------------------------------------------------------
+
+
+def unity_version() -> str:
+    """The editor version the Unity project pins."""
+    text = (UNITY_PROJECT / "ProjectSettings" / "ProjectVersion.txt").read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if line.startswith("m_EditorVersion:"):
+            return line.split(":", 1)[1].strip()
+    raise ValueError("ProjectVersion.txt names no m_EditorVersion")
+
+
+def find_unity_editor(version: str) -> Path | None:
+    """UNITY_EDITOR if set, else that version where Unity Hub installs editors."""
+    candidates = []
+    if os.environ.get("UNITY_EDITOR"):
+        candidates.append(Path(os.environ["UNITY_EDITOR"]))
+    hub_record = Path(os.environ.get("APPDATA", "")) / "UnityHub" / "secondaryInstallPath.json"
+    if hub_record.is_file():
+        root = json.loads(hub_record.read_text(encoding="utf-8"))
+        if root:
+            candidates.append(Path(root) / version / "Editor" / "Unity.exe")
+    candidates.append(Path("C:/Program Files/Unity/Hub/Editor") / version / "Editor" / "Unity.exe")
+    return next((path for path in candidates if path.is_file()), None)
+
+
+def nunit_summary(results: Path) -> tuple[bool, str]:
+    """Whether a Unity test results file records a passing run, and its counts."""
+    if not results.is_file():
+        return False, "no results file"
+    run_element = ET.parse(results).getroot()
+    keys = ("total", "passed", "failed", "skipped")
+    counts = {key: int(run_element.get(key, "0")) for key in keys}
+    passed = (
+        run_element.get("result", "").startswith("Passed")
+        and counts["failed"] == 0
+        and counts["total"] > 0
+    )
+    return passed, (
+        f"{counts['passed']} passed, {counts['failed']} failed, "
+        f"{counts['skipped']} skipped of {counts['total']}"
+    )
+
+
+def gate_unity(scratch: Path) -> bool | None:
+    """The Unity project's EditMode tests, in batch mode. None (skipped) where the
+    project's editor is not installed; the Unity editor must not hold the project open."""
+    version = unity_version()
+    editor = find_unity_editor(version)
+    if editor is None:
+        say(
+            f"skipped: no Unity {version} editor here "
+            "(set UNITY_EDITOR to its Unity.exe, or install it with Unity Hub)"
+        )
+        return None
+    results, log = scratch / "editmode.xml", scratch / "unity.log"
+    argv = [
+        str(editor), "-batchmode", "-nographics", "-projectPath", str(UNITY_PROJECT),
+        "-runTests", "-testPlatform", "EditMode",
+        "-testResults", str(results), "-logFile", str(log),
+    ]
+    say(f"$ {subprocess.list2cmdline(argv)}")
+    try:
+        code = subprocess.run(argv, timeout=UNITY_TIMEOUT_S).returncode
+    except subprocess.TimeoutExpired:
+        say(f"Unity did not finish within {UNITY_TIMEOUT_S} s")
+        code = -1
+    passed, summary = nunit_summary(results)
+    say(f"EditMode tests: {summary} (exit {code})")
+    if not passed and log.is_file():
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+        say("\n".join(lines[-80:]))
+    return passed and code == 0
+
+
 # --- the run --------------------------------------------------------------------------
 
-GATE_FUNCTIONS: dict[str, Callable[[Path], bool]] = {
+GATE_FUNCTIONS: dict[str, Callable[[Path], bool | None]] = {
     "lint": gate_lint,
     "schemas-tests": gate_schemas_tests,
     "backend-tests": gate_backend_tests,
@@ -346,6 +430,7 @@ GATE_FUNCTIONS: dict[str, Callable[[Path], bool]] = {
     "frontend": gate_frontend,
     "build": gate_build,
     "db": gate_db,
+    "unity": gate_unity,
 }
 
 
@@ -381,7 +466,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     which = parser.add_mutually_exclusive_group()
-    which.add_argument("--fast", action="store_true", help="skip the build and db gates")
+    which.add_argument("--fast", action="store_true", help="skip the build, db and unity gates")
     which.add_argument(
         "--only", metavar="GATE[,GATE...]", help=f"run just these gates: {', '.join(GATES)}"
     )
@@ -413,7 +498,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if problems:
         return 2
 
-    results: dict[str, tuple[bool, float]] = {}
+    results: dict[str, tuple[bool | None, float]] = {}
     with tempfile.TemporaryDirectory(prefix="spl-check-", ignore_cleanup_errors=True) as scratch:
         try:
             for name in selected:
@@ -440,8 +525,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             say(f"{name:<15} skipped")
             continue
         passed, seconds = results[name]
-        say(f"{name:<15} {'pass' if passed else 'FAIL':<9} {seconds:6.1f} s")
-    return 0 if all(passed for passed, _ in results.values()) else 1
+        label = "skipped" if passed is None else ("pass" if passed else "FAIL")
+        say(f"{name:<15} {label:<9} {seconds:6.1f} s")
+    return 0 if all(passed is not False for passed, _ in results.values()) else 1
 
 
 if __name__ == "__main__":
