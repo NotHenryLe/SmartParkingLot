@@ -38,3 +38,12 @@ def test_every_bay_is_pushed_through_its_own_camera():
 
 def test_each_zone_points_at_its_snapshot_on_the_host():
     assert tool.camera_url(tool.DEFAULT_CAMERA_BASE, 3) == "http://host.docker.internal:8099/zone/3.jpg"
+
+
+def test_save_refuses_to_overwrite_a_backup(tmp_path):
+    """The backup may be the only copy of the live calibration it replaced (spec section 9.3)."""
+    backup = tmp_path / "calibration-backup.json"
+    backup.write_text("{}", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        tool.save("http://unused.invalid", "token", backup)
+    assert backup.read_text(encoding="utf-8") == "{}"

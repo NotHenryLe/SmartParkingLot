@@ -14,7 +14,10 @@ over it. Calibration is an operator action, so it goes through the REST API,
 not from Unity.
 
 --save writes the zones' camera_url and the slots' polygons as they are before
-pushing; --restore puts them back (the live soak, spec section 9.3).
+pushing, and refuses a file that already exists: it may hold the only copy of
+what the first push replaced. --restore puts them back (the live soak, spec
+section 9.3). --save, --compare and --restore are alternatives; --save alone
+still pushes.
 
 The API and the account come from --api / SPL_API_URL and --username /
 SPL_OPERATOR_USERNAME, the password from SPL_OPERATOR_PASSWORD or a prompt. It is
@@ -75,6 +78,11 @@ def login(api: str, username: str, password: str) -> str:
 
 
 def save(api: str, token: str, path: pathlib.Path) -> None:
+    if path.exists():
+        raise FileExistsError(
+            f"{path} exists: it may hold the only copy of the calibration it replaced; "
+            "pick another file or move it aside"
+        )
     zones = request(f"{api}/api/v1/zones", token=token)
     slots = request(f"{api}/api/v1/slots", token=token)
     saved = {
@@ -119,8 +127,9 @@ def main() -> int:
     parser.add_argument("--username", default=os.environ.get("SPL_OPERATOR_USERNAME", "admin"))
     parser.add_argument("--camera-base", default=DEFAULT_CAMERA_BASE,
                         help="Unity's snapshot server, as the backend container reaches it.")
-    parser.add_argument("--save", type=pathlib.Path, metavar="FILE", help="Save the current values here first.")
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--save", type=pathlib.Path, metavar="FILE",
+                       help="Save the current values here first; refuses a file that already exists.")
     modes.add_argument("--compare", action="store_true", help="Print the polygons; write nothing.")
     modes.add_argument("--restore", type=pathlib.Path, metavar="FILE", help="Put back what --save wrote.")
     args = parser.parse_args()
@@ -137,6 +146,9 @@ def main() -> int:
         if args.save:
             save(args.api, token, args.save)
         push(args.api, token, args.camera_base)
+    except FileExistsError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     except urllib.error.HTTPError as exc:
         print(f"error: HTTP {exc.code} from {exc.url}", file=sys.stderr)
         return 2
