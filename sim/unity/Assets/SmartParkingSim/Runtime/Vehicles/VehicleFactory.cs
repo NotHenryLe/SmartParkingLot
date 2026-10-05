@@ -94,7 +94,7 @@ namespace SmartParkingSim.Vehicles
             box.transform.localPosition = localPosition;
             box.transform.localScale = size;
             box.GetComponent<Renderer>().sharedMaterial = material;
-            if (!collider) DestroyNow(box.GetComponent<Collider>());
+            if (!collider) RemoveCollider(box);
         }
 
         private static void AddWheel(GameObject parent, string name, Material material, int layer,
@@ -109,7 +109,7 @@ namespace SmartParkingSim.Vehicles
             wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
             wheel.transform.localScale = new Vector3(radius * 2f, thickness / 2f, radius * 2f);
             wheel.GetComponent<Renderer>().sharedMaterial = material;
-            DestroyNow(wheel.GetComponent<Collider>());
+            RemoveCollider(wheel);
         }
 
         /// <summary>One material per colour, shared, so a long run does not leak materials.</summary>
@@ -133,6 +133,16 @@ namespace SmartParkingSim.Vehicles
             if (target == null) return;
             if (Application.isPlaying) Object.Destroy(target);
             else Object.DestroyImmediate(target);
+        }
+
+        /// <summary>
+        /// Removes a freshly created primitive's collider at once, in Play mode too: a
+        /// deferred Destroy would leave the part echoing for the rest of the frame.
+        /// </summary>
+        public static void RemoveCollider(GameObject primitive)
+        {
+            Collider collider = primitive.GetComponent<Collider>();
+            if (collider != null) Object.DestroyImmediate(collider);
         }
 
         private static int RequireLayer(string layerName)

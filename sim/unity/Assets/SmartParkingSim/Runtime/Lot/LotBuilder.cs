@@ -67,7 +67,7 @@ namespace SmartParkingSim.Lot
             box.transform.localRotation = rotation ?? Quaternion.identity;
             box.transform.localScale = size;
             box.GetComponent<Renderer>().sharedMaterial = VehicleFactory.MaterialFor(colour);
-            VehicleFactory.DestroyNow(box.GetComponent<Collider>());
+            VehicleFactory.RemoveCollider(box);
             return box;
         }
 
