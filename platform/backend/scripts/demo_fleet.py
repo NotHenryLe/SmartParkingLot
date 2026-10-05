@@ -26,10 +26,11 @@ TYPE_WEIGHTS: dict[VehicleClass, list[tuple[VehicleType, float]]] = {
         (VehicleType.SCOOTER, 0.45), (VehicleType.UNDERBONE, 0.35), (VehicleType.MANUAL_MOTO, 0.10),
         (VehicleType.ELECTRIC_MOTO, 0.08), (VehicleType.BIG_BIKE, 0.02),
     ],
+    #: Light vehicles only: the car bays are one size, 2.5 x 5.0 m (plan 3). The
+    #: truck's old 0.04 went to the pickup, which leaves the fleet unchanged.
     VehicleClass.CAR: [
         (VehicleType.SEDAN, 0.40), (VehicleType.SUV_CROSSOVER, 0.25), (VehicleType.HATCHBACK, 0.13),
-        (VehicleType.VAN_MINIBUS, 0.08), (VehicleType.PICKUP, 0.06), (VehicleType.TRUCK, 0.04),
-        (VehicleType.OTHER, 0.04),
+        (VehicleType.VAN_MINIBUS, 0.08), (VehicleType.PICKUP, 0.10), (VehicleType.OTHER, 0.04),
     ],
 }
 

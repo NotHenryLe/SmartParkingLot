@@ -53,6 +53,7 @@ TSC = NODE_MODULES / "typescript" / "bin" / "tsc"
 NEXT = NODE_MODULES / "next" / "dist" / "bin" / "next"
 OPENAPI_TYPESCRIPT = NODE_MODULES / "openapi-typescript" / "bin" / "cli.js"
 CSHARP_DTOS = REPO / "sim" / "unity" / "tools" / "generate_csharp_dtos.py"
+LOT_DATA = REPO / "sim" / "unity" / "tools" / "generate_lot_data.py"
 API_TYPES = FRONTEND / "src" / "types" / "api.d.ts"
 UNITY_PROJECT = REPO / "sim" / "unity"
 #: Long enough for a first import of a fresh Library folder.
@@ -187,10 +188,10 @@ def _same_folder(committed: Path, generated: Path) -> bool:
 
 
 def gate_contract(scratch: Path) -> bool:
-    """Four drift checks. The JSON Schemas and api.d.ts are generated into
-    `scratch`; the Unity DTOs and the broker ACL are rendered in memory by
-    their own --check. Each is compared with what is committed, and all four
-    run even when one fails."""
+    """Five drift checks. The JSON Schemas and api.d.ts are generated into
+    `scratch`; the Unity DTOs, the Unity lot data and the broker ACL are
+    rendered in memory by their own --check. Each is compared with what is
+    committed, and all five run even when one fails."""
     fresh = scratch / "schemas"
     exported = run(
         [sys.executable, "-m", "sp_schemas.export_jsonschema", fresh],
@@ -206,6 +207,9 @@ def gate_contract(scratch: Path) -> bool:
         [sys.executable, CSHARP_DTOS, "--check", "--schemas", fresh if exported else SCHEMAS],
         REPO,
         python_env(SP_SCHEMAS),
+    )
+    lot_data = run(
+        [sys.executable, LOT_DATA, "--check"], REPO, python_env(BACKEND, SP_SCHEMAS)
     )
     acl = run(
         [sys.executable, "-m", "scripts.gen_nodes", "--check"],
@@ -224,7 +228,7 @@ def gate_contract(scratch: Path) -> bool:
     if converted and not types:
         _show_diff(API_TYPES, generated)
     say(f"api.d.ts: {'matches' if types else 'DRIFT'}")
-    return schemas and dtos and acl and types
+    return schemas and dtos and lot_data and acl and types
 
 
 # --- the frontend -------------------------------------------------------------------

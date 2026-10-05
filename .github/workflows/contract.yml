@@ -3,10 +3,10 @@
 # "Without this gate the contract is a suggestion." A payload change breaks the
 # build, instead of breaking silently at 2 a.m.
 #
-# platform/check.py runs the same checks on a developer's machine: a gate added
-# to one is added to the other. The repository has no remote yet, so this
-# workflow has not run; it is kept in step with check.py so that it works as
-# soon as one exists.
+# platform/check.py runs the same checks on a developer's machine, and this
+# workflow mirrors its gates except `unity`, which needs a licensed Unity
+# editor. The repository has no remote yet, so this workflow has not run; it is
+# kept in step with check.py so that it works as soon as one exists.
 
 name: contract
 
@@ -45,6 +45,9 @@ jobs:
       # reaches the simulator or breaks this build.
       - name: Unity DTOs match the schemas
         run: python sim/unity/tools/generate_csharp_dtos.py --check
+
+      - name: Unity lot data matches the platform
+        run: pip install pyyaml && python sim/unity/tools/generate_lot_data.py --check
 
       - name: Mosquitto ACL matches nodes.yaml
         run: pip install pyyaml && cd platform/backend && python -m scripts.gen_nodes --check

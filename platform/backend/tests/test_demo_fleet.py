@@ -2,10 +2,11 @@
 
 import random
 
-from sp_schemas import VEHICLE_TYPE_CLASS, VehicleClass
+import pytest
+from sp_schemas import VEHICLE_TYPE_CLASS, VehicleClass, VehicleType
 from sp_schemas.plate import format_plate, is_valid_plate
 
-from scripts.demo_fleet import FLEET, build_fleet, random_plate
+from scripts.demo_fleet import FLEET, TYPE_WEIGHTS, build_fleet, random_plate
 
 
 def test_the_fleet_is_forty_motorbikes_and_five_cars():
@@ -43,3 +44,23 @@ def test_plates_follow_their_class_format():
     assert len(moto) == 9 and moto[3].isdigit() and format_plate(moto)[4] == "-"
     assert len(car) == 8 and car[2].isalpha() and format_plate(car)[3] == "-"
     assert is_valid_plate(moto) and is_valid_plate(car)
+
+
+def test_the_car_mix_is_light_vehicles_only():
+    """Car bays are one size, 2.5 x 5.0 m, for light vehicles (plan 3)."""
+    car_mix = dict(TYPE_WEIGHTS[VehicleClass.CAR])
+    assert VehicleType.TRUCK not in car_mix
+    assert car_mix[VehicleType.PICKUP] == pytest.approx(0.10)
+    assert sum(car_mix.values()) == pytest.approx(1.0)
+
+
+def test_moving_the_truck_weight_to_the_pickup_keeps_the_fleet():
+    cars = [(v.tag_uid, v.plate_norm, v.vehicle_type.value) for v in FLEET
+            if v.vehicle_class is VehicleClass.CAR]
+    assert cars == [
+        ("REG0041", "51S56119", "sedan"),
+        ("REG0042", "51X90403", "sedan"),
+        ("REG0043", "59M65231", "sedan"),
+        ("REG0044", "59H57390", "hatchback"),
+        ("REG0045", "59H96292", "hatchback"),
+    ]
