@@ -7,7 +7,9 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "sqlmodel>=0.0.22",
-    "sqlalchemy>=2.0.36",
+    # Below 2.1, like backend/Dockerfile: 2.1 no longer installs greenlet on its own,
+    # and the async engine needs it.
+    "sqlalchemy>=2.0.36,<2.1",
     "asyncpg>=0.30",
     "psycopg[binary]>=3.2",
     "alembic>=1.14",
