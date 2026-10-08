@@ -4,6 +4,7 @@
 **Status:** approved, implementing
 **Implements:** doc `05` §4–§5 (milestones S1–S4), doc `06` Phase 6
 **Depends on:** the platform in `platform/`, already built and verified through Phase 5
+**Amended by:** `docs/superpowers/specs/2026-10-05-unity-lot-simulation-3-design.md` (§2–§8, §10)
 
 ---
 
@@ -75,6 +76,8 @@ Two properties the Python mock does not have:
 
 ### 2.1 Identity
 
+*Amended 2026-10-05 (plan 3): superseded. The simulation runs the 60-bay lot's 14 simulated node ids from nodes.yaml (four gates, four zone nodes, six sonar nodes), with client ids spl-unity-{node}; the simulator account gained one read rule, spl/v1/node/+/health, for the guard between the mock and Unity.*
+
 The simulation reuses the pilot's node ids — `gate-in-01`, `gate-out-01`,
 `zone-a-node`, `sonar-a` — so the existing `simulator` block in
 `mosquitto/acl` already grants exactly the topics it needs. **No ACL change.**
@@ -85,6 +88,8 @@ where zones 1 and 2 share that node.
 ---
 
 ## 3. Scene geometry
+
+*Amended 2026-10-05 (plan 3): superseded. The scene is generated from lot_geometry.py and sensor_geometry.py; sim/unity/SCENE.md describes it.*
 
 Every number is derived from doc `04`, not chosen for convenience.
 
@@ -130,6 +135,8 @@ Each is a single file with one responsibility.
 
 ### 4.2 Vehicles
 
+*Amended 2026-10-05 (plan 3): superseded. The catalog covers both classes: five motorbike types, and light vehicles only for the one 2.5 x 5.0 m car bay (sedan, hatchback, SUV or crossover, minivan, pickup, other light); no truck.*
+
 `VehicleCatalog` holds the seven classes of doc `02` §4.1 with real dimensions,
 chosen so the sonar margins in doc `04` §4.4 hold:
 
@@ -165,6 +172,8 @@ reserves a free slot at spawn time (so two cars are never sent to the same
 space), assigns a card UID, and despawns finished vehicles.
 
 ### 4.3 Sensors
+
+*Amended 2026-10-05 (plan 3): carried over, with the sweep made sensor-major and each decision stamped at its own last ping; the cameras render on demand through URP's render requests.*
 
 **`VirtualSonar`** casts 13 rays in a cone — centre plus rings at θ/4 and θ/2 —
 and takes the **minimum** distance, because an ultrasonic returns the first
@@ -220,6 +229,8 @@ the emission policy the platform's freshness logic is now tuned for.
 
 ### 4.4 Gates
 
+*Amended 2026-10-05 (plan 3): superseded. Four lanes, each its own gate node, on journeys ported from the mock; the barrier closes after pass-through or auto_close_s.*
+
 `GateController` requires presence stable for ≥300 ms (FR-1.1), fires a capture
 burst, publishes `GateEvent`, then publishes `CardEvent` when the driver taps
 3–8 s later. It subscribes to `spl/v1/gate/{id}/cmd` and only raises the arm on
@@ -230,6 +241,8 @@ failure rate produces `plate = null, needs_review = true` so FR-1.5's path — t
 barrier must still open — is exercised.
 
 ### 4.5 Bridge
+
+*Amended 2026-10-05 (plan 3): carried over: one connection per node with its own will, inbound messages handled on the main thread. A dropout now publishes the will payload itself, and Play stopping publishes it for every node.*
 
 `SimBridge` wraps MQTTnet: connect with backoff, LWT `{"online": false}` on each
 node's health topic, heartbeats every 5 s (matching `node_offline_after_s = 18`),
@@ -259,6 +272,8 @@ with `LotLayout`.
 
 ## 5. Platform change
 
+*Amended 2026-10-05 (plan 3): superseded. include_sim already exists on the evaluation endpoints; plan 3's platform changes are the guard's ACL read rule, the mock's guard and sensor_geometry.py.*
+
 One contained addition: an `include_sim` query flag on the evaluation endpoints,
 defaulting to `false`.
 
@@ -276,6 +291,8 @@ slot with certainty. Those rows carry `sim = true` like everything else.
 
 ## 6. Testing
 
+*Amended 2026-10-05 (plan 3): superseded. Unity is installed: the behaviour is under EditMode tests in check.py's unity gate, and an acceptance run checks the rest against a throwaway stack.*
+
 | What | How |
 |---|---|
 | Payload conformance | `tools/verify_simbridge.py` subscribes to the broker and validates every message the simulator publishes against `sp_schemas`. A malformed payload fails loudly rather than being silently dropped by the ingestor |
@@ -291,6 +308,8 @@ three checks to run once Unity is installed.
 ---
 
 ## 7. Deliverables
+
+*Amended 2026-10-05 (plan 3): superseded by plan 3's file structure (docs/superpowers/plans/2026-10-05-unity-lot-simulation-3.md).*
 
 ```
 sim/unity/
@@ -314,6 +333,8 @@ sim/unity/
 ---
 
 ## 8. Build order
+
+*Amended 2026-10-05 (plan 3): superseded by plan 3's ten tasks.*
 
 Follows doc `05` §5, whose stop-loss is: if behind schedule after S3, ship
 S1–S3 and drop the rest.

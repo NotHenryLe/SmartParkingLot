@@ -33,11 +33,11 @@ Be precise about the requirement, because "make a simulation" hides four differe
 
 ### 3.1 Why Unity wins
 
-1. **It replaces hardware you do not have yet.** Phase P1 of the delivery plan gives you a platform and a dashboard with nothing to feed them. A Unity scene publishing to `spl/v1/slot/+/state` and `spl/v1/gate/+/event` lets you build and demo the *entire* Admin dashboard and LED board before a single sensor is bought. This is the single highest-value thing the simulation does.
-2. **Virtual ultrasonic is a raycast.** A `Physics.Raycast` from a virtual sensor transform, returning `hit.distance`, is a faithful model of an overhead ultrasonic sensor — including the cone, if you use `SphereCast` with the radius derived from `D(d) = 2·d·tan(θ/2)`. You can then *inject faults*: add Gaussian noise, force echo dropouts, simulate a curved-surface scatter failure. That lets you test your filtering logic against failure modes you cannot reliably reproduce with real hardware on demand.
-3. **Virtual cameras are real cameras.** A Unity `Camera` renders to a `RenderTexture`, which you encode and push to your inference service over HTTP or write to a virtual video device. Your zone node cannot tell the difference. You can then sweep camera height and angle in the simulator to *derive* the optimal mounting position before drilling a single hole — which directly validates the ≥ 20° elevation rule in doc `04` §3.5, and that validation is a report figure.
+1. **It replaces hardware you do not have yet.** Phase P1 of the delivery plan gives you a platform and a dashboard with nothing to feed them. A Unity scene publishing what the nodes publish (`spl/v1/zone/+/slots`, `spl/v1/sensor/+/readings`, `spl/v1/gate/+/event` and the rest) lets you build and demo the *entire* Admin dashboard and LED board before a single sensor is bought. This is the single highest-value thing the simulation does.
+2. **Virtual ultrasonic is a cone of raycasts.** Thirteen rays across the beam (the axis, and rings at θ/4 and θ/2, whose edge is doc `04`'s footprint `D(d) = 2·d·tan(θ/2)`), with the nearest hit as the reading, because an ultrasonic sensor hears the first echo. You can then *inject faults*: Gaussian noise, echo dropouts, curved-surface scatter. That lets you test your filtering logic against failure modes you cannot reliably reproduce with real hardware on demand.
+3. **Virtual cameras are real cameras.** A Unity `Camera` renders a mask of the zone's vehicles, and the zone node's own rule turns it into fill ratios (FR-5.3), with real perspective and real occlusion. The camera poses are derived from the bays by doc `04`'s rules (`platform/backend/scripts/sensor_geometry.py`), whose tests check the ≥ 20° elevation rule of doc `04` §3.5 and the bay's size in the image; the simulation renders from exactly those poses, so the validation is a report figure.
 4. **Unity Perception gives labelled data for free.** The open-source Perception package (`Unity-Technologies/com.unity.perception`) provides domain randomisation (lighting, textures, object placement, camera pose) and emits 2D bounding boxes plus instance and semantic segmentation labels automatically. For slot occupancy you need *masks*, and hand-labelling masks is brutal. Synthetic masks are exact and free.
-5. **You can scale the experiment past your budget.** You have 10 physical slots. In Unity you can build 200 and measure how the platform, the aggregator and the dashboard behave at that scale. That gives you a real "scalability" section (FR-10.5) instead of extrapolation.
+5. **You can scale the experiment past your budget.** The pilot instruments ten bays of the 60-bay lot; the simulation instruments all 60 with both sensors, and can build 200 to measure how the platform, the aggregator and the dashboard behave at that scale. That gives you a real "scalability" section (FR-10.5) instead of extrapolation.
 6. **Licensing is fine.** Unity Personal is free below the revenue threshold; a student project is nowhere near it.
 
 ### 3.2 Where Blender still earns its place
@@ -45,6 +45,8 @@ Be precise about the requirement, because "make a simulation" hides four differe
 - **Modelling the lot, barrier, bollards, signage, LED board and the sa bàn geometry.** Blender is a far better modeller than Unity. Model once, export glTF/FBX, import to Unity.
 - **Hero renders for the report and the defence deck.** Four or five Cycles renders of the system look dramatically better than Unity screenshots and take an afternoon.
 - **BlenderProc** is a legitimate alternative to Unity Perception *if* your only need were J2 (a static labelled image dataset) and you wanted to avoid learning C#. Since you need J3 and J4 anyway, this does not apply — but mention it in the report as the considered alternative.
+
+*Amended 2026-10-05 (plan 3): the delivered simulation builds the lot and every vehicle from procedural primitives at their real dimensions (decision U5), so it needs no Blender asset to run. Blender stays the tool for the report's hero renders.*
 
 ### 3.3 The honest cost
 
@@ -60,60 +62,65 @@ Be precise about the requirement, because "make a simulation" hides four differe
 
 ## 4. Simulation architecture
 
+The simulation is a Unity 6 project in `sim/unity/` (the Universal Render Pipeline, MQTTnet 4.3, Newtonsoft JSON). It drives the real platform through the real broker, in place of the Python mock while it runs.
+
 ```
-┌──────────────────────── UNITY ────────────────────────┐
-│                                                        │
-│  Scene: 2×5 slot lot, entry/exit gates, 10 m approach  │
-│                                                        │
-│  ┌──────────────┐   ┌───────────────┐  ┌────────────┐ │
-│  │ VehicleAgent │   │ VirtualSonar  │  │ VirtualCam │ │
-│  │ - spawn by   │   │ - SphereCast  │  │ - Camera → │ │
-│  │   Poisson λ  │   │ - noise, drop │  │  RenderTex │ │
-│  │ - NavMesh to │   │ - 60 ms RR    │  │ - JPEG enc │ │
-│  │   free slot  │   └───────┬───────┘  └──────┬─────┘ │
-│  │ - dwell time │           │                  │       │
-│  │ - exit       │           │                  │       │
-│  └──────┬───────┘           │                  │       │
-│         │                   │                  │       │
-│  ┌──────▼───────────────────▼──────────────────▼─────┐ │
-│  │        SimBridge  (MQTTnet client, C#)            │ │
-│  └───────────────────────┬───────────────────────────┘ │
-└──────────────────────────┼─────────────────────────────┘
-                           │ same topics, same payload schema
-                           │ as the real ESP32 / Pi nodes
-                           ▼
-              ┌────────────────────────┐
-              │  Mosquitto (real)      │
-              └───────────┬────────────┘
-                          ▼
-        ┌───────────────────────────────────┐
-        │ FastAPI ingestor · Postgres/TSDB  │  ← the REAL platform
-        │ Admin dashboard · /board          │     under test
-        └───────────────────────────────────┘
+┌──────────────────────────── UNITY  sim/unity ─────────────────────────────┐
+│  LotData.generated.cs  ← lot_geometry · sensor_geometry · nodes.yaml ·     │
+│                           demo_fleet · journeys.py · sp_schemas.topics     │
+│  LotBuilder: 60 bays, 7 zones, 4 lanes, 7 camera poles, 60 sonar frames    │
+│                                                                             │
+│  TrafficDirector ── Traffic (the mock's journeys) ── vehicles on paths      │
+│     captures, card taps ▼                 ▲ barrier commands                │
+│  Barriers: the arms, a retained GateStatus                                  │
+│                                                                             │
+│  VirtualSonar ×60 → SonarNode ×6     VirtualCamera ×7 → ZoneNode ×4        │
+│  13-ray cone, noise, lost echoes,    class mask → bay index map →          │
+│  sensor by sensor at 60 ms,          fill ratio, 0.45 / 0.25, 2-of-3,      │
+│  median of 5, 1.90 m, 2-of-3         frame health; frames on :8099         │
+│                                                                             │
+│  SimBridge: 14 MQTT connections, one per node, each with its will;         │
+│  heartbeats, dropouts, the guard, the reset, ground truth over REST        │
+└──────────────────────────────────┬──────────────────────────────────────────┘
+                                   │ same topics, same sp_schemas payloads, sim=true
+                                   ▼
+              Mosquitto · FastAPI · Postgres/TimescaleDB · /admin · /board
 ```
 
-The critical constraint: **SimBridge must publish the exact same payloads as real hardware**, produced by the same schemas in `shared/sp_schemas`. Generate the C# DTOs from the JSON Schema that `sp_schemas` emits. If the simulator and the hardware can drift apart, the simulator stops being a test and becomes a demo.
+- **Nothing is typed twice.** `sim/unity/tools/generate_lot_data.py` writes `LotData.generated.cs` from the platform's sources: the bays, zones, lanes and plan features from `lot_geometry.py`; the camera rigs and sonar mounts from `sensor_geometry.py`; the 15 node ids from `nodes.yaml`; the registered fleet and the type and colour mixes from `demo_fleet.py`; the scenario mix from the mock's `journeys.py`; the topic templates from `sp_schemas`. The DTOs are generated from the `sp_schemas` models by `generate_csharp_dtos.py`. Both generators' `--check` run in `check.py`'s `contract` gate, so a change to the lot, the nodes, the fleet, the mix or the contract either reaches Unity or fails the gate.
+- **Vehicles physically occupy bays.** A port of the mock's journey state machine sends motorbikes and light vehicles (a sedan to a pickup; the car bays are one size, 2.5 × 5.0 m) through the four lanes on Poisson arrivals: a capture at the barrier line, a card tap, the barrier opening only on the platform's command, a bay, a dwell, the way out. A full class still comes to the gate, so `LOT_FULL` is exercised.
+- **Two independent sensors on every bay.** Sixty virtual sonars on six nodes fire strictly one after another, five pings 60 ms apart each, a 3.0 s sweep; the median, the 1.90 m threshold and 2-of-3; each decision its own message, stamped at its own ping. Seven virtual cameras on four zone nodes render a mask of their class's vehicles; a per-pixel bay index map built from the polygons in the retained zone config turns it into fill ratios; the 0.45 / 0.25 dead band, 2-of-3, and a frame-health check. A bin in a free bay is heard by the sonar and not seen by the camera; so is a motorbike in a car bay. The sources disagree for the reasons they would in the lot.
+- **The nodes' own wire format.** One MQTT connection per simulated node (14; the board is the real kiosk), each with its last will, retained heartbeats every 5 s, and doc `06` §4.3's publishing rule: on change plus a 60 s keep-alive. A dropout publishes the will and falls silent.
+- **The mock or Unity, never both.** Both publish as the same node ids. Each listens for live heartbeats before it starts: Unity refuses to start while the mock publishes; the mock waits while Unity publishes and resumes on its own when Unity stops. At every start the previous simulator's open sessions are retired.
+- **Ground truth for FR-10.** With an operator login, Unity posts each bay's true state (a vehicle in it, or not) when it changes, so the evaluation endpoints with `include_sim=true` build confusion matrices before any hardware exists.
+- **The calibration view.** Each zone's frame is served on port 8099. `push_calibration.py` projects every bay through the same rigs, writes the polygons and points each zone's `camera_url` at its frame, so `/admin/zones` shows the simulated view with the real polygons over it.
 
-Add a `sim=true` flag on every simulated payload so simulated data can be excluded from the evaluation queries. Do **not** let simulated events into the comparison study.
+The critical constraint stands: **the simulation publishes exactly the payloads real hardware does**, from the schemas in `shared/sp_schemas`. If the simulator and the hardware could drift apart, the simulator would stop being a test and become a demo.
+
+Every simulated payload carries `sim=true` (only the offline will cannot, and it is a node going away), and the evaluation queries leave simulated rows out unless asked. Do **not** let simulated events into the comparison study.
+
+`sim/unity/tools/accept_run.py` runs the simulation for 20 minutes against a throwaway compose stack and checks ten things, from every payload conforming to the schemas to 30 frames a second. `sim/unity/README.md` covers setup and running; `sim/unity/SCENE.md` the coordinates, rigs and paths.
 
 ---
 
-## 5. Build milestones (timeboxed, in priority order)
+## 5. Build milestones
 
-| # | Milestone | Hours | Delivers |
+| # | Milestone | Status | Delivers |
 |---|---|---|---|
-| **S1** | Static scene: lot geometry, 10 slot markers, 2 gates, LED board plane. Blender assets imported. | 6 | J1 partially; a visual for the report |
-| **S2** | `VehicleAgent`: cars spawn on a Poisson arrival process, drive the 10 m approach via NavMesh, park in a chosen free slot, dwell, leave | 8 | J3 — the behavioural simulation |
-| **S3** | `VirtualSonar` + `SimBridge`: 10 raycast sensors, round-robin at 60 ms, noise + dropout injection, publishing real MQTT | 8 | **J4 — the platform is now testable with zero hardware** |
-| **S4** | `VirtualCam`: RenderTexture → JPEG → POST to the zone node's inference endpoint; slot polygons calibrated in the sim | 8 | J4 for the camera path; lets you validate the fill-ratio logic |
-| **S5** | Unity Perception: domain randomisation (sun angle, weather, car models, colours, textures) + labelled dataset export | 8 | J2 — synthetic training data with exact masks |
-| **S6** | Scale test: 200 slots, 20 cameras, measure platform throughput and dashboard responsiveness | 4 | FR-10.5 scalability evidence |
+| **S1** | Static scene: the 60-bay lot built from generated data — bays, aisles, roads, plazas, four gates, seven camera poles, sixty sonar frames, the LED board | Delivered (plan 3, 2026-10) | J1 partially; a visual for the report |
+| **S2** | Vehicles: Poisson arrivals per class, kinematic paths through the gates to a promised bay, dwell, the way out; queues at the barriers; bins in free bays | Delivered (plan 3) | J3 — the behavioural simulation |
+| **S3** | Virtual sonar and the bridge: 60 cone sensors on 6 nodes, round-robin at 60 ms, noise, lost echoes and scatter, publishing real MQTT with heartbeats, wills and dropouts | Delivered (plan 3) | **J4 — the platform is testable with zero hardware** |
+| **S4** | Virtual cameras: class masks, fill ratios from the platform's own polygons, frame health, the calibration view; ground truth for FR-10 | Delivered (plan 3) | J4 for the camera path; the fill-ratio logic and the comparison pipeline validated |
+| **S5** | Unity Perception: domain randomisation (sun angle, weather, vehicle models, colours, textures) and a labelled dataset export | Next | J2 — synthetic training data with exact masks |
+| **S6** | Scale test: 200 bays, 20 cameras, platform throughput and dashboard responsiveness | Next | FR-10.5 scalability evidence |
 
-**Stop-loss:** if you are behind schedule after S3, ship S1–S3 and drop S4–S6. S1–S3 already give you the report figures and the ability to develop the dashboard without hardware.
+S1–S4 came as one plan rather than four timeboxes, because the simulation drives the 60-bay lot the platform already runs, with both sensors on every bay. **Stop-loss** still applies to what is left: S5 and S6 earn their time only once the comparison study has real footage to measure against.
 
 ---
 
 ## 6. Blender task list (small, do it first)
+
+*Amended 2026-10-05 (plan 3): not used. The simulation builds the lot and every vehicle from procedural primitives at their real dimensions (decision U5), so it needs no asset and no licence. The list stays for the report's hero renders, which remain optional.*
 
 1. Model the lot slab, slot line markings, kerbs, two barrier arms, two gate housings, a pole with the zone camera, an LED board frame. Keep it low-poly — it goes into a real-time engine.
 2. Bake simple materials; export **glTF 2.0** (better Unity import than FBX for PBR materials).
@@ -145,3 +152,11 @@ The legitimate claims are: platform correctness, dashboard behaviour under load,
 - [Unity-Technologies/SynthDet — reference synthetic-data project](https://github.com/Unity-Technologies/SynthDet)
 - [Synthetic data generation: using Unity and Blender for computer vision](https://neuronix.us/?p=71)
 - [BlendersSynth / BlenderProc-style synthetic rendering for Blender](https://pypi.org/project/blendersynth/0.0.1)
+
+---
+
+## Revision history
+
+| Date | Plan | Sections | Change |
+|---|---|---|---|
+| 2026-10-05 | 3 (`docs/superpowers/specs/2026-10-05-unity-lot-simulation-3-design.md` §10) | §3.1, §3.2, §4, §5, §6 | The Unity simulation was built for the 60-bay lot: generated data, both physical sensors on every bay, one connection per node, the guard between the mock and Unity, ground truth and the calibration view. S1–S4 are delivered and S5 and S6 are next. The Blender list is not used, because the lot and the vehicles are procedural primitives. §7's limits stand unchanged. |

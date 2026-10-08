@@ -117,7 +117,7 @@ One command runs every check the project has (plan 2c-1). From `platform/`:
 .venv/Scripts/python.exe check.py        # .venv/bin/python on Linux and macOS
 ```
 
-It runs seven gates in order, each in its own subprocess, and ends with a table of their results.
+It runs eight gates in order, each in its own subprocess, and ends with a table of their results.
 Every gate runs even after one fails, and the exit code is 0 only when every gate that ran passed.
 Nothing is written into the working tree except `next build`'s git-ignored output.
 
@@ -126,12 +126,13 @@ Nothing is written into the working tree except `next build`'s git-ignored outpu
 | `lint` | `ruff check` on `backend/`, `shared/sp_schemas/` and `sim/`, each under its own config |
 | `schemas-tests` | the contract package's tests |
 | `backend-tests` | the backend's tests; the `db` tests skip themselves here |
-| `contract` | the JSON Schemas and `frontend/src/types/api.d.ts`, regenerated into a temporary folder, and the Unity DTOs and the broker ACL, rendered in memory by their own `--check`; each is compared with what is committed |
+| `contract` | the JSON Schemas and `frontend/src/types/api.d.ts`, regenerated into a temporary folder, and the Unity DTOs, the Unity lot data (`generate_lot_data.py --check`) and the broker ACL, rendered in memory by their own `--check`; each is compared with what is committed |
 | `frontend` | `tsc --noEmit`, then the node tests in `frontend/tests/` |
 | `build` | `next build` |
 | `db` | the `db` tests, against a throwaway TimescaleDB container |
+| `unity` | the Unity project's EditMode tests in batch mode (`sim/unity`); `skipped` where the project's Unity editor is not installed, and the editor must not hold the project open |
 
-- `--fast` skips `build` and `db`.
+- `--fast` skips `build`, `db` and `unity`.
 - `--only db` runs just the named gates; list several with commas.
 - `--keep-db` leaves the `db` gate's container running, and prints how to connect to it and
   remove it.
@@ -141,6 +142,7 @@ Before the first run:
   `python -m pip install -e shared/sp_schemas -e "backend[dev]"`
 - the frontend's packages: `npm ci` in `frontend/`
 - Docker, for the `db` gate only
+- the Unity editor version in `sim/unity/ProjectSettings/ProjectVersion.txt`, for the `unity` gate only
 
 **The `db` marker.** A test that needs PostgreSQL is marked `db`. It runs only when
 `SPL_TEST_PG_ADMIN_URL` names a throwaway server, so a plain `pytest` skips it. The `db` gate
@@ -149,8 +151,9 @@ removes it afterwards; it never touches the compose stack. Each script in
 `backend/tests/db_scenarios/` runs under `tests/test_db_scenarios.py` against its own fresh
 database, and in-process tests use the `fresh_db` fixture.
 
-`.github/workflows/contract.yml` runs the same checks on GitHub; a gate added to one is added to
-the other. The repository has no remote yet, so the workflow has not run.
+`.github/workflows/contract.yml` runs the same checks on GitHub, except `unity`, which needs a
+licensed editor; a gate added to one is added to the other. The repository has no remote yet, so
+the workflow has not run.
 
 The tests that matter, per the build guide: fee calculation (pure function),
 plate normalisation and the positional confusion corrector, the two-source

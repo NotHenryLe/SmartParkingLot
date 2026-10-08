@@ -594,10 +594,11 @@ Build: sessions, review, vehicles, devices, analytics (with continuous aggregate
 - [ ] CSV export opens correctly in Excel with UTF-8 Vietnamese text
 
 ### Phase 6 — Simulation bridge
-Build: Unity `SimBridge` publishing real MQTT with `sim: true`; all evaluation queries exclude `sim = true`.
+Build: the Unity simulation of the 60-bay lot in `sim/unity/` (doc `05` §4): generated lot data, vehicles on the mock's journeys, 60 virtual sonars and 7 virtual cameras on the real node ids, one MQTT connection per node with its will, `sim: true` on every payload; all evaluation queries exclude `sim = true` unless asked with `include_sim=true`. The mock and Unity guard against running together.
 
 **DoD**
-- [ ] Unity drives the dashboard end to end with no hardware connected
+- [x] Unity drives the dashboard end to end with no hardware connected (plan 3's acceptance run, 2026-10)
+- [x] Every simulated payload conforms to `sp_schemas` (`sim/unity/tools/verify_simbridge.py`, in the same run)
 - [ ] `/api/v1/evaluation/metrics` returns identical results with the simulator running and stopped
 
 ### Phase 7 — Evaluation
@@ -708,3 +709,4 @@ section and what you assumed rather than guessing silently.
 | 2026-09-17 | 2a (`docs/superpowers/specs/2026-09-15-lot-map-2a-design.md` §4.3, §12) | §8.1, §8.2 | The board became layout A for the 60-bay lot: one counter per vehicle class beside the lot plan, each count ≥ 320 px (FR-9.2). It replaced a single count over zone bars and a slot strip, which suited two zones of five slots but not two vehicle classes on a 60-bay plan. |
 | 2026-09-19 | 2c-2 (`docs/superpowers/specs/2026-09-19-lot-plan-redesign-2c2-design.md` §4, §8) | §8.1, §8.2 | The plan's labels on the board drawn at 2.4× their `/admin` size; bilingual gate captions with a class pictogram; the FULL red and the stale grey changed for contrast, since `#EF4444` gave only 3.8:1 and `#94A3B8` only 6.8:1 on a panel. |
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §7) | §4.1, §4.3, §5, §5.1, §6.1, §7.1, §7.3, §7.5, §7.6, §7.10, §8, §9 | The data model, topics, routes and pages that plans 1 to 2c-4 added: vehicle classes, registered tags, per-class fee policies, the lot plan, the session's card facts and the node lifecycle. The health rules for retained heartbeats and LWTs. The volume check measured on the simulated lot. §8's dated notes moved to this table. §7.1 and §7.5 describe the pages as built: gate thumbnails, vertex dragging and the inference test button were never built and are no longer described. |
+| 2026-10-05 | 3 (`docs/superpowers/specs/2026-10-05-unity-lot-simulation-3-design.md` §10) | §9 | Phase 6 describes the delivered Unity simulation of the 60-bay lot, and its DoD records what plan 3's acceptance run showed. |

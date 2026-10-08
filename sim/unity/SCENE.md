@@ -1,159 +1,87 @@
-# Scene reference
+# The simulated lot
 
-Everything here is built by **Smart Parking → Build Scene**, from `LotLayout.cs`.
-This document is for checking and adjusting it, not for placing things by hand —
-positions computed twice are positions that eventually disagree, and a sensor
-mount nudged 20 cm in the editor changes every distance the "sensor" reports in a
-way that looks like noise.
+Everything here is generated from the platform's sources by `sim/unity/tools/generate_lot_data.py`:
+change the source and regenerate; never edit `LotData.generated.cs`.
 
----
+## Coordinates
 
-## Axes
+The lot plan's (x, z) in metres is Unity's world (x, 0, z), with +y up: +x east, +z north, the
+origin at the west end of the central road's south edge (`lot_geometry.py`). `LotMath.ToWorld` is the
+one conversion.
 
-```
-                    row A  (zone 1)  z ∈ [+3, +8]
-        A1      A2      A3      A4      A5
-     ┌──────┬──────┬──────┬──────┬──────┐        +z
-     │      │      │      │      │      │         ▲
-  ───┴──────┴──────┴──────┴──────┴──────┴───      │
-                                                  │
-  entry ═══════════ aisle, z = 0 ═══════════ exit ├──▶ +x
-  x = −16                                  x = +16
-  ───┬──────┬──────┬──────┬──────┬──────┬───
-     │      │      │      │      │      │
-     └──────┴──────┴──────┴──────┴──────┘
-        B1      B2      B3      B4      B5
-                    row B  (zone 2)  z ∈ [−8, −3]
-```
+## The lot
 
-- **+x** runs along the rows; cars drive in from the entry gate along `z = 0`.
-- **+z** separates the rows. Row A is positive, row B negative.
-- **+y** is up. Ground is `y = 0`.
-- World origin is the centre of the aisle, centre of the lot.
-
----
-
-## Computed positions
-
-With the default `SimConfig` (5 slots per row, 2.5 × 5.0 m bays, 6 m aisle):
-
-| Object | Position | Notes |
-|---|---|---|
-| Slot A*i* centre | `(−5.0 + 2.5·i, 0, 5.5)` | i = 0…4, so A1 is at x = −5.0 |
-| Slot B*i* centre | `(−5.0 + 2.5·i, 0, −5.5)` | |
-| Sonar A*i* | `(−5.0 + 2.5·i, 2.4, 5.25)` | H = 2.4 m, 2.25 m behind the front line |
-| Sonar B*i* | `(−5.0 + 2.5·i, 2.4, −5.25)` | |
-| Camera A | `(0, 5.5, −2.0)` looking at `(0, 0, 5.5)` | across the aisle at its own row |
-| Camera B | `(0, 5.5, +2.0)` looking at `(0, 0, −5.5)` | |
-| Entry gate | `(−16.25, 0, 0)` | ≈10 m from the lot edge |
-| Exit gate | `(+16.25, 0, 0)` | |
-| Spawn | `(−41.25, 0, 0)` | off-screen |
-| Despawn | `(+41.25, 0, 0)` | |
-
-Sensor index is `row × 5 + i`, so A1…A5 are 0–4 and B1…B5 are 5–9. That is the
-`sensor_index` the platform stores, and it is what `slots.sonar_index` should be
-set to.
-
----
-
-## Why the cameras sit where they do
-
-Doc 04 §3.5 sets two floors, and both are checked by **Smart Parking → Report
-Geometry**, which prints them to the console:
-
-| Rule | Value here |
+| Part | Where (plan metres) |
 |---|---|
-| Elevation to the farthest monitored slot corner ≥ 20°, prefer ≥ 25° | **25.0°** |
-| Slot short side in the image ≥ 80 px, prefer ≥ 120 px | **≈214 px** |
+| Motorbike fingers M1, M2, M3 | x 0–6.9, 8.4–15.3, 16.8–23.7; z −5 to 0 |
+| Motorbike fingers M4, M5 | x 0–6.9, 8.4–15.3; z 6 to 11 |
+| One finger | a west row of five 1.0 × 2.2 m bays (01–05), a 2.5 m aisle, an east row (06–10) |
+| Car rows C1, C2 | x 26–31 and 37–42, z −12.5 to 0; five 2.5 × 5.0 m bays each; the car aisle x 31–37 |
+| Central road | x −6 to 48, z 0 to 6; driven west to east on z = 3 |
+| Entry road, exit road | x −6 to 0 and 42 to 48; z 6 to 26 |
+| Entry plaza, exit plaza | x −11 to 0 and 42 to 53; z 26 to 32; the barriers on z = 29 |
+| Lanes | motorbike in x −11 to −6, car in −6 to 0, car out 42 to 47, motorbike out 47 to 53 |
 
-The camera for row A is placed *across the aisle*, at `z = −2.0`, looking back at
-row A. Putting it over its own row would look tidier and would fail the elevation
-rule: the angle to the far corner would collapse and cars would occlude one
-another, which is exactly the degenerate polygon doc 04 warns about.
+Only the ground has a collider among the lot's parts: an empty bay's echo is the floor, at 2.40 m.
 
-Two cameras rather than one, because doc 04 §3.5 says plainly that two cheap
-cameras beat one badly-placed one, and one camera cannot reach 20° for both rows
-without an implausible mast.
+## The cameras
 
-**Vertical FoV is 60°, giving 91.5° horizontal** — the ~90° doc 04 §3.5
-specifies. Do not lower it. A camera tilted 25° downward covers less of the
-ground plane than a flat-on calculation suggests; at 45° the end slots fall
-outside the frame entirely and their fill ratios read as though the bays were
-half the size. `tools/push_calibration.py --compare` projects all forty corners
-and reports whether any land outside.
+| Zone | Node | Camera | Pose |
+|---|---|---|---|
+| 1, M1 | zone-m-1 | nadir | (3.45, 4.5, −2.5), the image's top to the north |
+| 2, M2 | zone-m-1 | nadir | (11.85, 4.5, −2.5) |
+| 3, M3 | zone-m-2 | nadir | (20.25, 4.5, −2.5) |
+| 4, M4 | zone-m-2 | nadir | (3.45, 4.5, 8.5) |
+| 5, M5 | zone-m-3 | nadir | (11.85, 4.5, 8.5) |
+| 6, C1 | zone-c-1 | oblique | (36.0, 5.5, −6.25), looking at (28.5, 0, −6.25) |
+| 7, C2 | zone-c-1 | oblique | (32.0, 5.5, −6.25), looking at (39.5, 0, −6.25) |
 
----
+All render 1280 × 720 with a 60° vertical field of view (`sensor_geometry.py`, whose tests hold them
+to doc `04` §3.5: every bay wholly in frame, a bay's short side at least 138 px, the car rows seen at
+25° or steeper). A camera's pole stands clear of every aisle and out of its view.
 
-## Why the sonars sit where they do
+## The sonars
 
-Doc 04 §4.4, overhead mounting:
+One per bay, 2.4 m up over the bay's middle along the row, 1.0 m (motorbike) or 2.25 m (car) behind
+its front line, the edge on the aisle. Nodes `sonar-m1` to `sonar-m5` take one finger each, index 0–9
+in bay order; `sonar-c1` takes C1 (0–4) and C2 (5–9).
 
-- **H = 2.4 m.** A 20° cone spreads to 0.85 m at the floor, and even a worst-case
-  40° cone spreads to 1.75 m — inside a 2.5 m bay with 0.37 m clear each side. No
-  cross-talk into the neighbouring slot.
-- **2.25 m behind the front line**, so the beam lands on the bonnet, windscreen
-  or roof regardless of how far forward the car parks.
-- **Occupied below 1.90 m** (H − 0.50). A sedan roof reads 0.95 m, an SUV 0.65 m,
-  a bonnet 1.30 m — every case at least 0.6 m clear of the threshold.
+## Vehicles
 
-The visible housings in the scene are not decoration. They are there because the
-gantry they imply is, per doc 04 §4.4, the single biggest practical disadvantage
-of the ultrasonic solution — the camera needs one pole for ten slots, the
-ultrasonic needs structure over every one — and that belongs in the comparison
-chapter rather than being invisible.
+| Class | Type | L × W × H (m) |
+|---|---|---|
+| Motorbike | scooter | 1.87 × 0.68 × 1.10 |
+| Motorbike | underbone | 1.92 × 0.70 × 1.08 |
+| Motorbike | manual_moto | 2.00 × 0.72 × 1.09 |
+| Motorbike | big_bike | 2.10 × 0.80 × 1.15 |
+| Motorbike | electric_moto | 1.85 × 0.68 × 1.09 |
+| Car | sedan | 4.60 × 1.80 × 1.45 |
+| Car | hatchback | 4.00 × 1.75 × 1.50 |
+| Car | suv_crossover | 4.70 × 1.90 × 1.75 |
+| Car | van_minibus (minivan) | 4.90 × 1.90 × 1.80 |
+| Car | pickup | 5.37 × 1.92 × 1.88 |
+| Car | other | 3.80–4.80 × 1.70–1.90 × 1.45–1.85, drawn per vehicle |
 
----
+Car bays are one size, for light vehicles only; no truck is simulated. A motorbike's saddle is at
+0.78 m and its handlebar at its full height. A parked vehicle's far end is 0.05 m inside the bay's
+back line; a pickup overhangs the front line by about 0.4 m.
+
+## Paths
+
+A vehicle's centre follows waypoints (`Paths.cs`); it faces along its way, or against it while backing.
+1. **Approach**: from 12 m north of its entry barrier, south to the stop line, its front 0.5 m short of
+   the barrier. Vehicles queue there with a 2 m gap (1 m between motorbikes).
+2. **In**: through the barrier, down the entry road (x = −3), east along the central road (z = 3), into
+   its aisle, nose first into its bay; a motorbike is pushed the last 2 m at 1.2 m/s.
+3. **Out**: backing out to the aisle, out to the central road, east to the loop's corner (45, 3).
+4. **Exit**: up the exit road to its class's exit stop line, queued as at the entry.
+5. **Depart**: through the exit barrier and 12 m north, where it is removed. A vehicle refused at the
+   entry turns round and leaves the same way; one held at the exit and not released in three minutes is
+   removed.
+
+Speeds: a car 4 m/s on the roads and 1.5 m/s in an aisle; a motorbike 3.5 and 1.5 m/s.
 
 ## Layers
 
-Two layers must exist before **Build Scene** runs. It checks and refuses rather
-than proceeding, because the failure is otherwise baffling.
-
-| Layer | Holds | Why it must be separate |
-|---|---|---|
-| `SplVehicle` | Every spawned car | The mask camera culls to this layer alone. On Default it would capture the ground plane too and every fill ratio would read 1.0 |
-| `SplObstacle` | Bins, motorbikes | Deliberately excluded from the mask. The sonar sees them, the camera does not — doc 01 §7's genuine disagreement |
-
-Add both under **Project Settings → Tags and Layers → Layers**.
-
----
-
-## Object tree after building
-
-```
-SmartParkingSim
-├── Ground
-├── SlotMarkings
-│   └── Slot A1 … Slot B5        (side lines only, as a real bay is marked)
-├── SonarSensors
-│   └── Sonar A1 … Sonar B5      VirtualSonar + housing
-├── ZoneCameras
-│   ├── ZoneCamera A (zone 1)    Camera + VirtualCamera
-│   ├── ZoneCamera B (zone 2)
-│   └── Mast ×2
-├── Gates
-│   ├── Gate gate-in-01          GateController + BarrierHinge/BarrierArm
-│   └── Gate gate-out-01
-├── Sun
-└── Services
-    ├── SimBridge                one MQTT connection per node, each with its own LWT
-    ├── HeartbeatPublisher       5 s beats; toggle a node offline here to demo UNKNOWN
-    ├── SonarNode                round-robin sweep over the ten sensors
-    ├── ZoneNode                 3 s tick over the two cameras
-    ├── SnapshotServer           :8099, JPEG per zone
-    ├── TrafficDirector          Poisson arrivals, slot reservation, obstacles
-    └── GroundTruthPublisher     posts the true state over the REST API
-```
-
----
-
-## Things worth trying once it runs
-
-| To see | Do |
-|---|---|
-| Slots go UNKNOWN when a node dies | On `HeartbeatPublisher`, add `sonar-a` to **Offline Nodes**. Within ~23 s the dashboard shows UNKNOWN for the ultrasonic source |
-| A real source disagreement | Wait for an obstacle (or set `obstacleIntervalMinS` low). Sonar reports occupied, camera reports free, and neither is broken |
-| The barrier actually obeying the platform | Fill the lot. The next car sits at the arm, gets no `cmd: open`, and turns around |
-| The calibration loop | Run `push_calibration.py`, open `/admin/zones`, drag a polygon off a bay, save — the fill ratio for that slot changes within one tick, with no restart |
-| The camera-placement argument | Change `cameraHeight` and run **Report Geometry**. This is how the mounting position is derived before anyone drills a hole, and it is a report figure |
-| A lorry in a car bay | Raise the `truck` weight in `VehicleCatalog`. It is taller than the 2.4 m mount, so the sonar sits inside its bounding box and returns nonsense — a real failure mode worth characterising |
+`SplVehicle` (8) holds vehicles; the cameras' masks see only these, and only their zone's class.
+`SplObstacle` (9) holds the bins, which the sonar hears and the cameras do not.
