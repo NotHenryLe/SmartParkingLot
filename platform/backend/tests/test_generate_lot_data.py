@@ -33,6 +33,10 @@ def test_the_committed_file_matches_the_sources():
     assert generator.OUTPUT.read_text(encoding="utf-8") == generator.render()
 
 
+def test_the_scene_carries_the_current_mix():
+    assert generator.scene_mix_drift() == []
+
+
 def test_rendering_twice_gives_the_same_text():
     assert generator.render() == generator.render()
 
