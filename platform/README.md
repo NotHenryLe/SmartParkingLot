@@ -119,7 +119,8 @@ One command runs every check the project has (plan 2c-1). From `platform/`:
 
 It runs eight gates in order, each in its own subprocess, and ends with a table of their results.
 Every gate runs even after one fails, and the exit code is 0 only when every gate that ran passed.
-Nothing is written into the working tree except `next build`'s git-ignored output.
+Nothing is written into the working tree except `next build`'s git-ignored output and the Unity
+editor's git-ignored `sim/unity/Library`, `Temp`, `Logs` and `UserSettings`.
 
 | Gate | What it runs |
 |---|---|

@@ -150,8 +150,9 @@ namespace SmartParkingSim
             }
             else
             {
-                Debug.LogWarning("[sim] no operator login, so no ground truth: set operator_username and " +
-                                 "operator_password in SplLocal.json to post it");
+                Debug.LogWarning("[sim] no operator login, so no ground truth (set operator_username and " +
+                                 "operator_password in SplLocal.json on a throwaway stack only: the platform " +
+                                 "stores ground truth as a real operator's assertion)");
             }
             _bridge = new SimBridge(config, _local.MqttPassword);
             SimServices.Bridge = _bridge;
