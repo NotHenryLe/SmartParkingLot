@@ -90,6 +90,11 @@ namespace SmartParkingSim.Bridge
                 {
                     Debug.Log($"[sim] waiting for the backend ({exc.Message})");
                 }
+                catch (TaskCanceledException) when (!cancel.IsCancellationRequested)
+                {
+                    // HttpClient's 30 s timeout, not Play stopping.
+                    Debug.Log("[sim] waiting for the backend (no answer within 30 s)");
+                }
                 await Task.Delay(TimeSpan.FromSeconds(checkS), cancel);
             }
         }

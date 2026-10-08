@@ -106,9 +106,10 @@ namespace SmartParkingSim
             {
                 await RunAsync(_cancel.Token);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (_cancel.IsCancellationRequested)
             {
-                // Play stopped during start-up.
+                // Play stopped during start-up. Any other cancellation, such as an
+                // HttpClient timeout, falls through to the Failed branch below.
             }
             catch (Exception exc)
             {
