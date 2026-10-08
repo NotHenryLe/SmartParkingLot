@@ -11,12 +11,15 @@ on, which is right in production and useless for finding out that the simulator
 has published something subtly wrong for an hour; here it is a loud failure with
 the payload attached. Beyond the schema it checks that every simulated topic is
 one the ingestor subscribes to, that every payload but an offline will carries
-sim=true, and that no two readings from one sonar node share a timestamp and
-consecutive ones are at least 60 ms apart (doc 04 section 4.5).
+sim=true, that no two readings from one sonar node share a timestamp and
+consecutive ones are at least 60 ms apart (doc 04 section 4.5), and that a
+simulated node publishes nothing the backend has no route for: a message on a
+mistyped topic would otherwise be ignored here exactly as the ingestor ignores it.
 
 Retained messages are a replay of whatever ran before, and the backend's own
-topics are not the simulator's; neither counts. It stops after --seconds, or as
-soon as --stop-file exists.
+topics (their last segment is cmd, config, state or display) are not the
+simulator's; neither counts. It stops after --seconds, or as soon as
+--stop-file exists.
 """
 
 import argparse
@@ -35,6 +38,7 @@ for _path in (REPO / "platform" / "shared" / "sp_schemas", REPO / "platform" / "
 import aiomqtt  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
 from scripts.gen_nodes import load_nodes  # noqa: E402
+from scripts.lot_geometry import ZONES  # noqa: E402
 from sp_schemas import topics  # noqa: E402
 from sp_schemas.mqtt import (  # noqa: E402
     CardEvent,
@@ -55,6 +59,10 @@ ROUTES = {
     ("node", "health"): NodeHealth,
 }
 SIMULATED = {node.id for node in load_nodes() if node.kind != "board"}
+#: A zone topic names the zone, not the node that serves it.
+ZONE_NODE = {str(zone.id): zone.node_id for zone in ZONES}
+#: The last segment of every topic the backend publishes to the nodes, the slot topics and the board.
+BACKEND_LEAVES = {"cmd", "config", "state", "display"}
 #: 60 ms between pings, less a millisecond for the timestamps' rounding.
 MIN_GAP = timedelta(milliseconds=59)
 
@@ -62,6 +70,14 @@ MIN_GAP = timedelta(milliseconds=59)
 def model_for(topic: str):
     parts = topic.split("/")
     return ROUTES.get((parts[2], parts[4])) if len(parts) == 5 else None
+
+
+def owner_of(topic: str) -> str | None:
+    """The device a topic belongs to: the node id in it, or the node serving the zone it names."""
+    owner = topics.parse_node_id(topic)
+    if topic.split("/")[2:3] == ["zone"]:
+        return ZONE_NODE.get(owner, owner)
+    return owner
 
 
 def topic_is_ingested(topic: str) -> bool:
@@ -78,11 +94,16 @@ class Report:
         self.invalid: list[tuple[str, str, str]] = []
         self.not_ingested: set[str] = set()
         self.not_simulated: set[str] = set()
+        self.unroutable: set[str] = set()
         self.sonar: dict[str, list] = collections.defaultdict(list)
 
     def record(self, topic: str, payload: bytes, retained: bool) -> None:
+        if retained:
+            return
         model = model_for(topic)
-        if retained or model is None:
+        if model is None:
+            if owner_of(topic) in SIMULATED and topic.rsplit("/", 1)[-1] not in BACKEND_LEAVES:
+                self.unroutable.add(topic)
             return
         try:
             parsed = model.model_validate_json(payload)
@@ -109,11 +130,17 @@ class Report:
             bad += [(node_id, a, b) for a, b in zip(ordered, ordered[1:]) if b - a < MIN_GAP]
         return bad
 
+    def print_unroutable(self) -> None:
+        if self.unroutable:
+            print(f"\n  TOPICS A SIMULATED NODE PUBLISHED ON THAT THE BACKEND HAS NO ROUTE FOR "
+                  f"({len(self.unroutable)}): {sorted(self.unroutable)[:5]}")
+
     def print(self) -> int:
         total = sum(self.valid.values())
         print("\n=== messages from the simulated nodes ===\n")
         if total == 0:
             print("  none received: is Unity running, and are the broker's address and password right?")
+            self.print_unroutable()
             return 1
         for name, count in sorted(self.valid.items()):
             print(f"  {name:<16} {count:>7}")
@@ -130,6 +157,9 @@ class Report:
         if self.not_simulated:
             ok = False
             print(f"\n  PAYLOADS WITHOUT sim=true on: {sorted(self.not_simulated)[:5]}")
+        if self.unroutable:
+            ok = False
+            self.print_unroutable()
         violations = self.timestamp_violations()
         readings = sum(len(stamps) for stamps in self.sonar.values())
         if violations:

@@ -28,6 +28,7 @@ under sim/unity/Logs (git-ignored); it prints no secret.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import pathlib
@@ -183,6 +184,30 @@ def write_local_settings(state: dict) -> None:
     }, indent=2), encoding="utf-8")
 
 
+def remove_local_settings() -> None:
+    """Only a file this tool wrote: anything else in that place is the user's."""
+    if LOCAL_SETTINGS.exists() and LOCAL_MARKER in LOCAL_SETTINGS.read_text(encoding="utf-8"):
+        LOCAL_SETTINGS.unlink()
+
+
+def kill(process: subprocess.Popen | None) -> None:
+    """Stop a child that is still running; one that has finished is left alone."""
+    if process is not None and process.poll() is None:
+        process.kill()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=30)
+
+
+def wait_or_kill(process: subprocess.Popen, seconds: float) -> bool:
+    """Wait for a child to exit on its own; one that does not in time is killed. True if it did."""
+    try:
+        process.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        kill(process)
+        return False
+    return True
+
+
 def online_nodes(state: dict) -> set[str]:
     return {row[0] for row in psql(state, "select id from nodes where online")}
 
@@ -196,13 +221,22 @@ def release_held_exits(state: dict, since: datetime, seen: set[str], released: l
     for alert_id, vehicle_class in rows:
         if alert_id in seen:
             continue
-        seen.add(alert_id)
         gate = EXIT_GATE.get(vehicle_class)
         if gate is None:
+            seen.add(alert_id)  # no exit lane to open for it: nothing to retry
             continue
-        status, _, body = request(state, f"/api/v1/gates/{gate}/open", "POST",
-                                  {"reason": "acceptance: release a held exit", "auto_close_s": 15}, login(state))
-        released.append({"alert": alert_id, "gate": gate, "published": status == 200 and json.loads(body)["published"]})
+        # An alert counts as released only once the API has answered; a failure is retried
+        # at the next sample, and does not cost the rest of this one.
+        try:
+            status, _, body = request(state, f"/api/v1/gates/{gate}/open", "POST",
+                                      {"reason": "acceptance: release a held exit", "auto_close_s": 15},
+                                      login(state))
+            published = status == 200 and json.loads(body)["published"]
+        except (urllib.error.URLError, OSError, ValueError, KeyError) as exc:
+            print(f"(releasing alert {alert_id} at {gate} failed, to be retried: {exc})", flush=True)
+            continue
+        seen.add(alert_id)
+        released.append({"alert": alert_id, "gate": gate, "published": published})
 
 
 def check_frames(state: dict) -> tuple[bool, str]:
@@ -245,7 +279,7 @@ def score(state: dict, t0: datetime, t1: datetime, log: str, samples: list, extr
         index = 0 if any(zone.node_id == node_id for zone in ZONES) else 1
         bays = bays_of(node_id)
         went = any(start + timedelta(seconds=5) <= at <= start + timedelta(seconds=seconds - 2)
-                   and any(states[bay][index] == "unknown" for bay in bays) for at, states in samples)
+                   and all(states[bay][index] == "unknown" for bay in bays) for at, states in samples)
         back = any(start + timedelta(seconds=seconds + 15) <= at <= start + timedelta(seconds=seconds + 90)
                    and all(states[bay][index] != "unknown" for bay in bays) for at, states in samples)
         drop_ok.append(went and back)
@@ -347,101 +381,121 @@ def main() -> int:
     if args.manual:
         write_local_settings(state)
 
-    # Check 9, second half: Unity refuses while the mock publishes.
-    mock("up", "-d", "--no-deps", "mock")
-    mock_up = wait_for(mock_log, MOCK_STARTED, 240)
-    time.sleep(15)
-    if args.manual:
-        mark = EDITOR_LOG.stat().st_size if EDITOR_LOG.exists() else 0
-        print("\n>>> Press Play on Assets/SmartParkingSim/Scenes/Lot.unity now: Unity must refuse.", flush=True)
-        refused = wait_for(lambda: EDITOR_LOG.read_text(encoding="utf-8", errors="replace")[mark:],
-                           "[sim] refusing to start: another publisher is live as", 300)
-        print(">>> Press Stop.", flush=True)
-        time.sleep(20)
-    else:
-        refusal = unity_test(state, REFUSAL_TEST, "accept-refusal", 0)
-        refusal.wait(timeout=1200)
-        refused, _ = check.nunit_summary(LOGS / "accept-refusal.xml")
-    mock("stop", "mock")
-    # The mock left without a will: wait for the backend's offline sweep before Unity starts.
-    wait_for(lambda: "" if online_nodes(state) & set(SIMULATED) else "clear", "clear", 120)
+    # Whatever happens from here on, the children are stopped and the mock is left stopped.
+    refusal = run = verify = verify_out = None
+    try:
+        # Check 9, second half: Unity refuses while the mock publishes.
+        mock("up", "-d", "--no-deps", "mock")
+        mock_up = wait_for(mock_log, MOCK_STARTED, 240)
+        time.sleep(15)
+        if args.manual:
+            mark = EDITOR_LOG.stat().st_size if EDITOR_LOG.exists() else 0
+            print("\n>>> Press Play on Assets/SmartParkingSim/Scenes/Lot.unity now: Unity must refuse.", flush=True)
+            refused = wait_for(lambda: EDITOR_LOG.read_text(encoding="utf-8", errors="replace")[mark:],
+                               "[sim] refusing to start: another publisher is live as", 300)
+            print(">>> Press Stop.", flush=True)
+            time.sleep(20)
+        else:
+            refusal = unity_test(state, REFUSAL_TEST, "accept-refusal", 0)
+            if wait_or_kill(refusal, 1200):
+                refused, _ = check.nunit_summary(LOGS / "accept-refusal.xml")
+            else:
+                refused = False
+                print("(Unity's refusal test did not finish within 20 minutes and was killed)", flush=True)
+        mock("stop", "mock")
+        # The mock left without a will: wait for the backend's offline sweep before Unity starts.
+        wait_for(lambda: "" if online_nodes(state) & set(SIMULATED) else "clear", "clear", 120)
 
-    # Checks 1 and 6 listen for the whole run.
-    stop_file = LOGS / "accept-verify.stop"
-    stop_file.unlink(missing_ok=True)
-    verify_out = (LOGS / "accept-verify.txt").open("w", encoding="utf-8")
-    verify = subprocess.Popen(
-        [sys.executable, str(TOOLS / "verify_simbridge.py"), "--port", str(state["mqtt_port"]),
-         "--seconds", str(args.seconds + 3600), "--stop-file", str(stop_file)],
-        env={**os.environ, "MQTT_PASSWORD": state["mqtt_password_backend"]},
-        stdout=verify_out, stderr=subprocess.STDOUT,
-    )
+        # Checks 1 and 6 listen for the whole run.
+        stop_file = LOGS / "accept-verify.stop"
+        stop_file.unlink(missing_ok=True)
+        verify_out = (LOGS / "accept-verify.txt").open("w", encoding="utf-8")
+        verify = subprocess.Popen(
+            [sys.executable, str(TOOLS / "verify_simbridge.py"), "--port", str(state["mqtt_port"]),
+             "--seconds", str(args.seconds + 3600), "--stop-file", str(stop_file)],
+            env={**os.environ, "MQTT_PASSWORD": state["mqtt_password_backend"]},
+            stdout=verify_out, stderr=subprocess.STDOUT,
+        )
 
-    if args.manual:
-        mark = EDITOR_LOG.stat().st_size if EDITOR_LOG.exists() else 0
-        print(f"\n>>> Press Play now. Leave it running; you will be asked to press Stop in "
-              f"{args.seconds // 60} minutes.", flush=True)
-        if not wait_for(lambda: "up" if set(SIMULATED) <= online_nodes(state) else "", "up", 600):
-            sys.exit("Unity's 14 nodes did not come online within 10 minutes")
-        run = None
-    else:
-        run = unity_test(state, RUN_TEST, "accept-run", args.seconds)
-    t0 = now()
-    samples: list = []
-    seen_alerts: set[str] = set()
-    mock_started_at = None
-    mock_waited = False
-    extra["frames"] = (False, "not reached")
-    while (run.poll() is None) if run else (now() - t0).total_seconds() < args.seconds + 60:
-        elapsed = (now() - t0).total_seconds()
-        try:
-            samples.append((now(), slot_states(state)))
-            release_held_exits(state, t0, seen_alerts, extra["released"])
-            if extra["frames"][1] == "not reached" and elapsed >= FRAMES_AT_S:
-                extra["frames"] = check_frames(state)
-        except (subprocess.CalledProcessError, urllib.error.URLError, OSError) as exc:
-            print(f"(a sample failed: {exc})", flush=True)
-        if mock_started_at is None and elapsed >= MOCK_AT_S:
-            mock("up", "-d", "--no-deps", "mock")
-            mock_started_at = now()
-        if mock_started_at is not None and not mock_waited:
-            mock_waited = MOCK_WAITING in mock_log()
-        if run is not None and elapsed > args.seconds + 1800:
-            run.kill()
-            break
-        time.sleep(SAMPLE_S)
-    if run is None:
-        print("\n>>> Press Stop now.", flush=True)
-        wait_for(lambda: "gone" if not online_nodes(state) & set(SIMULATED) else "", "gone", 600)
-    t1 = now()
-    stop_file.touch()
-    verify_code = verify.wait(timeout=120)
-    verify_out.close()
-    verify_text = (LOGS / "accept-verify.txt").read_text(encoding="utf-8", errors="replace")
-    extra["verify"] = (verify_code == 0, verify_text.strip().splitlines()[-1] if verify_text.strip() else "no output")
+        if args.manual:
+            mark = EDITOR_LOG.stat().st_size if EDITOR_LOG.exists() else 0
+            print(f"\n>>> Press Play now. Leave it running; you will be asked to press Stop in "
+                  f"{args.seconds // 60} minutes.", flush=True)
+            if not wait_for(lambda: "up" if set(SIMULATED) <= online_nodes(state) else "", "up", 600):
+                sys.exit("Unity's 14 nodes did not come online within 10 minutes")
+        else:
+            run = unity_test(state, RUN_TEST, "accept-run", args.seconds)
+        t0 = now()
+        samples: list = []
+        seen_alerts: set[str] = set()
+        mock_started_at = None
+        mock_waited = False
+        extra["frames"] = (False, "not reached")
+        while (run.poll() is None) if run else (now() - t0).total_seconds() < args.seconds + 60:
+            elapsed = (now() - t0).total_seconds()
+            try:
+                samples.append((now(), slot_states(state)))
+                release_held_exits(state, t0, seen_alerts, extra["released"])
+                if extra["frames"][1] == "not reached" and elapsed >= FRAMES_AT_S:
+                    extra["frames"] = check_frames(state)
+            except (subprocess.CalledProcessError, urllib.error.URLError, OSError, ValueError, KeyError) as exc:
+                print(f"(a sample failed: {exc})", flush=True)
+            try:
+                if mock_started_at is None and elapsed >= MOCK_AT_S:
+                    mock("up", "-d", "--no-deps", "mock")
+                    mock_started_at = now()
+                if mock_started_at is not None and not mock_waited:
+                    mock_waited = MOCK_WAITING in mock_log()
+            except (subprocess.CalledProcessError, OSError) as exc:
+                print(f"(a mock call failed, to be retried: {exc})", flush=True)
+            if run is not None and elapsed > args.seconds + 1800:
+                kill(run)
+                break
+            time.sleep(SAMPLE_S)
+        if run is None:
+            print("\n>>> Press Stop now.", flush=True)
+            wait_for(lambda: "gone" if not online_nodes(state) & set(SIMULATED) else "", "gone", 600)
+        t1 = now()
+        stop_file.touch()
+        verifier_stopped = wait_or_kill(verify, 120)
+        verify_out.close()
+        verify_text = (LOGS / "accept-verify.txt").read_text(encoding="utf-8", errors="replace")
+        last_line = verify_text.strip().splitlines()[-1] if verify_text.strip() else "no output"
+        extra["verify"] = (
+            verifier_stopped and verify.returncode == 0,
+            last_line if verifier_stopped else f"the verifier did not stop within 120 s and was killed; {last_line}",
+        )
 
-    resumed = wait_for(mock_log, MOCK_RESUMED, 150)
-    mock("stop", "mock")
-    extra["guards"] = (refused and mock_up and mock_waited and resumed,
-                       f"unity refused {refused}; mock waited {mock_waited}; resumed {resumed}")
+        resumed = wait_for(mock_log, MOCK_RESUMED, 150)
+        mock("stop", "mock")
+        extra["guards"] = (refused and mock_up and mock_waited and resumed,
+                           f"unity refused {refused}; mock waited {mock_waited}; resumed {resumed}")
 
-    if run is not None:
-        log = (LOGS / "accept-run.log").read_text(encoding="utf-8", errors="replace")
-        extra["unity_passed"], unity_summary = check.nunit_summary(LOGS / "accept-run.xml")
-        print(f"Unity's run: {unity_summary}")
-    else:
-        log = EDITOR_LOG.read_text(encoding="utf-8", errors="replace")[mark:]
-        extra["unity_passed"] = True
-        LOCAL_SETTINGS.unlink(missing_ok=True)
+        if run is not None:
+            log = (LOGS / "accept-run.log").read_text(encoding="utf-8", errors="replace")
+            extra["unity_passed"], unity_summary = check.nunit_summary(LOGS / "accept-run.xml")
+            print(f"Unity's run: {unity_summary}")
+        else:
+            log = EDITOR_LOG.read_text(encoding="utf-8", errors="replace")[mark:]
+            extra["unity_passed"] = True
 
-    checks = score(state, t0, t1, log, samples, extra)
-    print("\ncheck                                                    result  detail")
-    for name, (passed, detail) in checks.items():
-        print(f"{name:<56} {'pass' if passed else 'FAIL':<7} {detail}")
-    report = {"t0": t0.isoformat(), "t1": t1.isoformat(),
-              "checks": {name: {"passed": passed, "detail": detail} for name, (passed, detail) in checks.items()}}
-    (LOGS / "accept-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    return 0 if all(passed for passed, _ in checks.values()) else 1
+        checks = score(state, t0, t1, log, samples, extra)
+        print("\ncheck                                                    result  detail")
+        for name, (passed, detail) in checks.items():
+            print(f"{name:<56} {'pass' if passed else 'FAIL':<7} {detail}")
+        report = {"t0": t0.isoformat(), "t1": t1.isoformat(),
+                  "checks": {name: {"passed": passed, "detail": detail} for name, (passed, detail) in checks.items()}}
+        (LOGS / "accept-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        return 0 if all(passed for passed, _ in checks.values()) else 1
+    finally:
+        for child in (refusal, run, verify):
+            kill(child)
+        if verify_out is not None:
+            verify_out.close()
+        if args.manual:
+            remove_local_settings()
+        with contextlib.suppress(OSError):
+            accept_stack.compose("--profile", "sim", "stop", "mock", check=False, capture=True)
 
 
 if __name__ == "__main__":
