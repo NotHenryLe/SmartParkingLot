@@ -33,7 +33,10 @@ came after the Task 9 fixes made checks 1 and 2 stricter, on a fresh stack: wors
   `host.docker.internal:8099` (a 51 KB JPEG for zone 1). About 20 s after Stop, the mock logged
   `no other simulator is publishing any more; starting` and retired Unity's sessions (33 closed,
   1 abandoned). `--restore` put back all 7 camera URLs and 60 polygons, which matched the backup
-  exactly, and no zone still pointed at port 8099.
+  exactly, and no zone still pointed at port 8099. The user watched for the whole run and saw
+  Unity, `/board` and `/admin` stay in step: Zones and the calibration view showed the scene's
+  vehicles, colours and counts correctly in fingers M1–M5 and rows C1–C2. The Sessions page and the
+  review queue were not checked against the scene; do that in the next soak.
 - **What the soak taught** (each cost time on 2026-10-09):
   - **Never open the project as administrator.** The first open ran elevated, so `Library/`,
     `UserSettings/`, `.vscode/` and the generated `.csproj`/`.slnx` were owned by
