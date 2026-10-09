@@ -19,19 +19,45 @@ came after the Task 9 fixes made checks 1 and 2 stricter, on a fresh stack: wors
 
 ## 1. After the merge
 
-- **The live broker's ACL.** The simulator's new read rule, `topic read spl/v1/node/+/health`,
-  reaches the live broker only when it restarts, and a restarted broker must be followed by a mock
-  restart (the plan's After the merge, step 1). The ACL is a bind mount, and the mock runs the
-  mounted `platform/sim` on its image's own `sp_schemas`, which already has everything
-  `sim_guard.py` imports, so neither needs a rebuild. Until the restart both guards fail open (§3):
-  a mock that restarts on its own publishes as it did before plan 3.
+- **The live broker's ACL: done on 2026-10-09.** The broker restarted at 10:04Z with the
+  simulator's read rule, `topic read spl/v1/node/+/health`, and the mock after it: its log showed
+  `no other simulator is publishing; starting` after its 8 s probe, and `retired the previous run's
+  sessions: 50 closed`. The ACL is a bind mount, and the mock runs the mounted `platform/sim` on its
+  image's own `sp_schemas`, so neither needed a rebuild.
+- **The live soak: done on 2026-10-09, 11:36Z–12:10Z** (spec §9.3). The user saved and pushed the
+  calibration, wrote `SplLocal.json` with no operator login, and pressed Play; all 14 nodes
+  reported `fw_version` `unity-sim-3`. The mock, started while Unity ran, logged `another simulator
+  is publishing live as sonar-m2 (the Unity simulation?); waiting` and kept waiting for the whole
+  run. The backend logged no error. Every Unity node's heartbeat was at most about 5 s old. Sessions
+  opened, closed and linked to bays. The backend container fetched Unity's frames through
+  `host.docker.internal:8099` (a 51 KB JPEG for zone 1). About 20 s after Stop, the mock logged
+  `no other simulator is publishing any more; starting` and retired Unity's sessions (33 closed,
+  1 abandoned). `--restore` put back all 7 camera URLs and 60 polygons, which matched the backup
+  exactly, and no zone still pointed at port 8099.
+- **What the soak taught** (each cost time on 2026-10-09):
+  - **Never open the project as administrator.** The first open ran elevated, so `Library/`,
+    `UserSettings/`, `.vscode/` and the generated `.csproj`/`.slnx` were owned by
+    `BUILTIN\Administrators`. D:'s inherited ACL gives Users write but not delete, so the next,
+    normal open could not replace its own files. The errors were bee_backend's "Unable to rename
+    state file", "Failed to move temp file" and "error 3", and the failed build showed up as a
+    compile-error/Safe Mode prompt; the C# was fine. The fix was to delete those items from an
+    elevated shell (`rmdir` with a `\\?\` path) and reopen without elevation. Add this to
+    `sim/unity/README.md`'s troubleshooting table.
+  - `check.py`'s `unity` gate runs on the checkout's own project, so it cannot run while the
+    editor has that project open. Run the gates from a worktree, or close the editor.
+  - Unity writes `ProjectSettings/*.asset` with LF, and with `core.autocrlf=true` the main
+    checkout then lists four of them as modified with an empty diff. A
+    `sim/unity/**/*.asset text eol=lf` rule in `.gitattributes` would stop that.
+  - After the broker's restart, its log showed no `New client connected` lines, so it cannot show
+    which clients are connected; check `nodes.fw_version` and `last_seen` in the database instead.
+    `docker logs --since` printed nothing on this host; `--tail` works.
 - **Compose and the mock's profile.** The mock is in the `sim` profile, but Compose acts on a
   service named on the command line: a `--dry-run` of `stop mock` and of `restart mock` against
   `D:/SmartParkingLot/platform/docker-compose.yml`, without `--profile sim`, both act on
   `smartparkinglot-mock-1` (checked 2026-10-08). The commands in the plan and in
   `sim/unity/README.md` work as written.
-- **The live soak** (spec §9.3; the plan's After the merge, step 2) needs the user's OK. Three
-  corrections to the plan's steps:
+- **For the next live soak** (spec §9.3; the plan's After the merge, step 2), three corrections to
+  the plan's steps, all applied on 2026-10-09:
   - `push_calibration.py` needs the platform venv, not the system Python:
     `D:/SmartParkingLot/platform/.venv/Scripts/python.exe sim/unity/tools/push_calibration.py …`.
   - `--save D:/SmartParkingLot/sim/unity/Logs/…` fails while `sim/unity/Logs` does not exist, and the
