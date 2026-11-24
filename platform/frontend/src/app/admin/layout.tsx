@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { api, can, tokens, type SessionUser } from "@/lib/api";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui";
 
 const NAV = [
@@ -70,7 +71,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   if (!checked) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+      <div className="relative flex min-h-screen items-center justify-center text-sm text-slate-500">
+        <ThemeToggle className="absolute right-4 top-4" />
         Checking session…
       </div>
     );
@@ -122,13 +124,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 {user?.role}
               </Badge>
             </div>
-            <button
-              onClick={logout}
-              title="Sign out"
-              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+            <div className="flex items-center">
+              <ThemeToggle />
+              <button
+                onClick={logout}
+                title="Sign out"
+                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -144,6 +149,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               {label}
             </Link>
           ))}
+          <ThemeToggle className="ml-auto shrink-0" />
         </header>
         <main className="min-w-0 flex-1 p-4 lg:p-6">{children}</main>
       </div>

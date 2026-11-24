@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { login } from "@/lib/api";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button, Field, inputClass } from "@/components/ui";
 
 export default function LoginPage() {
@@ -28,7 +29,8 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
+    <div className="relative flex min-h-screen items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
+      <ThemeToggle className="absolute right-4 top-4" />
       <form
         onSubmit={submit}
         className="w-full max-w-sm space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"

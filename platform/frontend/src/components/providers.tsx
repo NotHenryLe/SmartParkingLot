@@ -1,7 +1,9 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { browserThemeEnv, followSystem } from "@/lib/theme-store";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -19,5 +21,17 @@ export function Providers({ children }: { children: React.ReactNode }) {
         },
       }),
   );
+  // While no theme choice is stored, the page follows the system's setting.
+  useEffect(() => {
+    try {
+      const query = window.matchMedia("(prefers-color-scheme: dark)");
+      const onChange = (event: MediaQueryListEvent) =>
+        followSystem(browserThemeEnv(), event.matches);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    } catch {
+      // No matchMedia: the page keeps the theme the init script chose.
+    }
+  }, []);
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
