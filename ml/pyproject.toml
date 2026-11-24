@@ -1,0 +1,36 @@
+[project]
+name = "spl-ml"
+version = "0.1.0"
+description = "Smart Parking Lot - data preparation, training, evaluation and export of the recognizer's models (a GPU environment, outside the platform's gates)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "ultralytics",
+    "transformers",
+    "onnx",
+    "onnxruntime",
+    "scikit-learn",
+    "opencv-python-headless",
+    "numpy",
+    "pillow",
+    "imagehash",
+    "gdown",
+    "kaggle",
+    "fast-plate-ocr[onnx]",
+    "open-image-models[onnx]",
+    "pytest",
+    "ruff>=0.16,<0.17",
+]
+# PyTorch is installed separately, from the CUDA index (see README.md).
+
+[project.optional-dependencies]
+roboflow = ["roboflow"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["spl_ml*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

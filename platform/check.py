@@ -2,12 +2,12 @@
 """Every check this project has, in one command - plan 2c-1, spec
 docs/superpowers/specs/2026-09-24-checks-and-tests-2c1-design.md.
 
-    platform/.venv/Scripts/python.exe platform/check.py                 all nine gates
+    platform/.venv/Scripts/python.exe platform/check.py                 all ten gates
     platform/.venv/Scripts/python.exe platform/check.py --fast          no build, db or unity
     platform/.venv/Scripts/python.exe platform/check.py --only lint,db  just these gates
 
 The gates, in order: lint, schemas-tests, backend-tests, recognizer-tests, contract, frontend,
-build, db, unity. Each gate runs as a subprocess whose working directory and
+build, db, unity, ml. Each gate runs as a subprocess whose working directory and
 environment are set here, so nothing depends on the caller's shell or current
 directory, and PYTHONPATH is built in Python, not in a shell. Every gate runs
 even after an earlier one fails, and a table at the end shows each gate's
@@ -21,7 +21,8 @@ build's git-ignored output, .next/ and next-env.d.ts, and the Unity editor's,
 sim/unity/Library/, Temp/, Logs/ and UserSettings/.
 
 .github/workflows/contract.yml runs the same checks on GitHub, except unity,
-which needs a licensed Unity editor. A gate added here is added there too
+which needs a licensed Unity editor, and ml, which needs the GPU environment in
+ml/.venv (plan 4b) that CI does not have. A gate added here is added there too
 otherwise.
 """
 
@@ -48,6 +49,7 @@ SP_SCHEMAS = PLATFORM / "shared" / "sp_schemas"
 SCHEMAS = PLATFORM / "shared" / "schemas"
 SIM = PLATFORM / "sim"
 RECOGNIZER = PLATFORM / "recognizer"
+ML = REPO / "ml"
 FRONTEND = PLATFORM / "frontend"
 NODE_MODULES = FRONTEND / "node_modules"
 TSC = NODE_MODULES / "typescript" / "bin" / "tsc"
@@ -62,7 +64,7 @@ UNITY_TIMEOUT_S = 1800
 
 GATES = (
     "lint", "schemas-tests", "backend-tests", "recognizer-tests", "contract", "frontend",
-    "build", "db", "unity",
+    "build", "db", "unity", "ml",
 )
 #: What --fast leaves out.
 SLOW_GATES = ("build", "db", "unity")
@@ -138,7 +140,7 @@ def gate_lint(scratch: Path) -> bool:
     return run(
         [
             sys.executable, "-m", "ruff", "check", "--no-cache",
-            BACKEND, SP_SCHEMAS, SIM, RECOGNIZER,
+            BACKEND, SP_SCHEMAS, SIM, RECOGNIZER, ML,
         ],
         REPO,
         python_env(BACKEND, SP_SCHEMAS, RECOGNIZER),
@@ -435,6 +437,27 @@ def gate_unity(scratch: Path) -> bool | None:
     return passed and code == 0
 
 
+# --- the ml workspace ---------------------------------------------------------------
+
+
+def ml_python() -> Path:
+    """The interpreter of ml/.venv, the workspace's own GPU environment."""
+    scripts = ML / ".venv" / ("Scripts" if os.name == "nt" else "bin")
+    return scripts / ("python.exe" if os.name == "nt" else "python")
+
+
+def gate_ml(scratch: Path) -> bool | None:
+    """The ml tests that need neither the GPU nor trained models, in ml/.venv. None
+    (skipped) where that environment has not been created (see ml/README.md)."""
+    python = ml_python()
+    if not python.is_file():
+        say(f"skipped: no {python} (create the ml environment as ml/README.md says)")
+        return None
+    env = python_env(ML, RECOGNIZER, SP_SCHEMAS)
+    argv = [python, "-m", "pytest", "-p", "no:cacheprovider", "-q"]
+    return run([*argv, "ml/tests", "-m", "not gpu and not models"], REPO, env)
+
+
 # --- the run --------------------------------------------------------------------------
 
 GATE_FUNCTIONS: dict[str, Callable[[Path], bool | None]] = {
@@ -447,6 +470,7 @@ GATE_FUNCTIONS: dict[str, Callable[[Path], bool | None]] = {
     "build": gate_build,
     "db": gate_db,
     "unity": gate_unity,
+    "ml": gate_ml,
 }
 
 

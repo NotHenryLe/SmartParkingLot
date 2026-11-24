@@ -1,0 +1,9 @@
+# The rules of platform/sim/ruff.toml, so platform/check.py lints ml/ the same way.
+line-length = 100
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[lint.isort]
+known-first-party = ["spl_ml", "spl_recognizer"]
