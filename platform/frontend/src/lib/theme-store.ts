@@ -40,6 +40,15 @@ export function followSystem(env: ThemeEnv, prefersDark: boolean): void {
   env.root.classList.toggle("dark", resolveTheme(null, prefersDark) === "dark");
 }
 
+/**
+ * Put the init script's decision back on <html>: the stored choice, else the system's. Storage is
+ * only read. Run once mounted, because a recovered hydration mismatch makes React re-render <html>
+ * and reset the attributes it does not own, which drops the `dark` class the init script set.
+ */
+export function reapplyTheme(env: ThemeEnv): void {
+  env.root.classList.toggle("dark", resolveTheme(storedChoice(env), env.prefersDark()) === "dark");
+}
+
 export function browserThemeEnv(): ThemeEnv {
   let storage: Storage | null = null;
   try {
