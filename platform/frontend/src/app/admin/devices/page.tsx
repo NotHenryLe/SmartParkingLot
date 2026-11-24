@@ -149,7 +149,7 @@ export default function DevicesPage() {
                   {node.last_seen ? (
                     <>
                       {fmtDateTime(node.last_seen)}
-                      <span className="ml-1 text-xs text-slate-500">
+                      <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">
                         ({fmtAge(node.age_s ?? Infinity)} ago)
                       </span>
                     </>
@@ -203,13 +203,13 @@ export default function DevicesPage() {
       <Sheet open={Boolean(selected)} onClose={() => setSelected(null)} title={selected?.id ?? ""}>
         {selected && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               {selected.kind} · registered {fmtDateTime(selected.created_at)}
             </p>
             {health.isLoading ? (
               <Spinner />
             ) : (health.data ?? []).length === 0 ? (
-              <p className="text-sm text-slate-500">No health samples in the last 24 h.</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">No health samples in the last 24 h.</p>
             ) : (
               <>
                 <Sparkline data={health.data!} field="cpu_pct" label="CPU %" colour="#0EA5E9" />

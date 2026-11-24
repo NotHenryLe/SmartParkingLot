@@ -90,14 +90,14 @@ export default function ReviewPage() {
         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Review queue</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
           {items.length} session(s) awaiting a human ·{" "}
-          <kbd className="rounded border px-1">Enter</kbd> confirm ·{" "}
-          <kbd className="rounded border px-1">↓</kbd> next
+          <kbd className="rounded border border-slate-200 px-1 dark:border-slate-700">Enter</kbd> confirm ·{" "}
+          <kbd className="rounded border border-slate-200 px-1 dark:border-slate-700">↓</kbd> next
         </p>
       </header>
 
       {items.length === 0 ? (
         <Card>
-          <p className="py-8 text-center text-sm text-slate-500">
+          <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
             Nothing to review. Every plate was read confidently and no exit mismatched.
           </p>
         </Card>
@@ -132,7 +132,7 @@ export default function ReviewPage() {
                     onChange={(e) => setValue(e.target.value.toUpperCase())}
                     autoFocus
                   />
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                     Model read:{" "}
                     <span className="font-mono">
                       {current.plate_in_original ?? current.plate_in ?? "UNKNOWN"}
@@ -153,7 +153,7 @@ export default function ReviewPage() {
                     Confirm and next
                   </Button>
                   <Button onClick={advance}>Skip</Button>
-                  {note && <span className="text-xs text-slate-500">{note}</span>}
+                  {note && <span className="text-xs text-slate-500 dark:text-slate-400">{note}</span>}
                 </div>
               </div>
             )}
@@ -173,7 +173,7 @@ export default function ReviewPage() {
                     ].join(" ")}
                   >
                     <span className="font-mono">{item.plate_in ?? "UNKNOWN"}</span>
-                    <span className="text-xs text-slate-500">{fmtDateTime(item.created_at)}</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">{fmtDateTime(item.created_at)}</span>
                   </button>
                 </li>
               ))}
@@ -188,7 +188,7 @@ export default function ReviewPage() {
 function Crop({ label, src }: { label: string; src: string | null }) {
   return (
     <figure className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-      <figcaption className="mb-1 text-xs uppercase text-slate-500">{label}</figcaption>
+      <figcaption className="mb-1 text-xs uppercase text-slate-500 dark:text-slate-400">{label}</figcaption>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={label} className="max-h-40 w-full rounded object-contain" />

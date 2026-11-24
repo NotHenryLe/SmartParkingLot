@@ -241,7 +241,7 @@ export default function OverviewPage() {
                     View card
                   </Link>
                 )}
-                <span className="text-amber-700/70">{fmtTime(alert.ts)}</span>
+                <span className="text-amber-700/70 dark:text-amber-300/70">{fmtTime(alert.ts)}</span>
                 {can(user?.role, "operator") && (
                   <Button
                     size="sm"
@@ -322,7 +322,7 @@ export default function OverviewPage() {
               />
               {plan.unplaced.length > 0 && (
                 <div>
-                  <p className="mb-1.5 text-xs text-slate-500">
+                  <p className="mb-1.5 text-xs text-slate-500 dark:text-slate-400">
                     Not on the plan yet (no map polygon). Set a plan position on the Zones page.
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -346,7 +346,7 @@ export default function OverviewPage() {
         <div className="space-y-4">
           <Card title="Gates">
             {(gates.data ?? []).length === 0 ? (
-              <p className="text-sm text-slate-500">No gate has reported status yet.</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">No gate has reported status yet.</p>
             ) : (
               <ul className="space-y-2">
                 {(gates.data ?? []).map((gate) => (
@@ -358,7 +358,7 @@ export default function OverviewPage() {
                       <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
                         {gate.gate_id}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         barrier {gate.barrier ?? "unknown"} · {fmtTime(gate.updated_at)}
                       </p>
                     </div>
@@ -424,14 +424,14 @@ export default function OverviewPage() {
                 );
               })}
               {(nodes.data ?? []).length === 0 && (
-                <p className="text-sm text-slate-500">No nodes registered yet.</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400">No nodes registered yet.</p>
               )}
             </div>
           </Card>
 
           <Card title="Activity">
             {ticker.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
                 Waiting for events. Start the mock publisher to see traffic.
               </p>
             ) : (
@@ -515,33 +515,33 @@ function SlotSheet({ slot, onClose }: { slot: Slot | null; onClose: () => void }
       {slot && (
         <div className="grid gap-4 md:h-[calc(100dvh_-_6rem)] md:grid-cols-[320px_minmax(0,1fr)]">
           <div className="space-y-4">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Vehicle class: <strong className="capitalize">{slot.accepts}</strong>
             </p>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-1">
               <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-                <p className="text-xs uppercase text-slate-500">Camera</p>
+                <p className="text-xs uppercase text-slate-500 dark:text-slate-400">Camera</p>
                 <p className="flex items-center gap-2 text-lg font-semibold">
                   <StateDot state={slot.camera_state ?? "unknown"} />
                   {slot.camera_state ?? "unknown"}
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   fill_ratio {slot.fill_ratio?.toFixed(3) ?? "—"}
                 </p>
               </div>
               <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-                <p className="text-xs uppercase text-slate-500">Ultrasonic</p>
+                <p className="text-xs uppercase text-slate-500 dark:text-slate-400">Ultrasonic</p>
                 <p className="flex items-center gap-2 text-lg font-semibold">
                   <StateDot state={slot.ultrasonic_state ?? "unknown"} />
                   {slot.ultrasonic_state ?? "unknown"}
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   distance {slot.distance_mm ?? "—"} mm
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Displayed state comes from <strong>{slot.primary_source}</strong> (primary);{" "}
               currently sourced from <strong>{slot.source ?? "none"}</strong>.
               {slot.disagree && (
@@ -561,7 +561,7 @@ function SlotSheet({ slot, onClose }: { slot: Slot | null; onClose: () => void }
                     key={index}
                     className="flex items-center justify-between gap-2 rounded border border-slate-100 px-2 py-1 dark:border-slate-800"
                   >
-                    <span className="text-slate-500">{fmtDateTime(point.ts)}</span>
+                    <span className="text-slate-500 dark:text-slate-400">{fmtDateTime(point.ts)}</span>
                     <Badge tone={point.source === "camera" ? "sky" : "violet"}>
                       {point.source}
                     </Badge>
@@ -569,7 +569,7 @@ function SlotSheet({ slot, onClose }: { slot: Slot | null; onClose: () => void }
                       <StateDot state={point.state} />
                       {point.state}
                     </span>
-                    <span className="text-slate-500">
+                    <span className="text-slate-500 dark:text-slate-400">
                       {point.fill_ratio !== null
                         ? `fill ${point.fill_ratio.toFixed(2)}`
                         : point.distance_mm !== null

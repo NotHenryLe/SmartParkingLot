@@ -98,7 +98,7 @@ export default function VehiclesPage() {
               ))}
             </Table>
             <div className="mt-3 flex items-center justify-between text-sm">
-              <span className="text-slate-500">
+              <span className="text-slate-500 dark:text-slate-400">
                 Page {page} of {pages}
               </span>
               <div className="flex gap-2">
@@ -123,22 +123,22 @@ export default function VehiclesPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 text-sm">
               <p>
-                <span className="text-slate-500">Type</span>
+                <span className="text-slate-500 dark:text-slate-400">Type</span>
                 <br />
                 {labelise(selected.vehicle_type)}
               </p>
               <p>
-                <span className="text-slate-500">Colour</span>
+                <span className="text-slate-500 dark:text-slate-400">Colour</span>
                 <br />
                 <ColorSwatch hex={selected.color_hex} name={selected.color_name} />
               </p>
               <p>
-                <span className="text-slate-500">Visits</span>
+                <span className="text-slate-500 dark:text-slate-400">Visits</span>
                 <br />
                 {selected.visit_count}
               </p>
               <p>
-                <span className="text-slate-500">Normalised</span>
+                <span className="text-slate-500 dark:text-slate-400">Normalised</span>
                 <br />
                 <span className="font-mono">{selected.plate_norm}</span>
               </p>

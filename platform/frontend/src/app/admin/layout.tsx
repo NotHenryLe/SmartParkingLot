@@ -71,7 +71,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   if (!checked) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center text-sm text-slate-500">
+      <div className="relative flex min-h-screen items-center justify-center text-sm text-slate-500 dark:text-slate-400">
         <ThemeToggle className="absolute right-4 top-4" />
         Checking session…
       </div>
@@ -129,7 +129,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <button
                 onClick={logout}
                 title="Sign out"
-                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
               >
                 <LogOut className="h-4 w-4" />
               </button>

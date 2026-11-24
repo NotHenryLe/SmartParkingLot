@@ -23,6 +23,21 @@ test("axis labels are readable on the card in both themes", () => {
   assert.ok(contrast(chartColors("dark").tick, "#0F172A") >= 4.5);
 });
 
+test("a colour bar that matches its card keeps an outline at least as visible as the card's border", () => {
+  // White on the light card, black on the dark one: the hexes GET /api/v1/stats/distribution?dim=color
+  // sends (backend/app/api/v1/stats.py), and the cards' bg-white / dark:bg-slate-900 with their
+  // border-slate-200 / dark:border-slate-800.
+  const cases = [
+    { theme: "light", card: "#FFFFFF", border: "#E2E8F0", bar: "#F8FAFC" },
+    { theme: "dark", card: "#0F172A", border: "#1E293B", bar: "#111827" },
+  ] as const;
+  for (const { theme, card, border, bar } of cases) {
+    const outline = chartColors(theme).swatchOutline;
+    assert.ok(contrast(outline, card) >= contrast(border, card), `${theme}: outline vs card`);
+    assert.ok(contrast(outline, bar) >= contrast(border, card), `${theme}: outline vs bar`);
+  }
+});
+
 test("tooltip text is readable on the tooltip in both themes", () => {
   for (const t of ["light", "dark"] as const) {
     const c = chartColors(t);

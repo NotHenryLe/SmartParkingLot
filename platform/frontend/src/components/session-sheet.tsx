@@ -39,7 +39,7 @@ export function SessionSheet({
           </div>
 
           {session.tag_plate && (
-            <p className="text-center text-xs text-slate-500">
+            <p className="text-center text-xs text-slate-500 dark:text-slate-400">
               Tag registered to <span className="font-mono">{session.tag_plate}</span> at entry
             </p>
           )}
@@ -82,7 +82,7 @@ export function SessionSheet({
 function Detail({ term, value }: { term: string; value: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-xs uppercase tracking-wide text-slate-500">{term}</dt>
+      <dt className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">{term}</dt>
       <dd className="font-medium text-slate-800 dark:text-slate-100">{value}</dd>
     </div>
   );
@@ -102,7 +102,7 @@ function ImagePanel({
   const src = cropRef ?? imageRef;
   return (
     <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-      <p className="mb-1 text-xs uppercase text-slate-500">{label}</p>
+      <p className="mb-1 text-xs uppercase text-slate-500 dark:text-slate-400">{label}</p>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={`${label} capture`} className="w-full rounded" />

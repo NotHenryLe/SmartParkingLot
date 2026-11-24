@@ -7,6 +7,9 @@ export interface ChartColors {
   tooltipBg: string;
   tooltipBorder: string;
   tooltipText: string;
+  /** Outline of a bar drawn in the colour it stands for, so a white bar on the light card
+   * and a black one on the dark card still show; ColorSwatch's border pair in ui.tsx. */
+  swatchOutline: string;
 }
 
 const LIGHT: ChartColors = {
@@ -15,6 +18,7 @@ const LIGHT: ChartColors = {
   tooltipBg: "#FFFFFF",
   tooltipBorder: "#E2E8F0",
   tooltipText: "#0F172A",
+  swatchOutline: "#CBD5E1",
 };
 
 const DARK: ChartColors = {
@@ -23,6 +27,7 @@ const DARK: ChartColors = {
   tooltipBg: "#0F172A",
   tooltipBorder: "#334155",
   tooltipText: "#F1F5F9",
+  swatchOutline: "#475569",
 };
 
 export function chartColors(theme: Theme): ChartColors {

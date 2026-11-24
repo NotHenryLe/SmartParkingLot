@@ -195,7 +195,7 @@ export default function CardsPage() {
                     {card.vehicle ? (
                       <>
                         <span className="font-mono">{card.vehicle.plate_text}</span>
-                        <span className="ml-1.5 text-xs text-slate-500">
+                        <span className="ml-1.5 text-xs text-slate-500 dark:text-slate-400">
                           {labelise(card.vehicle.vehicle_class)}
                         </span>
                       </>
@@ -206,17 +206,17 @@ export default function CardsPage() {
                   <td className="px-3 py-2">
                     {card.vehicle?.owner_name ?? "—"}
                     {card.vehicle?.owner_ref && (
-                      <span className="ml-1.5 text-xs text-slate-500">{card.vehicle.owner_ref}</span>
+                      <span className="ml-1.5 text-xs text-slate-500 dark:text-slate-400">{card.vehicle.owner_ref}</span>
                     )}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{fmtDateTime(card.issued_at)}</td>
-                  <td className="px-3 py-2 text-xs text-slate-500">{card.blocked_reason ?? "—"}</td>
+                  <td className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">{card.blocked_reason ?? "—"}</td>
                 </tr>
               ))}
             </Table>
 
             <div className="mt-3 flex items-center justify-between text-sm">
-              <span className="text-slate-500">
+              <span className="text-slate-500 dark:text-slate-400">
                 Page {page} of {pages}
               </span>
               <div className="flex gap-2">
@@ -500,7 +500,7 @@ function CardSheet({
             </section>
           </>
         ) : (
-          <p className="text-sm text-slate-500">Changing a card needs the operator role.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Changing a card needs the operator role.</p>
         )}
 
         <Refusal message={error} />
@@ -512,7 +512,7 @@ function CardSheet({
 function Detail({ term, value }: { term: string; value: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-xs uppercase tracking-wide text-slate-500">{term}</dt>
+      <dt className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">{term}</dt>
       <dd className="font-medium text-slate-800 dark:text-slate-100">{value}</dd>
     </div>
   );

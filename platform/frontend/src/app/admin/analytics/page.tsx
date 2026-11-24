@@ -224,7 +224,7 @@ export default function AnalyticsPage() {
                   {/* Each bar is drawn in the colour it represents. */}
                   <Bar dataKey="count" isAnimationActive={false}>
                     {(colours.data ?? []).map((item) => (
-                      <Cell key={item.key} fill={item.hex ?? "#94A3B8"} />
+                      <Cell key={item.key} fill={item.hex ?? "#94A3B8"} stroke={c.swatchOutline} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -267,7 +267,7 @@ export default function AnalyticsPage() {
 
 function Heatmap({ cells }: { cells: HeatmapCell[] }) {
   if (cells.length === 0) {
-    return <p className="py-8 text-center text-sm text-slate-500">No data in this range.</p>;
+    return <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">No data in this range.</p>;
   }
   const lookup = new Map(cells.map((c) => [`${c.dow}-${c.hour}`, c]));
   const max = Math.max(...cells.map((c) => c.occupancy_pct), 1);
@@ -279,7 +279,7 @@ function Heatmap({ cells }: { cells: HeatmapCell[] }) {
           <tr>
             <th />
             {Array.from({ length: 24 }, (_, hour) => (
-              <th key={hour} className="w-6 text-slate-500">
+              <th key={hour} className="w-6 text-slate-500 dark:text-slate-400">
                 {hour}
               </th>
             ))}
@@ -288,7 +288,7 @@ function Heatmap({ cells }: { cells: HeatmapCell[] }) {
         <tbody>
           {DOW.map((day, dow) => (
             <tr key={day}>
-              <td className="pr-1 text-right font-medium text-slate-500">{day}</td>
+              <td className="pr-1 text-right font-medium text-slate-500 dark:text-slate-400">{day}</td>
               {Array.from({ length: 24 }, (_, hour) => {
                 const cell = lookup.get(`${dow}-${hour}`);
                 const intensity = cell ? cell.occupancy_pct / max : 0;
