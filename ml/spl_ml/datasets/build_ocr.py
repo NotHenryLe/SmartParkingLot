@@ -39,6 +39,7 @@ from spl_ml.datasets.ocr_common import (
     remap_rows,
     write_yolo,
 )
+from spl_ml.metrics import edit_distance
 from spl_ml.paths import DATA
 from spl_recognizer.plate_text import CHAR_CLASSES
 
@@ -86,10 +87,12 @@ def split_by_plate(rows: list[dict], seed: int = 0) -> dict[str, list[dict]]:
 
 
 def near_duplicate_groups(plates: Iterable[str]) -> dict[str, str]:
-    """Each plate's group, named by its alphabetically first plate. Plates one character apart
-    (same length) share a group, joined transitively: in winter2897 such pairs are mostly one
-    plate labelled two ways (37-M1 079.18 is labelled 37H107918 on one frame and 37M107918 on
-    another), so splitting by the exact string alone would put one plate in two splits."""
+    """Each plate's group, named by its alphabetically first plate. Plates one edit apart share
+    a group, joined transitively: one character substituted, or one inserted or deleted. In
+    winter2897 such pairs are mostly one plate labelled two ways: 37-M1 079.18 is labelled
+    37H107918 on one frame and 37M107918 on another, and 9xemay298 leaves out a digit hidden by
+    glare (59X20354) that the next frame labels (59X203954). Splitting by the exact string alone
+    would put one plate in two splits."""
     parent = {plate: plate for plate in plates}
 
     def root(plate: str) -> str:
@@ -98,15 +101,41 @@ def near_duplicate_groups(plates: Iterable[str]) -> dict[str, str]:
             plate = parent[plate]
         return plate
 
+    def join(a: str, b: str) -> None:
+        a, b = root(a), root(b)
+        parent[max(a, b)] = min(a, b)
+
     buckets: dict[str, list[str]] = defaultdict(list)
     for plate in sorted(parent):
         for i in range(len(plate)):
-            buckets[f"{plate[:i]}?{plate[i + 1 :]}"].append(plate)
+            buckets[f"{plate[:i]}?{plate[i + 1 :]}"].append(plate)  # a substitution at i
+            shorter = plate[:i] + plate[i + 1 :]  # a deletion at i
+            if shorter in parent:
+                join(plate, shorter)
     for bucket in buckets.values():
         for other in bucket[1:]:
-            a, b = root(bucket[0]), root(other)
-            parent[max(a, b)] = min(a, b)
+            join(bucket[0], other)
     return {plate: root(plate) for plate in parent}
+
+
+def crossings(splits: dict[str, list[dict]]) -> list[tuple[str, str, str, str]]:
+    """Every pair of plates in different splits that are the same or one edit apart, as
+    (plate, split, plate, split). The leakage check, worked out apart from near_duplicate_groups:
+    two strings one edit apart share a string after at most one deletion from each, and each
+    candidate pair is confirmed with edit_distance."""
+    where = sorted({(row["plate"], split) for split, rows in splits.items() for row in rows})
+    buckets: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    for plate, split in where:
+        buckets[plate].add((plate, split))
+        for i in range(len(plate)):
+            buckets[plate[:i] + plate[i + 1 :]].add((plate, split))
+    pairs: set[tuple[str, str, str, str]] = set()
+    for members in buckets.values():
+        for a in members:
+            for b in members:
+                if a < b and a[1] != b[1] and edit_distance(a[0], b[0]) <= 1:
+                    pairs.add((*a, *b))
+    return sorted(pairs)
 
 
 def _clip(rows: list[YoloRow]) -> list[YoloRow]:
@@ -262,11 +291,13 @@ def report(splits: dict[str, list[dict]], dropped: Counter) -> None:
             members[r["group"]].add(r["plate"])
             split_of[r["group"]].add(split)
     joined = {g: sorted(p) for g, p in members.items() if len(p) > 1}
-    print(f"near-duplicate groups (plates one character apart, kept in one split): {len(joined)}")
+    print(f"near-duplicate groups (plates one edit apart, kept in one split): {len(joined)}")
     for group, plates in sorted(joined.items()):
         print(f"  {'/'.join(sorted(split_of[group]))}: {' '.join(plates)}")
-    straddling = sorted(g for g, s in split_of.items() if len(s) > 1)
-    print(f"groups in more than one split: {len(straddling)}")
+    crossing = crossings(splits)
+    print(f"plates in different splits that are the same or one edit apart: {len(crossing)}")
+    for a, split_a, b, split_b in crossing:
+        print(f"  {a} ({split_a}) {b} ({split_b})")
 
     test_double = len({r["plate"] for r in splits["test"] if r["line_type"] == "double"})
     plates = len({r["plate"] for r in real})

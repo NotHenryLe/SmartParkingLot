@@ -9,6 +9,7 @@ from sp_schemas.enums import PlateLineType
 from spl_ml.datasets import winter2897
 from spl_ml.datasets.build_ocr import (
     collect,
+    crossings,
     group_and_drop_errata,
     near_duplicate_groups,
     split_by_plate,
@@ -182,10 +183,40 @@ def test_plates_one_character_apart_are_one_group():
     assert groups["37H107918"] == groups["37M107918"]
     assert groups["71B239897"] == groups["71B289897"] == groups["71B289837"]  # a chain
     assert len({groups[p] for p in plates}) == 3
-    assert near_duplicate_groups(["51K12345", "51K123456"]) == {  # lengths differ
+
+
+def test_plates_one_insertion_or_deletion_apart_are_one_group():
+    # A box missing from one frame: 9xemay298 reads 59X20354, the glare-hidden 9 unlabelled,
+    # while the next frame reads 59X203954.
+    plates = ["59X20354", "59X203954", "51G25181", "51G2181", "51K12345", "51K12354", "51K1234"]
+    groups = near_duplicate_groups(plates)
+    assert groups["59X20354"] == groups["59X203954"]
+    assert groups["51G2181"] == groups["51G25181"]
+    assert groups["51K12345"] == groups["51K12354"] == groups["51K1234"]  # each one deletion
+    assert len({groups[p] for p in plates}) == 3
+    # Two edits apart stay apart: a swap, or a deletion plus a substitution.
+    assert near_duplicate_groups(["51K12345", "51K21345"]) == {
         "51K12345": "51K12345",
-        "51K123456": "51K123456",
+        "51K21345": "51K21345",
     }
+    assert near_duplicate_groups(["51K12345", "51K1236"]) == {
+        "51K12345": "51K12345",
+        "51K1236": "51K1236",
+    }
+
+
+def test_crossings_finds_plates_one_edit_apart_in_different_splits():
+    splits = {
+        "train": [{"plate": "59X203954"}, {"plate": "37M107918"}, {"plate": "51K12345"}],
+        "val": [{"plate": "51K21345"}],  # a swap: two edits
+        "test": [{"plate": "59X20354"}, {"plate": "37H107918"}, {"plate": "51K12345"}],
+    }
+    assert crossings(splits) == [
+        ("37H107918", "test", "37M107918", "train"),
+        ("51K12345", "test", "51K12345", "train"),
+        ("59X20354", "test", "59X203954", "train"),
+    ]
+    assert crossings({"train": [{"plate": "51K12345"}], "val": [], "test": []}) == []
 
 
 def test_rows_sharing_a_group_share_a_split():

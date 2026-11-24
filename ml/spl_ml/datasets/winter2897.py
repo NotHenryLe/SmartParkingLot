@@ -35,9 +35,10 @@ ARCHIVE = "yolo_plate_ocr_dataset.zip"
 #: The source's class names, in source class-id order.
 NAMES = tuple("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 #: Images whose labels spell a valid plate that is not the one in the picture, found by eye in
-#: plan 4b task 5: on the test contact sheets, and in every near-duplicate group of the test
-#: split (two strings one character apart, here always one plate labelled two ways; the frame
-#: that shows the plate clearly decides). Train and val were not reviewed.
+#: plan 4b task 5: on the test contact sheets, in the test split's near-duplicate groups (two
+#: strings one edit apart, here always one plate labelled two ways; the frame that shows the
+#: plate clearly decides), and in the task review. Most sit in test; a few belong to plates in
+#: train (the task 5 report lists which). Train and val were not reviewed as a whole.
 ERRATA = {
     "5CarLongPlate766": "51G-251.81 labelled 51G2181: the second 5 has no box",
     "5CarLongPlate879": "51F-155.85 labelled 51F1555: the 8 has no box",
@@ -58,6 +59,10 @@ ERRATA = {
     "9xemay285": "63-B1 387.86 labelled 63B138776: the second 8 is labelled 7",
     "5xemay580": "63-H3 1295 labelled 63HH1295: the 3 is labelled H",
     "2xemay1932": "95-DB 011.79 labelled 95D801179: the B is labelled 8",
+    "9xemay298": "59-X2 039.54 labelled 59X20354: the 9 under the glare has no box",
+    "6xemay286": "59-C2 ?59.20 labelled 59C25920: the half-hidden first digit has no box",
+    "3xemay2296": "59-H1 057.1? labelled 59H10571: the worn last digit has no box",
+    "3xemay128": "48-F? 1856 labelled 48F1856: the damaged series digit has no box",
 }
 
 RAW = DATA / "raw" / SOURCE
