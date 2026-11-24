@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from sp_schemas.enums import ColorName, VehicleClass
 
-from spl_recognizer.colour import colour_roi, name_colour, read_colour
+from spl_recognizer.colour import colour_roi, name_colour, read_colour, white_balance
 
 
 @pytest.mark.parametrize("hsv, name", [
@@ -67,3 +67,37 @@ def test_hex_is_rrggbb_of_the_centre():
     assert len(hex_) == 7 and hex_[0] == "#"
     r, g, b = (int(hex_[i : i + 2], 16) for i in (1, 3, 5))
     assert r > g and r > b                                      # RGB order, not BGR
+
+
+def test_one_pixel_roi_does_not_crash():
+    img = np.full((100, 100, 3), (30, 30, 200), np.uint8)
+    r = read_colour(img, (0, 0, 3, 3), "front", VehicleClass.CAR)
+    assert r.conf == 1.0
+
+
+def test_roi_partly_outside_the_image_is_clipped():
+    img = np.full((100, 100, 3), (30, 30, 200), np.uint8)
+    r = read_colour(img, (50, -50, 250, 150), "front", VehicleClass.CAR)
+    assert 0.0 < r.conf <= 1.0
+
+
+def test_roi_with_fewer_than_50_pixels_uses_them_all():
+    img = np.full((100, 100, 3), 8, np.uint8)
+    r = read_colour(img, (0, 0, 20, 20), "front", VehicleClass.CAR)
+    assert r.name == ColorName.BLACK
+
+
+def test_plate_box_outside_the_roi_is_ignored():
+    img = np.full((400, 600, 3), 128, np.uint8)
+    img[60:180, 0:600] = (30, 30, 200)
+    r = read_colour(img, (0, 0, 600, 400), "front", VehicleClass.CAR, plate_box=(10, 380, 40, 399))
+    assert r.name == ColorName.RED and r.conf > 0.8
+
+
+def test_white_balance_matches_the_direct_formula():
+    rng = np.random.default_rng(1)
+    img = rng.integers(0, 256, (20, 30, 3), dtype=np.uint8)
+    f = img.astype(np.float64)
+    norms = np.mean(f**6, axis=(0, 1)) ** (1 / 6)
+    expected = np.clip(f * (norms.mean() / norms), 0, 255).round().astype(np.uint8)
+    assert np.array_equal(white_balance(img), expected)

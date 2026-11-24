@@ -62,12 +62,22 @@ def colour_roi(
 
 def white_balance(bgr: np.ndarray, p: int = 6) -> np.ndarray:
     """Shades of Gray: scale each channel so its Minkowski p-norm matches the mean."""
-    img = bgr.astype(np.float64)
-    norms = (np.mean(img**p, axis=(0, 1)) ** (1.0 / p)) if img.size else np.zeros(3)
+    if bgr.size == 0:
+        return bgr.copy()
+    levels = np.arange(256, dtype=np.float64)
+    n = bgr.shape[0] * bgr.shape[1]
+    norms = np.zeros(3)
+    for c in range(3):
+        hist = np.bincount(bgr[:, :, c].reshape(-1), minlength=256)
+        norms[c] = (float(hist @ levels**p) / n) ** (1.0 / p)
     if not np.all(norms > 0):
         return bgr.copy()
     gains = norms.mean() / norms
-    return np.clip(img * gains, 0, 255).round().astype(np.uint8)
+    out = np.empty_like(bgr)
+    for c in range(3):
+        lut = np.clip(levels * gains[c], 0, 255).round().astype(np.uint8)
+        out[:, :, c] = cv2.LUT(np.ascontiguousarray(bgr[:, :, c]), lut)
+    return out
 
 
 def name_colour(h_deg: float, s: float, v: float) -> ColorName:
@@ -114,7 +124,8 @@ def dominant_colour(
     _, labels, _ = cv2.kmeans(
         np.ascontiguousarray(lab, dtype=np.float32), k, None, criteria, 3, cv2.KMEANS_PP_CENTERS
     )
-    labels = labels.reshape(-1)
+    # cv2.kmeans pads the labels when fewer samples than clusters are given
+    labels = labels.reshape(-1)[: len(pixels)]
     counts = np.bincount(labels, minlength=k)
     best = int(np.argmax(counts))
     centre = pixels[labels == best].mean(axis=0)
