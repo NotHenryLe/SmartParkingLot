@@ -15,13 +15,22 @@ from spl_ml.datasets.body_type import (
     split_stratified,
     vtid2_label,
 )
+from spl_ml.paths import DATA
 from spl_ml.train.body_type import (
+    BODY_PROMPTS,
+    ENCODER,
+    ENCODER_REVISION,
+    TEXT_LENGTH,
+    VIEW_PROMPTS,
     build_report,
     cached_features,
     fit_head,
+    head_changes,
     head_probabilities,
+    notable_predictions,
     other_threshold,
     save_head,
+    tokenize_prompts,
 )
 
 
@@ -192,6 +201,50 @@ def test_saved_head_reproduces_the_classifier(tmp_path):
     )
 
 
+def test_prompts_are_lowercased_and_padded_before_tokenising():
+    # SigLIP 2 reads lowercased text padded to 64 tokens; "SUV" as written is another token.
+    calls = []
+
+    def tokenizer(text, **options):
+        calls.append((text, options))
+        return "tokens"
+
+    assert tokenize_prompts(tokenizer, ["a photo of an SUV", "a photo of a van"]) == "tokens"
+    assert calls == [
+        (
+            ["a photo of an suv", "a photo of a van"],
+            {"padding": "max_length", "max_length": TEXT_LENGTH, "return_tensors": "pt"},
+        )
+    ]
+    assert TEXT_LENGTH == 64
+
+
+@pytest.mark.models
+def test_prompt_tokens_match_transformers_siglip2_tokenizer():
+    """Our tokens (the checkpoint's GemmaTokenizer after tokenize_prompts) are the ones
+    transformers' own Siglip2Tokenizer, Gemma plus a Lowercase normaliser, gives."""
+    from transformers import AutoTokenizer
+    from transformers.models.siglip2.tokenization_siglip2 import Siglip2Tokenizer
+
+    options = {
+        "revision": ENCODER_REVISION,
+        "cache_dir": DATA / "cache" / "hf" / "hub",
+        "local_files_only": True,
+    }
+    try:
+        ours = AutoTokenizer.from_pretrained(ENCODER, **options)
+        reference = Siglip2Tokenizer.from_pretrained(ENCODER, **options)
+    except OSError:
+        pytest.skip(f"{ENCODER} is not in the local cache")
+    prompts = [*BODY_PROMPTS.values(), *VIEW_PROMPTS.values()]
+    padded = tokenize_prompts(ours, prompts)["input_ids"].tolist()
+    assert all(len(ids) == TEXT_LENGTH for ids in padded)
+    for prompt, ids in zip(prompts, padded, strict=True):
+        expected = reference(prompt)["input_ids"]
+        assert ids[: len(expected)] == expected, prompt
+        assert set(ids[len(expected) :]) <= {ours.pad_token_id}, prompt  # padded on the right
+
+
 def test_feature_cache_is_keyed_by_file_content(tmp_path):
     images = [tmp_path / f"{i}.jpg" for i in range(3)]
     for i, path in enumerate(images):
@@ -298,6 +351,8 @@ def test_report_renders_every_section_with_repo_relative_paths():
         "head_path": "ml/runs/body_type/body_type_head.npz",
         "head_diff": 1e-7,
         "selection": {},
+        "zero_shot_val": _fake_score(150, 130),
+        "head_check": {"report_commit": "abc1234", "differs": []},
         "by_source": {"vtid2": {"trained": trained, "zero_shot": zero}},
         "outputs": {},
         "predictions": {"test": [], "negatives": []},
@@ -307,7 +362,64 @@ def test_report_renders_every_section_with_repo_relative_paths():
     assert "Acceptance (spec section 10.2): met" in text
     assert "plan 4c" in text and "truck" in text
     assert "kaggle" in text and "skipped" in text
+    assert "lowercased" in text and "74.7 %" in text  # the fix and the first run's figure
+    assert "identical to the earlier report's (commit abc1234)" in text
+    ctx["head_check"] = {"report_commit": "abc1234", "differs": ["trained"]}
+    differs = "\n".join(body for _, body in build_report(ctx)[0])
+    assert "determinism problem" in differs and "in: trained" in differs
     assert data["test_sets"] and data["acceptance"]["met"] is True
     dumped = json.dumps(data)
     absolute = re.search(r"(?<![A-Za-z])[A-Za-z]:[\\/]", dumped)
     assert not absolute, "an absolute path leaked into the report"
+
+
+def test_notable_predictions_keep_errors_and_rejections_only():
+    def row(path, label, trained, top, zero=""):
+        return {
+            "path": path,
+            "label": label,
+            "source": "vtid2",
+            "trained": trained,
+            "trained_top_probability": top,
+            "zero_shot": zero,
+        }
+
+    test = [
+        row("test/sedan/a.jpg", "sedan", "sedan", 0.99, "sedan"),  # right, accepted: left out
+        row("test/sedan/b.jpg", "sedan", "hatchback", 0.95, "sedan"),  # head wrong
+        row("test/sedan/c.jpg", "sedan", "sedan", 0.97, "pickup"),  # zero-shot wrong
+        row("test/sedan/d.jpg", "sedan", "sedan", 0.50, "sedan"),  # rejected
+    ]
+    negatives = [
+        row("negatives/vtid2_Other_PHOTO_1.jpg", "other", "pickup", 0.30),  # rejected: left out
+        row("negatives/vtid2_Other_PHOTO_2.jpg", "other", "hatchback", 0.91234567),  # accepted
+        row("negatives/vtid2_Other_PHOTO_146.jpg", "other", "pickup", 0.20),  # a van
+    ]
+    kept = notable_predictions(test, negatives, threshold=0.85)
+    columns = ["path", "label", "trained", "trained_top_probability", "zero_shot"]
+    assert kept["test_columns"] == columns
+    assert [r[0] for r in kept["test"]] == [f"test/sedan/{n}.jpg" for n in "bcd"]
+    assert kept["test_left_out"] == 1
+    assert kept["negatives"] == [
+        ["negatives/vtid2_Other_PHOTO_2.jpg", "hatchback", 0.9123],
+        ["negatives/vtid2_Other_PHOTO_146.jpg", "pickup", 0.2],
+    ]
+    assert kept["negatives_left_out"] == 1
+    assert kept["root"] == "ml/data/body_type"
+
+
+def test_head_changes_names_every_figure_that_moved():
+    trained = _fake_score(100, 90)
+    previous = {
+        "trained": trained,
+        "other": {"in_class_rejected": 5, "threshold": 0.5},
+        "selection": {"C": 10, "C_grid": [{"C": 10, "val_macro_f1": 0.9}], "other_threshold": 0.5},
+        "by_source": {"vtid2": {"trained": trained, "zero_shot": _fake_score(100, 70)}},
+    }
+    current = json.loads(json.dumps(previous))  # a JSON round trip, as the report stores it
+    current["by_source"]["vtid2"]["zero_shot"] = _fake_score(100, 80)  # not the head's
+    current["selection"]["zero_shot_val_top1"] = 0.9  # a new key, not the head's
+    assert head_changes(previous, current) == []
+    current["trained"] = {**trained, "macro_f1": 0.851}
+    current["selection"]["other_threshold"] = 0.51
+    assert head_changes(previous, current) == ["trained", "selection.other_threshold"]

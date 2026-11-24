@@ -1,5 +1,5 @@
 """Train the car body-type head on frozen SigLIP 2 image features; score it and the zero-shot
-baseline on the test split, each once.
+baseline on the test split.
 
     python -m spl_ml.train.body_type [--device cuda:0] [--batch 64]
 
@@ -10,14 +10,17 @@ is embedded again and an unchanged one is not.
 
 Every choice is made on the validation split: C from C_GRID by macro-F1 (the first best on a tie),
 and `other_threshold`, the 5th percentile of the top probability over the correctly classified
-validation images. Then each model reads the test split once: the trained head as saved (the
+validation images. Only then does each model read the test split: the trained head as saved (the
 float32 npz plan 4c ships, `softmax(coef @ embed + intercept)`), and the zero-shot baseline, the
-argmax of SigLIP's image-text logits over BODY_PROMPTS. The negatives (VTID2's Other folder) are
-read by the head to measure how many the threshold rejects.
+argmax of SigLIP's image-text logits over BODY_PROMPTS (lowercased and padded as SigLIP 2 was
+trained, `tokenize_prompts`). The negatives (VTID2's Other folder) are read by the head to measure
+how many the threshold rejects. A run compares the head's figures with the newest earlier report's
+and says in the report whether they are identical.
 
-Writes `ml/runs/body_type/body_type_head.npz`, `zero_shot_text.npz` and `selection.json`, and the
-report `ml/reports/<date>-body-type.{md,json}`. Acceptance (spec section 10.2): the five-class
-top-1 on the test split is at least 85 %.
+Writes `ml/runs/body_type/body_type_head.npz`, `zero_shot_text.npz`, `selection.json` and
+`predictions.csv` (every image), and the report `ml/reports/<date>-body-type.{md,json}`, whose
+JSON keeps only the notable per-image rows. Acceptance (spec section 10.2): the five-class top-1
+on the test split is at least 85 %.
 """
 
 import argparse
@@ -40,7 +43,7 @@ from spl_ml.datasets.body_type import CLASSES, NEGATIVE, OUT, STANFORD, VTID2
 from spl_ml.datasets.body_type import SOURCES as DATA_SOURCES
 from spl_ml.eval.report import write_report
 from spl_ml.metrics import wilson_interval
-from spl_ml.paths import REPO, RUNS, use_d_drive_caches
+from spl_ml.paths import REPO, REPORTS, RUNS, use_d_drive_caches
 from spl_recognizer.manifest import sha256_file
 
 ENCODER = "google/siglip2-base-patch16-224"
@@ -49,8 +52,9 @@ ENCODER_URL = f"https://huggingface.co/{ENCODER}"
 ENCODER_LICENCE = "Apache-2.0"
 #: The image processor's backend: PIL, the recipe plan 4c can repeat outside transformers.
 PROCESSOR_BACKEND = "pil"
-#: SigLIP's text tower was trained on text padded to 64 tokens.
+#: SigLIP 2's text tower was trained on lowercased text padded to 64 tokens (tokenize_prompts).
 TEXT_LENGTH = 64
+TEXT_LOWERCASE = True
 C_GRID = (0.1, 0.3, 1, 3, 10)
 OTHER_PERCENTILE = 5
 ACCEPTANCE = 0.85
@@ -84,6 +88,18 @@ NEGATIVE_VANS = frozenset(
         366, 382, 431, 443, 449, 538, 549, 550, 574,
     )
 )  # fmt: skip
+#: What changed between runs that produced this report, for its Revisions section.
+REVISIONS = (
+    "First run (the report committed with 7adcae4): the zero-shot prompts were tokenised as"
+    " written. SigLIP 2 reads lowercased text (the checkpoint's tokenizer config says"
+    " `do_lower_case`, which the GemmaTokenizer AutoTokenizer loads ignores), and \"SUV\" as"
+    " written is another token than \"suv\", so the SUV prompt never won. That run's zero-shot"
+    " test figures: top-1 74.7 % (1820/2438; 95 % CI 72.9-76.3 %), macro-F1 0.647, suv_crossover"
+    " F1 0.000. Found in review and diagnosed on validation only (top-1 73.9 %, 1806/2443, as"
+    " written; 89.6 %, 2189/2443, lowercased); the prompts are now lowercased before tokenising"
+    " (`tokenize_prompts`) and the baseline was scored on test again (controller ruling R9: a bug"
+    " fix diagnosed on validation, not tuning). Only the suv_crossover text embedding changed.",
+)
 RUN = RUNS / "body_type"
 FEATURES = OUT / "features"
 SPLITS = ("train", "val", "test", "negatives")
@@ -235,22 +251,30 @@ def cached_features(
     return np.stack([known[d] for d in digests]).astype(np.float32)
 
 
+def tokenize_prompts(tokenizer, prompts: Sequence[str]):
+    """The prompts as SigLIP 2 was trained to read them: lowercased, then padded on the right to
+    TEXT_LENGTH tokens. The checkpoint's tokenizer_config.json says `do_lower_case`, but the
+    GemmaTokenizer AutoTokenizer loads ignores it (transformers' own Siglip2Tokenizer adds a
+    Lowercase step), and "SUV" as written is another token than "suv"."""
+    text = [prompt.lower() for prompt in prompts] if TEXT_LOWERCASE else list(prompts)
+    return tokenizer(text, padding="max_length", max_length=TEXT_LENGTH, return_tensors="pt")
+
+
 def text_embeddings(prompts: Sequence[str], model, tokenizer, device: str) -> np.ndarray:
     """L2-normalised `get_text_features` of each prompt, padded to TEXT_LENGTH as SigLIP was."""
     import torch
 
-    tokens = tokenizer(
-        list(prompts), padding="max_length", max_length=TEXT_LENGTH, return_tensors="pt"
-    ).to(device)
+    tokens = tokenize_prompts(tokenizer, prompts).to(device)
     with torch.inference_mode():
         features = _pooled(model.get_text_features(**tokens)).float()
     return torch.nn.functional.normalize(features, dim=-1).cpu().numpy()
 
 
 def save_text(path: Path, model, tokenizer, device: str) -> dict:
-    """zero_shot_text.npz: the body-type and view prompts, their labels and their L2-normalised
-    embeddings, with SigLIP's logit scale and bias, so that
-    `logits = exp(logit_scale) * image_embed @ embeds.T + logit_bias` is the model's own."""
+    """zero_shot_text.npz: the body-type and view prompts (as the brief writes them), their
+    labels and their L2-normalised embeddings, with SigLIP's logit scale and bias, so that
+    `logits = exp(logit_scale) * image_embed @ embeds.T + logit_bias` is the model's own; and how
+    the prompts were tokenised (`text_lowercase`, `text_padding`)."""
     text = {
         "body_labels": np.array(list(BODY_PROMPTS)),
         "body_prompts": np.array(list(BODY_PROMPTS.values())),
@@ -263,7 +287,11 @@ def save_text(path: Path, model, tokenizer, device: str) -> dict:
         "logits": np.array("exp(logit_scale) * image_embed @ embeds.T + logit_bias"),
         "encoder": np.array(ENCODER),
         "encoder_revision": np.array(ENCODER_REVISION),
-        "text_padding": np.array(f"max_length {TEXT_LENGTH}"),
+        "text_lowercase": np.bool_(TEXT_LOWERCASE),
+        "text_padding": np.array(
+            f"max_length {TEXT_LENGTH}, on the {tokenizer.padding_side},"
+            f" pad id {tokenizer.pad_token_id}"
+        ),
     }
     if list(text["body_labels"]) != list(CLASSES):
         raise ValueError("the body-type prompts are not in the head's class order")
@@ -274,14 +302,14 @@ def save_text(path: Path, model, tokenizer, device: str) -> dict:
 
 def check_logits(paths, text: dict, model, image_processor, tokenizer, device: str) -> float:
     """The largest difference between SigLIP's own logits_per_image and zero_shot_logits from
-    the stored embeddings, scale and bias, on a few validation images; raises above 1e-3."""
+    the stored embeddings, scale and bias, on a few validation images; raises above 1e-3. Both
+    sides read the same tokens (tokenize_prompts), so this checks the stored recipe, not the
+    tokenisation: test_prompt_tokens_match_transformers_siglip2_tokenizer checks that."""
     import torch
 
     images = [load_rgb(p) for p in paths]
     pixels = image_processor(images=images, return_tensors="pt")["pixel_values"].to(device)
-    prompts = list(text["body_prompts"])
-    tokens = tokenizer(prompts, padding="max_length", max_length=TEXT_LENGTH, return_tensors="pt")
-    tokens = tokens.to(device)
+    tokens = tokenize_prompts(tokenizer, list(text["body_prompts"])).to(device)
     with torch.inference_mode():
         theirs = model(pixel_values=pixels, **tokens).logits_per_image.float().cpu().numpy()
     ours = zero_shot_logits(text, embed_images(paths, model, image_processor, device, len(paths)))
@@ -309,6 +337,99 @@ def score(truth: np.ndarray, pred: np.ndarray) -> dict:
         "per_class_f1": dict(zip(CLASSES, per_class.tolist(), strict=True)),
         "confusion": confusion_matrix(truth, pred, labels=labels).tolist(),
     }
+
+
+PREDICTION_COLUMNS = ("path", "label", "source", "trained", "trained_top_probability", "zero_shot")
+TEST_COLUMNS = ("path", "label", "trained", "trained_top_probability", "zero_shot")
+NEGATIVE_COLUMNS = ("path", "trained", "trained_top_probability")
+
+
+def prediction_rows(rows: list[dict], probs: np.ndarray, zero_pred: np.ndarray | None) -> list:
+    """One dict per image: its manifest path, label and source, the head's answer and top
+    probability, and the zero-shot answer (empty when not scored)."""
+    zero = [""] * len(rows) if zero_pred is None else [CLASSES[int(z)] for z in zero_pred]
+    return [
+        {
+            "path": r["path"],
+            "label": r["label"],
+            "source": r["source"],
+            "trained": CLASSES[int(p.argmax())],
+            "trained_top_probability": float(p.max()),
+            "zero_shot": z,
+        }
+        for r, p, z in zip(rows, probs, zero, strict=True)
+    ]
+
+
+def write_predictions(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, PREDICTION_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def notable_predictions(test: list[dict], negatives: list[dict], threshold: float) -> dict:
+    """The per-image rows worth reading, compactly (a column list, then one list per image): the
+    test images a model gets wrong or the head rejects, and the negatives the head accepts or
+    that are vans; with how many were left out (right for both models and accepted, or
+    rejected)."""
+
+    def notable(r: dict) -> bool:
+        wrong = r["trained"] != r["label"] or r["zero_shot"] != r["label"]
+        return wrong or r["trained_top_probability"] < threshold
+
+    def accepted_or_van(r: dict) -> bool:
+        is_van = Path(r["path"]).stem in NEGATIVE_VANS
+        return is_van or r["trained_top_probability"] >= threshold
+
+    def row(r: dict, columns: Sequence[str]) -> list:
+        return [round(r[c], 4) if isinstance(r[c], float) else r[c] for c in columns]
+
+    kept_test = [row(r, TEST_COLUMNS) for r in test if notable(r)]
+    kept_negatives = [row(r, NEGATIVE_COLUMNS) for r in negatives if accepted_or_van(r)]
+    return {
+        "root": _relative(OUT),
+        "test_rule": "a model is wrong, or the head's top probability is below other_threshold",
+        "test_columns": list(TEST_COLUMNS),
+        "test": kept_test,
+        "test_left_out": len(test) - len(kept_test),
+        "negatives_rule": "the head accepts it, or it is one of NEGATIVE_VANS",
+        "negatives_columns": list(NEGATIVE_COLUMNS),
+        "negatives": kept_negatives,
+        "negatives_left_out": len(negatives) - len(kept_negatives),
+        "every_image": f"{_relative(RUN / 'predictions.csv')} (not committed)",
+    }
+
+
+def latest_report() -> dict | None:
+    """The newest body-type report's data, if there is one."""
+    reports = sorted(REPORTS.glob("*-body-type.json"))
+    return json.loads(reports[-1].read_text(encoding="utf-8")) if reports else None
+
+
+def head_changes(previous: dict, current: dict) -> list[str]:
+    """The trained head's figures (and its choices) that differ from a previous report's; empty
+    when every one is identical."""
+    old_selection = previous.get("selection") or {}
+    old_sources = previous.get("by_source") or {}
+    checks = {
+        "trained": (previous.get("trained"), current["trained"]),
+        "other": (previous.get("other"), current["other"]),
+        **{
+            f"selection.{key}": (old_selection.get(key), current["selection"][key])
+            for key in ("C", "C_grid", "other_threshold")
+        },
+        **{
+            f"by_source.{name}.trained": ((old_sources.get(name) or {}).get("trained"), new)
+            for name, new in ((n, s["trained"]) for n, s in current["by_source"].items())
+        },
+    }
+    return [
+        name
+        for name, (old, new) in checks.items()
+        if json.dumps(old, sort_keys=True) != json.dumps(new, sort_keys=True)
+    ]
 
 
 def _pct(x: float | None) -> str:
@@ -343,6 +464,8 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
     build, trained, zero, rejection = ctx["build"], ctx["trained"], ctx["zero_shot"], ctx["other"]
     test_by_source = build["by_source"]["test"]
     test_n = trained["n"]
+    stanford_n = sum(test_by_source.get(STANFORD.name, {}).values())
+    zero_val = ctx["zero_shot_val"]
     met = trained["top1"] >= ACCEPTANCE
     licences = {source.name: source.licence for source, _, _ in DATA_SOURCES}
     titles = {source.name: source.title for source, _, _ in DATA_SOURCES}
@@ -395,7 +518,13 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
             verdict,
             "",
             "Figures on a public test split (Stanford Cars and VTID2 photos), not on gate images.",
-            "Each model read the test split once, after every choice was made on validation.",
+            f"Stanford Cars' test images ({_pct(stanford_n / test_n)} of the test split) share"
+            " make, model and year with its training images (the split is by image, not by"
+            " model), so the figure is optimistic for unseen models and for the service's crops"
+            " of gate images.",
+            "Every choice was made on validation before the test split was read; the zero-shot"
+            " baseline was scored on test a second time after a fix found on validation (see"
+            " Revisions).",
             "",
             headline,
             "",
@@ -499,11 +628,16 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
             " images (NumPy's linear interpolation). Below it the service answers `other`.",
             f"- Zero-shot baseline: argmax over the five prompts of SigLIP's image-text logits,"
             f" `exp(logit_scale) * image_embed @ text_embeds.T + logit_bias` (logit_scale"
-            f" {ctx['logit_scale']:.4f}, logit_bias {ctx['logit_bias']:.4f}), text padded to"
-            f" {TEXT_LENGTH} tokens. Prompts: "
+            f" {ctx['logit_scale']:.4f}, logit_bias {ctx['logit_bias']:.4f}). Prompts: "
             + "; ".join(f"{label}: \"{p}\"" for label, p in BODY_PROMPTS.items())
-            + f". Checked against SigLIP's own `logits_per_image` on {ctx['check_n']} validation"
-            f" images (largest difference {ctx['check_diff']:.2e}).",
+            + ". Each prompt is lowercased before tokenising, as SigLIP 2 was trained (the"
+            " checkpoint's tokenizer config says `do_lower_case`; the GemmaTokenizer AutoTokenizer"
+            f" loads ignores it), and padded on the right to {TEXT_LENGTH} tokens; a test pins"
+            " these tokens to transformers' own Siglip2Tokenizer. The stored embeddings, scale and"
+            " bias give SigLIP's own `logits_per_image` for the same tokens on"
+            f" {ctx['check_n']} validation images (largest difference {ctx['check_diff']:.2e})."
+            f" On validation the baseline reads {_pct(zero_val['top1'])}"
+            f" ({zero_val['correct']}/{zero_val['n']}; macro-F1 {zero_val['macro_f1']:.3f}).",
             f"- The head is scored as saved (`{ctx['head_path']}`, float32,"
             " `softmax(coef @ embed + intercept)`); the classifier's own predict_proba agrees"
             f" with it to {ctx['head_diff']:.1e} on validation.",
@@ -580,6 +714,23 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
         ]
     )
 
+    check = ctx["head_check"]
+    if check is None:
+        head_line = "No earlier body-type report to compare the trained head with."
+    elif not check["differs"]:
+        head_line = (
+            "The trained head did not change in this run: its figures (top-1, F1, confusion"
+            " matrix, rejection shares, by source) and its choices (C grid, C, other_threshold)"
+            f" are identical to the earlier report's (commit {check['report_commit']})."
+        )
+    else:
+        head_line = (
+            f"**The trained head's figures differ from the earlier report's (commit"
+            f" {check['report_commit']}) in: {', '.join(check['differs'])}.** Nothing about the"
+            " head was meant to change, so this is a determinism problem."
+        )
+    revisions_body = "\n".join([*(f"- {r}" for r in REVISIONS), f"- {head_line}"])
+
     sections = [
         ("Summary", summary_body),
         ("Data", data_body),
@@ -590,6 +741,7 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
         ("By source (test)", sources_body),
         ("Truck", truck_body),
         ("Sources and licences", licence_body),
+        ("Revisions", revisions_body),
     ]
     data = {
         "test_sets": test_sets,
@@ -611,8 +763,14 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
         },
         "selection": ctx["selection"],
         "trained": trained,
-        "zero_shot": {**zero, "prompts": BODY_PROMPTS},
+        "zero_shot": {
+            **zero,
+            "prompts": BODY_PROMPTS,
+            "text": f"lowercased, padded on the right to {TEXT_LENGTH} tokens",
+            "val": zero_val,
+        },
         "other": {**rejection, "threshold": ctx["threshold"]},
+        "revisions": {"notes": list(REVISIONS), "head_check": check},
         "by_source": ctx["by_source"],
         "outputs": ctx["outputs"],
         "truck": "measured in plan 4c (spec section 16): no truck set exists here",
@@ -676,6 +834,7 @@ def main() -> None:
     text = save_text(text_path, model, tokenizer, args.device)
     check_paths = [OUT / r["path"] for r in by_split["val"][:8]]
     check_diff = check_logits(check_paths, text, model, image_processor, tokenizer, args.device)
+    zero_val = score(y["val"], zero_shot_logits(text, x["val"]).argmax(axis=1))
     val_correct = int((val_probs.argmax(axis=1) == y["val"]).sum())
     selection = {
         "C_grid": [{"C": c, "val_macro_f1": f1} for c, f1 in grid],
@@ -686,12 +845,14 @@ def main() -> None:
         f" {val_correct} correctly classified validation images",
         "n_iter": int(clf.n_iter_.max()),
         "convergence_warnings": convergence,
+        "zero_shot_val_top1": zero_val["top1"],
+        "zero_shot_val_macro_f1": zero_val["macro_f1"],
     }
     RUN.mkdir(parents=True, exist_ok=True)
     (RUN / "selection.json").write_text(json.dumps(selection, indent=2) + "\n", encoding="utf-8")
     print(f"chosen C {chosen_c}, other_threshold {threshold:.4f} (validation only)", flush=True)
 
-    # --- the test split, each model once ---
+    # --- the test split, read only now that every choice is made ---
     test_probs = head_probabilities(head, x["test"])
     trained_pred = test_probs.argmax(axis=1)
     zero_pred = zero_shot_logits(text, x["test"]).argmax(axis=1)
@@ -734,30 +895,19 @@ def main() -> None:
         for name in sorted(set(sources.tolist()))
     }
 
-    def rel(r: dict) -> str:
-        return _relative(OUT / r["path"])
-
-    predictions = {
-        "test": [
-            {
-                "path": rel(r),
-                "source": r["source"],
-                "label": r["label"],
-                "trained": CLASSES[int(p)],
-                "trained_top_probability": round(float(t), 4),
-                "zero_shot": CLASSES[int(z)],
-            }
-            for r, p, t, z in zip(by_split["test"], trained_pred, top, zero_pred, strict=True)
-        ],
-        "negatives": [
-            {
-                "path": rel(r),
-                "trained": CLASSES[int(probs.argmax())],
-                "trained_top_probability": round(float(probs.max()), 4),
-            }
-            for r, probs in zip(by_split["negatives"], neg_probs, strict=True)
-        ],
-    }
+    test_rows = prediction_rows(by_split["test"], test_probs, zero_pred)
+    negative_rows = prediction_rows(by_split["negatives"], neg_probs, None)
+    write_predictions(RUN / "predictions.csv", test_rows + negative_rows)
+    predictions = notable_predictions(test_rows, negative_rows, threshold)
+    previous = latest_report()
+    head_check = None
+    if previous is not None:
+        other = {**rejection, "threshold": threshold}
+        current = {"trained": trained, "other": other, "selection": selection}
+        head_check = {
+            "report_commit": previous.get("commit"),
+            "differs": head_changes(previous, {**current, "by_source": by_source}),
+        }
     processor_config = json.loads(json.dumps(image_processor.to_dict(), default=str))
     processor_summary = (
         f"resize to {processor_config.get('size')}, resample {processor_config.get('resample')},"
@@ -792,6 +942,8 @@ def main() -> None:
         "head_path": _relative(head_path),
         "head_diff": head_diff,
         "selection": selection,
+        "zero_shot_val": zero_val,
+        "head_check": head_check,
         "by_source": by_source,
         "outputs": outputs,
         "predictions": predictions,
