@@ -207,7 +207,7 @@ def _clear(out: Path) -> None:
     for sub in ("images", "labels"):
         if (out / sub).is_dir():
             shutil.rmtree(out / sub)
-    for name in ("manifest.csv", "data.yaml", "contact_test.jpg"):
+    for name in ("manifest.csv", "data.yaml", "contact_test.jpg", "contact_synth.jpg"):
         (out / name).unlink(missing_ok=True)
 
 
@@ -237,7 +237,9 @@ def write(out: Path, splits: dict[str, list[dict]]) -> None:
     )
 
 
-def contact_sheet(out: Path, rows: list[dict], seed: int = 0) -> Path:
+def contact_sheet(
+    out: Path, rows: list[dict], seed: int = 0, name: str = "contact_test.jpg"
+) -> Path:
     """CONTACT_COUNT random rows, each crop with its boxes and its plate string, in a grid."""
     cell_w, cell_h, text_h, columns = 256, 200, 48, 5
     chosen = random.Random(seed).sample(rows, min(CONTACT_COUNT, len(rows)))
@@ -259,7 +261,7 @@ def contact_sheet(out: Path, rows: list[dict], seed: int = 0) -> Path:
         font = cv2.FONT_HERSHEY_SIMPLEX
         cv2.putText(sheet, text, (left, bottom - 24), font, 0.65, (0, 0, 200), 2)
         cv2.putText(sheet, Path(row["path"]).stem, (left, bottom - 8), font, 0.4, (90, 90, 90), 1)
-    path = out / "contact_test.jpg"
+    path = out / name
     cv2.imwrite(str(path), sheet)
     return path
 
