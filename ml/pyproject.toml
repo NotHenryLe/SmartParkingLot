@@ -13,6 +13,8 @@ dependencies = [
     "numpy",
     "pillow",
     "imagehash",
+    # Reads the Hugging Face mirror of Stanford Cars (parquet shards) for the body-type set.
+    "pyarrow",
     "gdown",
     "kaggle",
     "fast-plate-ocr[onnx]",
