@@ -30,6 +30,7 @@ import {
   StateDot,
 } from "@/components/ui";
 import { LotPlan } from "@/components/lot-plan";
+import { useTheme } from "@/components/theme-toggle";
 import type {
   Alert,
   GateStatus,
@@ -83,6 +84,7 @@ const NODE_CHIP: Record<NodeStatus, { chip: string; dot: string }> = {
 
 export default function OverviewPage() {
   const queryClient = useQueryClient();
+  const [theme] = useTheme();
   const { data: availability } = useAvailability();
   const [view, setView] = useState<SourceView>("both");
   const [selected, setSelected] = useState<Slot | null>(null);
@@ -313,6 +315,7 @@ export default function OverviewPage() {
               <LotPlan
                 plan={lotMap.data}
                 states={plan.states}
+                theme={theme}
                 highlight={view === "both" ? plan.disagreeing : undefined}
                 onSelect={(code) => setSelected(plan.byCode.get(code) ?? null)}
                 className="w-full rounded-lg"

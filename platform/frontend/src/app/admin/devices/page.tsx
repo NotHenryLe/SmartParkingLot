@@ -11,6 +11,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Line, LineChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 
+import { chartColors } from "@/lib/chart-theme";
+import { useTheme } from "@/components/theme-toggle";
 import { api, can, tokens } from "@/lib/api";
 import { fmtAge, fmtDateTime } from "@/lib/format";
 import {
@@ -234,6 +236,8 @@ function Sparkline({
   label: string;
   colour: string;
 }) {
+  const [theme] = useTheme();
+  const c = chartColors(theme);
   return (
     <div>
       <p className="mb-1 text-xs font-medium text-slate-600 dark:text-slate-300">{label}</p>
@@ -241,7 +245,7 @@ function Sparkline({
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data}>
             <YAxis hide domain={["auto", "auto"]} />
-            <Tooltip
+            <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }}
               labelFormatter={(_, payload) =>
                 payload?.[0] ? fmtDateTime(String(payload[0].payload.ts)) : ""
               }

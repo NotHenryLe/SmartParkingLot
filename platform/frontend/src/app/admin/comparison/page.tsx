@@ -25,6 +25,8 @@ import {
   YAxis,
 } from "recharts";
 
+import { chartColors } from "@/lib/chart-theme";
+import { useTheme } from "@/components/theme-toggle";
 import { api, can, qs, tokens } from "@/lib/api";
 import { fmtDateTime, fmtRatio } from "@/lib/format";
 import {
@@ -53,6 +55,8 @@ const RANGES = [
 ];
 
 export default function ComparisonPage() {
+  const [theme] = useTheme();
+  const c = chartColors(theme);
   const user = tokens.user();
   const [rangeIndex, setRangeIndex] = useState(1);
   const to = useMemo(() => new Date(), []);
@@ -241,11 +245,11 @@ export default function ComparisonPage() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={sweep.data}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
-                <XAxis dataKey="threshold" fontSize={11} />
-                <YAxis domain={[0, 1]} fontSize={11} />
-                <Tooltip />
-                <Legend />
+                <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
+                <XAxis dataKey="threshold" tick={{ fill: c.tick, fontSize: 11 }} />
+                <YAxis domain={[0, 1]} tick={{ fill: c.tick, fontSize: 11 }} />
+                <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }} />
+                <Legend formatter={(v) => <span style={{ color: c.tick }}>{v}</span>} />
                 <Line dataKey="accuracy" name="Accuracy" stroke="#0EA5E9" dot={false} isAnimationActive={false} />
                 <Line dataKey="precision" name="Precision" stroke="#22C55E" dot={false} isAnimationActive={false} />
                 <Line dataKey="recall" name="Recall" stroke="#F97316" dot={false} isAnimationActive={false} />
@@ -418,6 +422,8 @@ function GroundTruthLogger() {
  * spreadsheet.
  */
 function CostCalculator() {
+  const [theme] = useTheme();
+  const c = chartColors(theme);
   const [inputs, setInputs] = useState({
     slots: 10,
     sensorCost: 90_000,
@@ -515,11 +521,11 @@ function CostCalculator() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={curve}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
-                <XAxis dataKey="slots" fontSize={11} label={{ value: "slots", position: "insideBottom", offset: -2, fontSize: 11 }} />
-                <YAxis fontSize={11} tickFormatter={(v) => `${(Number(v) / 1e6).toFixed(0)}M`} />
-                <Tooltip formatter={(v) => `${Number(v).toLocaleString("vi-VN")} ₫`} />
-                <Legend />
+                <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
+                <XAxis dataKey="slots" tick={{ fill: c.tick, fontSize: 11 }} label={{ value: "slots", position: "insideBottom", offset: -2, fontSize: 11, fill: c.tick }} />
+                <YAxis tick={{ fill: c.tick, fontSize: 11 }} tickFormatter={(v) => `${(Number(v) / 1e6).toFixed(0)}M`} />
+                <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }} formatter={(v) => `${Number(v).toLocaleString("vi-VN")} ₫`} />
+                <Legend formatter={(v) => <span style={{ color: c.tick }}>{v}</span>} />
                 <Line dataKey="ultrasonic" name="Ultrasonic" stroke="#F59E0B" dot={false} strokeWidth={2} isAnimationActive={false} />
                 <Line dataKey="camera" name="Camera + DL" stroke="#0EA5E9" dot={false} strokeWidth={2} isAnimationActive={false} />
               </LineChart>
