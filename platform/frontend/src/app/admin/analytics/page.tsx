@@ -18,7 +18,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { chartColors } from "@/lib/chart-theme";
+import { chartColors, tooltipProps } from "@/lib/chart-theme";
 import { useTheme } from "@/components/theme-toggle";
 import { api, qs } from "@/lib/api";
 import { DOW, fmtDayHour, fmtDuration } from "@/lib/format";
@@ -131,7 +131,7 @@ export default function AnalyticsPage() {
                 <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
                 <XAxis dataKey="bucket" tickFormatter={fmtDayHour} tick={{ fill: c.tick, fontSize: 11 }} minTickGap={40} />
                 <YAxis unit="%" domain={[0, 100]} tick={{ fill: c.tick, fontSize: 11 }} />
-                <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }} labelFormatter={(v) => fmtDayHour(String(v))} />
+                <Tooltip {...tooltipProps(c)} labelFormatter={(v) => fmtDayHour(String(v))} />
                 <Area
                   type="monotone"
                   dataKey="occupancy_pct"
@@ -157,7 +157,7 @@ export default function AnalyticsPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
                   <XAxis dataKey="bucket" tickFormatter={fmtDayHour} tick={{ fill: c.tick, fontSize: 11 }} minTickGap={40} />
                   <YAxis tick={{ fill: c.tick, fontSize: 11 }} allowDecimals={false} />
-                  <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }} labelFormatter={(v) => fmtDayHour(String(v))} />
+                  <Tooltip {...tooltipProps(c, { bar: true })} labelFormatter={(v) => fmtDayHour(String(v))} />
                   <Legend formatter={(v) => <span style={{ color: c.tick }}>{v}</span>} />
                   <Bar dataKey="entries" name="Entries" fill="#22C55E" isAnimationActive={false} />
                   <Bar dataKey="exits" name="Exits" fill="#F97316" isAnimationActive={false} />
@@ -181,7 +181,7 @@ export default function AnalyticsPage() {
                     tick={{ fill: c.tick, fontSize: 11 }}
                   />
                   <YAxis tick={{ fill: c.tick, fontSize: 11 }} allowDecimals={false} />
-                  <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }}
+                  <Tooltip {...tooltipProps(c, { bar: true })}
                     labelFormatter={(v) => `from ${fmtDuration(Number(v))}`}
                     formatter={(value) => [`${value} sessions`, "count"]}
                   />
@@ -202,7 +202,7 @@ export default function AnalyticsPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
                   <XAxis type="number" tick={{ fill: c.tick, fontSize: 11 }} allowDecimals={false} />
                   <YAxis type="category" dataKey="label" width={110} tick={{ fill: c.tick, fontSize: 11 }} />
-                  <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }} />
+                  <Tooltip {...tooltipProps(c, { bar: true })} />
                   <Bar dataKey="count" fill="#0EA5E9" isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
@@ -220,7 +220,7 @@ export default function AnalyticsPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
                   <XAxis type="number" tick={{ fill: c.tick, fontSize: 11 }} allowDecimals={false} />
                   <YAxis type="category" dataKey="label" width={110} tick={{ fill: c.tick, fontSize: 11 }} />
-                  <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }} itemStyle={{ color: c.tooltipText }} />
+                  <Tooltip {...tooltipProps(c, { bar: true, textItems: true })} />
                   {/* Each bar is drawn in the colour it represents. */}
                   <Bar dataKey="count" isAnimationActive={false}>
                     {(colours.data ?? []).map((item) => (
@@ -248,7 +248,7 @@ export default function AnalyticsPage() {
                 <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
                 <XAxis dataKey="code" tick={{ fill: c.tick, fontSize: 11 }} />
                 <YAxis tick={{ fill: c.tick, fontSize: 11 }} allowDecimals={false} />
-                <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }}
+                <Tooltip {...tooltipProps(c, { bar: true })}
                   formatter={(value, name) =>
                     name === "total_occupied_s"
                       ? [fmtDuration(Number(value)), "occupied for"]

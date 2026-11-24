@@ -25,7 +25,7 @@ import {
   YAxis,
 } from "recharts";
 
-import { chartColors } from "@/lib/chart-theme";
+import { chartColors, tooltipProps } from "@/lib/chart-theme";
 import { useTheme } from "@/components/theme-toggle";
 import { api, can, qs, tokens } from "@/lib/api";
 import { fmtDateTime, fmtRatio } from "@/lib/format";
@@ -248,7 +248,7 @@ export default function ComparisonPage() {
                 <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
                 <XAxis dataKey="threshold" tick={{ fill: c.tick, fontSize: 11 }} />
                 <YAxis domain={[0, 1]} tick={{ fill: c.tick, fontSize: 11 }} />
-                <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }} />
+                <Tooltip {...tooltipProps(c)} />
                 <Legend formatter={(v) => <span style={{ color: c.tick }}>{v}</span>} />
                 <Line dataKey="accuracy" name="Accuracy" stroke="#0EA5E9" dot={false} isAnimationActive={false} />
                 <Line dataKey="precision" name="Precision" stroke="#22C55E" dot={false} isAnimationActive={false} />
@@ -524,7 +524,7 @@ function CostCalculator() {
                 <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
                 <XAxis dataKey="slots" tick={{ fill: c.tick, fontSize: 11 }} label={{ value: "slots", position: "insideBottom", offset: -2, fontSize: 11, fill: c.tick }} />
                 <YAxis tick={{ fill: c.tick, fontSize: 11 }} tickFormatter={(v) => `${(Number(v) / 1e6).toFixed(0)}M`} />
-                <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }} formatter={(v) => `${Number(v).toLocaleString("vi-VN")} ₫`} />
+                <Tooltip {...tooltipProps(c)} formatter={(v) => `${Number(v).toLocaleString("vi-VN")} ₫`} />
                 <Legend formatter={(v) => <span style={{ color: c.tick }}>{v}</span>} />
                 <Line dataKey="ultrasonic" name="Ultrasonic" stroke="#F59E0B" dot={false} strokeWidth={2} isAnimationActive={false} />
                 <Line dataKey="camera" name="Camera + DL" stroke="#0EA5E9" dot={false} strokeWidth={2} isAnimationActive={false} />

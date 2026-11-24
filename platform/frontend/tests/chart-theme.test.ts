@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { chartColors } from "../src/lib/chart-theme.ts";
+import { chartColors, tooltipProps } from "../src/lib/chart-theme.ts";
 
 // WCAG relative-luminance contrast, written here so the test owns the definition.
 function luminance(hex: string): number {
@@ -42,5 +42,31 @@ test("tooltip text is readable on the tooltip in both themes", () => {
   for (const t of ["light", "dark"] as const) {
     const c = chartColors(t);
     assert.ok(contrast(c.tooltipText, c.tooltipBg) >= 4.5, t);
+  }
+});
+
+// recharts 2.x draws a BarChart's hover cursor as an opaque #ccc band unless it is given a fill.
+test("the bar hover cursor is a faint slate band in both themes", () => {
+  assert.equal(chartColors("light").cursor, "rgba(148,163,184,0.2)");
+  assert.equal(chartColors("dark").cursor, "rgba(148,163,184,0.12)");
+});
+
+test("tooltipProps carries the themed tooltip styles, and the cursor only for bar charts", () => {
+  for (const t of ["light", "dark"] as const) {
+    const c = chartColors(t);
+    const plain = tooltipProps(c);
+    assert.deepEqual(
+      plain.contentStyle,
+      { background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText },
+      t,
+    );
+    assert.deepEqual(plain.labelStyle, { color: c.tooltipText }, t);
+    // Line and area charts keep recharts' thin stroke cursor; item rows keep their series colour.
+    assert.equal("cursor" in plain, false, t);
+    assert.equal("itemStyle" in plain, false, t);
+    const bar = tooltipProps(c, { bar: true });
+    assert.deepEqual(bar.cursor, { fill: c.cursor }, t);
+    assert.deepEqual(bar.contentStyle, plain.contentStyle, t);
+    assert.deepEqual(tooltipProps(c, { textItems: true }).itemStyle, { color: c.tooltipText }, t);
   }
 });

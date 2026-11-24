@@ -1,7 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 import { browserThemeEnv, followSystem, reapplyTheme } from "@/lib/theme-store";
 
@@ -22,8 +22,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       }),
   );
   // A recovered hydration mismatch re-renders <html> and drops the `dark` class the init script
-  // set, so the stored-or-system theme is applied again once mounted.
-  useEffect(() => {
+  // set, so the stored-or-system theme is applied again once mounted. A layout effect runs before
+  // the browser paints that render, so no light frame shows in between.
+  useLayoutEffect(() => {
     try {
       reapplyTheme(browserThemeEnv());
     } catch {

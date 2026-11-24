@@ -25,7 +25,6 @@ export function useTheme(): [Theme, (t: Theme) => void] {
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, set] = useTheme();
   const label = theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
-  const Icon = theme === "dark" ? Sun : Moon;
   return (
     <button
       type="button"
@@ -37,7 +36,10 @@ export function ThemeToggle({ className }: { className?: string }) {
         className ?? "",
       ].join(" ")}
     >
-      <Icon className="h-4 w-4" />
+      {/* CSS picks the icon from the `dark` class the init script set, so it is right from the
+          first paint; the store-driven label catches up at hydration. */}
+      <Moon className="h-4 w-4 dark:hidden" aria-hidden />
+      <Sun className="hidden h-4 w-4 dark:block" aria-hidden />
     </button>
   );
 }
