@@ -220,7 +220,7 @@ export default function AnalyticsPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
                   <XAxis type="number" tick={{ fill: c.tick, fontSize: 11 }} allowDecimals={false} />
                   <YAxis type="category" dataKey="label" width={110} tick={{ fill: c.tick, fontSize: 11 }} />
-                  <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }} />
+                  <Tooltip contentStyle={{ background: c.tooltipBg, borderColor: c.tooltipBorder, color: c.tooltipText }} labelStyle={{ color: c.tooltipText }} itemStyle={{ color: c.tooltipText }} />
                   {/* Each bar is drawn in the colour it represents. */}
                   <Bar dataKey="count" isAnimationActive={false}>
                     {(colours.data ?? []).map((item) => (
