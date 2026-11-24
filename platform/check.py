@@ -2,11 +2,11 @@
 """Every check this project has, in one command - plan 2c-1, spec
 docs/superpowers/specs/2026-09-24-checks-and-tests-2c1-design.md.
 
-    platform/.venv/Scripts/python.exe platform/check.py                 all eight gates
+    platform/.venv/Scripts/python.exe platform/check.py                 all nine gates
     platform/.venv/Scripts/python.exe platform/check.py --fast          no build, db or unity
     platform/.venv/Scripts/python.exe platform/check.py --only lint,db  just these gates
 
-The gates, in order: lint, schemas-tests, backend-tests, contract, frontend,
+The gates, in order: lint, schemas-tests, backend-tests, recognizer-tests, contract, frontend,
 build, db, unity. Each gate runs as a subprocess whose working directory and
 environment are set here, so nothing depends on the caller's shell or current
 directory, and PYTHONPATH is built in Python, not in a shell. Every gate runs
@@ -47,6 +47,7 @@ BACKEND = PLATFORM / "backend"
 SP_SCHEMAS = PLATFORM / "shared" / "sp_schemas"
 SCHEMAS = PLATFORM / "shared" / "schemas"
 SIM = PLATFORM / "sim"
+RECOGNIZER = PLATFORM / "recognizer"
 FRONTEND = PLATFORM / "frontend"
 NODE_MODULES = FRONTEND / "node_modules"
 TSC = NODE_MODULES / "typescript" / "bin" / "tsc"
@@ -60,13 +61,16 @@ UNITY_PROJECT = REPO / "sim" / "unity"
 UNITY_TIMEOUT_S = 1800
 
 GATES = (
-    "lint", "schemas-tests", "backend-tests", "contract", "frontend", "build", "db", "unity",
+    "lint", "schemas-tests", "backend-tests", "recognizer-tests", "contract", "frontend",
+    "build", "db", "unity",
 )
 #: What --fast leaves out.
 SLOW_GATES = ("build", "db", "unity")
 #: The gates that need the host venv's packages, and those that need Node.
-PYTHON_GATES = {"lint", "schemas-tests", "backend-tests", "contract", "db"}
+PYTHON_GATES = {"lint", "schemas-tests", "backend-tests", "recognizer-tests", "contract", "db"}
 PYTHON_MODULES = ("ruff", "pytest", "pytest_asyncio", "psycopg", "yaml")
+#: What the recognizer-tests gate needs on top of PYTHON_MODULES.
+RECOGNIZER_MODULES = ("numpy", "cv2")
 NODE_GATES = {"contract", "frontend", "build"}
 MIN_NODE_MAJOR = 24
 
@@ -132,14 +136,21 @@ def pytest_command(*args: str) -> list[object]:
 def gate_lint(scratch: Path) -> bool:
     """Ruff reads each package's own configuration."""
     return run(
-        [sys.executable, "-m", "ruff", "check", "--no-cache", BACKEND, SP_SCHEMAS, SIM],
+        [
+            sys.executable, "-m", "ruff", "check", "--no-cache",
+            BACKEND, SP_SCHEMAS, SIM, RECOGNIZER,
+        ],
         REPO,
-        python_env(BACKEND, SP_SCHEMAS),
+        python_env(BACKEND, SP_SCHEMAS, RECOGNIZER),
     )
 
 
 def gate_schemas_tests(scratch: Path) -> bool:
     return run(pytest_command("tests"), SP_SCHEMAS, python_env(SP_SCHEMAS))
+
+
+def gate_recognizer_tests(scratch: Path) -> bool:
+    return run(pytest_command("tests"), RECOGNIZER, python_env(RECOGNIZER, SP_SCHEMAS))
 
 
 def gate_backend_tests(scratch: Path) -> bool:
@@ -430,6 +441,7 @@ GATE_FUNCTIONS: dict[str, Callable[[Path], bool | None]] = {
     "lint": gate_lint,
     "schemas-tests": gate_schemas_tests,
     "backend-tests": gate_backend_tests,
+    "recognizer-tests": gate_recognizer_tests,
     "contract": gate_contract,
     "frontend": gate_frontend,
     "build": gate_build,
@@ -443,7 +455,10 @@ def missing_preconditions(selected: Sequence[str]) -> list[str]:
     Docker is not among them: without it the db gate fails, and only that gate."""
     problems = []
     if PYTHON_GATES.intersection(selected):
-        missing = [name for name in PYTHON_MODULES if importlib.util.find_spec(name) is None]
+        needed = PYTHON_MODULES
+        if "recognizer-tests" in selected:
+            needed += RECOGNIZER_MODULES
+        missing = [name for name in needed if importlib.util.find_spec(name) is None]
         if missing:
             problems.append(
                 f"{sys.executable} lacks {', '.join(missing)}. Run check.py with the host venv "

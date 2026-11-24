@@ -118,7 +118,7 @@ jobs:
         run: pip install ./platform/shared/sp_schemas "./platform/backend[dev]"
 
       - name: Ruff
-        run: ruff check platform/backend platform/shared/sp_schemas platform/sim
+        run: ruff check platform/backend platform/shared/sp_schemas platform/sim platform/recognizer
 
   tests:
     name: Contract and unit tests
@@ -141,6 +141,22 @@ jobs:
         env:
           JWT_SECRET: ci-only-secret-value-at-least-32-characters-long
           POSTGRES_PASSWORD: ci
+        run: pytest tests -q
+
+  recognizer-tests:
+    name: Recognizer unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install ./platform/shared/sp_schemas "./platform/recognizer[dev]"
+
+      - name: Recognizer tests
+        working-directory: platform/recognizer
         run: pytest tests -q
 
   frontend:
