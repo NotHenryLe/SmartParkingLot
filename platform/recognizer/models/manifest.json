@@ -4,8 +4,8 @@
     "vehicle_detector": {
       "file": "vehicle_detector.onnx",
       "version": "vehicle_detector-20261125",
-      "sha256": "8618441971421f47d0a9e1dd91400062ebbc0e40464d3ea35c74d9fe7685f353",
-      "source": "Ultralytics YOLO11s (COCO), https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11s.pt (SHA-256 85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5), export(format='onnx', imgsz=640, opset=17, simplify=True, nms=True, conf=0.25, iou=0.7, max_det=300, device='cpu') with ultralytics 8.4.218",
+      "sha256": "479f5bef352a498badaf307839dcc9072cfd63b61def83e3cf3251e5bf0beee1",
+      "source": "Ultralytics YOLO11s (COCO), https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11s.pt (SHA-256 85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5), export(format='onnx', imgsz=640, opset=17, simplify=True (onnxslim absent: not slimmed), nms=True, conf=0.25, iou=0.7, max_det=300, device='cpu') with ultralytics 8.4.218",
       "licence": "AGPL-3.0 (Ultralytics)",
       "input": {
         "name": "images",
@@ -141,7 +141,7 @@
         "recipe": "From a BGR uint8 image (h, w): r = min(640 / h, 640 / w), scaling up as well as down; new_w = max(round(w * r), 1), new_h = max(round(h * r), 1) (Python's round, half to even); cv2.resize to (new_w, new_h) with INTER_LINEAR unless that is the image's own size; dw = (640 - new_w) / 2, dh = (640 - new_h) / 2; cv2.copyMakeBorder with (114, 114, 114): top = round(dh - 0.1), bottom = round(dh + 0.1), left = round(dw - 0.1), right = round(dw + 0.1); BGR to RGB; HWC to CHW; float32 divided by 255; a batch axis of 1.",
         "made_with": "open_image_models.detection.core.yolo_v9.preprocess (letterbox, BGR to RGB, / 255.0, float32), the same letterbox as Ultralytics'"
       },
-      "output": "output0 [N, 7] float32 (the file names its first axis 'batch'; it is one row per detection over the whole batch), end to end (NMS inside the model): batch index, x1, y1, x2, y2 in the 640 x 640 letterboxed input's pixels, class id (an index into `classes`), score. Rows under the threshold come out too: open-image-models keeps the rows scoring at least 0.25 (its default_conf_thresh) and maps a box back with the unrounded half paddings: (x - dw) / r, (y - dh) / r, not clipped, then truncated to int.",
+      "output": "output0 [N, 7] float32 (the file names its first axis 'batch'; it is one row per detection over the whole batch), end to end: batch index, x1, y1, x2, y2 in the 640 x 640 letterboxed input's pixels, class id (an index into `classes`), score. NMS is inside the model (its NonMaxSuppression constants: IoU 0.45, score threshold 0.001, at most 100 boxes per class), so rows under the package's threshold come out too: open-image-models keeps the rows scoring at least 0.25 (its default_conf_thresh) and maps a box back with the unrounded half paddings: (x - dw) / r, (y - dh) / r, not clipped, then truncated to int.",
       "classes": [
         "License Plate"
       ]
@@ -149,8 +149,8 @@
     "char_detector": {
       "file": "char_detector.onnx",
       "version": "char_detector-20261125",
-      "sha256": "7561bbadf91db8a11187786828672eedf06d5cb7d55d240c58a91afb109df7ad",
-      "source": "YOLO11n fine-tuned on plate characters by spl_ml.train.ocr_chars (plan 4b task 7): ml/runs/ocr-chars-20261124/weights/best.pt (SHA-256 e51279cac227ddf3a0ae800a8c5e423190d80d793d71a3e8a31e39fabc98751c), export(format='onnx', imgsz=320, opset=17, simplify=True, nms=True, conf=0.25, iou=0.5, max_det=300, device='cpu') with ultralytics 8.4.218; evaluated in ml/reports/2026-11-24-plate-ocr.md",
+      "sha256": "9c6e61e1ad1c64492b376545f4981539741e02aac52faa34694b7fd6b4f0d6ac",
+      "source": "YOLO11n fine-tuned on plate characters by spl_ml.train.ocr_chars (plan 4b task 7): ml/runs/ocr-chars-20261124/weights/best.pt (SHA-256 e51279cac227ddf3a0ae800a8c5e423190d80d793d71a3e8a31e39fabc98751c), from Ultralytics' yolo11n.pt (COCO), https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt (SHA-256 0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1), on winter2897's Vietnamese plates (https://github.com/winter2897/Real-time-Auto-License-Plate-Recognition-with-Jetson-Nano/blob/main/doc/dataset.md) and synthetic plates rendered in Barlow Condensed Bold (https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/BarlowCondensed-Bold.ttf); export(format='onnx', imgsz=320, opset=17, simplify=True (onnxslim absent: not slimmed), nms=True, conf=0.25, iou=0.5, max_det=300, device='cpu') with ultralytics 8.4.218; evaluated in ml/reports/2026-11-24-plate-ocr.md",
       "licence": "AGPL-3.0 (trained with Ultralytics); data: winter2897 (no licence stated), synthetic (Barlow Condensed, OFL 1.1)",
       "input": {
         "name": "images",
@@ -245,7 +245,7 @@
           0.5
         ],
         "recipe": "From an upright RGB Pillow image (a BGR frame crop: Image.fromarray(crop[..., ::-1])): image.resize((224, 224), Image.BILINEAR), the aspect ratio not kept (Pillow's bilinear filter widens as it shrinks, so cv2.INTER_LINEAR is not the same); uint8 to float64, times rescale_factor, to float32; (x - mean) / std per channel; HWC to CHW; images stacked on a batch axis. The embeddings of Task 8's head and zero-shot text were made this way.",
-        "made_with": "transformers 5.24.0 SiglipImageProcessorPil (backend 'pil') of google/siglip2-base-patch16-224 at 75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2"
+        "made_with": "transformers 5.24.0 SiglipImageProcessorPil (backend 'pil') of google/siglip2-base-patch16-224 at 75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2, resizing with Pillow 13.0.0"
       },
       "output": "image_embeds [N, 768] float32: SigLIP 2's pooled image features (get_image_features), not normalised; body_type_head and zero_shot_text take each row L2-normalised.",
       "classes": null
