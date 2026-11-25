@@ -1,0 +1,1468 @@
+{
+  "title": "Model export: ONNX files, parity and CPU latency",
+  "date": "2026-11-25",
+  "commit": "00ef655",
+  "test_sets": [
+    "Parity, character detector: 40 crops of the OCR public test split (winter2897, https://github.com/winter2897/Real-time-Auto-License-Plate-Recognition-with-Jetson-Nano/blob/main/doc/dataset.md; licence: none stated; used for research, not redistributed), evenly spaced in ml/data/ocr/manifest.csv order. Parity compares two forms of the same frozen model and selects nothing: this is not a second evaluation of the test split",
+    "Parity, image encoder: 10 images of the body-type validation split (ml/data/body_type/manifest.csv, evenly spaced; stanford_cars 9, vtid2 1; VTID2 https://data.mendeley.com/datasets/htsngg9tpc, licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); Stanford Cars https://huggingface.co/datasets/tanganke/stanford_cars, licence: none stated)",
+    "Parity, plate detector's recipe: 40 images of the same validation split, evenly spaced",
+    "Latency: two synthetic frames of seeded uniform noise, 1920x1080 and 4000x3000; no real image"
+  ],
+  "manifest": {
+    "schema_version": 1,
+    "models": {
+      "vehicle_detector": {
+        "file": "vehicle_detector.onnx",
+        "version": "vehicle_detector-20261125",
+        "sha256": "8618441971421f47d0a9e1dd91400062ebbc0e40464d3ea35c74d9fe7685f353",
+        "source": "Ultralytics YOLO11s (COCO), https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11s.pt (SHA-256 85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5), export(format='onnx', imgsz=640, opset=17, simplify=True, nms=True, conf=0.25, iou=0.7, max_det=300, device='cpu') with ultralytics 8.4.218",
+        "licence": "AGPL-3.0 (Ultralytics)",
+        "input": {
+          "name": "images",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float32",
+          "layout": "NCHW",
+          "colour": "RGB",
+          "letterbox": {
+            "height": 640,
+            "width": 640,
+            "pad_value": 114,
+            "interpolation": "cv2.INTER_LINEAR",
+            "scaleup": true
+          },
+          "divide_by": 255.0,
+          "recipe": "From a BGR uint8 image (h, w): r = min(640 / h, 640 / w), scaling up as well as down; new_w = max(round(w * r), 1), new_h = max(round(h * r), 1) (Python's round, half to even); cv2.resize to (new_w, new_h) with INTER_LINEAR unless that is the image's own size; dw = (640 - new_w) / 2, dh = (640 - new_h) / 2; cv2.copyMakeBorder with (114, 114, 114): top = round(dh - 0.1), bottom = round(dh + 0.1), left = round(dw - 0.1), right = round(dw + 0.1); BGR to RGB; HWC to CHW; float32 divided by 255; a batch axis of 1.",
+          "made_with": "ultralytics.data.augment.LetterBox(auto=False), as Ultralytics' predictor feeds an ONNX model, then BGR to RGB, CHW, float32 / 255"
+        },
+        "output": "output0 [1, 300, 6] float32, one row per detection: x1, y1, x2, y2 in the 640 x 640 letterboxed input's pixels, score, class id (an index into `classes`, the 80 COCO names). NMS is inside the model (Ultralytics nms=True: class-wise, IoU 0.7, score > 0.25, at most 300); the rows after the last detection are all zero. Back to the image: subtract (left, top), divide by r, clip to the image (Ultralytics' scale_boxes). The recognizer keeps car (2), motorcycle (3), bus (5), truck (7).",
+        "classes": [
+          "person",
+          "bicycle",
+          "car",
+          "motorcycle",
+          "airplane",
+          "bus",
+          "train",
+          "truck",
+          "boat",
+          "traffic light",
+          "fire hydrant",
+          "stop sign",
+          "parking meter",
+          "bench",
+          "bird",
+          "cat",
+          "dog",
+          "horse",
+          "sheep",
+          "cow",
+          "elephant",
+          "bear",
+          "zebra",
+          "giraffe",
+          "backpack",
+          "umbrella",
+          "handbag",
+          "tie",
+          "suitcase",
+          "frisbee",
+          "skis",
+          "snowboard",
+          "sports ball",
+          "kite",
+          "baseball bat",
+          "baseball glove",
+          "skateboard",
+          "surfboard",
+          "tennis racket",
+          "bottle",
+          "wine glass",
+          "cup",
+          "fork",
+          "knife",
+          "spoon",
+          "bowl",
+          "banana",
+          "apple",
+          "sandwich",
+          "orange",
+          "broccoli",
+          "carrot",
+          "hot dog",
+          "pizza",
+          "donut",
+          "cake",
+          "chair",
+          "couch",
+          "potted plant",
+          "bed",
+          "dining table",
+          "toilet",
+          "tv",
+          "laptop",
+          "mouse",
+          "remote",
+          "keyboard",
+          "cell phone",
+          "microwave",
+          "oven",
+          "toaster",
+          "sink",
+          "refrigerator",
+          "book",
+          "clock",
+          "vase",
+          "scissors",
+          "teddy bear",
+          "hair drier",
+          "toothbrush"
+        ]
+      },
+      "plate_detector": {
+        "file": "plate_detector.onnx",
+        "version": "open-image-models-0.6.0:yolo-v9-t-640-license-plate-end2end",
+        "sha256": "c3c1026ca7d0585dd88084d68182dd897113712fa734ae1557ca70174440c076",
+        "source": "open-image-models 0.6.0 (https://github.com/ankandrew/open-image-models), model yolo-v9-t-640-license-plate-end2end: https://github.com/ankandrew/open-image-models/releases/download/assets/yolo-v9-t-640-license-plates-end2end.onnx, the file the package downloads, copied unchanged",
+        "licence": "MIT (open-image-models)",
+        "input": {
+          "name": "images",
+          "shape": [
+            1,
+            3,
+            640,
+            640
+          ],
+          "dtype": "float32",
+          "layout": "NCHW",
+          "colour": "RGB",
+          "letterbox": {
+            "height": 640,
+            "width": 640,
+            "pad_value": 114,
+            "interpolation": "cv2.INTER_LINEAR",
+            "scaleup": true
+          },
+          "divide_by": 255.0,
+          "recipe": "From a BGR uint8 image (h, w): r = min(640 / h, 640 / w), scaling up as well as down; new_w = max(round(w * r), 1), new_h = max(round(h * r), 1) (Python's round, half to even); cv2.resize to (new_w, new_h) with INTER_LINEAR unless that is the image's own size; dw = (640 - new_w) / 2, dh = (640 - new_h) / 2; cv2.copyMakeBorder with (114, 114, 114): top = round(dh - 0.1), bottom = round(dh + 0.1), left = round(dw - 0.1), right = round(dw + 0.1); BGR to RGB; HWC to CHW; float32 divided by 255; a batch axis of 1.",
+          "made_with": "open_image_models.detection.core.yolo_v9.preprocess (letterbox, BGR to RGB, / 255.0, float32), the same letterbox as Ultralytics'"
+        },
+        "output": "output0 [N, 7] float32 (the file names its first axis 'batch'; it is one row per detection over the whole batch), end to end (NMS inside the model): batch index, x1, y1, x2, y2 in the 640 x 640 letterboxed input's pixels, class id (an index into `classes`), score. Rows under the threshold come out too: open-image-models keeps the rows scoring at least 0.25 (its default_conf_thresh) and maps a box back with the unrounded half paddings: (x - dw) / r, (y - dh) / r, not clipped, then truncated to int.",
+        "classes": [
+          "License Plate"
+        ]
+      },
+      "char_detector": {
+        "file": "char_detector.onnx",
+        "version": "char_detector-20261125",
+        "sha256": "7561bbadf91db8a11187786828672eedf06d5cb7d55d240c58a91afb109df7ad",
+        "source": "YOLO11n fine-tuned on plate characters by spl_ml.train.ocr_chars (plan 4b task 7): ml/runs/ocr-chars-20261124/weights/best.pt (SHA-256 e51279cac227ddf3a0ae800a8c5e423190d80d793d71a3e8a31e39fabc98751c), export(format='onnx', imgsz=320, opset=17, simplify=True, nms=True, conf=0.25, iou=0.5, max_det=300, device='cpu') with ultralytics 8.4.218; evaluated in ml/reports/2026-11-24-plate-ocr.md",
+        "licence": "AGPL-3.0 (trained with Ultralytics); data: winter2897 (no licence stated), synthetic (Barlow Condensed, OFL 1.1)",
+        "input": {
+          "name": "images",
+          "shape": [
+            1,
+            3,
+            320,
+            320
+          ],
+          "dtype": "float32",
+          "layout": "NCHW",
+          "colour": "RGB",
+          "letterbox": {
+            "height": 320,
+            "width": 320,
+            "pad_value": 114,
+            "interpolation": "cv2.INTER_LINEAR",
+            "scaleup": true
+          },
+          "divide_by": 255.0,
+          "recipe": "From a BGR uint8 image (h, w): r = min(320 / h, 320 / w), scaling up as well as down; new_w = max(round(w * r), 1), new_h = max(round(h * r), 1) (Python's round, half to even); cv2.resize to (new_w, new_h) with INTER_LINEAR unless that is the image's own size; dw = (320 - new_w) / 2, dh = (320 - new_h) / 2; cv2.copyMakeBorder with (114, 114, 114): top = round(dh - 0.1), bottom = round(dh + 0.1), left = round(dw - 0.1), right = round(dw + 0.1); BGR to RGB; HWC to CHW; float32 divided by 255; a batch axis of 1.",
+          "made_with": "ultralytics.data.augment.LetterBox(auto=False), as Ultralytics' predictor feeds an ONNX model, then BGR to RGB, CHW, float32 / 255"
+        },
+        "output": "output0 [1, 300, 6] float32, one row per detection: x1, y1, x2, y2 in the 320 x 320 letterboxed input's pixels, score, class id (an index into `classes`, CHAR_CLASSES' characters in order). NMS is inside the model (Ultralytics nms=True: class-wise, IoU 0.5, score > 0.25, at most 300); the rows after the last detection are all zero. Back to the image: subtract (left, top), divide by r, clip to the image (Ultralytics' scale_boxes). Each row becomes CharBox(classes[id], score, x1, y1, x2, y2) and the boxes go to spl_recognizer.plate_text.read_plate.",
+        "classes": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F",
+          "G",
+          "H",
+          "K",
+          "L",
+          "M",
+          "N",
+          "P",
+          "S",
+          "T",
+          "U",
+          "V",
+          "X",
+          "Y",
+          "Z"
+        ]
+      },
+      "image_encoder": {
+        "file": "image_encoder.onnx",
+        "version": "image_encoder-20261125",
+        "sha256": "ee2c3db5808d47daf4b39c223578ac2fe2b2aafe43c43b06c00344ba28651c97",
+        "source": "SigLIP 2 https://huggingface.co/google/siglip2-base-patch16-224 at revision 75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2: the vision tower (get_image_features, its pooled output), fp32, eager attention, torch.onnx.export(opset_version=17, dynamo=False, dynamic batch) with torch 2.11.0+cu128",
+        "licence": "Apache-2.0",
+        "input": {
+          "name": "pixel_values",
+          "shape": [
+            "N",
+            3,
+            224,
+            224
+          ],
+          "dtype": "float32",
+          "layout": "NCHW",
+          "colour": "RGB",
+          "orientation": "upright: a decoded file's EXIF orientation applied (ImageOps.exif_transpose)",
+          "resize": {
+            "height": 224,
+            "width": 224,
+            "library": "Pillow",
+            "resample": "BILINEAR",
+            "keep_aspect": false
+          },
+          "rescale_factor": 0.00392156862745098,
+          "mean": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "std": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "recipe": "From an upright RGB Pillow image (a BGR frame crop: Image.fromarray(crop[..., ::-1])): image.resize((224, 224), Image.BILINEAR), the aspect ratio not kept (Pillow's bilinear filter widens as it shrinks, so cv2.INTER_LINEAR is not the same); uint8 to float64, times rescale_factor, to float32; (x - mean) / std per channel; HWC to CHW; images stacked on a batch axis. The embeddings of Task 8's head and zero-shot text were made this way.",
+          "made_with": "transformers 5.24.0 SiglipImageProcessorPil (backend 'pil') of google/siglip2-base-patch16-224 at 75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2"
+        },
+        "output": "image_embeds [N, 768] float32: SigLIP 2's pooled image features (get_image_features), not normalised; body_type_head and zero_shot_text take each row L2-normalised.",
+        "classes": null
+      },
+      "body_type_head": {
+        "file": "body_type_head.npz",
+        "version": "body_type_head-20261125",
+        "sha256": "12f1ff6a1544b0d87b4617e9e426a2ea4cb81fbdc97be3a29217bb4c826eeb86",
+        "source": "ml/runs/body_type/body_type_head.npz (SHA-256 12f1ff6a1544b0d87b4617e9e426a2ea4cb81fbdc97be3a29217bb4c826eeb86): a logistic regression on SigLIP 2 image embeddings by spl_ml.train.body_type (plan 4b task 8), trained on VTID2 (https://data.mendeley.com/datasets/htsngg9tpc) and Stanford Cars (https://huggingface.co/datasets/tanganke/stanford_cars); evaluated in ml/reports/2026-11-24-body-type.md",
+        "licence": "data: VTID2 (https://data.mendeley.com/datasets/htsngg9tpc): CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); Stanford Cars via the Hugging Face mirror tanganke/stanford_cars (https://huggingface.co/datasets/tanganke/stanford_cars): none stated: the mirror's card states no licence or terms, and the original page (ai.stanford.edu/~jkrause/cars/car_dataset.html) is gone (404, checked 2026-11-24); the images are photos from the web, their copyright with their owners; used for research, not redistributed",
+        "input": {
+          "embedding": "the image encoder's image_embeds row e, L2-normalised: e / ||e||",
+          "arrays": {
+            "coef": "[5, 768] float32",
+            "intercept": "[5] float32",
+            "classes": "the class names, in `classes` order",
+            "other_threshold": "float32 scalar",
+            "encoder": "google/siglip2-base-patch16-224",
+            "encoder_revision": "75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2"
+          },
+          "other_threshold": 0.8548372983932495
+        },
+        "output": "p = softmax(coef @ e + intercept) over `classes`; the body type is classes[argmax p], or `other` when max p < other_threshold (0.8548).",
+        "classes": [
+          "sedan",
+          "suv_crossover",
+          "hatchback",
+          "pickup",
+          "van_minibus"
+        ]
+      },
+      "zero_shot_text": {
+        "file": "zero_shot_text.npz",
+        "version": "zero_shot_text-20261125",
+        "sha256": "d15456ba0f9e7949bfcae03fd885f384dbdc5be0bfc5c03a9152a18249956b5a",
+        "source": "ml/runs/body_type/zero_shot_text.npz (SHA-256 d15456ba0f9e7949bfcae03fd885f384dbdc5be0bfc5c03a9152a18249956b5a): SigLIP 2 text-tower embeddings (https://huggingface.co/google/siglip2-base-patch16-224 at 75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2) of the body-type and view prompts, lowercased and padded as SigLIP 2 was trained, by spl_ml.train.body_type (plan 4b task 8)",
+        "licence": "Apache-2.0",
+        "input": {
+          "embedding": "the image encoder's image_embeds row e, L2-normalised: e / ||e||",
+          "arrays": {
+            "body_labels": [
+              "sedan",
+              "suv_crossover",
+              "hatchback",
+              "pickup",
+              "van_minibus"
+            ],
+            "body_prompts": [
+              "a photo of a sedan car",
+              "a photo of an SUV",
+              "a photo of a hatchback car",
+              "a photo of a pickup truck",
+              "a photo of a van"
+            ],
+            "body_embeds": "[5, 768] float32, L2-normalised",
+            "view_labels": [
+              "front",
+              "rear",
+              "side"
+            ],
+            "view_prompts": [
+              "a photo of the front of a vehicle",
+              "a photo of the rear of a vehicle",
+              "a photo of the side of a vehicle"
+            ],
+            "view_embeds": "[3, 768] float32, L2-normalised",
+            "logit_scale": 4.724453449249268,
+            "logit_bias": -16.771724700927734,
+            "text_lowercase": true,
+            "text_padding": "max_length 64, on the right, pad id 0"
+          }
+        },
+        "output": "logits = exp(logit_scale) * e @ body_embeds.T + logit_bias, one per body_labels entry (`classes`), and the same with view_embeds per view_labels; the zero-shot answer is the argmax.",
+        "classes": [
+          "sedan",
+          "suv_crossover",
+          "hatchback",
+          "pickup",
+          "van_minibus"
+        ]
+      }
+    }
+  },
+  "verify": [],
+  "export": {
+    "date": "2026-11-25",
+    "versions": {
+      "ultralytics": "8.4.218",
+      "torch": "2.11.0+cu128",
+      "onnx": "1.23.2",
+      "onnxruntime": "1.32.0",
+      "transformers": "5.24.0",
+      "open-image-models": "0.6.0"
+    },
+    "onnxslim_installed": false,
+    "yolo_autoinstall": "false",
+    "nms": {
+      "supported": true,
+      "vehicle_detector": {
+        "conf": 0.25,
+        "iou": 0.7,
+        "max_det": 300
+      },
+      "char_detector": {
+        "conf": 0.25,
+        "iou": 0.5,
+        "max_det": 300
+      }
+    },
+    "files": {
+      "vehicle_detector": {
+        "file": "vehicle_detector.onnx",
+        "bytes": 38041921,
+        "sha256": "8618441971421f47d0a9e1dd91400062ebbc0e40464d3ea35c74d9fe7685f353",
+        "opset": 17,
+        "ir_version": 8,
+        "producer": "pytorch 2.11.0",
+        "inputs": [
+          {
+            "name": "images",
+            "shape": [
+              1,
+              3,
+              640,
+              640
+            ],
+            "type": "tensor(float)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "output0",
+            "shape": [
+              1,
+              300,
+              6
+            ],
+            "type": "tensor(float)"
+          }
+        ]
+      },
+      "plate_detector": {
+        "file": "plate_detector.onnx",
+        "bytes": 7835770,
+        "sha256": "c3c1026ca7d0585dd88084d68182dd897113712fa734ae1557ca70174440c076",
+        "opset": 17,
+        "ir_version": 8,
+        "producer": "pytorch 2.3.1",
+        "inputs": [
+          {
+            "name": "images",
+            "shape": [
+              1,
+              3,
+              640,
+              640
+            ],
+            "type": "tensor(float)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "output0",
+            "shape": [
+              "batch",
+              7
+            ],
+            "type": "tensor(float)"
+          }
+        ]
+      },
+      "char_detector": {
+        "file": "char_detector.onnx",
+        "bytes": 10556253,
+        "sha256": "7561bbadf91db8a11187786828672eedf06d5cb7d55d240c58a91afb109df7ad",
+        "opset": 17,
+        "ir_version": 8,
+        "producer": "pytorch 2.11.0",
+        "inputs": [
+          {
+            "name": "images",
+            "shape": [
+              1,
+              3,
+              320,
+              320
+            ],
+            "type": "tensor(float)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "output0",
+            "shape": [
+              1,
+              300,
+              6
+            ],
+            "type": "tensor(float)"
+          }
+        ]
+      },
+      "image_encoder": {
+        "file": "image_encoder.onnx",
+        "bytes": 371774380,
+        "sha256": "ee2c3db5808d47daf4b39c223578ac2fe2b2aafe43c43b06c00344ba28651c97",
+        "opset": 17,
+        "ir_version": 8,
+        "producer": "pytorch 2.11.0",
+        "inputs": [
+          {
+            "name": "pixel_values",
+            "shape": [
+              "batch",
+              3,
+              224,
+              224
+            ],
+            "type": "tensor(float)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "image_embeds",
+            "shape": [
+              "batch",
+              768
+            ],
+            "type": "tensor(float)"
+          }
+        ]
+      },
+      "body_type_head": {
+        "file": "body_type_head.npz",
+        "bytes": 17458
+      },
+      "zero_shot_text": {
+        "file": "zero_shot_text.npz",
+        "bytes": 29795
+      }
+    },
+    "int8": {
+      "file": "ml/runs/export/image_encoder_int8.onnx",
+      "bytes": 99018401,
+      "sha256": "de0d2dd301ff257dd4a3675773d97de03e765579c0585915cebf7f47ab3884fa",
+      "opset": 17,
+      "ir_version": 8,
+      "producer": "onnx.quantize 0.1.0",
+      "inputs": [
+        {
+          "name": "pixel_values",
+          "shape": [
+            "batch",
+            3,
+            224,
+            224
+          ],
+          "type": "tensor(float)"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image_embeds",
+          "shape": [
+            "batch",
+            768
+          ],
+          "type": "tensor(float)"
+        }
+      ]
+    },
+    "encoder_check": {
+      "inputs": "3 seeded N(0, 1) tensors (a batch of 3; traced with 2)",
+      "max_abs_diff": 3.337860107421875e-06,
+      "embed_max_abs": 7.583416938781738
+    },
+    "encoder_processor": {
+      "do_convert_rgb": null,
+      "do_normalize": true,
+      "do_rescale": true,
+      "do_resize": true,
+      "image_mean": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "image_processor_type": "SiglipImageProcessor",
+      "image_std": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "resample": 2,
+      "rescale_factor": 0.00392156862745098,
+      "size": {
+        "height": 224,
+        "width": 224
+      }
+    },
+    "sources": {
+      "yolo11s": {
+        "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11s.pt",
+        "sha256": "85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5"
+      },
+      "plate_detector": {
+        "url": "https://github.com/ankandrew/open-image-models/releases/download/assets/yolo-v9-t-640-license-plates-end2end.onnx",
+        "cached": "ml/data/cache/open-image-models/yolo-v9-t-640-license-plate-end2end/yolo-v9-t-640-license-plates-end2end.onnx"
+      },
+      "char_detector": {
+        "weights": "ml/runs/ocr-chars-20261124/weights/best.pt"
+      },
+      "body_type_head": {
+        "npz": "ml/runs/body_type/body_type_head.npz"
+      },
+      "zero_shot_text": {
+        "npz": "ml/runs/body_type/zero_shot_text.npz"
+      }
+    }
+  },
+  "parity": {
+    "char": {
+      "n": 40,
+      "agree": 40,
+      "torch_right": 36,
+      "onnx_right": 36,
+      "rows": [
+        {
+          "path": "images/test/winter2897_3xemay1372.jpg",
+          "plate": "59H160919",
+          "torch": "59H160919",
+          "onnx": "59H160919"
+        },
+        {
+          "path": "images/test/winter2897_3xemay459.jpg",
+          "plate": "49F108660",
+          "torch": "49F108660",
+          "onnx": "49F108660"
+        },
+        {
+          "path": "images/test/winter2897_2xemay2068.jpg",
+          "plate": "54X95114",
+          "torch": "54X95114",
+          "onnx": "54X95114"
+        },
+        {
+          "path": "images/test/winter2897_1xemay1907.jpg",
+          "plate": "60X46482",
+          "torch": "60X46482",
+          "onnx": "60X46482"
+        },
+        {
+          "path": "images/test/winter2897_1xemay2196.jpg",
+          "plate": "84G122593",
+          "torch": "84G122593",
+          "onnx": "84G122593"
+        },
+        {
+          "path": "images/test/winter2897_3xemay292.jpg",
+          "plate": "86B608797",
+          "torch": "86B608797",
+          "onnx": "86B608797"
+        },
+        {
+          "path": "images/test/winter2897_6xemay553.jpg",
+          "plate": "54H15326",
+          "torch": "54H15326",
+          "onnx": "54H15326"
+        },
+        {
+          "path": "images/test/winter2897_13xemay494.jpg",
+          "plate": "59T164417",
+          "torch": "59T164417",
+          "onnx": "59T164417"
+        },
+        {
+          "path": "images/test/winter2897_9xemay129.jpg",
+          "plate": "54V66004",
+          "torch": "54V66004",
+          "onnx": "54V66004"
+        },
+        {
+          "path": "images/test/winter2897_3xemay31.jpg",
+          "plate": "59E113417",
+          "torch": "59E113417",
+          "onnx": "59E113417"
+        },
+        {
+          "path": "images/test/winter2897_4xemay2415.jpg",
+          "plate": "52P20878",
+          "torch": "52P20878",
+          "onnx": "52P20878"
+        },
+        {
+          "path": "images/test/winter2897_3xemay1749.jpg",
+          "plate": "52L26661",
+          "torch": "52L26661",
+          "onnx": "52L26661"
+        },
+        {
+          "path": "images/test/winter2897_6xemay446.jpg",
+          "plate": "59K162404",
+          "torch": "59K162404",
+          "onnx": "59K162404"
+        },
+        {
+          "path": "images/test/winter2897_1xemay552.jpg",
+          "plate": "59P200263",
+          "torch": "59P200263",
+          "onnx": "59P200263"
+        },
+        {
+          "path": "images/test/winter2897_3xemay1055.jpg",
+          "plate": "59N100569",
+          "torch": "59N100569",
+          "onnx": "59N100569"
+        },
+        {
+          "path": "images/test/winter2897_2xemay1837.jpg",
+          "plate": "60F140494",
+          "torch": "60F140494",
+          "onnx": "60F140494"
+        },
+        {
+          "path": "images/test/winter2897_5xemay1110.jpg",
+          "plate": "83P199696",
+          "torch": "83P199696",
+          "onnx": "83P199696"
+        },
+        {
+          "path": "images/test/winter2897_2xemay2191.jpg",
+          "plate": "66K120670",
+          "torch": "66K120670",
+          "onnx": "66K120670"
+        },
+        {
+          "path": "images/test/winter2897_3xemay1670.jpg",
+          "plate": "54T14995",
+          "torch": "54T14995",
+          "onnx": "54T14995"
+        },
+        {
+          "path": "images/test/winter2897_3xemay9.jpg",
+          "plate": "59V107473",
+          "torch": "59V107473",
+          "onnx": "59V107473"
+        },
+        {
+          "path": "images/test/winter2897_2xemay2108.jpg",
+          "plate": "59M156378",
+          "torch": "59M1556378",
+          "onnx": "59M1556378"
+        },
+        {
+          "path": "images/test/winter2897_3xemay109.jpg",
+          "plate": "59U159897",
+          "torch": "59U159897",
+          "onnx": "59U159897"
+        },
+        {
+          "path": "images/test/winter2897_5xemay1735.jpg",
+          "plate": "52Y65446",
+          "torch": "52Y65446",
+          "onnx": "52Y65446"
+        },
+        {
+          "path": "images/test/winter2897_2xemay183.jpg",
+          "plate": "59U135226",
+          "torch": "59U135226",
+          "onnx": "59U135226"
+        },
+        {
+          "path": "images/test/winter2897_5xemay2355.jpg",
+          "plate": "66L135224",
+          "torch": "66L135224",
+          "onnx": "66L135224"
+        },
+        {
+          "path": "images/test/winter2897_3xemay521.jpg",
+          "plate": "59E134192",
+          "torch": "59E134192",
+          "onnx": "59E134192"
+        },
+        {
+          "path": "images/test/winter2897_3xemay1557.jpg",
+          "plate": "59H155556",
+          "torch": "59H155556",
+          "onnx": "59H155556"
+        },
+        {
+          "path": "images/test/winter2897_3xemay1953.jpg",
+          "plate": "60C123774",
+          "torch": "60C123774",
+          "onnx": "60C123774"
+        },
+        {
+          "path": "images/test/winter2897_2xemay728.jpg",
+          "plate": "66P15739",
+          "torch": "66P15739",
+          "onnx": "66P15739"
+        },
+        {
+          "path": "images/test/winter2897_8xemay265.jpg",
+          "plate": "93P106312",
+          "torch": "93P106312",
+          "onnx": "93P106312"
+        },
+        {
+          "path": "images/test/winter2897_3xemay754.jpg",
+          "plate": "59S187231",
+          "torch": "59S187231",
+          "onnx": "59S187231"
+        },
+        {
+          "path": "images/test/winter2897_5xemay450.jpg",
+          "plate": "59C245633",
+          "torch": "59C246633",
+          "onnx": "59C246633"
+        },
+        {
+          "path": "images/test/winter2897_6xemay178.jpg",
+          "plate": "60B325220",
+          "torch": "60B325220",
+          "onnx": "60B325220"
+        },
+        {
+          "path": "images/test/winter2897_1xemay572.jpg",
+          "plate": "59S228834",
+          "torch": "59S228834",
+          "onnx": "59S228834"
+        },
+        {
+          "path": "images/test/winter2897_3CarLongPlate544.jpg",
+          "plate": "86A06844",
+          "torch": "18GA06844",
+          "onnx": "18GA06844"
+        },
+        {
+          "path": "images/test/winter2897_5CarLongPlate553.jpg",
+          "plate": "51F22029",
+          "torch": "51F22029",
+          "onnx": "51F22029"
+        },
+        {
+          "path": "images/test/winter2897_5CarLongPlate690.jpg",
+          "plate": "51G49160",
+          "torch": "15LG49160",
+          "onnx": "15LG49160"
+        },
+        {
+          "path": "images/test/winter2897_8CarLongPlate651.jpg",
+          "plate": "51G01440",
+          "torch": "51G01440",
+          "onnx": "51G01440"
+        },
+        {
+          "path": "images/test/winter2897_3CarLongPlate541.jpg",
+          "plate": "51F61712",
+          "torch": "51F61712",
+          "onnx": "51F61712"
+        },
+        {
+          "path": "images/test/winter2897_3CarLongPlate923.jpg",
+          "plate": "51A72110",
+          "torch": "51A72110",
+          "onnx": "51A72110"
+        }
+      ]
+    },
+    "encoder": {
+      "n": 10,
+      "images": [
+        "ml/data/body_type/val/hatchback/stanford_cars_images_test_07287.jpg",
+        "ml/data/body_type/val/hatchback/vtid2_Hatchback_PHOTO_360.jpg",
+        "ml/data/body_type/val/pickup/stanford_cars_images_train_00724.jpg",
+        "ml/data/body_type/val/sedan/stanford_cars_images_test_03351.jpg",
+        "ml/data/body_type/val/sedan/stanford_cars_images_train_00247.jpg",
+        "ml/data/body_type/val/sedan/stanford_cars_images_test_03489.jpg",
+        "ml/data/body_type/val/sedan/stanford_cars_images_test_05621.jpg",
+        "ml/data/body_type/val/sedan/stanford_cars_images_train_03525.jpg",
+        "ml/data/body_type/val/suv_crossover/stanford_cars_images_train_00894.jpg",
+        "ml/data/body_type/val/suv_crossover/stanford_cars_images_train_01114.jpg"
+      ],
+      "sources": {
+        "stanford_cars": 9,
+        "vtid2": 1
+      },
+      "fp32": [
+        1.0,
+        1.0,
+        1.0000001192092896,
+        1.0,
+        0.9999999403953552,
+        1.0000001192092896,
+        1.0,
+        1.0,
+        1.0000001192092896,
+        0.9999999403953552
+      ],
+      "int8": [
+        0.6764383912086487,
+        0.7069945931434631,
+        0.8382802605628967,
+        0.7896685004234314,
+        0.7159113883972168,
+        0.7575321793556213,
+        0.8906450867652893,
+        0.7544820308685303,
+        0.6870462894439697,
+        0.6427652835845947
+      ]
+    },
+    "plate": {
+      "n": 40,
+      "with_plate": 19,
+      "identical": 40,
+      "sources": {
+        "stanford_cars": 37,
+        "vtid2": 3
+      }
+    }
+  },
+  "latency": {
+    "models": {
+      "vehicle_detector": {
+        "1920x1080": {
+          "total": {
+            "p50_ms": 54.46,
+            "p95_ms": 55.93,
+            "samples_ms": [
+              54.2,
+              54.76,
+              54.65,
+              56.64,
+              55.0,
+              55.89,
+              55.52,
+              54.73,
+              55.28,
+              54.26,
+              54.7,
+              55.14,
+              54.19,
+              54.17,
+              53.62,
+              53.88,
+              54.13,
+              54.2,
+              52.49,
+              53.84
+            ]
+          },
+          "session": {
+            "p50_ms": 50.27,
+            "p95_ms": 51.85,
+            "samples_ms": [
+              50.38,
+              50.27,
+              50.16,
+              52.05,
+              50.49,
+              51.56,
+              51.84,
+              50.31,
+              50.9,
+              48.75,
+              50.27,
+              50.49,
+              49.88,
+              49.66,
+              49.83,
+              49.57,
+              50.37,
+              49.85,
+              48.12,
+              49.81
+            ]
+          }
+        },
+        "4000x3000": {
+          "total": {
+            "p50_ms": 54.44,
+            "p95_ms": 55.83,
+            "samples_ms": [
+              52.85,
+              53.52,
+              53.93,
+              54.08,
+              53.87,
+              56.33,
+              54.49,
+              54.45,
+              54.13,
+              54.38,
+              54.13,
+              52.08,
+              55.04,
+              54.44,
+              55.8,
+              54.69,
+              54.78,
+              55.56,
+              55.23,
+              55.57
+            ]
+          },
+          "session": {
+            "p50_ms": 49.9,
+            "p95_ms": 50.83,
+            "samples_ms": [
+              48.93,
+              49.35,
+              49.1,
+              50.0,
+              49.83,
+              50.52,
+              49.66,
+              49.8,
+              50.09,
+              49.69,
+              49.38,
+              47.32,
+              50.78,
+              49.61,
+              50.82,
+              50.38,
+              49.96,
+              50.65,
+              50.07,
+              51.09
+            ]
+          }
+        }
+      },
+      "plate_detector": {
+        "1920x1080": {
+          "total": {
+            "p50_ms": 26.98,
+            "p95_ms": 28.19,
+            "samples_ms": [
+              26.39,
+              27.64,
+              26.98,
+              27.79,
+              26.75,
+              26.5,
+              27.01,
+              27.22,
+              28.24,
+              26.17,
+              26.21,
+              27.46,
+              26.79,
+              27.45,
+              25.77,
+              27.01,
+              28.18,
+              25.8,
+              26.97,
+              26.98
+            ]
+          },
+          "session": {
+            "p50_ms": 22.7,
+            "p95_ms": 23.38,
+            "samples_ms": [
+              22.88,
+              23.27,
+              22.68,
+              23.35,
+              22.08,
+              22.83,
+              22.57,
+              22.76,
+              23.92,
+              21.77,
+              22.48,
+              22.99,
+              22.35,
+              23.15,
+              22.14,
+              22.54,
+              22.89,
+              21.32,
+              22.71,
+              22.59
+            ]
+          }
+        },
+        "4000x3000": {
+          "total": {
+            "p50_ms": 27.48,
+            "p95_ms": 28.86,
+            "samples_ms": [
+              26.65,
+              27.94,
+              26.66,
+              27.57,
+              26.93,
+              27.95,
+              28.42,
+              26.24,
+              25.74,
+              26.23,
+              25.31,
+              29.21,
+              26.71,
+              27.74,
+              28.84,
+              27.57,
+              27.83,
+              27.4,
+              27.05,
+              28.5
+            ]
+          },
+          "session": {
+            "p50_ms": 22.81,
+            "p95_ms": 23.81,
+            "samples_ms": [
+              22.48,
+              23.21,
+              21.92,
+              22.8,
+              21.48,
+              23.23,
+              23.65,
+              22.2,
+              21.62,
+              22.16,
+              21.31,
+              24.08,
+              21.81,
+              23.01,
+              23.8,
+              22.81,
+              23.02,
+              22.8,
+              23.01,
+              23.27
+            ]
+          }
+        }
+      },
+      "char_detector": {
+        "1920x1080": {
+          "total": {
+            "p50_ms": 7.26,
+            "p95_ms": 7.73,
+            "samples_ms": [
+              7.33,
+              7.76,
+              7.53,
+              7.43,
+              7.64,
+              7.73,
+              7.18,
+              7.4,
+              7.29,
+              7.64,
+              7.29,
+              7.23,
+              7.06,
+              7.05,
+              6.88,
+              6.93,
+              6.94,
+              6.53,
+              6.74,
+              6.93
+            ]
+          },
+          "session": {
+            "p50_ms": 6.1,
+            "p95_ms": 6.48,
+            "samples_ms": [
+              6.26,
+              6.38,
+              6.35,
+              6.23,
+              6.48,
+              6.48,
+              6.2,
+              6.37,
+              6.12,
+              6.42,
+              6.08,
+              6.05,
+              5.9,
+              5.9,
+              5.67,
+              5.95,
+              5.87,
+              5.55,
+              5.74,
+              5.89
+            ]
+          }
+        },
+        "4000x3000": {
+          "total": {
+            "p50_ms": 7.25,
+            "p95_ms": 8.18,
+            "samples_ms": [
+              6.79,
+              7.21,
+              6.87,
+              7.58,
+              7.57,
+              7.22,
+              8.17,
+              8.36,
+              7.06,
+              7.41,
+              6.96,
+              6.96,
+              8.0,
+              7.29,
+              7.66,
+              6.97,
+              7.19,
+              6.85,
+              7.5,
+              7.41
+            ]
+          },
+          "session": {
+            "p50_ms": 5.95,
+            "p95_ms": 6.67,
+            "samples_ms": [
+              5.68,
+              6.04,
+              5.7,
+              6.34,
+              5.86,
+              6.02,
+              6.74,
+              6.66,
+              5.9,
+              6.23,
+              5.81,
+              5.77,
+              6.29,
+              5.91,
+              5.99,
+              5.8,
+              5.91,
+              5.64,
+              6.27,
+              6.03
+            ]
+          }
+        }
+      },
+      "image_encoder (fp32)": {
+        "1920x1080": {
+          "total": {
+            "p50_ms": 84.86,
+            "p95_ms": 89.1,
+            "samples_ms": [
+              84.44,
+              85.2,
+              83.45,
+              82.91,
+              84.68,
+              88.68,
+              85.04,
+              90.75,
+              82.96,
+              84.08,
+              86.18,
+              87.51,
+              83.25,
+              89.01,
+              82.9,
+              84.63,
+              86.24,
+              84.24,
+              85.08,
+              85.51
+            ]
+          },
+          "session": {
+            "p50_ms": 67.27,
+            "p95_ms": 70.99,
+            "samples_ms": [
+              67.14,
+              66.8,
+              66.43,
+              63.65,
+              66.17,
+              70.0,
+              67.34,
+              71.87,
+              64.33,
+              68.31,
+              70.08,
+              67.8,
+              68.02,
+              70.95,
+              65.49,
+              66.05,
+              67.58,
+              65.21,
+              67.19,
+              68.14
+            ]
+          }
+        },
+        "4000x3000": {
+          "total": {
+            "p50_ms": 153.79,
+            "p95_ms": 157.23,
+            "samples_ms": [
+              152.81,
+              156.75,
+              153.71,
+              154.18,
+              155.06,
+              156.11,
+              148.89,
+              150.64,
+              157.81,
+              153.88,
+              146.71,
+              147.11,
+              154.45,
+              155.11,
+              152.01,
+              157.2,
+              150.03,
+              155.18,
+              148.98,
+              153.65
+            ]
+          },
+          "session": {
+            "p50_ms": 66.63,
+            "p95_ms": 67.96,
+            "samples_ms": [
+              66.04,
+              67.89,
+              67.27,
+              67.02,
+              66.06,
+              67.73,
+              67.7,
+              66.31,
+              66.02,
+              66.87,
+              64.59,
+              67.58,
+              66.07,
+              67.66,
+              66.38,
+              65.37,
+              65.45,
+              69.33,
+              67.0,
+              63.27
+            ]
+          }
+        }
+      },
+      "image_encoder (int8)": {
+        "1920x1080": {
+          "total": {
+            "p50_ms": 52.75,
+            "p95_ms": 55.18,
+            "samples_ms": [
+              55.55,
+              53.89,
+              53.65,
+              53.6,
+              52.08,
+              53.74,
+              52.11,
+              51.22,
+              54.35,
+              51.21,
+              53.1,
+              49.94,
+              51.96,
+              54.47,
+              52.28,
+              52.77,
+              55.16,
+              52.4,
+              51.28,
+              52.73
+            ]
+          },
+          "session": {
+            "p50_ms": 35.47,
+            "p95_ms": 36.46,
+            "samples_ms": [
+              36.02,
+              34.83,
+              34.75,
+              36.09,
+              33.99,
+              35.14,
+              36.63,
+              34.2,
+              35.36,
+              34.03,
+              34.55,
+              34.66,
+              35.68,
+              35.87,
+              35.86,
+              34.05,
+              36.45,
+              35.76,
+              35.57,
+              35.88
+            ]
+          }
+        },
+        "4000x3000": {
+          "total": {
+            "p50_ms": 123.12,
+            "p95_ms": 129.8,
+            "samples_ms": [
+              124.92,
+              124.1,
+              122.55,
+              124.82,
+              123.7,
+              125.59,
+              144.13,
+              129.05,
+              120.49,
+              118.46,
+              121.01,
+              127.61,
+              124.2,
+              119.94,
+              120.47,
+              120.06,
+              122.49,
+              121.47,
+              125.11,
+              122.24
+            ]
+          },
+          "session": {
+            "p50_ms": 35.59,
+            "p95_ms": 36.92,
+            "samples_ms": [
+              36.22,
+              34.87,
+              33.13,
+              34.89,
+              36.18,
+              35.33,
+              36.03,
+              35.55,
+              36.63,
+              35.78,
+              34.91,
+              35.23,
+              35.64,
+              35.35,
+              34.94,
+              37.03,
+              36.91,
+              36.62,
+              35.86,
+              34.11
+            ]
+          }
+        }
+      }
+    },
+    "files": {
+      "vehicle_detector": "platform/recognizer/models/vehicle_detector.onnx",
+      "plate_detector": "platform/recognizer/models/plate_detector.onnx",
+      "char_detector": "platform/recognizer/models/char_detector.onnx",
+      "image_encoder (fp32)": "ml/runs/export/image_encoder.onnx",
+      "image_encoder (int8)": "ml/runs/export/image_encoder_int8.onnx"
+    },
+    "cpu": "13th Gen Intel(R) Core(TM) i5-13400F",
+    "warmup": 3,
+    "timed_runs": 20,
+    "power_throttling": "opted out (SetProcessInformation, ProcessPowerThrottling, execution speed)",
+    "throttling_note": "Windows 11 throttles the execution speed of a process with no window (power throttling, EcoQoS: on this hybrid CPU, its threads are kept on the efficiency cores at low clocks). The first run of this measurement, started from a background shell, did not opt out: after about a second of sustained work every session slowed about tenfold and stayed slow (the encoder's session p50 754-765 ms, int8 626-658 ms), and a probe of 8 batches of 10 runs showed the same step (encoder p50 67-76 ms in the first batch, 740-944 ms in each later one; the vehicle detector 51 ms, then 547-600 ms). With the process opted out, the same probe stayed at 67-78 ms and 51-73 ms in every batch. So the figures here are the host CPU's own, which a windowless process does not get by default on this machine."
+  },
+  "encoder_decision": {
+    "files": {
+      "fp32": {
+        "p95_ms": {
+          "1920x1080": 89.1,
+          "4000x3000": 157.23
+        },
+        "five_runs_s": 0.78615,
+        "min_cosine": 0.9999999403953552
+      },
+      "int8": {
+        "p95_ms": {
+          "1920x1080": 55.18,
+          "4000x3000": 129.8
+        },
+        "five_runs_s": 0.649,
+        "min_cosine": 0.6427652835845947
+      }
+    },
+    "choice": "fp32",
+    "why": "five fp32 encoder runs at p95 take 0.786 s, not more than 1.0 s: the fp32 file ships"
+  }
+}
