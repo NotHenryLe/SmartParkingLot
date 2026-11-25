@@ -269,18 +269,14 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
     for role, model in manifest.models.items():
         spec = model.input
         if "name" in spec:
-            head = " ".join(
-                [f"`{spec['name']}`", str(spec["shape"]), spec["dtype"], spec["layout"]]
-                + [spec["colour"]]
-            )
-            recipe = spec["recipe"]
+            tensor = [f"`{spec['name']}`", str(spec["shape"]), spec["dtype"], spec["layout"]]
+            described = f"{' '.join([*tensor, spec['colour']])}. {spec['recipe']}"
         else:
-            head = "an L2-normalised image embedding"
-            recipe = spec["embedding"]
+            described = f"{spec['embedding']}."
         contract_lines += [
             f"**{role}**",
             "",
-            f"- Input: {head}. {recipe}",
+            f"- Input: {described}",
             f"- Output: {model.output}",
             "",
         ]
