@@ -162,11 +162,13 @@ def test_the_licences_are_the_plans_and_the_rulings():
 
 
 def test_the_character_detector_source_names_every_source_url():
-    source = char_detector_source("a" * 64, "b" * 64, "export(...)", "ml/reports/r.md")
+    weights = "ml/runs/ocr-chars-20261201/weights/best.pt"
+    source = char_detector_source(weights, "a" * 64, "b" * 64, "export(...)", "ml/reports/r.md")
     assert YOLO11N_URL == "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt"
     for url in (YOLO11N_URL, winter2897.SOURCE_URL, synthetic_plates.FONT_URL):
         assert url in source
     assert "a" * 64 in source and "b" * 64 in source  # best.pt's and yolo11n.pt's SHA-256
+    assert f"{weights} (SHA-256 {'a' * 64})" in source and "evaluated in ml/reports/r.md" in source
 
 
 def test_the_export_call_says_when_onnxslim_did_not_slim_the_graph():

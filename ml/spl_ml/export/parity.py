@@ -4,8 +4,9 @@ the export report shows.
 Parity compares two forms of the same frozen model and selects nothing, so its samples may come
 from a test split without making it a second evaluation:
 - the character detector reads n crops of the OCR test split, evenly spaced in manifest order,
-  with PyTorch (spl_ml.eval.plate.read_trained: Ultralytics on the CPU, as Task 7 read them) and as
-  ONNX through spl_recognizer.preprocess from the manifest's `input`; a read is its `.norm` plate;
+  with PyTorch (spl_ml.eval.plate.read_trained: Ultralytics on the CPU, as Task 7 read them, from
+  the best.pt export.json names) and as ONNX through spl_recognizer.preprocess from the manifest's
+  `input`; a read is its `.norm` plate;
 - the image encoder embeds n images of the body-type validation split with transformers (the PIL
   image processor and get_image_features on the CPU, as Task 8 embedded them) and as ONNX through
   spl_recognizer.preprocess from the manifest's `input`;
@@ -15,16 +16,17 @@ from a test split without making it a second evaluation:
 """
 
 import csv
+import json
 from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 
 from spl_ml.datasets import body_type
-from spl_ml.export.export_all import CHAR_WEIGHTS
+from spl_ml.export.export_all import FACTS
 from spl_ml.paths import DATA, REPO, use_d_drive_caches
 from spl_ml.train.body_type import ENCODER, ENCODER_REVISION, PROCESSOR_BACKEND, load_rgb
-from spl_recognizer.manifest import ModelEntry
+from spl_recognizer.manifest import ModelEntry, sha256_file
 from spl_recognizer.plate_text import CharBox, read_plate
 from spl_recognizer.preprocess import encoder_pixels, letterbox, nms_detections, plate_detections
 
@@ -53,8 +55,29 @@ def _rows(path: Path, split: str) -> list[dict]:
 # --- the character detector ------------------------------------------------------------------
 
 
+def exported_char_weights() -> Path | None:
+    """The best.pt the character detector was exported from, as export.json records it; None
+    while there is no export.json. Refused outside the repository, and when export.json records
+    a SHA-256 the file no longer has (retrained since the export)."""
+    if not FACTS.is_file():
+        return None
+    recorded = json.loads(FACTS.read_text(encoding="utf-8"))["sources"]["char_detector"]
+    path = (REPO / recorded["weights"]).resolve()
+    if not path.is_relative_to(REPO):
+        raise ValueError(f"export.json names {recorded['weights']}, outside the repository")
+    if "sha256" in recorded and path.is_file() and sha256_file(path) != recorded["sha256"]:
+        raise ValueError(
+            f"{recorded['weights']} is not the weights exported (SHA-256 {recorded['sha256']}):"
+            " export again (python -I -m spl_ml.export.export_all)"
+        )
+    return path
+
+
 def char_samples_missing() -> list[str]:
-    return [_relative(p) for p in (CHAR_WEIGHTS, OCR_MANIFEST) if not p.is_file()]
+    weights = exported_char_weights()
+    if weights is None:
+        return [_relative(FACTS)]
+    return [_relative(p) for p in (weights, OCR_MANIFEST) if not p.is_file()]
 
 
 def ocr_test_crops(n: int) -> list[dict]:
@@ -67,7 +90,7 @@ def torch_char_reads(rows: list[dict]) -> list[str | None]:
     use_d_drive_caches()
     from spl_ml.eval.plate import read_trained
 
-    reads, _ = read_trained(CHAR_WEIGHTS, rows, "cpu")
+    reads, _ = read_trained(exported_char_weights(), rows, "cpu")
     return [read.norm if read else None for read in reads]
 
 

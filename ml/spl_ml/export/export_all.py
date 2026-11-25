@@ -1,6 +1,6 @@
 """Export every recognition model to platform/recognizer/models/ and write manifest.json.
 
-    python -I -m spl_ml.export.export_all
+    python -I -m spl_ml.export.export_all [--char-weights ml/runs/ocr-chars-<date>/weights/best.pt]
 
 One file per ModelRole (spl_recognizer.manifest), each made as plan 4b task 9 says, on the CPU:
 - vehicle_detector.onnx: Ultralytics YOLO11s (COCO; yolo11s.pt from the Ultralytics release,
@@ -9,7 +9,10 @@ One file per ModelRole (spl_recognizer.manifest), each made as plan 4b task 9 sa
 - plate_detector.onnx: open-image-models' yolo-v9-t-640-license-plate-end2end, the ONNX file the
   package downloads (cached in ml/data/cache/open-image-models), copied unchanged;
 - char_detector.onnx: Task 7's best.pt, exported as the vehicle detector at imgsz=320, with the
-  thresholds Task 7's evaluation read it with (spl_ml.eval.plate: conf 0.25, IoU 0.5) in its NMS;
+  thresholds Task 7's evaluation read it with (spl_ml.eval.plate: conf 0.25, IoU 0.5) in its NMS.
+  The weights are the ones the newest plate-ocr report evaluated (its `trained.weights`, or
+  `--char-weights`), refused unless their SHA-256 is that report's, so the manifest's "evaluated
+  in" names the report that measured them;
 - image_encoder.onnx: SigLIP 2's vision tower (`get_image_features`, the pooled output, not
   normalised), torch.onnx.export at opset 17 with a dynamic batch; and an int8 copy
   (onnxruntime.quantization.quantize_dynamic) in ml/runs/export/, for spl_ml.eval.latency to choose
@@ -24,6 +27,7 @@ is read back and verified. What the export report needs besides (opsets, shapes,
 the encoder's export check) goes to ml/runs/export/export.json.
 """
 
+import argparse
 import datetime
 import importlib.util
 import json
@@ -60,7 +64,6 @@ OPSET = 17
 
 YOLO11S_URL = "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11s.pt"
 YOLO11S = DATA / "cache" / "yolo" / "weights" / "yolo11s.pt"
-CHAR_WEIGHTS = RUNS / "ocr-chars-20261124" / "weights" / "best.pt"
 #: Where Task 7's base weights (spl_ml.train.ocr_chars.BASE_WEIGHTS) came from: Ultralytics'
 #: download of yolo11n.pt (ml/runs/ocr-chars-20261124.log).
 YOLO11N_URL = "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt"
@@ -209,15 +212,45 @@ def write_manifest(entries: dict[str, ModelEntry], path: Path) -> Manifest:
 
 
 def _relative(path: Path) -> str:
+    """`path` relative to the repository root, with forward slashes. A path outside the repository
+    is refused: the manifest and export.json name files the next checkout must find."""
     try:
         return path.resolve().relative_to(REPO).as_posix()
     except ValueError:
-        return str(path)
+        raise ValueError(f"{path} is outside the repository ({REPO})") from None
 
 
 def _latest_report(name: str) -> str:
     reports = sorted(REPORTS.glob(f"*-{name}.md"))
     return _relative(reports[-1]) if reports else f"(no ml/reports/*-{name}.md)"
+
+
+def evaluated_char_weights(given: Path | None = None) -> tuple[Path, Path]:
+    """The character detector's weights and the plate-ocr report (its markdown) that evaluated
+    them: `given` (relative to the repository root, or absolute), else the newest plate-ocr
+    report's `trained.weights`. Refused outside the repository, and unless the file's SHA-256 is
+    the one the newest report measured: after a retrain, export only what was evaluated."""
+    reports = sorted(REPORTS.glob("*-plate-ocr.json"))
+    if not reports:
+        raise ValueError(
+            "no ml/reports/*-plate-ocr.json: evaluate the character detector"
+            " (ml/README.md, step 4) before exporting it"
+        )
+    report = reports[-1]
+    trained = json.loads(report.read_text(encoding="utf-8"))["trained"]
+    path = Path(given) if given is not None else Path(trained["weights"])
+    path = path if path.is_absolute() else REPO / path
+    shown = _relative(path)
+    if not path.is_file():
+        raise ValueError(f"{shown} does not exist")
+    found = sha256_file(path)
+    if found != trained["sha256"]:
+        raise ValueError(
+            f"{shown} (SHA-256 {found}) is not the model {_relative(report)} evaluated"
+            f" ({trained['weights']}, SHA-256 {trained['sha256']}): evaluate it first"
+            " (ml/README.md, step 4), then export"
+        )
+    return path, report.with_suffix(".md")
 
 
 def onnx_facts(path: Path) -> dict:
@@ -451,12 +484,14 @@ def export_call(imgsz: int, nms: dict, slimmed: bool) -> str:
     )
 
 
-def char_detector_source(weights_sha256: str, base_sha256: str, export: str, report: str) -> str:
+def char_detector_source(
+    weights: str, weights_sha256: str, base_sha256: str, export: str, report: str
+) -> str:
     """The character detector's source: its weights, what they were trained from (the base
     weights, the real and the synthetic plates, each with its URL) and how they were exported."""
     return (
         "YOLO11n fine-tuned on plate characters by spl_ml.train.ocr_chars (plan 4b task 7):"
-        f" {_relative(CHAR_WEIGHTS)} (SHA-256 {weights_sha256}), from Ultralytics' yolo11n.pt"
+        f" {weights} (SHA-256 {weights_sha256}), from Ultralytics' yolo11n.pt"
         f" (COCO), {YOLO11N_URL} (SHA-256 {base_sha256}), on {winter2897.SOURCE}'s Vietnamese"
         f" plates ({winter2897.SOURCE_URL}) and synthetic plates rendered in"
         f" {synthetic_plates.FONT_NAME} ({synthetic_plates.FONT_URL}); {export}; evaluated in"
@@ -541,10 +576,11 @@ def entries(date: datetime.date, ctx: dict) -> dict[str, ModelEntry]:
             version=f"char_detector-{stamp}",
             sha256=sha("char_detector"),
             source=char_detector_source(
-                sha256_file(CHAR_WEIGHTS),
+                _relative(ctx["char_weights"]),
+                sha256_file(ctx["char_weights"]),
                 sha256_file(BASE_WEIGHTS),
                 export_call(320, CHAR_NMS, slimmed),
-                _latest_report("plate-ocr"),
+                _relative(ctx["char_report"]),
             ),
             licence=LICENCES["char_detector"],
             input=letterbox_input("images", 320),
@@ -638,7 +674,18 @@ def entries(date: datetime.date, ctx: dict) -> dict[str, ModelEntry]:
     }
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--char-weights",
+        type=Path,
+        help="the character detector's best.pt (default: the newest plate-ocr report's)",
+    )
+    args = parser.parse_args(argv)
+    try:
+        char_weights, char_report = evaluated_char_weights(args.char_weights)
+    except ValueError as refusal:
+        raise SystemExit(f"export refused: {refusal}") from None
     os.environ["YOLO_AUTOINSTALL"] = "false"  # Ultralytics installs no package here
     use_d_drive_caches()
     date = datetime.date.today()
@@ -652,7 +699,7 @@ def main() -> None:
         YOLO11S.parent.mkdir(parents=True, exist_ok=True)
         safe_download(url=YOLO11S_URL, file=YOLO11S, min_bytes=1e5)
     vehicle_names, vehicle_scrubbed = export_yolo(YOLO11S, "vehicle_detector", 640, VEHICLE_NMS)
-    char_names, char_scrubbed = export_yolo(CHAR_WEIGHTS, "char_detector", 320, CHAR_NMS)
+    char_names, char_scrubbed = export_yolo(char_weights, "char_detector", 320, CHAR_NMS)
     if "".join(char_names) != CHAR_CLASSES:
         raise ValueError(f"the character detector's classes are {char_names}, not CHAR_CLASSES")
     plate_path, plate_spec = fetch_plate_detector()
@@ -685,6 +732,8 @@ def main() -> None:
         "text": text,
         "encoder": encoder,
         "yolo11s_sha256": sha256_file(YOLO11S),
+        "char_weights": char_weights,
+        "char_report": char_report,
     }
     manifest = write_manifest(entries(date, ctx), MANIFEST)
     problems = verify(manifest, MODELS_OUT)
@@ -727,7 +776,9 @@ def main() -> None:
             "yolo11s": {"url": YOLO11S_URL, "sha256": sha256_file(YOLO11S)},
             "plate_detector": {"url": plate_spec.url, "cached": _relative(plate_path)},
             "char_detector": {
-                "weights": _relative(CHAR_WEIGHTS),
+                "weights": _relative(char_weights),
+                "sha256": sha256_file(char_weights),
+                "evaluated_in": _relative(char_report),
                 "base": {"url": YOLO11N_URL, "sha256": sha256_file(BASE_WEIGHTS)},
                 "data": [winter2897.SOURCE_URL, synthetic_plates.FONT_URL],
             },

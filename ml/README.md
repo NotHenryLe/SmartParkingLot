@@ -74,7 +74,7 @@ run folder (`ml/runs/ocr-chars-20261124`) and `YYYY-MM-DD` in a report name
 | 4. Evaluate it | `PY -I -m spl_ml.eval.plate --weights ml/runs/ocr-chars-<date>/weights/best.pt` | `ml/reports/<date>-plate-ocr.md` and `.json` |
 | 5. Body-type set | `PY -I -m spl_ml.datasets.body_type` | `ml/data/body_type/` (images, `manifest.csv`, the split) |
 | 6. Train and evaluate the head | `PY -I -m spl_ml.train.body_type` | `ml/runs/body_type/` (`body_type_head.npz`, `zero_shot_text.npz`) and `ml/reports/<date>-body-type.md` and `.json` |
-| 7. Export | `PY -I -m spl_ml.export.export_all` | the six files and `manifest.json` in `platform/recognizer/models/`; intermediates in `ml/runs/export/` |
+| 7. Export | `PY -I -m spl_ml.export.export_all` | the six files and `manifest.json` in `platform/recognizer/models/`; intermediates in `ml/runs/export/`. The character detector is the `best.pt` the newest plate-ocr report evaluated (`--char-weights` names it explicitly); weights that report did not measure, by SHA-256, or outside the repository are refused |
 | 8. Parity | `PY -I -m pytest ml/tests -m models -k export_parity` | pass or fail |
 | 9. CPU latency | `PY -I -m spl_ml.eval.latency` | `ml/reports/<date>-export.md` and `.json` |
 
