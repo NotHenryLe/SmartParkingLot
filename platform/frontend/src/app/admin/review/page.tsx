@@ -89,7 +89,7 @@ export default function ReviewPage() {
       <header>
         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Review queue</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          {items.length} session(s) awaiting a human ·{" "}
+          {items.length} session(s) awaiting admin ·{" "}
           <kbd className="rounded border px-1">Enter</kbd> confirm ·{" "}
           <kbd className="rounded border px-1">↓</kbd> next
         </p>
