@@ -42,6 +42,7 @@ FIVE_RUNS_LIMIT_S = 1.0
 INT8_MIN_COSINE = 0.99
 CHAR_CROPS = 40
 ENCODER_IMAGES = 10
+PLATE_IMAGES = 40
 
 
 def choose_encoder(fp32_p95_s: float, int8_min_cosine: float) -> tuple[str, str]:
@@ -158,7 +159,7 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
     manifest, facts, parity, latency = ctx["manifest"], ctx["facts"], ctx["parity"], ctx["latency"]
     choice, why = ctx["choice"]
     files = facts["files"]
-    char, enc = parity["char"], parity["encoder"]
+    char, enc, plate = parity["char"], parity["encoder"], parity["plate"]
     val_sources = ", ".join(f"{name} {n}" for name, n in enc["sources"].items())
     test_sets = [
         f"Parity, character detector: {char['n']} crops of the OCR public test split"
@@ -168,6 +169,8 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
         f"Parity, image encoder: {enc['n']} images of the body-type validation split"
         f" (ml/data/body_type/manifest.csv, evenly spaced; {val_sources}; VTID2 {VTID2.url},"
         f" licence: {VTID2.licence}; Stanford Cars {STANFORD.url}, licence: none stated)",
+        f"Parity, plate detector's recipe: {plate['n']} images of the same validation split,"
+        " evenly spaced",
         "Latency: two synthetic frames of seeded uniform noise, 1920x1080 and 4000x3000; no real"
         " image",
     ]
@@ -287,10 +290,17 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
             f" {min(enc['fp32']):.6f}, mean {np.mean(enc['fp32']):.6f} | each >= 0.999 |",
             f"| Image encoder int8: cosine with transformers | {enc['n']} | lowest"
             f" {min(enc['int8']):.4f}, mean {np.mean(enc['int8']):.4f} | each >= 0.99 to ship |",
+            f"| Plate detector: recipe's boxes and scores = open-image-models' | {plate['n']} |"
+            f" {plate['identical']} identical ({plate['with_plate']} with a plate) | (report"
+            " only) |",
             f"| `verify(manifest)` | 6 files | {len(ctx['problems'])} problems | none |",
             "",
-            "Both ONNX sides read only the manifest's `input` (spl_ml.export.recipes: NumPy,"
+            "Every ONNX side reads only the manifest's `input` (spl_ml.export.recipes: NumPy,"
             " OpenCV, Pillow), so these checks prove the recorded recipe as well as the files."
+            " The plate detector is the package's file unchanged, so its row checks only the"
+            f" recipe, on {plate['n']} images of the body-type validation split"
+            f" ({', '.join(f'{k} {v}' for k, v in plate['sources'].items())}): boxes to the pixel"
+            " (the package truncates them), scores to 1e-5."
             " The PyTorch side reads each crop as Task 7's evaluation did (Ultralytics' predictor,"
             " which letterboxes to the smallest stride-32 rectangle; the ONNX file always takes"
             " the full square), so a box can shift slightly between the two.",
@@ -417,6 +427,12 @@ def main() -> None:
             "sources": parity.body_type_val_sources(images),
             **cos,
         },
+    }
+    plate_images = parity.body_type_val_images(PLATE_IMAGES)
+    plate_entry = manifest.models["plate_detector"]
+    parity_data["plate"] = {
+        **parity.package_plate_matches(MODELS_OUT / plate_entry.file, plate_entry, plate_images),
+        "sources": parity.body_type_val_sources(plate_images),
     }
 
     # --- latency ---

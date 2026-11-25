@@ -368,6 +368,8 @@ def entries(date: datetime.date, ctx: dict) -> dict[str, ModelEntry]:
     plate_facts = ctx["facts"]["plate_detector"]
     plate_in, plate_out = plate_facts["inputs"][0], plate_facts["outputs"][0]
     plate_size = plate_in["shape"][2]
+    if plate_out["shape"][-1] != 7 or plate_in["shape"][2] != plate_in["shape"][3]:
+        raise ValueError(f"the plate detector's tensors are not the package's: {plate_facts}")
     plate_spec = ctx["plate_spec"]
     head, text = ctx["head"], ctx["text"]
     threshold = float(head["other_threshold"])
@@ -419,10 +421,12 @@ def entries(date: datetime.date, ctx: dict) -> dict[str, ModelEntry]:
                 ),
             },
             output=(
-                f"{plate_out['name']} {plate_out['shape']} {plate_out['type']}, end to end (NMS"
-                " inside the model), one row per detection: batch index, x1, y1, x2, y2 in the"
+                f"{plate_out['name']} [N, 7] float32 (the file names its first axis"
+                f" '{plate_out['shape'][0]}'; it is one row per detection over the whole batch),"
+                " end to end (NMS inside the model): batch index, x1, y1, x2, y2 in the"
                 f" {plate_size} x {plate_size} letterboxed input's pixels, class id (an index"
-                " into `classes`), score. open-image-models keeps the rows scoring at least"
+                " into `classes`), score. Rows under the threshold come out too:"
+                " open-image-models keeps the rows scoring at least"
                 f" {plate_spec.default_conf_thresh} (its default_conf_thresh) and maps a box back"
                 " with the unrounded half paddings: (x - dw) / r, (y - dh) / r, not clipped, then"
                 " truncated to int."

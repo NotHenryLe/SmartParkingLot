@@ -8,7 +8,9 @@ from a test split without making it a second evaluation:
   ONNX through spl_ml.export.recipes from the manifest's `input`; a read is its `.norm` plate;
 - the image encoder embeds n images of the body-type validation split with transformers (the PIL
   image processor and get_image_features on the CPU, as Task 8 embedded them) and as ONNX through
-  recipes from the manifest's `input`.
+  recipes from the manifest's `input`;
+- the plate detector (copied unchanged, so only its recipe is in question) reads n images of the
+  same split through open-image-models' own detector and through recipes (the report only).
 """
 
 import csv
@@ -19,7 +21,7 @@ import numpy as np
 
 from spl_ml.datasets import body_type
 from spl_ml.export.export_all import CHAR_WEIGHTS
-from spl_ml.export.recipes import encoder_pixels, letterbox, nms_detections
+from spl_ml.export.recipes import encoder_pixels, letterbox, nms_detections, plate_detections
 from spl_ml.paths import DATA, REPO, use_d_drive_caches
 from spl_ml.train.body_type import ENCODER, ENCODER_REVISION, PROCESSOR_BACKEND, load_rgb
 from spl_recognizer.manifest import ModelEntry
@@ -144,6 +146,38 @@ def onnx_embeds(path: Path, entry: ModelEntry, paths: list[Path]) -> np.ndarray:
     session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
     pixels = np.stack([encoder_pixels(load_rgb(p), entry.input) for p in paths])
     return session.run(None, {entry.input["name"]: pixels})[0]
+
+
+def package_plate_matches(path: Path, entry: ModelEntry, paths: list[Path]) -> dict:
+    """The plate detector on each image through open-image-models' own detector and through the
+    recorded recipe: how many images have a plate, and on how many the two give the same boxes
+    (to the pixel, as the package truncates them) and scores (to 1e-5)."""
+    import cv2
+    import onnxruntime as ort
+    from open_image_models.detection.core.yolo_v9.inference import YoloV9Detector
+
+    score_min = 0.25
+    package = YoloV9Detector(
+        path, entry.classes, conf_thresh=score_min, providers=["CPUExecutionProvider"]
+    )
+    session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    with_plate = identical = 0
+    for image_path in paths:
+        bgr = cv2.imread(str(image_path))
+        theirs = sorted(
+            (r.bounding_box.x1, r.bounding_box.y1, r.bounding_box.x2, r.bounding_box.y2)
+            + (round(r.confidence, 5),)
+            for r in package.predict(bgr)
+        )
+        box = letterbox(bgr, entry.input)
+        output = session.run(None, {entry.input["name"]: box.tensor})[0]
+        ours = sorted(
+            (int(x1), int(y1), int(x2), int(y2), round(float(score), 5))
+            for x1, y1, x2, y2, score, _ in plate_detections(output, box, score_min)
+        )
+        with_plate += bool(theirs)
+        identical += ours == theirs
+    return {"n": len(paths), "with_plate": with_plate, "identical": identical}
 
 
 def cosines(a: np.ndarray, b: np.ndarray) -> np.ndarray:
