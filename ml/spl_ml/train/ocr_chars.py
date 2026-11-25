@@ -5,8 +5,9 @@
 The arguments are plan 4b task 7's, fixed before any test result was seen; `--batch` exists only
 for the plan's one allowed deviation (halve the batch once if CUDA runs out of memory at 64).
 Writes ml/runs/ocr-chars-<YYYYMMDD>/ (the weights in weights/best.pt) and summary.json there:
-the arguments, the epochs run, the best epoch, the final validation mAP50 and the time taken.
-Horizontal flips stay off (doc 03 section 8): a mirrored plate is not a plate.
+the arguments, the epochs run, the best epoch, the final validation mAP50 and the time taken, with
+paths relative to the repository root. Horizontal flips stay off (doc 03 section 8): a mirrored
+plate is not a plate.
 """
 
 import argparse
@@ -15,7 +16,7 @@ import json
 import time
 from pathlib import Path
 
-from spl_ml.paths import DATA, RUNS, use_d_drive_caches
+from spl_ml.paths import DATA, REPO, RUNS, use_d_drive_caches
 
 DATA_YAML = DATA / "ocr" / "data.yaml"
 #: YOLO11n's COCO weights (AGPL-3.0, Ultralytics), downloaded here on first use rather than into
@@ -25,10 +26,16 @@ IMGSZ = 320
 BATCH = 64
 
 
+def _relative(path: Path) -> str:
+    return path.resolve().relative_to(REPO).as_posix()
+
+
 def train_args(date: datetime.date, batch: int = BATCH) -> dict:
-    """The keyword arguments of YOLO.train for a run started on `date`."""
+    """The keyword arguments of YOLO.train for a run started on `date`, as summary.json and the
+    report record them: paths relative to the repository root (yolo_args gives YOLO them
+    absolute)."""
     return {
-        "data": str(DATA_YAML),
+        "data": _relative(DATA_YAML),
         "imgsz": IMGSZ,
         "epochs": 120,
         "patience": 25,
@@ -39,9 +46,20 @@ def train_args(date: datetime.date, batch: int = BATCH) -> dict:
         "perspective": 0.0005,
         "seed": 0,
         "device": 0,
-        "project": str(RUNS),
+        "project": _relative(RUNS),
         "name": f"ocr-chars-{date:%Y%m%d}",
     }
+
+
+def yolo_args(args: dict) -> dict:
+    """`args` with its paths absolute, so the run reads ml/data and writes ml/runs whatever the
+    working directory."""
+    return {**args, "data": str(REPO / args["data"]), "project": str(REPO / args["project"])}
+
+
+def best_weights(save_dir: Path) -> str:
+    """A run's best.pt, relative to the repository root."""
+    return _relative(save_dir / "weights" / "best.pt")
 
 
 def load_yolo(weights: Path):
@@ -66,7 +84,7 @@ def main() -> None:
     kwargs = train_args(datetime.date.today(), args.batch)
     started = datetime.datetime.now().astimezone()
     clock = time.perf_counter()
-    metrics = model.train(**kwargs)
+    metrics = model.train(**yolo_args(kwargs))
     seconds = time.perf_counter() - clock
 
     trainer = model.trainer
@@ -85,10 +103,10 @@ def main() -> None:
         "stopped_early": trainer.epoch + 1 < kwargs["epochs"],
         "val_map50": float(metrics.box.map50),
         "val_map50_95": float(metrics.box.map),
-        "weights": str(save_dir / "weights" / "best.pt"),
+        "weights": best_weights(save_dir),
     }
     (save_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(f"run: {save_dir}")
+    print(f"run: {_relative(save_dir)}")
     print(
         f"epochs run: {summary['epochs_run']} (best {summary['best_epoch']}), "
         f"time: {seconds / 60:.1f} min"

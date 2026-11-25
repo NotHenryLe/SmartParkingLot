@@ -14,6 +14,7 @@ from spl_ml.eval.plate import (
     score_plates_by_plate,
 )
 from spl_ml.metrics import wilson_interval
+from spl_ml.paths import REPO
 
 SINGLE, DOUBLE = PlateLineType.SINGLE, PlateLineType.DOUBLE
 
@@ -123,6 +124,31 @@ def test_build_report_judges_acceptance_per_plate_not_per_image(tmp_path):
     assert "92 %" not in markdown and "92%" not in markdown  # FR-3.1 is never claimed
     missed = {"5": 2, "9": 1, "F": 1, "1": 1, "2": 1, "3": 1, "4": 1, "6": 2}
     assert data["trained"]["confusions"]["missed"] == missed
+
+
+def test_build_report_shows_the_training_paths_relative_to_the_repository(tmp_path):
+    # summary.json from before the fix holds absolute paths (ml/runs/ocr-chars-20261124's does).
+    rows = [{"path": "images/test/0.jpg", "plate": "59F123456", "line_type": "double",
+             "source": "winter2897", "split": "test"}]  # fmt: skip
+    weights = tmp_path / "best.pt"
+    weights.write_bytes(b"weights")
+    training = {
+        "args": {"data": str(REPO / "ml/data/ocr/data.yaml"), "epochs": 120, "patience": 25,
+                 "project": str(REPO / "ml" / "runs"), "name": "ocr-chars-20261124"},
+        "base_weights": "yolo11n.pt", "batch_deviation": None, "started": "2026-11-24T18:58",
+        "seconds": 60, "epochs_run": 109, "best_epoch": 84, "stopped_early": True,
+        "val_map50": 0.99, "val_map50_95": 0.75,
+        "weights": str(REPO / "ml/runs/ocr-chars-20261124/weights/best.pt"),
+    }  # fmt: skip
+    read = SimpleNamespace(norm="59F123456", line_type=DOUBLE)
+    sections, data = build_report(
+        weights, "cpu", rows, [read], [0.01], ["59F12345"], [0.02], training
+    )
+    markdown = "\n".join(body for _, body in sections)
+    assert "data=ml/data/ocr/data.yaml" in markdown and "project=ml/runs" in markdown
+    assert data["training"]["args"]["project"] == "ml/runs"
+    assert data["training"]["weights"] == "ml/runs/ocr-chars-20261124/weights/best.pt"
+    assert REPO.name not in json.dumps(data) + markdown  # no absolute path into the repository
 
 
 def test_write_report_heads_the_markdown_with_date_commit_and_test_sets(tmp_path, monkeypatch):

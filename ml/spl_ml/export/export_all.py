@@ -43,7 +43,15 @@ import numpy as np
 from spl_ml.datasets import synthetic_plates, winter2897
 from spl_ml.datasets.body_type import STANFORD, VTID2
 from spl_ml.eval import plate
-from spl_ml.paths import DATA, MODELS_OUT, REPO, REPORTS, RUNS, use_d_drive_caches
+from spl_ml.paths import (
+    DATA,
+    MODELS_OUT,
+    REPO,
+    REPORTS,
+    RUNS,
+    repo_relative_text,
+    use_d_drive_caches,
+)
 from spl_ml.train.body_type import ENCODER, ENCODER_REVISION, ENCODER_URL, PROCESSOR_BACKEND
 from spl_ml.train.ocr_chars import BASE_WEIGHTS
 from spl_recognizer.manifest import (
@@ -303,15 +311,6 @@ def nms_constants(path: Path) -> dict:
     return found
 
 
-def _repo_relative_text(text: str) -> str:
-    """`text` with each path inside the repository (either separator, any case) made relative,
-    with forward slashes."""
-    head = re.escape(REPO.anchor.rstrip("\\/"))
-    parts = r"[\\/]".join(re.escape(part) for part in REPO.parts[1:])
-    pattern = re.compile(head + r"[\\/]" + parts + r"[\\/]([^\s'\",;]+)", re.IGNORECASE)
-    return pattern.sub(lambda m: m.group(1).replace("\\", "/"), text)
-
-
 def drive_letter_paths(path: Path) -> dict[str, str]:
     """The ONNX file's metadata properties whose value holds a drive-letter path."""
     import onnx
@@ -330,7 +329,7 @@ def scrub_metadata(path: Path) -> list[str]:
     model = onnx.load(str(path), load_external_data=False)
     changed = []
     for prop in model.metadata_props:
-        relative = _repo_relative_text(prop.value)
+        relative = repo_relative_text(prop.value)
         if relative != prop.value:
             prop.value = relative
             changed.append(prop.key)

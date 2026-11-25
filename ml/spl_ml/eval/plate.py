@@ -34,7 +34,7 @@ from sp_schemas.plate import correct_positional, is_valid_plate, normalise_plate
 from spl_ml.downloads import check_pinned
 from spl_ml.eval.report import write_report
 from spl_ml.metrics import char_accuracy, wilson_interval
-from spl_ml.paths import DATA, REPO, use_d_drive_caches
+from spl_ml.paths import DATA, REPO, repo_relative_text, use_d_drive_caches
 
 OCR = DATA / "ocr"
 MANIFEST = OCR / "manifest.csv"
@@ -351,6 +351,18 @@ def _relative(path: Path) -> str:
         return str(path)
 
 
+def _recorded(value):
+    """summary.json's training facts with every path inside the repository made relative: a
+    summary written before spl_ml.train.ocr_chars recorded relative paths holds absolute ones."""
+    if isinstance(value, str):
+        return repo_relative_text(value)
+    if isinstance(value, dict):
+        return {key: _recorded(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_recorded(item) for item in value]
+    return value
+
+
 def build_report(
     weights: Path,
     device: str,
@@ -369,6 +381,7 @@ def build_report(
 
     package = f"fast-plate-ocr {metadata.version('fast-plate-ocr')}, {BASELINE_REPO}"
     weights_url = AVAILABLE_ONNX_MODELS[BASELINE][0]
+    training = _recorded(training) if training else training
 
     truths = [(row["plate"], PlateLineType(row["line_type"])) for row in rows]
     trained = [read.norm if read else None for read in trained_reads]
