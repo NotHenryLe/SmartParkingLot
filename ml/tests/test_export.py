@@ -1,7 +1,7 @@
-"""The export's pure parts: the input recipes the manifest records reproduce the libraries the
-models were made with; the encoder-file rule, the licences, the sources, the graphs' NMS constants,
-the files' metadata and the manifest's six roles. Only the test marked `models` needs the exported
-files."""
+"""The export's pure parts: the input recipes the manifest records (spl_recognizer.preprocess)
+reproduce the libraries the models were made with; the encoder-file rule, the licences, the
+sources, the graphs' NMS constants, the files' metadata and the manifest's six roles. Only the test
+marked `models` needs the exported files."""
 
 import typing
 from importlib import metadata
@@ -26,9 +26,9 @@ from spl_ml.export.export_all import (
     write_manifest,
 )
 from spl_ml.export.parity import evenly_spaced
-from spl_ml.export.recipes import encoder_pixels, letterbox, nms_detections, plate_detections
 from spl_ml.paths import MODELS_OUT, REPO, use_d_drive_caches
 from spl_recognizer.manifest import ModelEntry, ModelRole, load_manifest
+from spl_recognizer.preprocess import encoder_pixels, letterbox, nms_detections, plate_detections
 
 SHAPES = [(37, 91), (600, 200), (320, 320), (1080, 1920), (3000, 4000)]
 
@@ -281,3 +281,18 @@ def test_the_manifest_is_written_only_with_all_six_roles(tmp_path):
 def test_evenly_spaced_picks_n_rows_across_the_list():
     assert evenly_spaced(list(range(10)), 4) == [0, 2, 5, 7]
     assert evenly_spaced(list(range(3)), 5) == [0, 1, 2]
+
+
+def test_the_names_the_committed_reports_use_still_resolve_to_the_moved_code():
+    # The export report names spl_ml.export.recipes; the body-type trainer exported the heads.
+    from spl_ml.export import recipes
+    from spl_ml.train import body_type
+    from spl_recognizer import heads, preprocess
+
+    for name in recipes.__all__:
+        assert getattr(recipes, name) is getattr(preprocess, name)
+    assert set(recipes.__all__) == {
+        "Letterboxed", "letterbox", "nms_detections", "plate_detections", "encoder_pixels"
+    }
+    assert body_type.head_probabilities is heads.head_probabilities
+    assert body_type.zero_shot_logits is heads.zero_shot_logits

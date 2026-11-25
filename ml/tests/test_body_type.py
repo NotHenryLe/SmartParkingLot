@@ -26,12 +26,12 @@ from spl_ml.train.body_type import (
     cached_features,
     fit_head,
     head_changes,
-    head_probabilities,
     notable_predictions,
     other_threshold,
     save_head,
     tokenize_prompts,
 )
+from spl_recognizer.heads import head_probabilities
 
 
 def make_image(path: Path, seed: int, jpeg_quality: int = 95) -> None:

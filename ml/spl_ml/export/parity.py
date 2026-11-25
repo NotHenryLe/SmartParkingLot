@@ -5,12 +5,13 @@ Parity compares two forms of the same frozen model and selects nothing, so its s
 from a test split without making it a second evaluation:
 - the character detector reads n crops of the OCR test split, evenly spaced in manifest order,
   with PyTorch (spl_ml.eval.plate.read_trained: Ultralytics on the CPU, as Task 7 read them) and as
-  ONNX through spl_ml.export.recipes from the manifest's `input`; a read is its `.norm` plate;
+  ONNX through spl_recognizer.preprocess from the manifest's `input`; a read is its `.norm` plate;
 - the image encoder embeds n images of the body-type validation split with transformers (the PIL
   image processor and get_image_features on the CPU, as Task 8 embedded them) and as ONNX through
-  recipes from the manifest's `input`;
+  spl_recognizer.preprocess from the manifest's `input`;
 - the plate detector (copied unchanged, so only its recipe is in question) reads n images of the
-  same split through open-image-models' own detector and through recipes (the report only).
+  same split through open-image-models' own detector and through spl_recognizer.preprocess (the
+  report only).
 """
 
 import csv
@@ -21,11 +22,11 @@ import numpy as np
 
 from spl_ml.datasets import body_type
 from spl_ml.export.export_all import CHAR_WEIGHTS
-from spl_ml.export.recipes import encoder_pixels, letterbox, nms_detections, plate_detections
 from spl_ml.paths import DATA, REPO, use_d_drive_caches
 from spl_ml.train.body_type import ENCODER, ENCODER_REVISION, PROCESSOR_BACKEND, load_rgb
 from spl_recognizer.manifest import ModelEntry
 from spl_recognizer.plate_text import CharBox, read_plate
+from spl_recognizer.preprocess import encoder_pixels, letterbox, nms_detections, plate_detections
 
 OCR = DATA / "ocr"
 OCR_MANIFEST = OCR / "manifest.csv"

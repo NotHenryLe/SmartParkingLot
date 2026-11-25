@@ -13,11 +13,12 @@ are committed.
 | `datasets/` | `winter2897`, `ocr_common`, `build_ocr`, `synthetic_plates` (the OCR set) and `body_type` (the body-type set) |
 | `train/` | `ocr_chars` (YOLO11n character detector) and `body_type` (SigLIP 2 embeddings, logistic-regression head, zero-shot text embeddings) |
 | `eval/` | `plate` (trained against baseline), `latency` and `report` (the shared report writer) |
-| `export/` | `export_all` (every model file and the manifest), `recipes` (the reference pre- and post-processing) and `parity` |
+| `export/` | `export_all` (every model file and the manifest), `parity`, and `recipes` (a re-export of `spl_recognizer.preprocess`, the name the export report gives) |
 | `paths`, `gpu_check`, `metrics` | the data layout, a one-step GPU proof, and the Wilson interval, F1 and the like |
 
 The inference logic that the service shares with these scripts lives in
-`platform/recognizer/spl_recognizer/` (plate text, colour, manifest).
+`platform/recognizer/spl_recognizer/`: plate text, colour, the manifest, each model's pre- and
+post-processing (`preprocess`) and the body-type heads (`heads`).
 
 ## Setup
 

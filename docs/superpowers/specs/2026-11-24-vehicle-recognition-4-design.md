@@ -747,4 +747,8 @@ Recorded while writing plan 4b (2026-11-24 to 2026-11-25); each amends the secti
   is not in plan 4b.
 - **Shared inference logic (§5).** It lives in `platform/recognizer/spl_recognizer/` from plan 4b
   on, and the evaluation scripts in `ml/` import it, so the service and the reports run the same
-  code.
+  code: `plate_text` (character boxes to a plate string), `colour` (the colour rules), `manifest`
+  (the model manifest and its check), `preprocess` (each model's input recipe from the manifest's
+  recorded `input`, and the detectors' output decoding) and `heads` (the body-type head's
+  probabilities and the zero-shot logits). `ml/spl_ml/export/recipes.py` only re-exports
+  `preprocess`, under the name the committed export report gives.

@@ -6,6 +6,8 @@ requires-python = ">=3.12"
 dependencies = [
     "numpy>=2",
     "opencv-python-headless>=4.10",
+    # The image encoder's recipe resizes with Pillow (spl_recognizer.preprocess.encoder_pixels).
+    "pillow>=11",
     "pydantic>=2.9,<3",
     "sp-schemas",
 ]

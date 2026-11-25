@@ -16,8 +16,8 @@ One file per ModelRole (spl_recognizer.manifest), each made as plan 4b task 9 sa
   between;
 - body_type_head.npz and zero_shot_text.npz: Task 8's, copied unchanged.
 
-Each entry's `input` records the exact recipe spl_ml.export.recipes implements (the service's
-reference); `output` says what comes out and how to read it. Ultralytics never installs a package
+Each entry's `input` records the exact recipe spl_recognizer.preprocess implements (the code the
+service runs); `output` says what comes out and how to read it. Ultralytics never installs a package
 here (YOLO_AUTOINSTALL=false), so `simplify=True` slims the graph with onnxslim only where onnxslim
 is installed; the run records whether it was. The manifest goes through Manifest (so it validates),
 is read back and verified. What the export report needs besides (opsets, shapes, sizes, versions,
@@ -112,7 +112,7 @@ LICENCES = {
 
 def letterbox_input(name: str, size: int) -> dict:
     """A YOLO detector's recorded `input`: the letterbox both Ultralytics (for an ONNX model) and
-    open-image-models apply, as spl_ml.export.recipes.letterbox implements it."""
+    open-image-models apply, as spl_recognizer.preprocess.letterbox implements it."""
     return {
         "name": name,
         "shape": [1, 3, size, size],

@@ -6,8 +6,8 @@ Each ONNX model of platform/recognizer/models/manifest.json, and both encoder fi
 ml/runs/export/ (fp32, and its int8 copy), runs on onnxruntime's CPU provider with default session
 options. Per synthetic frame (seeded uniform noise, 1920x1080 and 4000x3000): WARMUP untimed runs,
 then TIMED_RUNS timed ones, each taking the frame to the model's input by its recorded recipe
-(spl_ml.export.recipes) and running the session; p50 and p95 (NumPy's linear interpolation) of the
-whole and of the session alone. The two .npz heads are a few small matrix products: not timed.
+(spl_recognizer.preprocess) and running the session; p50 and p95 (NumPy's linear interpolation) of
+the whole and of the session alone. The two .npz heads are a few small matrix products: not timed.
 On Windows the process first opts out of the OS's power throttling (THROTTLING_NOTE says why).
 
 The encoder file (plan 4b task 9): if five encoder runs at the fp32 file's p95 (the larger of the
@@ -83,7 +83,7 @@ def synthetic_frame(shape: tuple[int, int], seed: int = 0) -> np.ndarray:
 
 
 def _feeds(role: str, spec: dict, frame: np.ndarray) -> dict[str, np.ndarray]:
-    from spl_ml.export.recipes import encoder_pixels, letterbox
+    from spl_recognizer.preprocess import encoder_pixels, letterbox
 
     if role == "image_encoder":
         pixels = encoder_pixels(Image.fromarray(frame[..., ::-1]), spec)[None]
@@ -284,7 +284,7 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
     contracts = "\n".join(
         [
             "As recorded in `manifest.json` (its `input` also holds each recipe's parameters as"
-            " fields, which spl_ml.export.recipes reads):",
+            " fields, which spl_recognizer.preprocess reads):",
             "",
             *contract_lines,
         ]
@@ -353,7 +353,7 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
             " only) |",
             f"| `verify(manifest)` | 6 files | {len(ctx['problems'])} problems | none |",
             "",
-            "Every ONNX side reads only the manifest's `input` (spl_ml.export.recipes: NumPy,"
+            "Every ONNX side reads only the manifest's `input` (spl_recognizer.preprocess: NumPy,"
             " OpenCV, Pillow), so these checks prove the recorded recipe as well as the files."
             " The plate detector is the package's file unchanged, so its row checks only the"
             f" recipe, on {plate['n']} images of the body-type validation split"

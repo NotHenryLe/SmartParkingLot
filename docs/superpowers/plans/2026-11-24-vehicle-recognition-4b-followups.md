@@ -67,9 +67,12 @@ images. FR-3.1's 92 % is about real gate images and is neither claimed nor measu
    manifest with no models. 4c's startup must require all six roles
    (`vehicle_detector`, `plate_detector`, `char_detector`, `image_encoder`, `body_type_head`,
    `zero_shot_text`).
-6. **The recipes belong in the service.** The encoder's recipe needs Pillow, which `spl_recognizer`
-   does not depend on yet. The reference recipes live in `ml/spl_ml/export/recipes.py`; move them
-   into `spl_recognizer` for the service, and keep the parity test pointing at the moved code.
+6. **The recipes are in the service's package.** Moved in the final fix wave:
+   `spl_recognizer.preprocess` (letterbox, the detectors' output decoding, the encoder's pixels)
+   and `spl_recognizer.heads` (the body-type head and the zero-shot logits), with Pillow now a
+   dependency of `spl_recognizer`. The parity tests run the moved code; `ml/spl_ml/export/recipes.py`
+   only re-exports it, for the name the committed export report gives. 4c imports these rather
+   than writing its own.
 7. **Re-measure latency in the container.** Windows power-throttles windowless processes about ten
    times on this host; the report's latency figures come from a process that opted out. The service
    runs in a container on the same host, whose CPU share may differ.

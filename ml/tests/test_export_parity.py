@@ -2,10 +2,10 @@
 
 Each test skips while the manifest, a file it lists or a test's samples are absent. Parity compares
 two forms of the same frozen model and selects nothing, so its samples may come from a test split
-without making this a second evaluation. The ONNX side runs through spl_ml.export.recipes, from the
-manifest's recorded `input` alone: what the recognizer service (plan 4c) does, so these tests prove
-the recipe as well as the export. The imports sit inside the tests: they need the trained models,
-and collecting this file stays cheap where they are absent.
+without making this a second evaluation. The ONNX side runs through spl_recognizer.preprocess, from
+the manifest's recorded `input` alone: what the recognizer service (plan 4c) does, so these tests
+prove the recipe as well as the export. The imports sit inside the tests: they need the trained
+models, and collecting this file stays cheap where they are absent.
 """
 
 import pytest

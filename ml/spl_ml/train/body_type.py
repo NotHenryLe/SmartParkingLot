@@ -44,6 +44,10 @@ from spl_ml.datasets.body_type import SOURCES as DATA_SOURCES
 from spl_ml.eval.report import write_report
 from spl_ml.metrics import wilson_interval
 from spl_ml.paths import REPO, REPORTS, RUNS, use_d_drive_caches
+
+# The heads' arithmetic is spl_recognizer's (spec section 16), so the service runs what this
+# reports; the two names stay importable from here.
+from spl_recognizer.heads import head_probabilities, zero_shot_logits
 from spl_recognizer.manifest import sha256_file
 
 ENCODER = "google/siglip2-base-patch16-224"
@@ -155,18 +159,6 @@ def save_head(
         encoder=np.array(encoder),
         encoder_revision=np.array(revision),
     )
-
-
-def head_probabilities(head: dict, x: np.ndarray) -> np.ndarray:
-    """softmax(coef @ x + intercept) for each row of x (L2-normalised embeddings)."""
-    z = x @ head["coef"].T + head["intercept"]
-    z = np.exp(z - z.max(axis=1, keepdims=True))
-    return z / z.sum(axis=1, keepdims=True)
-
-
-def zero_shot_logits(text: dict, x: np.ndarray) -> np.ndarray:
-    """SigLIP's image-text logits for each row of x against the body-type prompts."""
-    return np.exp(text["logit_scale"]) * x @ text["body_embeds"].T + text["logit_bias"]
 
 
 # --- embeddings ------------------------------------------------------------------------------

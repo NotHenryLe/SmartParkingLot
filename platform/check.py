@@ -72,7 +72,7 @@ SLOW_GATES = ("build", "db", "unity")
 PYTHON_GATES = {"lint", "schemas-tests", "backend-tests", "recognizer-tests", "contract", "db"}
 PYTHON_MODULES = ("ruff", "pytest", "pytest_asyncio", "psycopg", "yaml")
 #: What the recognizer-tests gate needs on top of PYTHON_MODULES.
-RECOGNIZER_MODULES = ("numpy", "cv2")
+RECOGNIZER_MODULES = ("numpy", "cv2", "PIL")
 NODE_GATES = {"contract", "frontend", "build"}
 MIN_NODE_MAJOR = 24
 
@@ -486,8 +486,9 @@ def missing_preconditions(selected: Sequence[str]) -> list[str]:
         if missing:
             problems.append(
                 f"{sys.executable} lacks {', '.join(missing)}. Run check.py with the host venv "
-                "(platform/.venv), with the backend and its dev extras installed there: "
-                'python -m pip install -e platform/shared/sp_schemas -e "platform/backend[dev]"'
+                "(platform/.venv), with the backend, the recognizer and their dev extras installed"
+                " there: python -m pip install -e platform/shared/sp_schemas"
+                ' -e "platform/backend[dev]" -e "platform/recognizer[dev]"'
             )
     if NODE_GATES.intersection(selected):
         node = shutil.which("node")
