@@ -731,4 +731,20 @@ All answered on 2026-11-24:
 
 ## 16. Clarifications made while planning
 
-None yet.
+Recorded while writing plan 4b (2026-11-24 to 2026-11-25); each amends the section named.
+
+- **Stage-2 whitelist (§4.1, §4.2).** There is no `ml/assets/vn_plate_rules.json`. The stage-2
+  whitelist is `sp_schemas.plate.VALID_PROVINCE_CODES` plus the 30-class alphabet of the character
+  detector, so the rules have one source, the one the backend already uses.
+- **Layout of `ml/` (§4.1).** `ml/` is a package, `ml/spl_ml/`, with the folders of §4.1 inside it
+  (`datasets/`, `train/`, `eval/`, `export/`); `reports/`, `data/` and `runs/` sit beside it.
+- **No `fetch_models.py` (§4.3, §5).** `ml/spl_ml/export/export_all.py` produces every model file in
+  `platform/recognizer/models/` and the manifest; the recognizer only verifies them against the
+  manifest and downloads nothing.
+- **The `truck` rule (§4.3).** No training source has a truck class, so the rule is measured, and
+  its thresholds set, in plan 4c.
+- **The colour threshold grid search (§4.4)** waits until confirmed uploads exist to tune on, so it
+  is not in plan 4b.
+- **Shared inference logic (§5).** It lives in `platform/recognizer/spl_recognizer/` from plan 4b
+  on, and the evaluation scripts in `ml/` import it, so the service and the reports run the same
+  code.

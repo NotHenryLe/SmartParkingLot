@@ -1,0 +1,84 @@
+# Plan 4b follow-ups: the recognizer's models
+
+This file lists what plan 4b delivered, with the caveats its numbers carry, and what plan 4c must
+carry forward. The plan is `docs/superpowers/plans/2026-11-24-vehicle-recognition-4b-models.md`, and
+its spec is `docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md`, whose §16 records
+the clarifications made while planning.
+
+Plan 4b changes no Unity file, and this worktree's Unity project has never been imported, so the
+`unity` gate was not run for it.
+
+## 1. What plan 4b delivered
+
+The three reports are in `ml/reports/`; every figure is on a public test split, not on gate
+images. FR-3.1's 92 % is about real gate images and is neither claimed nor measured.
+
+- **Plate OCR** (`2026-11-24-plate-ocr.md`). The trained character detector reads 172 of 183 test
+  plates exactly (94.0 %, 95 % CI 89.6-96.6 %) against the global baseline's 169 (92.3 %,
+  87.6-95.4 %). The acceptance (spec §10.2) is read per plate on 2-line plates: trained 157 of 165
+  (95.2 %, 90.7-97.5 %), baseline 151 of 165 (91.5 %, 86.3-94.9 %); met. The intervals overlap. On
+  1-line plates the trained model reads 15 of 18 and the baseline 18 of 18; only 18 plates.
+- **Body type** (`2026-11-24-body-type.md`). The trained SigLIP 2 head's five-class top-1 is 98.2 %
+  (2394 of 2438; CI 97.6-98.7 %), against the 85 % required; the zero-shot baseline's is 90.2 %
+  (2198 of 2438; CI 88.9-91.3 %), after a lowercasing fix to its prompts (74.7 % before it).
+  Acceptance met, with the caveats in item 4 below. The head rejects 478 of 486 negatives
+  (98.4 %) as `other`, and 5.8 % of in-class test images.
+- **Export and CPU latency** (`2026-11-25-export.md`). Six files in `platform/recognizer/models/`,
+  each pinned by SHA-256 in `manifest.json`; `verify` finds 0 problems. NMS is inside both YOLO11
+  files. The character detector's ONNX file gives the same plate string as PyTorch on 40 of 40
+  crops; the fp32 encoder's lowest cosine with transformers is 1.000000 on 10 images. The encoder
+  ships as fp32 (five runs at p95 take 0.867 s, not more than 1.0 s); the int8 copy's lowest cosine
+  is 0.6428, so it could not ship. Worst p95 per model over both synthetic frames: vehicle detector
+  57 ms, plate detector 29 ms, character detector 8 ms, encoder 173 ms (fp32) and 126 ms (int8).
+- **Code.** `platform/recognizer/spl_recognizer/` (plate text, colour, manifest) with the
+  `recognizer-tests` gate, and `ml/spl_ml/` with the `ml` gate (skipped without `ml/.venv`, not in
+  CI). `ml/README.md` has the rebuild commands in order.
+
+## 2. What plan 4c must carry forward
+
+1. **Colour on close-ups.** Whole-image Shades-of-Gray white balance greys a frame that is
+   uniformly one colour: a full-frame red image reads #575757. Close-up phone photos that fill the
+   frame with paint will lose their colour. Measure on real uploads before trusting colour on
+   close-ups. (The white balance is in `spl_recognizer`'s colour module.)
+2. **OCR by line type.** The trained detector wins on 2-line plates (per plate 157 of 165 against
+   151 of 165; CIs overlap; paired, 7 won and 1 lost, McNemar p about 0.07) and loses on 1-line
+   plates (15 of 18 against 18 of 18, mostly extra leading or trailing characters; only 18 plates).
+   Measure both on real uploads, and consider guarding 1-line reads, for example against extra edge
+   characters, before choosing. (`ml/reports/2026-11-24-plate-ocr.md`, Summary.)
+3. **Three test labels look wrong.** 59NZ43756, 59C245633 and 59X149553: both models agree against
+   them. They were left unchanged. Train and validation label noise, about 3-5 %, was not cleaned.
+   (`ml/reports/2026-11-24-plate-ocr.md`.)
+4. **The body-type figure is optimistic.** 98.2 % rests on a test split that is 92 % Stanford Cars,
+   which shares make, model and year with its training images (the split is by image) and is web
+   photos, not gate crops. About a third of VTID2's test images show a vehicle that is also in
+   train. The `other` negatives are motorcycles, not unusual cars. Measure on gate crops.
+   (`ml/reports/2026-11-24-body-type.md`: Summary, Data, The `other` rejection.)
+5. **`verify` accepts an empty manifest.** `spl_recognizer.manifest.verify` returns `[]` for a
+   manifest with no models. 4c's startup must require all six roles
+   (`vehicle_detector`, `plate_detector`, `char_detector`, `image_encoder`, `body_type_head`,
+   `zero_shot_text`).
+6. **The recipes belong in the service.** The encoder's recipe needs Pillow, which `spl_recognizer`
+   does not depend on yet. The reference recipes live in `ml/spl_ml/export/recipes.py`; move them
+   into `spl_recognizer` for the service, and keep the parity test pointing at the moved code.
+7. **Re-measure latency in the container.** Windows power-throttles windowless processes about ten
+   times on this host; the report's latency figures come from a process that opted out. The service
+   runs in a container on the same host, whose CPU share may differ.
+   (`ml/reports/2026-11-25-export.md`, Power throttling.)
+8. **Unslimmed YOLO graphs, unstable hashes.** `onnxslim` was absent, so the YOLO graphs are
+   unslimmed. YOLO exports change hash on every export (date metadata), so a re-export is a new
+   set of files with a new manifest, not a no-op.
+9. **The workspace lives in the worktree.** `ml/.venv`, `ml/data` (about 5 GB and more, with its
+   caches) and `ml/runs` are in the worktree that built them and are git-ignored. At merge time
+   they must be moved to the main checkout or rebuilt there; a moved venv needs rebuilding, since
+   its scripts hold absolute paths (`ml/README.md`, Setup).
+10. **Kaggle and Roboflow were not used.** `~/.kaggle/kaggle.json` and `ROBOFLOW_API_KEY` were both
+    absent. Adding either later means re-running the steps from the one that reads it: for OCR,
+    steps 1 to 9 of `ml/README.md`'s table; for body type, steps 5 to 9.
+11. **The colour threshold search and the `truck` rule** are not done (spec §16): the first waits
+    for confirmed uploads to tune on, the second needs a labelled truck set. Both are plan 4c's.
+
+## 3. Rulings made during execution
+
+1. The gates ran without `unity` (R11): plan 4b changes no Unity file. Cost: none for this plan.
+2. The documentation commands are written relative to the repository root, so they work in the main
+   checkout once the environment is rebuilt there. Cost: a rebuild.
