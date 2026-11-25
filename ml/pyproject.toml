@@ -22,7 +22,8 @@ dependencies = [
     "pytest",
     "ruff>=0.16,<0.17",
 ]
-# PyTorch is installed separately, from the CUDA index (see README.md).
+# PyTorch comes from the CUDA index. requirements.lock pins it and every package here at the
+# versions the models were built with; README.md's Setup installs from it.
 
 [project.optional-dependencies]
 roboflow = ["roboflow"]

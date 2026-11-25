@@ -31,12 +31,18 @@ set the two variables its own way:
     python -m pip install --user uv
     python -m uv python install 3.12
     python -m uv venv ml/.venv --python 3.12
-    python -m uv pip install --python ml/.venv torch torchvision --index-url https://download.pytorch.org/whl/cu128
+    python -m uv pip install --python ml/.venv -r ml/requirements.lock --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
     python -m uv pip install --python ml/.venv -e platform/shared/sp_schemas -e "platform/recognizer[dev,onnx]" -e "ml[roboflow]"
 
-The venv holds torch 2.11.0+cu128 on Python 3.12.16. A venv is tied to the checkout it was built in
-(its scripts hold absolute paths), so a moved or copied checkout needs it rebuilt with the commands
-above.
+`ml/requirements.lock` pins every package at the version the models were built with: torch
+2.11.0+cu128 on Python 3.12.16, transformers 5 (the export and the tests use its PIL image
+processor and `Siglip2Tokenizer`), Ultralytics and the rest. Every line is an exact version, so
+`unsafe-best-match` only lets uv take torch and torchvision's `+cu128` builds from the PyTorch index
+and the rest from PyPI. The editable installs then add the three local packages and change nothing
+else. After changing a dependency, write the lock again with
+`python -m uv pip freeze --python ml/.venv`, leaving out the `-e` lines (they hold this checkout's
+absolute path). A venv is tied to the checkout it was built in (its scripts hold absolute paths),
+so a moved or copied checkout needs it rebuilt with the commands above.
 
 Check the GPU: `ml/.venv/Scripts/python.exe -m spl_ml.gpu_check`
 
