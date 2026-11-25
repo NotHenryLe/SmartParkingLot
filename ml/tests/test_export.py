@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 
 from spl_ml.datasets.body_type import STANFORD, VTID2
-from spl_ml.eval.latency import choose_encoder
+from spl_ml.eval.latency import choose_encoder, opt_out_of_power_throttling
 from spl_ml.export.export_all import (
     LICENCES,
     encoder_input,
@@ -130,6 +130,11 @@ def test_the_encoder_ships_int8_only_when_fp32_is_slow_and_int8_is_close():
     assert choose_encoder(fp32_p95_s=0.2, int8_min_cosine=0.995)[0] == "fp32"  # 1.0 s: not over
     assert choose_encoder(fp32_p95_s=0.25, int8_min_cosine=0.995)[0] == "int8"  # 1.25 s
     assert choose_encoder(fp32_p95_s=0.25, int8_min_cosine=0.98)[0] == "fp32"  # int8 too far off
+
+
+def test_the_latency_process_opts_out_of_windows_power_throttling():
+    # Throttled, a windowless process ran every session about ten times slower (THROTTLING_NOTE).
+    assert opt_out_of_power_throttling().startswith(("opted out", "not on Windows"))
 
 
 def test_the_licences_are_the_plans_and_the_rulings():

@@ -8,6 +8,7 @@ options. Per synthetic frame (seeded uniform noise, 1920x1080 and 4000x3000): WA
 then TIMED_RUNS timed ones, each taking the frame to the model's input by its recorded recipe
 (spl_ml.export.recipes) and running the session; p50 and p95 (NumPy's linear interpolation) of the
 whole and of the session alone. The two .npz heads are a few small matrix products: not timed.
+On Windows the process first opts out of the OS's power throttling (THROTTLING_NOTE says why).
 
 The encoder file (plan 4b task 9): if five encoder runs at the fp32 file's p95 (the larger of the
 two frames', preprocessing included) take more than 1.0 s, the int8 file ships instead, but only if
@@ -43,6 +44,18 @@ INT8_MIN_COSINE = 0.99
 CHAR_CROPS = 40
 ENCODER_IMAGES = 10
 PLATE_IMAGES = 40
+#: What the first measurement found (2026-11-25), before the opt-out existed.
+THROTTLING_NOTE = (
+    "Windows 11 throttles the execution speed of a process with no window (power throttling,"
+    " EcoQoS: on this hybrid CPU, its threads are kept on the efficiency cores at low clocks)."
+    " The first run of this measurement, started from a background shell, did not opt out: after"
+    " about a second of sustained work every session slowed about tenfold and stayed slow (the"
+    " encoder's session p50 754-765 ms, int8 626-658 ms), and a probe of 8 batches of 10 runs"
+    " showed the same step (encoder p50 67-76 ms in the first batch, 740-944 ms in each later one;"
+    " the vehicle detector 51 ms, then 547-600 ms). With the process opted out, the same probe"
+    " stayed at 67-78 ms and 51-73 ms in every batch. So the figures here are the host CPU's own,"
+    " which a windowless process does not get by default on this machine."
+)
 
 
 def choose_encoder(fp32_p95_s: float, int8_min_cosine: float) -> tuple[str, str]:
@@ -105,6 +118,40 @@ def time_model(path: Path, role: str, spec: dict, frame: np.ndarray) -> dict:
         total.append(end - start)
         alone.append(end - ready)
     return {"total": _stats(total), "session": _stats(alone)}
+
+
+def opt_out_of_power_throttling() -> str:
+    """On Windows, ask the OS not to throttle this process's execution speed (EcoQoS), a hint for
+    this process alone that changes no setting; how it went, as a phrase for the report."""
+    if os.name != "nt":
+        return "not on Windows: no power throttling to opt out of"
+    import ctypes
+    from ctypes import wintypes
+
+    class ThrottlingState(ctypes.Structure):
+        _fields_ = [
+            ("Version", wintypes.ULONG),
+            ("ControlMask", wintypes.ULONG),
+            ("StateMask", wintypes.ULONG),
+        ]
+
+    process_power_throttling, execution_speed = 4, 0x1
+    state = ThrottlingState(1, execution_speed, 0)  # control execution speed: not throttled
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.SetProcessInformation.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+    ]  # fmt: skip
+    kernel32.SetProcessInformation.restype = wintypes.BOOL
+    done = kernel32.SetProcessInformation(
+        kernel32.GetCurrentProcess(),
+        process_power_throttling,
+        ctypes.byref(state),
+        ctypes.sizeof(state),
+    )
+    if not done:
+        return f"the opt-out failed (Windows error {ctypes.get_last_error()}): figures throttled"
+    return "opted out (SetProcessInformation, ProcessPowerThrottling, execution speed)"
 
 
 def cpu_name() -> str:
@@ -315,7 +362,9 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
         f"onnxruntime {facts['versions']['onnxruntime']}, CPUExecutionProvider, default session"
         f" options; {ctx['cpu']} ({os.cpu_count()} logical processors). Per frame, {WARMUP}"
         f" untimed runs, then {TIMED_RUNS} timed. *Whole* = the frame to the model's input by its"
-        " recorded recipe, then the session; *session* = the session alone.",
+        " recorded recipe, then the session; *session* = the session alone. Windows power"
+        f" throttling: {ctx['throttling']}. The host was in ordinary use (a browser, the display),"
+        " so a run can catch a busy moment: p95 shows those, p50 the steady cost.",
         "",
         "| Model | File | Frame | Whole p50 | Whole p95 | Session p50 | Session p95 |",
         "|---|---|---|---:|---:|---:|---:|",
@@ -333,9 +382,22 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
         " bilinear filter over all of it); in the service the plate, character and encoder"
         " models take crops, so their 1920x1080 rows are the nearer guide. The service runs in a"
         " container on this host (plan 4c), whose CPU share may differ.",
+        "",
+        f"**Power throttling.** {THROTTLING_NOTE} Plan 4c should measure the service in its"
+        " container on this host rather than assume these figures.",
     ]
 
     decision = ctx["decision"]
+    int8_note = []
+    if min(enc["int8"]) < INT8_MIN_COSINE:
+        int8_note = [
+            "",
+            "The int8 file as made (`quantize_dynamic`, QInt8 weights, no calibration, no node"
+            f" excluded) is far from the fp32 embeddings: cosines {min(enc['int8']):.4f} to"
+            f" {max(enc['int8']):.4f} over the {enc['n']} images, so it could not ship whatever"
+            " the timing. A better int8 file (static calibration, per-channel weights, excluded"
+            " layers) was not tried.",
+        ]
     encoder_body = "\n".join(
         [
             "The rule (plan 4b task 9): if five encoder runs at p95 take more than"
@@ -354,6 +416,7 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
             ),
             "",
             f"**Decision: {choice}.** {why[0].upper()}{why[1:]}.",
+            *int8_note,
         ]
     )
 
@@ -378,7 +441,14 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
         "verify": ctx["problems"],
         "export": facts,
         "parity": parity,
-        "latency": {**latency, "cpu": ctx["cpu"], "warmup": WARMUP, "timed_runs": TIMED_RUNS},
+        "latency": {
+            **latency,
+            "cpu": ctx["cpu"],
+            "warmup": WARMUP,
+            "timed_runs": TIMED_RUNS,
+            "power_throttling": ctx["throttling"],
+            "throttling_note": THROTTLING_NOTE,
+        },
         "encoder_decision": {**decision, "choice": choice, "why": why},
     }
     return sections, data
@@ -388,6 +458,8 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
 
 
 def main() -> None:
+    throttling = opt_out_of_power_throttling()
+    print(f"power throttling: {throttling}", flush=True)
     use_d_drive_caches()
     from spl_ml.export import parity
     from spl_ml.export.export_all import ENCODER_FP32, ENCODER_INT8, FACTS, MANIFEST
@@ -485,6 +557,7 @@ def main() -> None:
         "decision": decision,
         "problems": problems,
         "cpu": cpu_name(),
+        "throttling": throttling,
     }
     sections, data = build_report(ctx)
     title = "Model export: ONNX files, parity and CPU latency"
