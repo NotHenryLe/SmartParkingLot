@@ -198,8 +198,9 @@ def _relative(path: Path) -> str:
     return path.resolve().relative_to(REPO).as_posix()
 
 
-def _mb(n: int) -> str:
-    return f"{n / 1e6:.1f} MB"
+def human_size(n: int) -> str:
+    """A file size in MB, or in KB under a megabyte (so a small file does not read 0.0 MB)."""
+    return f"{n / 1e6:.1f} MB" if n >= 1e6 else f"{n / 1e3:.1f} KB"
 
 
 def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
@@ -252,15 +253,15 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
         f = files[role]
         opset = f.get("opset", "-")
         file_rows.append(
-            f"| {role} | `{model.file}` | {_mb(f['bytes'])} | `{model.sha256[:16]}...` | {opset} |"
-            f" {model.version} |"
+            f"| {role} | `{model.file}` | {human_size(f['bytes'])} | `{model.sha256[:16]}...` |"
+            f" {opset} | {model.version} |"
         )
     int8 = facts["int8"]
     file_rows += [
         "",
         f"Not in the manifest: the int8 copy of the encoder, `{int8['file']}`"
-        f" ({_mb(int8['bytes'])}, `{int8['sha256'][:16]}...`, opset {int8['opset']}), made with"
-        " `onnxruntime.quantization.quantize_dynamic(weight_type=QInt8)`"
+        f" ({human_size(int8['bytes'])}, `{int8['sha256'][:16]}...`, opset {int8['opset']}),"
+        " made with `onnxruntime.quantization.quantize_dynamic(weight_type=QInt8)`"
         + (" and shipped as `image_encoder_int8.onnx`" if choice == "int8" else "")
         + ".",
     ]
@@ -299,6 +300,12 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
         " when it loads a file"
     )
     nms = facts["nms"]
+    plate_nms = nms["plate_detector_graph"]
+    relative_note = [
+        f"{role}: {', '.join(keys)}"
+        for role, keys in facts["metadata_made_relative"].items()
+        if keys
+    ]
     export_notes = "\n".join(
         [
             f"- Versions: {', '.join(f'{k} {v}' for k, v in facts['versions'].items())}.",
@@ -307,9 +314,17 @@ def build_report(ctx: dict) -> tuple[list[tuple[str, str]], dict]:
             f" Vehicle detector: score > {nms['vehicle_detector']['conf']}, IoU"
             f" {nms['vehicle_detector']['iou']} (Ultralytics' defaults). Character detector:"
             f" score > {nms['char_detector']['conf']}, IoU {nms['char_detector']['iou']}, the"
-            " thresholds Task 7's evaluation read it with. The thresholds are inside the files:"
-            " a lower one needs a new export.",
+            " thresholds Task 7's evaluation read it with (each file's NonMaxSuppression IoU"
+            " constant is checked against them). The thresholds are inside the files: a lower"
+            " one needs a new export. The plate detector's own NonMaxSuppression constants: IoU"
+            f" {plate_nms['iou_threshold']}, score threshold {plate_nms['score_threshold']}, at"
+            f" most {plate_nms['max_output_boxes_per_class']} boxes per class.",
             f"- `simplify=True`: the YOLO11 graphs are {simplified}.",
+            "- Metadata: Ultralytics writes the training data's absolute path into a trained"
+            " model's `description`; the export makes paths inside the repository relative"
+            f" ({', '.join(relative_note) or 'none needed'}) and refuses any file whose"
+            " metadata still holds a drive-letter path, since the files ship in the service's"
+            " image.",
             "- Every export ran on the CPU. The YOLO11 files have a fixed batch of 1; the"
             " encoder's batch is dynamic.",
             f"- Encoder export check: on {check['inputs']}, the ONNX output is off PyTorch by at"

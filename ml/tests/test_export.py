@@ -1,24 +1,33 @@
 """The export's pure parts: the input recipes the manifest records reproduce the libraries the
-models were made with; the encoder-file rule, the licences and the manifest's six roles. No model
-files are needed."""
+models were made with; the encoder-file rule, the licences, the sources, the graphs' NMS constants,
+the files' metadata and the manifest's six roles. Only the test marked `models` needs the exported
+files."""
 
 import typing
+from importlib import metadata
 
 import numpy as np
 import pytest
 from PIL import Image
 
+from spl_ml.datasets import synthetic_plates, winter2897
 from spl_ml.datasets.body_type import STANFORD, VTID2
-from spl_ml.eval.latency import choose_encoder, opt_out_of_power_throttling
+from spl_ml.eval.latency import choose_encoder, human_size, opt_out_of_power_throttling
 from spl_ml.export.export_all import (
     LICENCES,
+    YOLO11N_URL,
+    char_detector_source,
+    drive_letter_paths,
     encoder_input,
+    export_call,
     letterbox_input,
+    nms_constants,
+    scrub_metadata,
     write_manifest,
 )
 from spl_ml.export.parity import evenly_spaced
 from spl_ml.export.recipes import encoder_pixels, letterbox, nms_detections, plate_detections
-from spl_ml.paths import use_d_drive_caches
+from spl_ml.paths import MODELS_OUT, REPO, use_d_drive_caches
 from spl_recognizer.manifest import ModelEntry, ModelRole, load_manifest
 
 SHAPES = [(37, 91), (600, 200), (320, 320), (1080, 1920), (3000, 4000)]
@@ -150,6 +159,107 @@ def test_the_licences_are_the_plans_and_the_rulings():
     assert VTID2.licence in head and STANFORD.licence in head and "tanganke/stanford_cars" in head
     assert "Kaggle" not in head and "CC0" not in head  # the Kaggle set was not used
     assert set(LICENCES) == set(typing.get_args(ModelRole))
+
+
+def test_the_character_detector_source_names_every_source_url():
+    source = char_detector_source("a" * 64, "b" * 64, "export(...)", "ml/reports/r.md")
+    assert YOLO11N_URL == "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt"
+    for url in (YOLO11N_URL, winter2897.SOURCE_URL, synthetic_plates.FONT_URL):
+        assert url in source
+    assert "a" * 64 in source and "b" * 64 in source  # best.pt's and yolo11n.pt's SHA-256
+
+
+def test_the_export_call_says_when_onnxslim_did_not_slim_the_graph():
+    nms = {"conf": 0.25, "iou": 0.5, "max_det": 300}
+    assert "simplify=True" in export_call(320, nms, slimmed=False)
+    assert "onnxslim absent: not slimmed" in export_call(320, nms, slimmed=False)
+    assert "not slimmed" not in export_call(320, nms, slimmed=True)
+
+
+def test_the_encoder_recipe_names_the_pillow_it_depends_on():
+    made_with = encoder_input(SIGLIP2_PROCESSOR)["made_with"]
+    assert f"Pillow {metadata.version('pillow')}" in made_with
+    assert f"transformers {metadata.version('transformers')}" in made_with
+
+
+def tiny_nms_model(path, constants: bool, properties: dict[str, str] | None = None) -> None:
+    """A one-node ONNX file: NonMaxSuppression, its three thresholds given as Constant nodes (as
+    the exporters write them) or as initializers, with the metadata `properties`."""
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+
+    values = {
+        "max_boxes": np.array([100], np.int64),
+        "iou": np.array(0.45, np.float32),
+        "score": np.array([0.001], np.float32),
+    }
+    tensors = [numpy_helper.from_array(value, name) for name, value in values.items()]
+    nodes = [helper.make_node("Constant", [], [t.name], value=t) for t in tensors if constants]
+    nodes.append(helper.make_node("NonMaxSuppression", ["boxes", "scores", *values], ["selected"]))
+    graph = helper.make_graph(
+        nodes,
+        "nms",
+        [
+            helper.make_tensor_value_info("boxes", TensorProto.FLOAT, [1, 4, 4]),
+            helper.make_tensor_value_info("scores", TensorProto.FLOAT, [1, 1, 4]),
+        ],
+        [helper.make_tensor_value_info("selected", TensorProto.INT64, [None, 3])],
+        initializer=[] if constants else tensors,
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
+    for key, value in (properties or {}).items():
+        model.metadata_props.add(key=key, value=value)
+    onnx.save(model, str(path))
+
+
+@pytest.mark.parametrize("constants", [True, False])
+def test_nms_constants_are_read_from_the_graph(tmp_path, constants):
+    path = tmp_path / "nms.onnx"
+    tiny_nms_model(path, constants)
+    found = nms_constants(path)
+    assert found["max_output_boxes_per_class"] == 100
+    assert found["iou_threshold"] == pytest.approx(0.45)
+    assert found["score_threshold"] == pytest.approx(0.001)
+
+
+def test_metadata_paths_in_the_repository_become_relative_and_others_are_refused(tmp_path):
+    import onnx
+
+    path = tmp_path / "model.onnx"
+    data = REPO / "ml" / "data" / "ocr" / "data.yaml"
+    docs = "https://docs.ultralytics.com"
+    tiny_nms_model(path, True, {"description": f"model trained on {data}", "docs": docs})
+    assert drive_letter_paths(path) != {} or not REPO.drive  # a drive-letter path, on Windows
+    assert scrub_metadata(path) == ["description"]
+    properties = {p.key: p.value for p in onnx.load(str(path)).metadata_props}
+    assert properties == {"description": "model trained on ml/data/ocr/data.yaml", "docs": docs}
+    assert drive_letter_paths(path) == {}
+    assert scrub_metadata(path) == []  # nothing left to change
+
+    other = tmp_path / "other.onnx"
+    tiny_nms_model(other, True, {"description": r"trained on C:\Users\someone\data.yaml"})
+    with pytest.raises(ValueError, match="description"):
+        scrub_metadata(other)
+
+
+@pytest.mark.models
+def test_no_exported_file_carries_a_drive_letter_path():
+    manifest_path = MODELS_OUT / "manifest.json"
+    if not manifest_path.is_file():
+        pytest.skip("no manifest.json: run python -m spl_ml.export.export_all")
+    files = [
+        MODELS_OUT / model.file
+        for model in load_manifest(manifest_path).models.values()
+        if model.file.endswith(".onnx")
+    ]
+    if not all(path.is_file() for path in files):
+        pytest.skip("the exported files are absent")
+    assert {path.name: drive_letter_paths(path) for path in files} == {p.name: {} for p in files}
+
+
+def test_file_sizes_under_a_megabyte_are_shown_in_kilobytes():
+    assert human_size(17458) == "17.5 KB"
+    assert human_size(38041921) == "38.0 MB"
 
 
 def entry(role: str) -> ModelEntry:

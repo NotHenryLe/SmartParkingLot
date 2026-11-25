@@ -28,6 +28,7 @@ import datetime
 import importlib.util
 import json
 import os
+import re
 import shutil
 import typing
 from importlib import metadata
@@ -35,10 +36,12 @@ from pathlib import Path
 
 import numpy as np
 
+from spl_ml.datasets import synthetic_plates, winter2897
 from spl_ml.datasets.body_type import STANFORD, VTID2
 from spl_ml.eval import plate
 from spl_ml.paths import DATA, MODELS_OUT, REPO, REPORTS, RUNS, use_d_drive_caches
 from spl_ml.train.body_type import ENCODER, ENCODER_REVISION, ENCODER_URL, PROCESSOR_BACKEND
+from spl_ml.train.ocr_chars import BASE_WEIGHTS
 from spl_recognizer.manifest import (
     Manifest,
     ModelEntry,
@@ -58,6 +61,11 @@ OPSET = 17
 YOLO11S_URL = "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11s.pt"
 YOLO11S = DATA / "cache" / "yolo" / "weights" / "yolo11s.pt"
 CHAR_WEIGHTS = RUNS / "ocr-chars-20261124" / "weights" / "best.pt"
+#: Where Task 7's base weights (spl_ml.train.ocr_chars.BASE_WEIGHTS) came from: Ultralytics'
+#: download of yolo11n.pt (ml/runs/ocr-chars-20261124.log).
+YOLO11N_URL = "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt"
+#: A drive-letter path ("D:\..." or "D:/..."), not the "s:/" of "https://".
+DRIVE_PATH = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]")
 PLATE_MODEL = "yolo-v9-t-640-license-plate-end2end"
 PLATE_CACHE = DATA / "cache" / "open-image-models"
 PLATE_REPO = "https://github.com/ankandrew/open-image-models"
@@ -179,7 +187,8 @@ def encoder_input(processor: dict) -> dict:
         ),
         "made_with": (
             f"transformers {metadata.version('transformers')} SiglipImageProcessorPil (backend"
-            f" '{PROCESSOR_BACKEND}') of {ENCODER} at {ENCODER_REVISION}"
+            f" '{PROCESSOR_BACKEND}') of {ENCODER} at {ENCODER_REVISION}, resizing with Pillow"
+            f" {metadata.version('pillow')}"
         ),
     }
 
@@ -235,6 +244,71 @@ def onnx_facts(path: Path) -> dict:
     }
 
 
+def nms_constants(path: Path) -> dict:
+    """The thresholds of the file's one NonMaxSuppression node, from the Constant nodes or
+    initializers that feed it: max_output_boxes_per_class, iou_threshold and, when given,
+    score_threshold."""
+    import onnx
+    from onnx import numpy_helper
+
+    graph = onnx.load(str(path), load_external_data=False).graph
+    nodes = [n for n in graph.node if n.op_type == "NonMaxSuppression"]
+    if len(nodes) != 1:
+        raise ValueError(f"{path.name} has {len(nodes)} NonMaxSuppression nodes, not one")
+    known = {t.name: numpy_helper.to_array(t) for t in graph.initializer}
+    for node in graph.node:
+        if node.op_type == "Constant":
+            value = next(a for a in node.attribute if a.name == "value")
+            known[node.output[0]] = numpy_helper.to_array(value.t)
+    names = ("max_output_boxes_per_class", "iou_threshold", "score_threshold")
+    found = {}
+    for name, tensor in zip(names, nodes[0].input[2:], strict=False):
+        if tensor not in known:
+            raise ValueError(f"{path.name}: the NMS {name} ({tensor}) is not a constant")
+        value = known[tensor].reshape(-1)[0]
+        found[name] = int(value) if name.startswith("max") else round(float(value), 6)
+    return found
+
+
+def _repo_relative_text(text: str) -> str:
+    """`text` with each path inside the repository (either separator, any case) made relative,
+    with forward slashes."""
+    head = re.escape(REPO.anchor.rstrip("\\/"))
+    parts = r"[\\/]".join(re.escape(part) for part in REPO.parts[1:])
+    pattern = re.compile(head + r"[\\/]" + parts + r"[\\/]([^\s'\",;]+)", re.IGNORECASE)
+    return pattern.sub(lambda m: m.group(1).replace("\\", "/"), text)
+
+
+def drive_letter_paths(path: Path) -> dict[str, str]:
+    """The ONNX file's metadata properties whose value holds a drive-letter path."""
+    import onnx
+
+    model = onnx.load(str(path), load_external_data=False)
+    return {p.key: p.value for p in model.metadata_props if DRIVE_PATH.search(p.value)}
+
+
+def scrub_metadata(path: Path) -> list[str]:
+    """Make the paths inside the repository in the file's metadata repository-relative (Ultralytics
+    writes "trained on <absolute data.yaml>" into `description`), rewriting the file; the keys
+    changed. Refuses a file still holding a drive-letter path: it would ship in the service's
+    image."""
+    import onnx
+
+    model = onnx.load(str(path), load_external_data=False)
+    changed = []
+    for prop in model.metadata_props:
+        relative = _repo_relative_text(prop.value)
+        if relative != prop.value:
+            prop.value = relative
+            changed.append(prop.key)
+    left = [p.key for p in model.metadata_props if DRIVE_PATH.search(p.value)]
+    if left:
+        raise ValueError(f"{path.name}: metadata {', '.join(left)} still holds a drive-letter path")
+    if changed:
+        onnx.save(model, str(path))
+    return changed
+
+
 def check_nms_supported() -> None:
     """Ultralytics embeds NMS in an ONNX export only from 8.3.x on; the brief's fallback (a raw
     output, NMS left to plan 4c) is not built, so an Ultralytics without it stops the export."""
@@ -249,19 +323,26 @@ def check_nms_supported() -> None:
         )
 
 
-def export_yolo(weights: Path, role: str, imgsz: int, nms: dict) -> list[str]:
+def export_yolo(weights: Path, role: str, imgsz: int, nms: dict) -> tuple[list[str], list[str]]:
     """`weights` exported to ONNX with NMS inside (staged in ml/runs/export/ so nothing is
-    written beside the source), copied to the models folder; the model's class names in order."""
+    written beside the source), its metadata's paths made relative, its NMS IoU checked against
+    `nms`, copied to the models folder; the model's class names in order, the metadata changed."""
     from spl_ml.train.ocr_chars import load_yolo
 
     staged = WORK / f"{role}.pt"
     shutil.copyfile(weights, staged)
     model = load_yolo(staged)
-    exported = model.export(
-        format="onnx", imgsz=imgsz, opset=OPSET, simplify=True, nms=True, device="cpu", **nms
+    exported = Path(
+        model.export(
+            format="onnx", imgsz=imgsz, opset=OPSET, simplify=True, nms=True, device="cpu", **nms
+        )
     )
+    scrubbed = scrub_metadata(exported)
+    iou = nms_constants(exported)["iou_threshold"]
+    if abs(iou - nms["iou"]) > 1e-6:
+        raise ValueError(f"{role}'s graph has NMS IoU {iou}, not {nms['iou']}")
     shutil.copyfile(exported, MODELS_OUT / FILES[role])
-    return [model.names[i] for i in range(len(model.names))]
+    return [model.names[i] for i in range(len(model.names))], scrubbed
 
 
 def fetch_plate_detector():
@@ -360,9 +441,31 @@ def yolo_output(size: int, nms: dict, classes: str, extra: str) -> str:
     )
 
 
+def export_call(imgsz: int, nms: dict, slimmed: bool) -> str:
+    """How a YOLO11 file was exported, and whether onnxslim slimmed it as simplify=True asks."""
+    thresholds = ", ".join(f"{k}={v}" for k, v in nms.items())
+    slimming = "" if slimmed else " (onnxslim absent: not slimmed)"
+    return (
+        f"export(format='onnx', imgsz={imgsz}, opset={OPSET}, simplify=True{slimming}, nms=True,"
+        f" {thresholds}, device='cpu') with ultralytics {metadata.version('ultralytics')}"
+    )
+
+
+def char_detector_source(weights_sha256: str, base_sha256: str, export: str, report: str) -> str:
+    """The character detector's source: its weights, what they were trained from (the base
+    weights, the real and the synthetic plates, each with its URL) and how they were exported."""
+    return (
+        "YOLO11n fine-tuned on plate characters by spl_ml.train.ocr_chars (plan 4b task 7):"
+        f" {_relative(CHAR_WEIGHTS)} (SHA-256 {weights_sha256}), from Ultralytics' yolo11n.pt"
+        f" (COCO), {YOLO11N_URL} (SHA-256 {base_sha256}), on {winter2897.SOURCE}'s Vietnamese"
+        f" plates ({winter2897.SOURCE_URL}) and synthetic plates rendered in"
+        f" {synthetic_plates.FONT_NAME} ({synthetic_plates.FONT_URL}); {export}; evaluated in"
+        f" {report}"
+    )
+
+
 def entries(date: datetime.date, ctx: dict) -> dict[str, ModelEntry]:
     stamp = f"{date:%Y%m%d}"
-    ultralytics = metadata.version("ultralytics")
     vehicle_names = ctx["vehicle_names"]
     kept = ", ".join(f"{name} ({vehicle_names.index(name)})" for name in VEHICLE_CLASSES)
     plate_facts = ctx["facts"]["plate_detector"]
@@ -374,15 +477,11 @@ def entries(date: datetime.date, ctx: dict) -> dict[str, ModelEntry]:
     head, text = ctx["head"], ctx["text"]
     threshold = float(head["other_threshold"])
 
+    plate_nms = ctx["plate_nms"]
+    slimmed = ctx["slimmed"]
+
     def sha(role: str) -> str:
         return sha256_file(MODELS_OUT / FILES[role])
-
-    def export_call(imgsz: int, nms: dict) -> str:
-        thresholds = ", ".join(f"{k}={v}" for k, v in nms.items())
-        return (
-            f"export(format='onnx', imgsz={imgsz}, opset={OPSET}, simplify=True, nms=True,"
-            f" {thresholds}, device='cpu') with ultralytics {ultralytics}"
-        )
 
     embedding = "the image encoder's image_embeds row e, L2-normalised: e / ||e||"
     return {
@@ -392,7 +491,7 @@ def entries(date: datetime.date, ctx: dict) -> dict[str, ModelEntry]:
             sha256=sha("vehicle_detector"),
             source=(
                 f"Ultralytics YOLO11s (COCO), {YOLO11S_URL} (SHA-256 {ctx['yolo11s_sha256']}),"
-                f" {export_call(640, VEHICLE_NMS)}"
+                f" {export_call(640, VEHICLE_NMS, slimmed)}"
             ),
             licence=LICENCES["vehicle_detector"],
             input=letterbox_input("images", 640),
@@ -423,10 +522,14 @@ def entries(date: datetime.date, ctx: dict) -> dict[str, ModelEntry]:
             output=(
                 f"{plate_out['name']} [N, 7] float32 (the file names its first axis"
                 f" '{plate_out['shape'][0]}'; it is one row per detection over the whole batch),"
-                " end to end (NMS inside the model): batch index, x1, y1, x2, y2 in the"
+                " end to end: batch index, x1, y1, x2, y2 in the"
                 f" {plate_size} x {plate_size} letterboxed input's pixels, class id (an index"
-                " into `classes`), score. Rows under the threshold come out too:"
-                " open-image-models keeps the rows scoring at least"
+                " into `classes`), score. NMS is inside the model (its NonMaxSuppression"
+                f" constants: IoU {plate_nms['iou_threshold']}, score threshold"
+                f" {plate_nms['score_threshold']}, at most"
+                f" {plate_nms['max_output_boxes_per_class']} boxes per class), so rows under the"
+                " package's threshold come out too: open-image-models keeps the rows scoring at"
+                " least"
                 f" {plate_spec.default_conf_thresh} (its default_conf_thresh) and maps a box back"
                 " with the unrounded half paddings: (x - dw) / r, (y - dh) / r, not clipped, then"
                 " truncated to int."
@@ -437,10 +540,11 @@ def entries(date: datetime.date, ctx: dict) -> dict[str, ModelEntry]:
             file=FILES["char_detector"],
             version=f"char_detector-{stamp}",
             sha256=sha("char_detector"),
-            source=(
-                "YOLO11n fine-tuned on plate characters by spl_ml.train.ocr_chars (plan 4b task"
-                f" 7): {_relative(CHAR_WEIGHTS)} (SHA-256 {sha256_file(CHAR_WEIGHTS)}),"
-                f" {export_call(320, CHAR_NMS)}; evaluated in {_latest_report('plate-ocr')}"
+            source=char_detector_source(
+                sha256_file(CHAR_WEIGHTS),
+                sha256_file(BASE_WEIGHTS),
+                export_call(320, CHAR_NMS, slimmed),
+                _latest_report("plate-ocr"),
             ),
             licence=LICENCES["char_detector"],
             input=letterbox_input("images", 320),
@@ -547,8 +651,8 @@ def main() -> None:
     if not YOLO11S.is_file():
         YOLO11S.parent.mkdir(parents=True, exist_ok=True)
         safe_download(url=YOLO11S_URL, file=YOLO11S, min_bytes=1e5)
-    vehicle_names = export_yolo(YOLO11S, "vehicle_detector", 640, VEHICLE_NMS)
-    char_names = export_yolo(CHAR_WEIGHTS, "char_detector", 320, CHAR_NMS)
+    vehicle_names, vehicle_scrubbed = export_yolo(YOLO11S, "vehicle_detector", 640, VEHICLE_NMS)
+    char_names, char_scrubbed = export_yolo(CHAR_WEIGHTS, "char_detector", 320, CHAR_NMS)
     if "".join(char_names) != CHAR_CLASSES:
         raise ValueError(f"the character detector's classes are {char_names}, not CHAR_CLASSES")
     plate_path, plate_spec = fetch_plate_detector()
@@ -560,15 +664,23 @@ def main() -> None:
     shutil.copyfile(HEAD, MODELS_OUT / FILES["body_type_head"])
     shutil.copyfile(TEXT, MODELS_OUT / FILES["zero_shot_text"])
 
-    facts = {role: onnx_facts(MODELS_OUT / f) for role, f in FILES.items() if f.endswith(".onnx")}
+    onnx_files = {role: MODELS_OUT / f for role, f in FILES.items() if f.endswith(".onnx")}
+    facts = {role: onnx_facts(path) for role, path in onnx_files.items()}
     for role in ("vehicle_detector", "char_detector"):
         nms = VEHICLE_NMS if role == "vehicle_detector" else CHAR_NMS
         if facts[role]["outputs"][0]["shape"] != [1, nms["max_det"], 6]:
             raise ValueError(f"{role}'s output is {facts[role]['outputs']}, not NMS rows")
+    paths_left = {role: found for role, p in onnx_files.items() if (found := drive_letter_paths(p))}
+    if paths_left:
+        raise SystemExit(f"drive-letter paths in the files' metadata: {paths_left}")
+    slimmed = importlib.util.find_spec("onnxslim") is not None
+    plate_nms = nms_constants(onnx_files["plate_detector"])
     ctx = {
         "vehicle_names": vehicle_names,
         "facts": facts,
         "plate_spec": plate_spec,
+        "plate_nms": plate_nms,
+        "slimmed": slimmed,
         "head": head,
         "text": text,
         "encoder": encoder,
@@ -588,9 +700,18 @@ def main() -> None:
                 "open-image-models",
             )
         },  # fmt: skip
-        "onnxslim_installed": importlib.util.find_spec("onnxslim") is not None,
+        "onnxslim_installed": slimmed,
         "yolo_autoinstall": os.environ["YOLO_AUTOINSTALL"],
-        "nms": {"supported": True, "vehicle_detector": VEHICLE_NMS, "char_detector": CHAR_NMS},
+        "nms": {
+            "supported": True,
+            "vehicle_detector": VEHICLE_NMS,
+            "char_detector": CHAR_NMS,
+            "plate_detector_graph": plate_nms,
+        },
+        "metadata_made_relative": {
+            "vehicle_detector": vehicle_scrubbed,
+            "char_detector": char_scrubbed,
+        },
         "files": {
             role: {
                 "file": FILES[role],
@@ -605,7 +726,11 @@ def main() -> None:
         "sources": {
             "yolo11s": {"url": YOLO11S_URL, "sha256": sha256_file(YOLO11S)},
             "plate_detector": {"url": plate_spec.url, "cached": _relative(plate_path)},
-            "char_detector": {"weights": _relative(CHAR_WEIGHTS)},
+            "char_detector": {
+                "weights": _relative(CHAR_WEIGHTS),
+                "base": {"url": YOLO11N_URL, "sha256": sha256_file(BASE_WEIGHTS)},
+                "data": [winter2897.SOURCE_URL, synthetic_plates.FONT_URL],
+            },
             "body_type_head": {"npz": _relative(HEAD)},
             "zero_shot_text": {"npz": _relative(TEXT)},
         },
