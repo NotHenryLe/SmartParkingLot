@@ -3,8 +3,9 @@
 A separate Python 3.12 GPU environment (RTX 5060; Blackwell needs CUDA 12.8 or later). It is not
 part of the platform: `platform/check.py`'s `ml` gate runs its tests when `ml/.venv` exists and
 skips otherwise, and CI does not run it (no GPU environment there). Data, caches, runs and the venv
-are git-ignored; the reports in `ml/reports/` and the model files in `platform/recognizer/models/`
-are committed.
+are git-ignored. The reports in `ml/reports/` are committed; of `platform/recognizer/models/`, only
+`manifest.json` (and its README) are: the model files are rebuilt by step 7 below and checked
+against the manifest's SHA-256s.
 
 `ml/` is a package, `ml/spl_ml/`, with these parts:
 
@@ -110,7 +111,10 @@ Plan 4c's confirmed uploads, exported by the platform (spec section 6.10), becom
 data. The path is: put the exported images and their confirmed labels where the dataset modules
 read, add a source module for them to `datasets/` (as `winter2897` and `body_type` do), then run the
 steps above from the one that reads it. Keep the public test split unchanged so that old and new
-reports stay comparable, and report the uploads' own split separately, per plate.
+reports stay comparable, and report the uploads' own split separately, per plate. Before adding a
+source, save the current test split's plate list (`ml/data/ocr/manifest.csv`, the `split=test`
+rows) and compare it after the rebuild: a new source's plate can join a near-duplicate group and
+rename it, which moves that group, test plates included, to another split.
 
 ## Reports
 

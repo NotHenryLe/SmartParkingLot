@@ -124,7 +124,7 @@ editor's git-ignored `sim/unity/Library`, `Temp`, `Logs` and `UserSettings`.
 
 | Gate | What it runs |
 |---|---|
-| `lint` | `ruff check` on `backend/`, `shared/sp_schemas/` and `sim/`, each under its own config |
+| `lint` | `ruff check` on `backend/`, `shared/sp_schemas/`, `sim/`, `recognizer/` and the training workspace `../ml/`, each under its own config |
 | `schemas-tests` | the contract package's tests |
 | `backend-tests` | the backend's tests; the `db` tests skip themselves here |
 | `recognizer-tests` | the recognizer package's tests (`recognizer/tests`): plate text, colour, the model manifest, the models' pre- and post-processing and the body-type heads |

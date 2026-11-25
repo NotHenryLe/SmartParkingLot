@@ -118,7 +118,8 @@ jobs:
         run: pip install ./platform/shared/sp_schemas "./platform/backend[dev]"
 
       - name: Ruff
-        run: ruff check platform/backend platform/shared/sp_schemas platform/sim platform/recognizer
+        # ml/ is linted too (spec section 9); ruff reads ml/ruff.toml and needs no GPU packages.
+        run: ruff check platform/backend platform/shared/sp_schemas platform/sim platform/recognizer ml
 
   tests:
     name: Contract and unit tests
