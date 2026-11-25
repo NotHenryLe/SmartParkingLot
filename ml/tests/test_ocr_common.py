@@ -1,3 +1,4 @@
+import json
 from collections import Counter
 from types import SimpleNamespace
 
@@ -8,6 +9,8 @@ from sp_schemas.enums import PlateLineType
 
 from spl_ml.datasets import winter2897
 from spl_ml.datasets.build_ocr import (
+    SOURCES,
+    build_record,
     collect,
     crossings,
     group_and_drop_errata,
@@ -17,6 +20,7 @@ from spl_ml.datasets.build_ocr import (
 from spl_ml.datasets.ocr_common import (
     Dropped,
     ground_truth,
+    read_truth,
     read_yolo,
     remap_char,
     remap_rows,
@@ -129,6 +133,64 @@ def test_collect_keeps_valid_plates_and_counts_every_drop(tmp_path):
         "fake: not a valid plate": 1,
         "fake: missing image": 1,
     }
+
+
+def test_a_two_row_layout_that_is_not_a_plates_is_counted_apart_from_an_invalid_string(tmp_path):
+    # 54S1 over 459 spells the valid 54S1459, but a 3-character bottom row means a missing box.
+    names = "".join(winter2897.NAMES)
+    rows = [("54S1", 0.28), ("459", 0.72)]
+    text = "".join(
+        f"{names.index(c)} {0.1 + 0.1 * i:.3f} {cy} 0.08 0.36\n"
+        for chars, cy in rows
+        for i, c in enumerate(chars)
+    )
+    cv2.imwrite(str(tmp_path / "g.jpg"), np.full((80, 160, 3), 255, np.uint8))
+    (tmp_path / "g.txt").write_text(text)
+    cv2.imwrite(str(tmp_path / "h.jpg"), np.full((40, 160, 3), 255, np.uint8))
+    (tmp_path / "h.txt").write_text(_yolo_text("ZG5670"))
+    source = SimpleNamespace(
+        SOURCE="fake", NAMES=winter2897.NAMES, ERRATA={}, fetch=lambda: tmp_path,
+        samples=winter2897.samples,
+    )  # fmt: skip
+    rows, dropped = collect(source)
+    assert rows == []
+    assert dropped == {"fake: rows do not split as a plate does": 1, "fake: not a valid plate": 1}
+    with pytest.raises(Dropped, match="rows do not split as a plate does"):
+        read_truth(yolo_boxes_for("54S1", row=0) + yolo_boxes_for("459", row=1))
+
+
+def test_the_build_record_counts_what_was_kept_and_why_the_rest_was_dropped():
+    splits = {
+        "train": [
+            {"plate": "51K12345", "line_type": "single", "source": "fake", "group": "51K12345"},
+            {"plate": "51K12345", "line_type": "single", "source": "fake", "group": "51K12345"},
+            {"plate": "37H107918", "line_type": "double", "source": "fake", "group": "37H107918"},
+            {"plate": "37M107918", "line_type": "double", "source": "fake", "group": "37H107918"},
+        ],
+        "val": [{"plate": "59F123456", "line_type": "double", "source": "fake", "group": "a"}],
+        "test": [],
+    }
+    dropped = Counter({"fake: not a valid plate": 3, "fake: rows do not split as a plate does": 1})
+    record = build_record(splits, dropped, seed=0)
+    assert record["seed"] == 0
+    assert record["kept"] == {"images": 5, "plates": 4}
+    assert record["splits"]["train"] == {
+        "single": {"images": 2, "plates": 1},
+        "double": {"images": 2, "plates": 2},
+    }
+    assert record["splits"]["test"] == {
+        "single": {"images": 0, "plates": 0},
+        "double": {"images": 0, "plates": 0},
+    }
+    assert record["dropped"] == {
+        "fake: not a valid plate": 3,
+        "fake: rows do not split as a plate does": 1,
+    }
+    assert record["dropped_total"] == 4
+    assert record["near_duplicate_groups"] == 1  # 37H107918 and 37M107918
+    assert record["crossings"] == 0
+    assert [s["source"] for s in record["sources"]] == [s.SOURCE for s in SOURCES]
+    json.dumps(record)  # written as build.json
 
 
 def test_errata_are_grouped_before_they_are_dropped():

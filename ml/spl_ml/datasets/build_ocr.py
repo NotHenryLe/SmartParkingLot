@@ -9,8 +9,9 @@ plates one character apart count as one plate here, since they are mostly one pl
 ways.
 
 Writes `images/{train,val,test}/`, `labels/{train,val,test}/`, `data.yaml`, `manifest.csv`
-(`path,plate,line_type,source,split`) and `contact_test.jpg`, 30 random test crops with their
-strings to check by eye. A rebuild replaces all of these, synthetic plates included: run
+(`path,plate,line_type,source,split`), `build.json` (the counts kept and dropped, by reason, for
+a report to quote) and `contact_test.jpg`, 30 random test crops with their strings to check by
+eye. A rebuild replaces all of these, synthetic plates included: run
 `spl_ml.datasets.synthetic_plates` again after it.
 """
 
@@ -34,7 +35,7 @@ from spl_ml.datasets.ocr_common import (
     Dropped,
     YoloRow,
     boxes_of,
-    ground_truth,
+    read_truth,
     read_yolo,
     remap_rows,
     write_yolo,
@@ -163,9 +164,7 @@ def collect(source: ModuleType) -> tuple[list[dict], Counter]:
             labels = _clip(remap_rows(read_yolo(label), source.NAMES))
             if not labels:
                 raise Dropped("empty label")
-            truth = ground_truth(boxes_of(labels))
-            if truth is None:
-                raise Dropped("not a valid plate")
+            truth = read_truth(boxes_of(labels))
             if cv2.imread(str(image)) is None:
                 raise Dropped("unreadable image")
         except Dropped as reason:
@@ -207,7 +206,8 @@ def _clear(out: Path) -> None:
     for sub in ("images", "labels"):
         if (out / sub).is_dir():
             shutil.rmtree(out / sub)
-    for name in ("manifest.csv", "data.yaml", "contact_test.jpg", "contact_synth.jpg"):
+    written = ("manifest.csv", "data.yaml", "build.json", "contact_test.jpg", "contact_synth.jpg")
+    for name in written:
         (out / name).unlink(missing_ok=True)
 
 
@@ -264,6 +264,43 @@ def contact_sheet(
     path = out / name
     cv2.imwrite(str(path), sheet)
     return path
+
+
+def build_record(splits: dict[str, list[dict]], dropped: Counter, seed: int) -> dict:
+    """What build.json records, for a report to quote: the sources, the images and plates kept
+    per split and line type, every drop by its reason (the 2-row layout check apart from an
+    invalid string), the near-duplicate groups and the leakage check. The synthetic plates are
+    added afterwards (manifest.csv's `source=synthetic` rows), so they are not in it."""
+    real = [row for rows in splits.values() for row in rows]
+    groups: dict[str, set[str]] = defaultdict(set)
+    for row in real:
+        groups[row["group"]].add(row["plate"])
+
+    def count(rows: list[dict]) -> dict:
+        return {"images": len(rows), "plates": len({row["plate"] for row in rows})}
+
+    return {
+        "seed": seed,
+        "splits_rule": (
+            "70/15/15 of the near-duplicate groups (plates one edit apart) within each line type,"
+            " ordered by sha256(seed:group)"
+        ),
+        "sources": [
+            {"source": s.SOURCE, "url": s.SOURCE_URL, "licence": s.LICENCE} for s in SOURCES
+        ],
+        "kept": count(real),
+        "splits": {
+            split: {
+                line_type: count([row for row in rows if row["line_type"] == line_type])
+                for line_type in ("single", "double")
+            }
+            for split, rows in splits.items()
+        },
+        "dropped": dict(sorted(dropped.items(), key=lambda kv: (-kv[1], kv[0]))),
+        "dropped_total": sum(dropped.values()),
+        "near_duplicate_groups": sum(1 for plates in groups.values() if len(plates) > 1),
+        "crossings": len(crossings(splits)),
+    }
 
 
 def report(splits: dict[str, list[dict]], dropped: Counter) -> None:
@@ -337,6 +374,8 @@ def main() -> None:
     splits = split_by_plate(rows, args.seed)
     write(args.out, splits)
     report(splits, dropped)
+    record = build_record(splits, dropped, args.seed)
+    (args.out / "build.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print(f"contact sheet: {contact_sheet(args.out, splits['test'], args.seed)}")
     print(f"written: {args.out}")
 

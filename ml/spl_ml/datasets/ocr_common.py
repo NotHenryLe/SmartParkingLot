@@ -76,20 +76,31 @@ def boxes_of(rows: list[YoloRow]) -> list[CharBox]:
     ]
 
 
-def ground_truth(boxes: list[CharBox]) -> tuple[str, PlateLineType] | None:
+def read_truth(boxes: list[CharBox]) -> tuple[str, PlateLineType]:
     """The plate the ground-truth boxes spell, read the way the recognizer reads (group_rows:
-    top row first, each left to right), and whether it is one line or two. None when the string
-    is not a valid Vietnamese plate (a foreign plate, a partly labelled one, a labelling slip),
-    or when two rows do not split as a plate does: province and series on top (3 or 4
-    characters), 4 or 5 digits below. A valid string can still hide a missing box: `54S1` over
-    `459` reads 54S1459. No confusion correction: the labels are the truth."""
+    top row first, each left to right), and whether it is one line or two. Raises Dropped("not a
+    valid plate") when the string is not a valid Vietnamese plate (a foreign plate, a partly
+    labelled one, a labelling slip, or boxes group_rows did not split into a plate's rows), and
+    Dropped("rows do not split as a plate does") when two rows are not province and series on
+    top (3 or 4 characters) over 4 or 5 digits: a valid string can still hide a missing box,
+    `54S1` over `459` reads 54S1459. The two are counted apart because the truth itself comes
+    through group_rows, so an image it misgroups is dropped, never charged to the model. No
+    confusion correction: the labels are the truth."""
     rows = group_rows(boxes)
     plate = "".join(box.char for row in rows for box in row)
     if not is_valid_plate(plate):
-        return None
+        raise Dropped("not a valid plate")
     if len(rows) == 2:
         top, bottom = ("".join(box.char for box in row) for row in rows)
         if len(top) not in (3, 4) or len(bottom) not in (4, 5) or not bottom.isdigit():
-            return None
+            raise Dropped("rows do not split as a plate does")
         return plate, PlateLineType.DOUBLE
     return plate, PlateLineType.SINGLE
+
+
+def ground_truth(boxes: list[CharBox]) -> tuple[str, PlateLineType] | None:
+    """read_truth's plate and line type, or None where it drops the image."""
+    try:
+        return read_truth(boxes)
+    except Dropped:
+        return None
