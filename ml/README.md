@@ -22,7 +22,8 @@ The inference logic that the service shares with these scripts lives in
 ## Setup
 
 Run from the repository root. The uv and Python caches go inside `ml/data/cache`, so nothing lands
-on the C: drive. In a Windows command prompt:
+on the C: drive. The commands below are Windows command-prompt (cmd) syntax; in another shell,
+set the two variables its own way:
 
     set UV_CACHE_DIR=%CD%\ml\data\cache\uv
     set UV_PYTHON_INSTALL_DIR=%CD%\ml\data\cache\uv-python
@@ -59,8 +60,10 @@ re-running everything from the step that reads it.
 ## Rebuilding the models
 
 Every command runs from the repository root, in this order. Python that reads `ml/data` runs with
-`-I` (isolated mode), because downloaded data is untrusted. `PY` below is
-`ml/.venv/Scripts/python.exe`.
+`-I` (isolated mode), because downloaded data is untrusted. `PY` below is a placeholder for the
+venv's Python, `ml/.venv/Scripts/python.exe`, not a variable to set. `<date>` is `YYYYMMDD` in a
+run folder (`ml/runs/ocr-chars-20261124`) and `YYYY-MM-DD` in a report name
+(`ml/reports/2026-11-24-plate-ocr.md`).
 
 | Step | Command | Output |
 |---|---|---|

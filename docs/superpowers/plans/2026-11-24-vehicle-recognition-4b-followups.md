@@ -37,21 +37,31 @@ images. FR-3.1's 92 % is about real gate images and is neither claimed nor measu
 ## 2. What plan 4c must carry forward
 
 1. **Colour on close-ups.** Whole-image Shades-of-Gray white balance greys a frame that is
-   uniformly one colour: a full-frame red image reads #575757. Close-up phone photos that fill the
+   uniformly one colour: a synthetic full-frame red image reads grey #575757
+   (`read_colour(np.full((400, 600, 3), (30, 30, 200), np.uint8), (0, 0, 600, 400), "front",
+   VehicleClass.CAR)` in `ml/.venv`, run again on 2026-11-25; found while reviewing plan 4b's colour
+   rules). Close-up phone photos that fill the
    frame with paint will lose their colour. Measure on real uploads before trusting colour on
    close-ups. (The white balance is in `spl_recognizer`'s colour module.)
 2. **OCR by line type.** The trained detector wins on 2-line plates (per plate 157 of 165 against
-   151 of 165; CIs overlap; paired, 7 won and 1 lost, McNemar p about 0.07) and loses on 1-line
-   plates (15 of 18 against 18 of 18, mostly extra leading or trailing characters; only 18 plates).
+   151 of 165; CIs overlap; paired per plate, both right 150, trained only 7, baseline only 1, neither 7;
+   exact McNemar p = 0.07, computed from the per-image predictions in
+   `ml/reports/2026-11-24-plate-ocr.json`, a plate counting as right when most of its frames are) and loses on 1-line
+   plates (15 of 18 against 18 of 18; only 18 plates). In that file's per-image predictions the trained
+   model misreads 5 of the 50 1-line images, and 4 of the 5 carry extra characters (18GA06844 for
+   86A06844, 15LG49160 for 51G49160, 51G014406 for 51G01440, 51A721100 for 51A72110); the fifth
+   reads D as 0 (60L04379 for 60LD4379). The baseline misreads none of them.
    Measure both on real uploads, and consider guarding 1-line reads, for example against extra edge
    characters, before choosing. (`ml/reports/2026-11-24-plate-ocr.md`, Summary.)
 3. **Three test labels look wrong.** 59NZ43756, 59C245633 and 59X149553: both models agree against
-   them. They were left unchanged. Train and validation label noise, about 3-5 %, was not cleaned.
+   them. They were left unchanged. Train and validation label noise was not cleaned; it was estimated by eye at about 3-5 %
+   while building the dataset, not measured.
    (`ml/reports/2026-11-24-plate-ocr.md`.)
 4. **The body-type figure is optimistic.** 98.2 % rests on a test split that is 92 % Stanford Cars,
    which shares make, model and year with its training images (the split is by image) and is web
-   photos, not gate crops. About a third of VTID2's test images show a vehicle that is also in
-   train. The `other` negatives are motorcycles, not unusual cars. Measure on gate crops.
+   photos, not gate crops. A review of the 189 VTID2 test images found 60 within 8 bits of pHash
+   of a train image, and about half of a 20-pair sample was the same vehicle: an estimate, not in
+   the committed report (which says only that frames of one vehicle can land in different splits). The `other` negatives are motorcycles, not unusual cars. Measure on gate crops.
    (`ml/reports/2026-11-24-body-type.md`: Summary, Data, The `other` rejection.)
 5. **`verify` accepts an empty manifest.** `spl_recognizer.manifest.verify` returns `[]` for a
    manifest with no models. 4c's startup must require all six roles

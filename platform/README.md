@@ -135,7 +135,8 @@ editor's git-ignored `sim/unity/Library`, `Temp`, `Logs` and `UserSettings`.
 | `unity` | the Unity project's EditMode tests in batch mode (`sim/unity`); `skipped` where the project's Unity editor is not installed, and the editor must not hold the project open |
 | `ml` | the training workspace's tests that need neither the GPU nor trained models (`ml/tests`, in `ml/.venv`); `skipped` without `ml/.venv`, and CI does not run it |
 
-- `--fast` skips `build`, `db` and `unity`.
+- `--fast` skips `build`, `db` and `unity`; `ml` still runs (when `ml/.venv` exists), and takes a
+  few minutes.
 - `--only db` runs just the named gates; list several with commas.
 - `--keep-db` leaves the `db` gate's container running, and prints how to connect to it and
   remove it.
