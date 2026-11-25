@@ -47,7 +47,7 @@ _OTHER = ColourRead(ColorName.OTHER, "#808080", 0.0)
 
 
 def colour_roi(
-    box: tuple[int, int, int, int], view: View, vehicle_class: VehicleClass
+    box: tuple[float, float, float, float], view: View, vehicle_class: VehicleClass
 ) -> tuple[int, int, int, int]:
     x1, y1, x2, y2 = box
     w, h = x2 - x1, y2 - y1
@@ -145,10 +145,10 @@ def _to_bgr(image: np.ndarray) -> np.ndarray:
 
 def read_colour(
     image: np.ndarray,
-    box: tuple[int, int, int, int],
+    box: tuple[float, float, float, float],
     view: View,
     vehicle_class: VehicleClass,
-    plate_box: tuple[int, int, int, int] | None = None,
+    plate_box: tuple[float, float, float, float] | None = None,
 ) -> ColourRead:
     bgr = _to_bgr(image)
     ih, iw = bgr.shape[:2]
@@ -161,7 +161,8 @@ def read_colour(
     roi = white_balance(bgr)[ry1:ry2, rx1:rx2]
     mask = np.ones(roi.shape[:2], np.uint8)
     if plate_box is not None:
-        px1, py1, px2, py2 = plate_box
+        # Rounded as colour_roi rounds the vehicle box: the detectors give float32 boxes.
+        px1, py1, px2, py2 = (round(float(v)) for v in plate_box)
         mask[
             max(0, py1 - ry1) : max(0, py2 - ry1),
             max(0, px1 - rx1) : max(0, px2 - rx1),

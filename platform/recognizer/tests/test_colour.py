@@ -87,6 +87,18 @@ def test_roi_with_fewer_than_50_pixels_uses_them_all():
     assert r.name == ColorName.BLACK
 
 
+def test_float_boxes_from_a_detector_are_accepted():
+    # The detectors' boxes are float32; the plate box is rounded as the vehicle box is.
+    img = np.full((400, 600, 3), (30, 30, 200), np.uint8)
+    img[130:220, 200:400] = 255
+    box = np.array([0.4, 0.2, 599.6, 399.7], np.float32)
+    plate = np.array([199.6, 129.6, 400.4, 220.3], np.float32)
+    r = read_colour(img, tuple(box), "front", VehicleClass.CAR, plate_box=tuple(plate))
+    assert r.name == ColorName.RED
+    assert r == read_colour(img, (0, 0, 600, 400), "front", VehicleClass.CAR,
+                            plate_box=(200, 130, 400, 220))
+
+
 def test_plate_box_outside_the_roi_is_ignored():
     img = np.full((400, 600, 3), 128, np.uint8)
     img[60:180, 0:600] = (30, 30, 200)
