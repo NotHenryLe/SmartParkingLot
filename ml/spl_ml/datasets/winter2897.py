@@ -16,6 +16,7 @@ import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 
+from spl_ml.downloads import download_pinned
 from spl_ml.paths import DATA
 
 SOURCE = "winter2897"
@@ -32,6 +33,8 @@ NAMES_URL = (
 #: The recognition set in YOLO format, a Google Drive file.
 DRIVE_ID = "1Mdtfn39Jt53u9Y81jhoM-7pdQT7B_dF6"
 ARCHIVE = "yolo_plate_ocr_dataset.zip"
+#: The archive the OCR set was built from (downloaded 2026-11-24, 124,409,107 bytes).
+ARCHIVE_SHA256 = "2a5d9a48816a677f712da1b1a7b233b3713936de0afd22eff90aa33891d9836e"
 #: The source's class names, in source class-id order.
 NAMES = tuple("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 #: Images whose labels spell a valid plate that is not the one in the picture, found by eye in
@@ -68,17 +71,20 @@ ERRATA = {
 RAW = DATA / "raw" / SOURCE
 
 
+def _from_drive(part: Path) -> None:
+    import gdown
+
+    gdown.download(id=DRIVE_ID, output=str(part), quiet=False)
+
+
 def fetch(raw: Path = RAW) -> Path:
-    """Download the archive with gdown and unpack it, each only once; the folder of pairs."""
+    """Download the archive with gdown and unpack it, each only once; the folder of pairs. The
+    archive is refused, and nothing unpacked, unless its SHA-256 is ARCHIVE_SHA256."""
     folder = raw / ARCHIVE.removesuffix(".zip")
     if folder.is_dir():
         return folder
-    archive = raw / ARCHIVE
-    if not archive.is_file():
-        import gdown
-
-        raw.mkdir(parents=True, exist_ok=True)
-        gdown.download(id=DRIVE_ID, output=str(archive), quiet=False)
+    raw.mkdir(parents=True, exist_ok=True)
+    archive = download_pinned(raw / ARCHIVE, ARCHIVE_SHA256, _from_drive)
     with zipfile.ZipFile(archive) as z:
         for member in z.namelist():
             # zipfile already strips absolute and ".." parts; refuse such an archive anyway.

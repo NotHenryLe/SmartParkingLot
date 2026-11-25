@@ -7,6 +7,8 @@ import pytest
 from sp_schemas.plate import is_valid_plate
 
 from spl_ml.datasets.synthetic_plates import (
+    FONT_NAME,
+    FONT_PATH,
     Form,
     augment,
     random_plate,
@@ -15,6 +17,12 @@ from spl_ml.datasets.synthetic_plates import (
 )
 from spl_recognizer.plate_text import group_rows, read_plate
 
+#: The rendering tests need the font, which is downloaded (README step 2), not committed.
+needs_font = pytest.mark.skipif(
+    not FONT_PATH.is_file(),
+    reason=f"{FONT_NAME} is absent: python -I -m spl_ml.datasets.synthetic_plates --font-only",
+)
+
 
 @pytest.mark.parametrize("form", get_args(Form))
 def test_random_plates_are_valid(form):
@@ -22,6 +30,7 @@ def test_random_plates_are_valid(form):
     assert all(is_valid_plate(random_plate(rng, form)) for _ in range(200))
 
 
+@needs_font
 @pytest.mark.parametrize(
     "layout, lines", [("one_line", 1), ("two_line_car", 2), ("two_line_moto", 2)]
 )
@@ -35,6 +44,7 @@ def test_rendered_boxes_read_back_to_the_plate(layout, lines):
     assert r.norm == norm and len(group_rows(boxes)) == lines
 
 
+@needs_font
 def test_augmented_boxes_stay_inside_and_still_read_back():
     rng = random.Random(2)
     img, boxes = augment(*render_plate("51K12345", "one_line", rng), rng)
@@ -42,6 +52,7 @@ def test_augmented_boxes_stay_inside_and_still_read_back():
     assert read_plate(boxes).norm == "51K12345"
 
 
+@needs_font
 def test_boxes_fit_the_ink():
     """A rendered box hugs its glyph: dark pixels inside, a bright margin row just outside."""
     rng = random.Random(3)

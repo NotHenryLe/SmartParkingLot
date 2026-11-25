@@ -31,6 +31,7 @@ from pathlib import Path
 from sp_schemas.enums import PlateLineType
 from sp_schemas.plate import correct_positional, is_valid_plate, normalise_plate
 
+from spl_ml.downloads import check_pinned
 from spl_ml.eval.report import write_report
 from spl_ml.metrics import char_accuracy, wilson_interval
 from spl_ml.paths import DATA, REPO, use_d_drive_caches
@@ -47,6 +48,13 @@ LINES = {"all": "all", "single": "1-line", "double": "2-line"}
 BASELINE = "cct-s-v2-global-model"
 BASELINE_CACHE = DATA / "cache" / "fast-plate-ocr"
 BASELINE_REPO = "https://github.com/ankandrew/fast-plate-ocr"
+#: The baseline's files as the package downloaded them on 2026-11-24, which the report measured.
+BASELINE_FILES = {
+    "cct_s_v2_global.onnx": "384bbbd2cea3ef54761d3df70822ef3a349ee1a112aeafddbe0e3ba06bc6e47b",
+    "cct_s_v2_global_plate_config.yaml": (
+        "0335c74a305173bb6f393efed0fde03cadeaa0b649ed8e19f431016d8232d0a6"
+    ),
+}
 BASELINE_LICENCE = (
     "the package's code is MIT; its model zoo page, README and `arg-plates` release state no"
     " licence for the weights or their training data (checked 2026-11-24); the spec (sections 3"
@@ -189,13 +197,24 @@ def read_trained(weights: Path, rows: list[dict], device: str) -> tuple[list, li
     return reads, seconds
 
 
+def fetch_baseline() -> tuple[Path, Path]:
+    """The baseline's ONNX file and plate config, as the package downloads them (once, into
+    ml/data/cache), each refused unless its SHA-256 is the one in BASELINE_FILES."""
+    from fast_plate_ocr.inference import hub
+
+    files = hub.download_model(BASELINE, save_directory=BASELINE_CACHE / BASELINE)
+    for path in files:
+        check_pinned(Path(path), BASELINE_FILES[Path(path).name])
+    onnx_path, config_path = files
+    return Path(onnx_path), Path(config_path)
+
+
 def read_baseline(rows: list[dict]) -> tuple[list[str | None], list[float]]:
     """Each crop's baseline plate (or None) and the seconds it took, all of its reads included."""
     import cv2
     from fast_plate_ocr import LicensePlateRecognizer
-    from fast_plate_ocr.inference.hub import download_model
 
-    onnx_path, config_path = download_model(BASELINE, save_directory=BASELINE_CACHE / BASELINE)
+    onnx_path, config_path = fetch_baseline()
     recognizer = LicensePlateRecognizer(
         onnx_model_path=onnx_path, plate_config_path=config_path, device="cpu"
     )

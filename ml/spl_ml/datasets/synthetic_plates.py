@@ -10,10 +10,11 @@ Writing `synth_*.jpg` plus labels into `ml/data/ocr/images|labels/train/` and `s
 rows into `manifest.csv`; a re-run first removes its earlier files and rows, then writes anew.
 `build_ocr` clears the whole folder, so run this again after it.
 
-Font: Barlow Condensed Bold, a condensed sans like the embossed plate face. Source:
-https://github.com/google/fonts/tree/main/ofl/barlowcondensed (BarlowCondensed-Bold.ttf and
-OFL.txt), licence SIL Open Font License 1.1. Kept in `ml/data/fonts/` (git-ignored; the font is
-data and is never executed). No horizontal flips anywhere: a flipped plate reads backwards.
+Font: Barlow Condensed Bold, a condensed sans like the embossed plate face, licence SIL Open Font
+License 1.1. The CLI first downloads BarlowCondensed-Bold.ttf and OFL.txt from google/fonts at
+FONT_COMMIT (`fetch_font`; `--font-only` stops there), each refused unless its SHA-256 is the
+pinned one, into `ml/data/fonts/` (git-ignored; the font is data and is never executed). No
+horizontal flips anywhere: a flipped plate reads backwards.
 """
 
 import argparse
@@ -34,14 +35,21 @@ from sp_schemas.plate import VALID_PROVINCE_CODES, format_plate, is_valid_plate
 
 from spl_ml.datasets.build_ocr import MANIFEST_COLUMNS, contact_sheet
 from spl_ml.datasets.ocr_common import write_yolo
+from spl_ml.downloads import download_pinned, url_fetcher
 from spl_ml.paths import DATA
 from spl_recognizer.plate_text import CHAR_CLASSES, CharBox
 
 FONT_NAME = "Barlow Condensed Bold"
-FONT_URL = (
-    "https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/"
-    "BarlowCondensed-Bold.ttf"
-)
+#: The google/fonts commit the font is taken from: the newest to touch ofl/barlowcondensed/ when
+#: the synthetic plates were made (2026-11-24); its two files are byte for byte the ones used.
+FONT_COMMIT = "60824dce48f7dd28fe7d65559f2da1f6e04e585b"
+FONT_BASE_URL = f"https://raw.githubusercontent.com/google/fonts/{FONT_COMMIT}/ofl/barlowcondensed/"
+FONT_URL = FONT_BASE_URL + "BarlowCondensed-Bold.ttf"
+#: Each file fetch_font downloads, with its SHA-256.
+FONT_FILES = {
+    "BarlowCondensed-Bold.ttf": "e476562ec9c1e16cf16475895b511f08c804f438cc9a9f80a44ea50a0eeb5b65",
+    "OFL.txt": "186d750eb496a4c17a76385f82be6aea2ac1cf2de074a811d63786cf374ea73f",
+}
 FONT_LICENCE = "SIL Open Font License 1.1"
 FONT_PATH = DATA / "fonts" / "BarlowCondensed-Bold.ttf"
 
@@ -95,10 +103,24 @@ def random_plate(rng: random.Random, form: Form) -> str:
     return rng.choice(PROVINCES) + series + number
 
 
+def fetch_font(
+    folder: Path = FONT_PATH.parent, base_url: str = FONT_BASE_URL, files: dict | None = None
+) -> Path:
+    """The font and its licence in `folder`, each downloaded from `base_url` unless already there
+    and refused unless its SHA-256 is the pinned one (FONT_FILES); the folder."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, sha256 in (files or FONT_FILES).items():
+        download_pinned(folder / name, sha256, url_fetcher(base_url + name))
+    return folder
+
+
 @lru_cache(maxsize=64)
 def _font(size: int) -> ImageFont.FreeTypeFont:
     if not FONT_PATH.is_file():
-        raise FileNotFoundError(f"{FONT_PATH} is missing: download {FONT_URL} ({FONT_LICENCE})")
+        raise FileNotFoundError(
+            f"{FONT_PATH} is missing: python -I -m spl_ml.datasets.synthetic_plates --font-only"
+            f" downloads it ({FONT_URL}, {FONT_LICENCE})"
+        )
     return ImageFont.truetype(str(FONT_PATH), size)
 
 
@@ -383,8 +405,14 @@ def main() -> None:
     parser.add_argument("--count", type=int, default=6000)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument(
+        "--font-only", action="store_true", help="download the pinned font, then stop"
+    )
     args = parser.parse_args()
     print(f"font: {FONT_NAME}, {FONT_URL} ({FONT_LICENCE})")
+    print(f"font files: {fetch_font()} (SHA-256 checked)")
+    if args.font_only:
+        return
     counts = generate(args.out, args.count, args.seed)
     for layout, _ in LAYOUT_SHARE:
         total = sum(n for (lay, _), n in counts.items() if lay == layout)

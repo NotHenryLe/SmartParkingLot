@@ -69,7 +69,7 @@ run folder (`ml/runs/ocr-chars-20261124`) and `YYYY-MM-DD` in a report name
 | Step | Command | Output |
 |---|---|---|
 | 1. OCR set | `PY -I -m spl_ml.datasets.build_ocr` | `ml/data/ocr/` (crops, labels, the split by plate string, `manifest.csv`, a contact sheet); the download is in `ml/data/raw/` |
-| 2. Synthetic plates | `PY -I -m spl_ml.datasets.synthetic_plates --count 6000` | added to the training split of `ml/data/ocr/` |
+| 2. Synthetic plates | `PY -I -m spl_ml.datasets.synthetic_plates --count 6000` | added to the training split of `ml/data/ocr/`; first downloads the font, Barlow Condensed Bold and its `OFL.txt`, from google/fonts at a pinned commit into `ml/data/fonts/` (`--font-only` downloads it and stops; the rendering tests skip without it) |
 | 3. Train the character detector | `PY -I -m spl_ml.train.ocr_chars` | `ml/runs/ocr-chars-<date>/` (`weights/best.pt`, `summary.json`); `--batch 32` only after CUDA ran out of memory at 64 |
 | 4. Evaluate it | `PY -I -m spl_ml.eval.plate --weights ml/runs/ocr-chars-<date>/weights/best.pt` | `ml/reports/<date>-plate-ocr.md` and `.json` |
 | 5. Body-type set | `PY -I -m spl_ml.datasets.body_type` | `ml/data/body_type/` (images, `manifest.csv`, the split) |
@@ -80,6 +80,11 @@ run folder (`ml/runs/ocr-chars-20261124`) and `YYYY-MM-DD` in a report name
 
 Notes:
 
+- Every download the models were built from is pinned by SHA-256 (`spl_ml.downloads`): the
+  winter2897 archive (`winter2897.ARCHIVE_SHA256`), the font and its licence
+  (`synthetic_plates.FONT_FILES`, from google/fonts at `FONT_COMMIT`) and the fast-plate-ocr
+  baseline (`plate.BASELINE_FILES`). A file that is not the pinned one is refused, with both
+  hashes in the message, and never used; a refused download is deleted.
 - Reports state their figures per plate and per image, with 95 % Wilson intervals, and label the
   test set. The figures are on public test splits, not on gate images; FR-3.1's 92 % is a target
   about real gate images and no report claims it.
