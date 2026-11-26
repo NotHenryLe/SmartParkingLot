@@ -16,12 +16,12 @@ from sp_schemas import (
 from sp_schemas.recognition import (
     AnalyzeResult,
     BucketStats,
-    ConfusionMatrix,
     FieldStats,
     MeasuredConfidence,
     ModelSetInfo,
     PlateLineStats,
     QualityStats,
+    RecognitionConfusion,
     RecognitionLabel,
     RecognitionSettings,
     RecognitionStats,
@@ -243,16 +243,20 @@ def aggregate(
     )
 
 
-def _confusion(field: RecognitionField, every: list[Outcome]) -> ConfusionMatrix:
+def _confusion(field: RecognitionField, every: list[Outcome]) -> RecognitionConfusion:
     mine = [o for o in every if o.field == field]
     pairs = [(o.truth or NONE_LABEL, o.predicted or NONE_LABEL) for o in mine]
     present = {label for pair in pairs for label in pair}
-    labels = [label for label in _CONFUSION_LABELS[field] + [NONE_LABEL] if label in present]
+    known = _CONFUSION_LABELS[field] + [NONE_LABEL]
+    # A label outside the taxonomy (say, a motorbike type read for a car) is kept, after the
+    # known ones in first-seen order, rather than failing every result of its model set.
+    unexpected = list(dict.fromkeys(x for pair in pairs for x in pair if x not in known))
+    labels = [label for label in known if label in present] + unexpected
     index = {label: i for i, label in enumerate(labels)}
     counts = [[0] * len(labels) for _ in labels]
     for truth, predicted in pairs:
         counts[index[truth]][index[predicted]] += 1
-    return ConfusionMatrix(field=field, labels=labels, counts=counts)
+    return RecognitionConfusion(field=field, labels=labels, counts=counts)
 
 
 def measured_for(

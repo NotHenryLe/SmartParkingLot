@@ -1614,6 +1614,21 @@ export interface components {
          */
         ConfidenceLevel: "high" | "medium" | "low";
         /**
+         * ConfusionMatrix
+         * @description Binary confusion against ground truth, with occupied as the positive class.
+         */
+        ConfusionMatrix: {
+            /** False Negative */
+            false_negative: number;
+            /** False Positive */
+            false_positive: number;
+            source: components["schemas"]["Source"];
+            /** True Negative */
+            true_negative: number;
+            /** True Positive */
+            true_positive: number;
+        };
+        /**
          * Direction
          * @enum {string}
          */
@@ -2511,6 +2526,17 @@ export interface components {
             status: components["schemas"]["CheckStatus"];
         };
         /**
+         * RecognitionConfusion
+         * @description Rows are the truth, columns the prediction.
+         */
+        RecognitionConfusion: {
+            /** Counts */
+            counts: number[][];
+            field: components["schemas"]["RecognitionField"];
+            /** Labels */
+            labels: string[];
+        };
+        /**
          * RecognitionField
          * @enum {string}
          */
@@ -2735,7 +2761,7 @@ export interface components {
             /** By Quality */
             by_quality: components["schemas"]["QualityStats"][];
             /** Confusion */
-            confusion: components["schemas"]["sp_schemas__recognition__ConfusionMatrix"][];
+            confusion: components["schemas"]["RecognitionConfusion"][];
             /** Fields */
             fields: components["schemas"]["FieldStats"][];
             /** Min N */
@@ -3076,7 +3102,7 @@ export interface components {
         SourceMetrics: {
             /** Accuracy */
             accuracy: number | null;
-            confusion: components["schemas"]["sp_schemas__api__ConfusionMatrix"];
+            confusion: components["schemas"]["ConfusionMatrix"];
             /** F1 */
             f1: number | null;
             /** N */
@@ -3397,32 +3423,6 @@ export interface components {
             name?: string | null;
             /** Node Id */
             node_id?: string | null;
-        };
-        /**
-         * ConfusionMatrix
-         * @description Binary confusion against ground truth, with occupied as the positive class.
-         */
-        sp_schemas__api__ConfusionMatrix: {
-            /** False Negative */
-            false_negative: number;
-            /** False Positive */
-            false_positive: number;
-            source: components["schemas"]["Source"];
-            /** True Negative */
-            true_negative: number;
-            /** True Positive */
-            true_positive: number;
-        };
-        /**
-         * ConfusionMatrix
-         * @description Rows are the truth, columns the prediction.
-         */
-        sp_schemas__recognition__ConfusionMatrix: {
-            /** Counts */
-            counts: number[][];
-            field: components["schemas"]["RecognitionField"];
-            /** Labels */
-            labels: string[];
         };
     };
     responses: never;

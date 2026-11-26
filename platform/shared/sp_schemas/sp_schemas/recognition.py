@@ -294,7 +294,7 @@ class QualityStats(APIModel):
     ci_high: float | None
 
 
-class ConfusionMatrix(APIModel):
+class RecognitionConfusion(APIModel):
     """Rows are the truth, columns the prediction."""
 
     field: RecognitionField
@@ -318,7 +318,7 @@ class RecognitionStats(APIModel):
     plate: list[PlateLineStats]
     reliability: list[BucketStats]
     by_quality: list[QualityStats]
-    confusion: list[ConfusionMatrix]
+    confusion: list[RecognitionConfusion]
     model_sets: list[ModelSetInfo]
 
 

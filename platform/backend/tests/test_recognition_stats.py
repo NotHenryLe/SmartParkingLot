@@ -218,3 +218,10 @@ def test_aggregate_plate_without_line_type():
     assert rows[PlateLineType.SINGLE].n == 1
     assert rows[None].n == 1
     assert next(f for f in stats.fields if f.field == F.PLATE).n == 3
+
+
+def test_confusion_keeps_an_unexpected_label():
+    rows = [[outcome(F.VEHICLE_TYPE, correct=False, predicted="scooter", truth="sedan")]]
+    matrix = next(m for m in aggregate(rows, 0, []).confusion if m.field == F.VEHICLE_TYPE)
+    assert matrix.labels == ["sedan", "scooter"]
+    assert matrix.counts == [[0, 1], [0, 0]]
