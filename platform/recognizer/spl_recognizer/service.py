@@ -20,7 +20,7 @@ from spl_recognizer.pipeline import ImageError, Models, ModelsError, analyze
 
 logger = logging.getLogger("spl_recognizer")
 
-MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+MAX_UPLOAD_BYTES = 64 * 1024 * 1024
 
 
 def create_app(
@@ -58,7 +58,7 @@ def create_app(
     async def analyze_image(image: Annotated[UploadFile, File()]) -> AnalyzeResult:
         data = await image.read(MAX_UPLOAD_BYTES + 1)
         if len(data) > MAX_UPLOAD_BYTES:
-            raise HTTPException(status_code=413, detail="Image is larger than 25 MB")
+            raise HTTPException(status_code=413, detail="Image is larger than 64 MB")
         try:
             return await anyio.to_thread.run_sync(
                 app.state.analyze, data, limiter=app.state.limiter

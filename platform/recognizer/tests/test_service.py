@@ -37,14 +37,14 @@ def test_analyze_returns_the_result():
     assert seen == [b"abc"]
 
 
-def test_analyze_refuses_more_than_25_mb():
+def test_analyze_refuses_more_than_64_mb():
     def stub(data: bytes) -> AnalyzeResult:
         raise AssertionError("an oversized upload must not be analysed")
 
     with TestClient(create_app(analyze_fn=stub)) as client:
         response = _upload(client, b"x" * (MAX_UPLOAD_BYTES + 1))
     assert response.status_code == 413
-    assert response.json()["detail"] == "Image is larger than 25 MB"
+    assert response.json()["detail"] == "Image is larger than 64 MB"
 
 
 def test_analyze_refuses_a_non_image():

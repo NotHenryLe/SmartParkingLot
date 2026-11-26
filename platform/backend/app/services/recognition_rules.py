@@ -18,7 +18,7 @@ from sp_schemas import (
     VehicleType,
     VehicleView,
 )
-from sp_schemas.plate import is_valid_plate, plates_match
+from sp_schemas.plate import format_plate, is_valid_plate, plates_match
 from sp_schemas.recognition import (
     AnalyzeResult,
     CompareOut,
@@ -513,9 +513,10 @@ def compare_results(
     if matched is None:
         reasons.append("A plate could not be read on one side.")
     elif matched:
-        reasons.append(f"Plates match ({norm_a}).")
+        reasons.append(f"Plates match ({format_plate(norm_a) or norm_a}).")
     else:
-        reasons.append(f"Plates differ ({norm_a} vs {norm_b}).")
+        shown_a, shown_b = format_plate(norm_a) or norm_a, format_plate(norm_b) or norm_b
+        reasons.append(f"Plates differ ({shown_a} vs {shown_b}).")
 
     class_agree = type_agree = colour_ok = similarity = None
     view_a = view_b = None
@@ -534,6 +535,9 @@ def compare_results(
                 if type_agree
                 else f"Body types differ ({types})."
             )
+        if class_agree is False:
+            # A car against a motorbike disagrees on type even when one side has no body type.
+            type_agree = False
         view_a, view_b = vehicle_a.view, vehicle_b.view
         similarity = cosine(embedding_a, embedding_b)
         if similarity is not None:

@@ -22,6 +22,12 @@ def test_label_refuses_a_non_plate():
         RecognitionLabelIn(plate="???")
 
 
+def test_label_refuses_a_plate_longer_than_12_characters():
+    assert RecognitionLabelIn(plate="1" * 12).plate == "1" * 12
+    with pytest.raises(ValidationError, match="Not a plate: '1111111111111'"):
+        RecognitionLabelIn(plate="1" * 13)
+
+
 def test_label_refuses_a_type_from_the_other_class():
     with pytest.raises(ValidationError):
         RecognitionLabelIn(vehicle_class="car", vehicle_type="scooter")

@@ -199,7 +199,7 @@ body type and colour. The platform runs without it; only the recognition page
   the machine: nothing is sent to a cloud service.
 - **Training data.** Labelled recognitions export with
   `docker compose -p smartparkinglot -f <absolute path of the live docker-compose.yml> exec backend python -m scripts.export_recognitions --out /tmp/recognitions`,
-  then `cp` the folder to `ml/data/collected` (see the script's docstring).
+  then `docker compose -p smartparkinglot -f <same absolute path> cp backend:/tmp/recognitions <repo>/ml/data/collected` (see the script's docstring).
 
 ---
 

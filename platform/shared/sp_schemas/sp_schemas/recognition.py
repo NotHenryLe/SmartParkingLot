@@ -172,7 +172,7 @@ class RecognitionLabelIn(APIModel):
         if v is None or v == "":
             return None
         norm = normalise_plate(v)
-        if norm is None:
+        if norm is None or len(norm) > 12:
             raise ValueError(f"Not a plate: '{v}'")
         return norm
 

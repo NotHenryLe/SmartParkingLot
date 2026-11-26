@@ -59,6 +59,8 @@ def prepare(data: bytes) -> PreparedImage:
         raise UploadRejected(415, NOT_AN_IMAGE) from None
 
     upright = ImageOps.exif_transpose(image).convert("RGB")
+    # A fresh image from the pixels alone: a JPEG comment or other info would be carried on save.
+    upright = Image.frombytes("RGB", upright.size, upright.tobytes())
     out = io.BytesIO()
     # No `exif` argument: Pillow then writes none, so a GPS tag cannot survive.
     upright.save(out, "JPEG", quality=JPEG_QUALITY)

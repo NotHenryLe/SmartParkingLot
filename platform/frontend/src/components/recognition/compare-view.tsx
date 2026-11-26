@@ -165,7 +165,7 @@ function SidePlate({ id, display }: { id: number; display: string | null }) {
       plate = out.analysis.standalone_plates[out.standalone[subject.index].plate.index];
     }
   }
-  return <PlateDisplay display={display} lineType={plate?.line_type ?? null} bg={plate?.bg_class ?? "white"} />;
+  return <PlateDisplay display={plate?.display ?? display} lineType={plate?.line_type ?? null} bg={plate?.bg_class ?? "white"} />;
 }
 
 function Verdict({ result }: { result: CompareOut }) {

@@ -73,6 +73,12 @@ async def test_db_sweep_removes_only_old_unlabelled(fresh_db):
             "recognitions/2026/01/b.jpg", "51K12345", created_at=old, **labelled()
         ),
         "recent_unlabelled": make_row("recognitions/2026/01/c.jpg", "51K12345", created_at=recent),
+        "old_unusable": make_row(
+            "recognitions/2026/01/e.jpg",
+            "51K12345",
+            created_at=old,
+            **labelled(label_unusable=True),
+        ),
         "missing_file": make_row("recognitions/2026/01/d.jpg", "51K12345", created_at=old),
     }
     for name, row in rows.items():
@@ -84,13 +90,14 @@ async def test_db_sweep_removes_only_old_unlabelled(fresh_db):
 
     async with WorkerSessionLocal() as db:
         removed = await recognition_retention.sweep_unlabelled(db, now)
-    assert removed == 2
+    assert removed == 3
 
     async with WorkerSessionLocal() as db:
         left = (await db.execute(select(Recognition.image_ref))).scalars().all()
     assert sorted(left) == ["recognitions/2026/01/b.jpg", "recognitions/2026/01/c.jpg"]
     media = Path(settings.media_dir)
     assert not (media / "recognitions/2026/01/a.jpg").exists()
+    assert not (media / "recognitions/2026/01/e.jpg").exists()
     assert (media / "recognitions/2026/01/b.jpg").exists()
     assert (media / "recognitions/2026/01/c.jpg").exists()
 

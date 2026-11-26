@@ -57,13 +57,18 @@ def embedding_at(blob: bytes | None, index: int) -> list[float] | None:
     return list(_VECTOR.unpack_from(blob, start))
 
 
+#: The width of the plate_norm column; a longer read stays in the analysis JSON only.
+PLATE_NORM_MAX = 16
+
+
 def main_fields(result: AnalyzeResult) -> dict:
     """The denormalised columns: the main vehicle's class, type and colour, and its
     main plate (the highest ``det_conf``), or a standalone plate when no vehicle was found."""
     vehicle, plate = main_subjects(result)
+    norm = plate.norm if plate and len(plate.norm or "") <= PLATE_NORM_MAX else None
     return {
-        "plate_norm": plate.norm if plate else None,
-        "plate_conf": plate.conf if plate and plate.norm else None,
+        "plate_norm": norm,
+        "plate_conf": plate.conf if plate and norm else None,
         "vehicle_class": vehicle.vehicle_class if vehicle else None,
         "vehicle_type": vehicle.vehicle_type if vehicle else None,
         "color": vehicle.color if vehicle else None,

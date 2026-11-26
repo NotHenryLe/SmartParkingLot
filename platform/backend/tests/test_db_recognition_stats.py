@@ -136,7 +136,7 @@ async def test_db_compare_same_vehicle(fresh_db, monkeypatch):
     assert body["class_agree"] is True
     assert body["color_compatible"] is True
     assert body["reasons"] == [
-        "Plates match (51K12345).",
+        "Plates match (51K-123.45).",
         "Colours are compatible (white, white).",
         "Body types agree (sedan).",
         "Similarity 1.00.",
@@ -158,7 +158,7 @@ async def test_db_compare_different_plates(fresh_db, monkeypatch):
     assert body["plates_match"] is False
     assert body["similarity"] is None
     assert body["appearance"] == "unknown"
-    assert body["reasons"][0] == "Plates differ (51K12345 vs 30A12345)."
+    assert body["reasons"][0] == "Plates differ (51K-123.45 vs 30A-123.45)."
 
 
 async def test_db_compare_no_vehicle_and_unreadable_plate(fresh_db, monkeypatch):

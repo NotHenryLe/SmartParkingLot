@@ -164,7 +164,7 @@ export function EvaluateView() {
             >
               {data.plate.map((p, i) => (
                 <tr key={p.line_type ?? `all-${i}`}>
-                  <td className="px-3 py-2">{p.line_type ? `${p.line_type} line` : "All"}</td>
+                  <td className="px-3 py-2">{p.line_type ? `${p.line_type} line` : "No plate (labelled)"}</td>
                   <td className="px-3 py-2 tabular-nums">{p.n}</td>
                   <td className="px-3 py-2 tabular-nums">{p.exact}</td>
                   <td className="px-3 py-2 tabular-nums">{ci(p.ci_low, p.ci_high)}</td>

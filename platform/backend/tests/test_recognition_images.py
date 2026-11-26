@@ -167,6 +167,23 @@ def test_prepare_accepts_a_multi_picture_jpeg():
     assert Image.open(io.BytesIO(prepared.jpeg)).format == "JPEG"
 
 
+def test_main_fields_drop_a_plate_read_longer_than_the_column():
+    long_read = "5" * 17
+    long_plate = plate_analysis(norm=long_read)
+    fields = main_fields(analysis(vehicles=[vehicle_analysis(plates=[long_plate])]))
+    assert fields["plate_norm"] is None
+    assert fields["plate_conf"] is None
+    assert fields["vehicle_class"] is not None
+
+
+def test_prepare_drops_a_jpeg_comment():
+    buffer = io.BytesIO()
+    Image.new("RGB", (30, 20), (1, 2, 3)).save(buffer, "JPEG", comment=b"secret note")
+    source = buffer.getvalue()
+    assert b"secret note" in source
+    assert b"secret note" not in images.prepare(source).jpeg
+
+
 def test_main_fields_follow_the_first_vehicle():
     first = vehicle_analysis(
         area_frac=0.1, color="red", plates=[plate_analysis(norm="51K12345", det_conf=0.5)]

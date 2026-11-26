@@ -16,7 +16,7 @@ exits, naming the problem, if one is missing or altered.
 ## API
 
 - `POST /v1/analyze`: multipart field `image` (JPEG, PNG or WebP). Returns an `AnalyzeResult`.
-  `413` above 25 MB, `422` when the bytes are not a readable image. One image is analysed at a
+  `413` above 64 MB, `422` when the bytes are not a readable image. One image is analysed at a
   time.
 - `GET /health`: `{"status": "ok", "models": {role: version}}`.
 

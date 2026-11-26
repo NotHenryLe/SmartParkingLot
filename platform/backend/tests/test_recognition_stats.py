@@ -203,6 +203,40 @@ def test_compare_views_differ_ignores_similarity():
     assert got.reasons[-1] == "Views differ (front, rear); similarity ignored."
 
 
+def test_compare_car_against_motorbike_is_not_a_match():
+    from sp_schemas import AppearanceVerdict, ColorName, VehicleClass, VehicleView
+
+    from app.services.recognition_rules import compare_results
+
+    car = analysis(vehicles=[vehicle_analysis(view=VehicleView.FRONT, color=ColorName.RED)])
+    bike = analysis(
+        vehicles=[
+            vehicle_analysis(
+                view=VehicleView.SIDE,
+                color=ColorName.WHITE,
+                vehicle_class=VehicleClass.MOTORBIKE,
+                vehicle_type=None,
+            )
+        ]
+    )
+    got = compare_results(1, car, [1.0, 0.0], 2, bike, [0.0, 1.0], S)
+    assert got.class_agree is False
+    assert got.type_agree is False
+    assert got.appearance == AppearanceVerdict.MISMATCH
+    same_colour = analysis(
+        vehicles=[
+            vehicle_analysis(
+                view=VehicleView.SIDE,
+                color=ColorName.RED,
+                vehicle_class=VehicleClass.MOTORBIKE,
+                vehicle_type=None,
+            )
+        ]
+    )
+    got = compare_results(1, car, [1.0, 0.0], 2, same_colour, [0.0, 1.0], S)
+    assert got.appearance == AppearanceVerdict.UNCERTAIN
+
+
 def test_aggregate_plate_without_line_type():
     # Label without a line type: the predicted plate's line type is used.
     got = by_field(outcomes(analysis(), label(plate="51K12345"), S))[F.PLATE]

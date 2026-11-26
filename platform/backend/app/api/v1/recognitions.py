@@ -62,7 +62,8 @@ async def upload_recognition(
     user: RequireOperator,
     image: UploadFile = File(...),
 ) -> RecognitionOut:
-    # Read one byte past the limit: enough to refuse it without holding a huge body.
+    # Read one byte past the limit so an oversized file is refused after at most 15 MB + 1 byte
+    # is held in memory (Starlette has already spooled the multipart body to disk).
     data = await image.read(MAX_UPLOAD_BYTES + 1)
     try:
         prepared = await run_in_threadpool(recognition_images.prepare, data)
