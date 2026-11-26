@@ -12,7 +12,9 @@ from sp_schemas.ids import uuid7
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 MAX_PIXELS = 50_000_000
-FORMATS = {"JPEG", "PNG", "WEBP"}
+#: Pillow reports a JPEG that carries a multi-picture segment (many phone photos: a
+#: gain map or a large preview) as MPO. It is a JPEG; its first frame is the photo.
+FORMATS = {"JPEG", "MPO", "PNG", "WEBP"}
 JPEG_QUALITY = 92
 
 #: The folder under the media directory that the public mount must never serve.

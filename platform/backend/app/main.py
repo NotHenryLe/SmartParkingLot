@@ -2,12 +2,12 @@
 
 import asyncio
 import logging
-import posixpath
+import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sp_schemas.api import HealthOut
@@ -124,12 +124,18 @@ class MediaFiles(StaticFiles):
     """The public media mount. Uploaded recognition photos are private: they are
     served only by the authenticated image endpoint, so this answers 404 for them."""
 
-    async def get_response(self, path: str, scope):
-        # Normalise first: "a/../recognitions/x" must not slip past the check.
-        parts = posixpath.normpath(path.replace("\\", "/")).lstrip("/").split("/")
-        if parts[0].lower() == RECOGNITIONS_FOLDER:
-            raise HTTPException(status_code=404)
-        return await super().get_response(path, scope)
+    def lookup_path(self, path: str):
+        full_path, stat_result = super().lookup_path(path)
+        if stat_result is not None:
+            # Decide on the resolved file, not the string: "..", trailing dots or
+            # spaces, 8.3 names and the like all end at the same real folder.
+            private = os.path.normcase(
+                os.path.realpath(os.path.join(self.directory, RECOGNITIONS_FOLDER))
+            )
+            resolved = os.path.normcase(os.path.realpath(full_path))
+            if resolved == private or resolved.startswith(private + os.sep):
+                return "", None
+        return full_path, stat_result
 
 
 media_path = Path(settings.media_dir)

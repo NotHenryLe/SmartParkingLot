@@ -6,7 +6,6 @@ import struct
 from datetime import UTC, datetime
 from pathlib import Path
 
-import httpx
 import pytest
 from fastapi import FastAPI
 from PIL import Image
@@ -117,18 +116,55 @@ def test_split_embeddings_with_none():
     assert len(stripped.vehicles) == 1
 
 
+async def get_raw(app, path: str) -> int:
+    """The status of a GET with the path exactly as given: httpx would remove dot segments."""
+    sent: list[dict] = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET",
+        "scheme": "http", "path": path, "raw_path": path.encode(), "query_string": b"",
+        "root_path": "", "headers": [], "server": ("test", 80), "client": ("test", 1),
+    }
+    await app(scope, receive, send)
+    return next(m["status"] for m in sent if m["type"] == "http.response.start")
+
+
 async def test_media_files_refuse_recognitions(tmp_path: Path):
-    (tmp_path / "recognitions" / "2026" / "11").mkdir(parents=True)
-    (tmp_path / "recognitions" / "2026" / "11" / "x.jpg").write_bytes(b"secret")
-    (tmp_path / "other.txt").write_text("fine")
+    media = tmp_path / "media"
+    (media / "recognitions" / "2026" / "11").mkdir(parents=True)
+    (media / "recognitions" / "2026" / "11" / "x.jpg").write_bytes(b"secret")
+    (media / "other.txt").write_text("fine")
     app = FastAPI()
-    app.mount("/media", MediaFiles(directory=str(tmp_path)), name="media")
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        assert (await client.get("/media/recognitions/2026/11/x.jpg")).status_code == 404
-        assert (await client.get("/media/other/../recognitions/2026/11/x.jpg")).status_code == 404
-        assert (await client.get("/media/other.txt")).status_code == 200
+    app.mount("/media", MediaFiles(directory=str(media)), name="media")
+    secret = "2026/11/x.jpg"
+    for path in (
+        f"/media/recognitions/{secret}",
+        f"/media/./recognitions/{secret}",
+        f"/media/RECOGNITIONS/{secret}",
+        f"/media/other/../recognitions/{secret}",
+        f"/media/../media/recognitions/{secret}",
+        "/media/recognitions\\" + secret,
+        f"/media/recognitions./{secret}",
+        f"/media/recognitions%20/{secret}",
+    ):
+        assert await get_raw(app, path) == 404, path
+    assert await get_raw(app, "/media/other.txt") == 200
+
+
+def test_prepare_accepts_a_multi_picture_jpeg():
+    buffer = io.BytesIO()
+    first = Image.new("RGB", (30, 20), (1, 2, 3))
+    first.save(buffer, "MPO", save_all=True, append_images=[Image.new("RGB", (30, 20))])
+    assert Image.open(io.BytesIO(buffer.getvalue())).format == "MPO"
+    prepared = images.prepare(buffer.getvalue())
+    assert (prepared.width, prepared.height) == (30, 20)
+    assert Image.open(io.BytesIO(prepared.jpeg)).format == "JPEG"
 
 
 def test_main_fields_follow_the_first_vehicle():

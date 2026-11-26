@@ -1,8 +1,10 @@
 """The recognition upload, history, result and image endpoints against PostgreSQL
 - plan 4c, Task 7. The recognizer itself is stubbed: only the HTTP call is replaced."""
 
+import base64
 import io
 import shutil
+import struct
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -69,7 +71,8 @@ async def row_count() -> int:
 
 
 async def test_db_upload_stores_and_judges(fresh_db, monkeypatch):
-    stub_analyze(monkeypatch)
+    vector = base64.b64encode(struct.pack("<768f", *([0.5] * 768))).decode()
+    stub_analyze(monkeypatch, analysis(vehicles=[vehicle_analysis(embedding_b64=vector)]))
     headers = await auth_headers()
     async with api() as client:
         response = await upload(client, headers)
@@ -77,7 +80,7 @@ async def test_db_upload_stores_and_judges(fresh_db, monkeypatch):
     body = response.json()
     plate_field = next(f for f in body["vehicles"][0]["fields"] if f["field"] == "plate")
     assert plate_field["level"] == "high"
-    assert all(v["embedding_b64"] is None for v in body["analysis"]["vehicles"])
+    assert [v["embedding_b64"] for v in body["analysis"]["vehicles"]] == [None]
     assert body["original_name"] == "car.jpg"
     assert body["uploaded_by"] == "operator"
     assert body["image_url"] == f"/api/v1/recognitions/{body['id']}/image"
@@ -90,6 +93,8 @@ async def test_db_upload_stores_and_judges(fresh_db, monkeypatch):
     assert row.plate_norm == "51K12345"
     assert row.vehicle_class.value == "car"
     assert row.image_ref.startswith("recognitions/")
+    assert [v["embedding_b64"] for v in row.analysis["vehicles"]] == [None]
+    assert len(row.embeddings) == 3072
 
 
 async def test_db_upload_applies_exif_orientation(fresh_db, monkeypatch):
