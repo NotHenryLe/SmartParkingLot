@@ -64,8 +64,8 @@ def _main_plate(plates: list[PlateAnalysis]) -> PlateAnalysis | None:
 
 
 def _main_vehicle(result: AnalyzeResult) -> VehicleAnalysis | None:
-    # The subject of the photo is the vehicle that fills most of it.
-    return max(result.vehicles, key=lambda v: v.area_frac, default=None)
+    # The recognizer orders vehicles largest first, and judge() treats index 0 as the main one.
+    return result.vehicles[0] if result.vehicles else None
 
 
 def main_fields(result: AnalyzeResult) -> dict:
@@ -142,7 +142,7 @@ def _plate_field(result: AnalyzeResult, s: RecognitionSettings) -> FieldResult |
     _, vehicles, standalone = judge(result, s)
     main = _main_vehicle(result)
     if main is not None:
-        judgement = vehicles[result.vehicles.index(main)]
+        judgement = vehicles[0]
         return next((f for f in judgement.fields if f.field == RecognitionField.PLATE), None)
     return standalone[0].field if standalone else None
 

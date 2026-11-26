@@ -208,3 +208,24 @@ async def test_db_image_needs_auth(fresh_db, monkeypatch):
         # The public mount never serves it.
         ref = stored_files()[0].relative_to(settings.media_dir).as_posix()
         assert (await client.get(f"/media/{ref}")).status_code == 404
+
+
+async def test_db_main_vehicle_is_the_first_one(fresh_db, monkeypatch):
+    first = vehicle_analysis(area_frac=0.1, color="red", plates=[plate_analysis(conf=0.3)])
+    larger = vehicle_analysis(
+        area_frac=0.6, color="blue", plates=[plate_analysis(norm="29A12345", display="29A-123.45")]
+    )
+    stub_analyze(monkeypatch, analysis(vehicles=[first, larger]))
+    headers = await auth_headers()
+    async with api() as client:
+        created = (await upload(client, headers)).json()
+        listed = (await client.get("/api/v1/recognitions", headers=headers)).json()
+    async with WorkerSessionLocal() as db:
+        row = await db.get(Recognition, created["id"])
+    assert (row.plate_norm, row.color.value) == ("51K12345", "red")
+    item = listed["items"][0]
+    assert (item["plate_display"], item["plate_level"], item["color"]) == (
+        "51K-123.45",
+        "low",
+        "red",
+    )

@@ -13,9 +13,9 @@ from PIL import Image
 
 from app.main import MediaFiles
 from app.services import recognition_images as images
-from app.services.recognition_store import embedding_at, split_embeddings
+from app.services.recognition_store import embedding_at, main_fields, split_embeddings
 
-from .recognition_fixtures import analysis, vehicle_analysis
+from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
 
 
 def jpeg_with_exif(size=(40, 20)) -> bytes:
@@ -129,3 +129,15 @@ async def test_media_files_refuse_recognitions(tmp_path: Path):
         assert (await client.get("/media/recognitions/2026/11/x.jpg")).status_code == 404
         assert (await client.get("/media/other/../recognitions/2026/11/x.jpg")).status_code == 404
         assert (await client.get("/media/other.txt")).status_code == 200
+
+
+def test_main_fields_follow_the_first_vehicle():
+    first = vehicle_analysis(
+        area_frac=0.1, color="red", plates=[plate_analysis(norm="51K12345", det_conf=0.5)]
+    )
+    larger = vehicle_analysis(
+        area_frac=0.6, color="blue", plates=[plate_analysis(norm="29A12345", det_conf=0.9)]
+    )
+    fields = main_fields(analysis(vehicles=[first, larger]))
+    assert fields["plate_norm"] == "51K12345"
+    assert fields["color"].value == "red"
