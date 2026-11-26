@@ -2,8 +2,8 @@
 
 /**
  * Recognition - upload an image, see what the models read and how far to trust it,
- * confirm or correct it, and browse the stored results. Compare and Evaluate arrive
- * with the next task; their tabs hold the place.
+ * confirm or correct it, and browse the stored results. Compare sets two results side
+ * by side; Evaluate shows the measured accuracy.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +12,9 @@ import { useEffect, useState } from "react";
 
 import { api, can, tokens } from "@/lib/api";
 import type { RecognitionOut } from "@/lib/recognition-types";
-import { Card, ErrorNote, Spinner } from "@/components/ui";
+import { ErrorNote, Spinner } from "@/components/ui";
+import { CompareView } from "@/components/recognition/compare-view";
+import { EvaluateView } from "@/components/recognition/evaluate-view";
 import { History } from "@/components/recognition/history";
 import { ResultView } from "@/components/recognition/result-view";
 import { UploadDrop } from "@/components/recognition/upload-drop";
@@ -71,17 +73,9 @@ export default function RecognitionPage() {
       </div>
 
       {tab === "analyze" && <AnalyzeTab />}
-      {tab === "compare" && <Placeholder name="Compare" />}
-      {tab === "evaluate" && <Placeholder name="Evaluate" />}
+      {tab === "compare" && <CompareView />}
+      {tab === "evaluate" && <EvaluateView />}
     </div>
-  );
-}
-
-function Placeholder({ name }: { name: string }) {
-  return (
-    <Card>
-      <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">{name} is not built yet.</p>
-    </Card>
   );
 }
 

@@ -20,7 +20,7 @@ import { PlateDisplay } from "./plate-display";
 import { QualityList } from "./quality-list";
 
 /** The uploaded image as an object URL, revoked when the result changes or goes away. */
-function useImageUrl(path: string): { url: string | null; error: unknown } {
+export function useImageUrl(path: string): { url: string | null; error: unknown } {
   const [state, setState] = useState<{ url: string | null; error: unknown }>({ url: null, error: null });
   useEffect(() => {
     let revoked = false;
