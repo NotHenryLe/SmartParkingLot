@@ -5,10 +5,12 @@ import { useRef, useState } from "react";
 
 import { api, can, qs, tokens } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
+import { mainSubject } from "@/lib/recognition";
 import type {
   AppearanceVerdict,
   CompareIn,
   CompareOut,
+  PlateAnalysis,
   RecognitionOut,
   RecognitionSummary,
 } from "@/lib/recognition-types";
@@ -146,6 +148,26 @@ function Agreement({ label, value }: { label: string; value: boolean | null }) {
   );
 }
 
+/** A side's main plate with its real line type and background, once its recognition is loaded. */
+function SidePlate({ id, display }: { id: number; display: string | null }) {
+  const recognition = useQuery({
+    queryKey: ["recognition", id],
+    queryFn: ({ signal }) => api.get<RecognitionOut>(`/api/v1/recognitions/${id}`, signal),
+  });
+  const out = recognition.data;
+  const subject = out ? mainSubject(out) : null;
+  let plate: PlateAnalysis | undefined;
+  if (out && subject) {
+    if (subject.kind === "vehicle") {
+      const judgement = out.vehicles[0];
+      plate = judgement?.plate ? out.analysis.vehicles[judgement.index].plates[judgement.plate.index] : undefined;
+    } else {
+      plate = out.analysis.standalone_plates[out.standalone[subject.index].plate.index];
+    }
+  }
+  return <PlateDisplay display={display} lineType={plate?.line_type ?? null} bg={plate?.bg_class ?? "white"} />;
+}
+
 function Verdict({ result }: { result: CompareOut }) {
   const plate =
     result.plates_match === null ? (
@@ -165,7 +187,7 @@ function Verdict({ result }: { result: CompareOut }) {
           <div key={side.key} className="space-y-2">
             <Picture id={side.id} />
             <div className="text-center">
-              <PlateDisplay display={side.plate} lineType={null} bg="white" />
+              <SidePlate id={side.id} display={side.plate} />
             </div>
           </div>
         ))}

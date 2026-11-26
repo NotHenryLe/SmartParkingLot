@@ -14,6 +14,14 @@ const pct = (x: number | null | undefined) => (x === null || x === undefined ? "
 const ci = (low: number | null, high: number | null) =>
   low === null || high === null ? "—" : `${(low * 100).toFixed(1)}–${(high * 100).toFixed(1)} %`;
 
+/** "YYYY-MM-DD" to the next calendar day, or "" when there is no date. */
+function dayAfter(day: string): string {
+  if (!day) return "";
+  const next = new Date(`${day}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+}
+
 function Confusion({ matrix }: { matrix: RecognitionConfusion }) {
   const max = Math.max(1, ...matrix.counts.flat());
   return (
@@ -65,7 +73,8 @@ function Confusion({ matrix }: { matrix: RecognitionConfusion }) {
 
 export function EvaluateView() {
   const [filters, setFilters] = useState({ model_set: "", date_from: "", date_to: "" });
-  const query = qs(filters);
+  // A date filter is a day; the end day is included, so the upper bound is the start of the next one.
+  const query = qs({ ...filters, date_to: dayAfter(filters.date_to) });
   const stats = useQuery({
     queryKey: ["recognition-stats", query],
     queryFn: ({ signal }) => api.get<RecognitionStats>(`/api/v1/recognitions/stats${query}`, signal),
