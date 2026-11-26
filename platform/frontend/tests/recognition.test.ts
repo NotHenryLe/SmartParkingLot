@@ -1,0 +1,127 @@
+/**
+ * Pure helpers of the Recognition page.
+ *
+ * Run from platform/frontend:
+ *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.ts"
+ */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  checkTone,
+  fieldLabel,
+  levelTone,
+  mainSubject,
+  measuredSentence,
+  plateLines,
+  plateStyle,
+  vehicleTypeLabel,
+} from "../src/lib/recognition.ts";
+
+test("plateLines splits a double-line plate at the first dash", () => {
+  assert.deepEqual(plateLines("59H1-609.19", "double"), ["59H1", "609.19"]);
+  assert.deepEqual(plateLines("59-H1-609", "double"), ["59", "H1-609"]);
+});
+
+test("plateLines keeps a single-line plate, or one without a dash, whole", () => {
+  assert.deepEqual(plateLines("30A-123.45", "single"), ["30A-123.45"]);
+  assert.deepEqual(plateLines("30A12345", "double"), ["30A12345"]);
+  assert.deepEqual(plateLines("30A12345", null), ["30A12345"]);
+});
+
+test("plateLines gives nothing for no text", () => {
+  assert.deepEqual(plateLines(null, "double"), []);
+  assert.deepEqual(plateLines(undefined, "single"), []);
+});
+
+test("levelTone maps the confidence levels", () => {
+  assert.equal(levelTone("high"), "green");
+  assert.equal(levelTone("medium"), "amber");
+  assert.equal(levelTone("low"), "red");
+});
+
+test("checkTone maps the check statuses", () => {
+  assert.equal(checkTone("pass"), "green");
+  assert.equal(checkTone("warn"), "amber");
+  assert.equal(checkTone("fail"), "red");
+});
+
+test("measuredSentence says so when nothing is confirmed", () => {
+  assert.equal(measuredSentence(null), "No confirmed results yet.");
+  assert.equal(measuredSentence(undefined), "No confirmed results yet.");
+});
+
+test("measuredSentence says how much data is missing", () => {
+  assert.equal(
+    measuredSentence({
+      bucket_low: 0.7,
+      bucket_high: 0.85,
+      n: 12,
+      correct: 10,
+      ci_low: null,
+      ci_high: null,
+      enough: false,
+    }),
+    "Not enough data yet (12 confirmed at 0.70–0.85; 20 needed).",
+  );
+});
+
+test("measuredSentence reports the interval as whole percentages", () => {
+  assert.equal(
+    measuredSentence({
+      bucket_low: 0.7,
+      bucket_high: 0.85,
+      n: 34,
+      correct: 29,
+      ci_low: 0.7,
+      ci_high: 0.94,
+      enough: true,
+    }),
+    "Of 34 confirmed results at 0.70–0.85, 29 were right (95 % CI 70–94 %).",
+  );
+});
+
+test("vehicleTypeLabel names the body types", () => {
+  assert.equal(vehicleTypeLabel("sedan"), "Sedan");
+  assert.equal(vehicleTypeLabel("suv_crossover"), "SUV / crossover");
+  assert.equal(vehicleTypeLabel("hatchback"), "Hatchback");
+  assert.equal(vehicleTypeLabel("pickup"), "Pickup");
+  assert.equal(vehicleTypeLabel("van_minibus"), "Van / minibus");
+  assert.equal(vehicleTypeLabel("truck"), "Truck");
+  assert.equal(vehicleTypeLabel("other"), "Other");
+});
+
+test("vehicleTypeLabel title-cases the motorbike types", () => {
+  assert.equal(vehicleTypeLabel("scooter"), "Scooter");
+  assert.equal(vehicleTypeLabel("manual_moto"), "Manual Moto");
+  assert.equal(vehicleTypeLabel("big_bike"), "Big Bike");
+});
+
+test("mainSubject is the first vehicle, else the first standalone plate, else nothing", () => {
+  const base = { analysis: {}, image_checks: [] };
+  assert.equal(mainSubject({ ...base, vehicles: [], standalone: [] } as never), null);
+  assert.deepEqual(
+    mainSubject({ ...base, vehicles: [{ index: 2 }], standalone: [{}] } as never),
+    { kind: "vehicle", index: 2 },
+  );
+  assert.deepEqual(mainSubject({ ...base, vehicles: [], standalone: [{}, {}] } as never), {
+    kind: "plate",
+    index: 0,
+  });
+});
+
+test("plateStyle gives each plate background its classes", () => {
+  assert.equal(plateStyle("white"), "bg-white text-black");
+  assert.equal(plateStyle("yellow"), "bg-yellow-300 text-black");
+  assert.equal(plateStyle("blue"), "bg-blue-700 text-white");
+  assert.equal(plateStyle("red"), "bg-red-600 text-white");
+  assert.equal(plateStyle("other"), "bg-slate-200 text-black");
+});
+
+test("fieldLabel names the four fields", () => {
+  assert.equal(fieldLabel("plate"), "Plate");
+  assert.equal(fieldLabel("vehicle_class"), "Class");
+  assert.equal(fieldLabel("vehicle_type"), "Body type");
+  assert.equal(fieldLabel("color"), "Colour");
+});
