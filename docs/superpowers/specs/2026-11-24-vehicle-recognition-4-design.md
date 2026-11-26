@@ -752,3 +752,38 @@ Recorded while writing plan 4b (2026-11-24 to 2026-11-25); each amends the secti
   recorded `input`, and the detectors' output decoding) and `heads` (the body-type head's
   probabilities and the zero-shot logits). `ml/spl_ml/export/recipes.py` only re-exports
   `preprocess`, under the name the committed export report gives.
+
+Recorded while writing plan 4c (2026-11-26). The values and how they were measured are in
+`docs/superpowers/plans/2026-11-26-vehicle-recognition-4c-recognizer.md`, "Decisions recorded while
+planning".
+
+- **4c and 4d (§6.2, §7.2, §13).**
+  - In 4c, `POST /recognitions/compare` returns the plate comparison, the agreements, the similarity
+    and the appearance verdict.
+  - What the exit decision would do with the pair is added by 4d, with §6.6.
+  - Send-to-gate is 4d's.
+- **Two migrations (§1.2, §6.9).** `0006` (4c) creates `recognitions` and `recognition_settings`.
+  `0007` (4d) adds the session and detection columns.
+- **Thresholds per field (§6.3, §6.8).** Read 0.70 and high 0.85 apply to the plate. The class, body
+  type and colour each get their own read and high pair, because their scores are on different scales.
+- **Sharpness and brightness thresholds (§6.3)** come from the 1,882 real train and validation plate
+  regions of `ml/data/ocr`:
+  - sharpness: warn below 750, fail below 300;
+  - mean brightness: warn below 0.40, fail below 0.25;
+  - glare (the fraction of the plate that is blown out): warn above 0.35, fail above 0.60.
+- **Tilt (§6.3).** A 2-line plate fails above 15°, a 1-line plate above 20°. Both warn above 10°
+  (4b follow-up 12). No deskew in 4c.
+- **Appearance thresholds (§6.7)**: low 0.70 and high 0.90, from SigLIP 2 cosines of VTID2 pairs. To
+  be recalibrated on labelled compare pairs.
+- **The truck rule (§4.3).** COCO `truck` stands unless the head says `pickup` or `van_minibus` with
+  p ≥ 0.85. Overlapping vehicle boxes are merged across classes before the five largest are kept.
+- **Colour (§4.4).**
+  - The level is capped at medium when the vehicle fills more than 85 % of the image, as it is for a
+    motorbike (4b follow-up 1).
+  - The threshold grid search still waits for confirmed uploads.
+- **Export (§6.10).** Pseudo-labelled character boxes come from the boxes stored with the analysis,
+  under the model version recorded with it.
+- **Uploads (§6.2).**
+  - HEIC is not accepted, and the limit is 50 megapixels.
+  - Images are served only by an authenticated endpoint, and the public `/media` mount refuses
+    `recognitions/`.
