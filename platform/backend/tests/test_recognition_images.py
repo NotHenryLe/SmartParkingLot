@@ -117,10 +117,20 @@ def test_split_embeddings_with_none():
 
 
 async def get_raw(app, path: str) -> int:
-    """The status of a GET with the path exactly as given: httpx would remove dot segments."""
+    """The status of a GET with the path exactly as given: httpx would remove dot segments.
+
+    `receive` follows the ASGI protocol: the request once, then a disconnect. Starlette 1.10's
+    FileResponse keeps calling `receive` until it sees `http.disconnect`, so a fake that answers
+    `http.request` forever spins without yielding and the test never ends (CI, 2026-11-26).
+    """
     sent: list[dict] = []
+    requested = False
 
     async def receive():
+        nonlocal requested
+        if requested:
+            return {"type": "http.disconnect"}
+        requested = True
         return {"type": "http.request", "body": b"", "more_body": False}
 
     async def send(message):
