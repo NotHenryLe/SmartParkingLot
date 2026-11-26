@@ -157,7 +157,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install
-        run: pip install ./platform/shared/sp_schemas "./platform/recognizer[dev]"
+        run: pip install ./platform/shared/sp_schemas "./platform/recognizer[dev,onnx,service]"
 
       - name: Recognizer tests
         working-directory: platform/recognizer

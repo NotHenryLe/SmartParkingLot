@@ -14,11 +14,13 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "httpx>=0.28",
     "pytest>=8.3",
     # Pinned to a minor, like the backend: a new ruff can change what the lint gate reports.
     "ruff>=0.16,<0.17",
 ]
 onnx = ["onnxruntime>=1.20"]
+service = ["fastapi>=0.115", "uvicorn[standard]>=0.32", "python-multipart>=0.0.17"]
 
 [build-system]
 requires = ["setuptools>=68"]
