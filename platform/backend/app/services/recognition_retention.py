@@ -1,0 +1,39 @@
+"""Expiring unlabelled uploads - plan 4c, Task 10. A labelled recognition is training
+data and is kept; an unlabelled one is deleted, row and image, after
+``media_retention_days``."""
+
+import logging
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..config import settings
+from ..models import Recognition
+from . import recognition_images
+
+log = logging.getLogger(__name__)
+
+
+async def sweep_unlabelled(session: AsyncSession, now: datetime | None = None) -> int:
+    """Delete the unlabelled rows older than the retention, then their files. A file
+    that is already gone is ignored. Returns the number of rows deleted."""
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=settings.media_retention_days)
+    result = await session.execute(
+        delete(Recognition)
+        .where(Recognition.labelled_at.is_(None), Recognition.created_at < cutoff)
+        .returning(Recognition.image_ref)
+    )
+    refs = list(result.scalars())
+    await session.commit()
+    # Files go after the commit: a row that outlives its file shows a broken image,
+    # but a file that outlives its row is only disk, and the next sweep cannot find it.
+    for ref in refs:
+        try:
+            recognition_images.path_of(ref, Path(settings.media_dir)).unlink(missing_ok=True)
+        except ValueError:
+            log.warning("recognition image reference outside its folder", extra={"ref": ref})
+    if refs:
+        log.info("unlabelled recognitions expired", extra={"count": len(refs)})
+    return len(refs)

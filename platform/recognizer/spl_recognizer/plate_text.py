@@ -9,10 +9,13 @@ from dataclasses import dataclass
 from statistics import median
 
 from sp_schemas.enums import PlateLineType
-from sp_schemas.plate import correct_positional, format_plate, is_valid_plate, normalise_plate
-
-#: The OCR classes; a class id is the index into this string.
-CHAR_CLASSES = "0123456789ABCDEFGHKLMNPSTUVXYZ"
+from sp_schemas.plate import (
+    CHAR_CLASSES,  # noqa: F401 - re-exported: the training code imports it from here
+    correct_positional,
+    format_plate,
+    is_valid_plate,
+    normalise_plate,
+)
 
 #: A gap between rows must exceed this fraction of the median character height.
 ROW_GAP = 0.5
