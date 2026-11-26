@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     #: POST /api/internal/sim/reset. Unset, that route answers 404.
     sim_control_token: str | None = None
 
+    # --- Recognizer service (plan 4c) ---------------------------------------
+    recognizer_url: str = "http://recognizer:8000"
+    recognizer_timeout_s: float = 30.0
+
     # --- Behaviour thresholds (doc 01 section 5.2, doc 02) -----------------
     node_offline_after_s: int = Field(
         default=18,
