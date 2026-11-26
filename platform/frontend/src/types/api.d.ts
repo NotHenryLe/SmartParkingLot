@@ -654,6 +654,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recognitions/{recognition_id}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Label Recognition */
+        patch: operations["label_recognition_api_v1_recognitions__recognition_id__label_patch"];
+        trace?: never;
+    };
     "/api/v1/sessions": {
         parameters: {
             query?: never;
@@ -778,6 +795,24 @@ export interface paths {
          *     before saving it (spec 2026-09-17 section 4.5). Nothing is written.
          */
         post: operations["fee_quote_draft_api_v1_settings_fee_quote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/recognition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Recognition Settings */
+        get: operations["get_recognition_settings_api_v1_settings_recognition_get"];
+        /** Put Recognition Settings */
+        put: operations["put_recognition_settings_api_v1_settings_recognition_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2361,6 +2396,23 @@ export interface components {
             vehicle_class?: components["schemas"]["VehicleClass"] | null;
             vehicle_type?: components["schemas"]["VehicleType"] | null;
         };
+        /**
+         * RecognitionLabelIn
+         * @description The admin's truth for one upload. Nothing is required: ``unusable`` stands alone.
+         */
+        RecognitionLabelIn: {
+            color?: components["schemas"]["ColorName"] | null;
+            line_type?: components["schemas"]["PlateLineType"] | null;
+            /** Plate */
+            plate?: string | null;
+            /**
+             * Unusable
+             * @default false
+             */
+            unusable: boolean;
+            vehicle_class?: components["schemas"]["VehicleClass"] | null;
+            vehicle_type?: components["schemas"]["VehicleType"] | null;
+        };
         /** RecognitionOut */
         RecognitionOut: {
             analysis: components["schemas"]["AnalyzeResult"];
@@ -2386,6 +2438,157 @@ export interface components {
             uploaded_by: string | null;
             /** Vehicles */
             vehicles: components["schemas"]["VehicleJudgement"][];
+        };
+        /**
+         * RecognitionSettings
+         * @description Every threshold the backend judges with (spec section 6.3).
+         */
+        RecognitionSettings: {
+            /**
+             * Appearance High
+             * @default 0.9
+             */
+            appearance_high: number;
+            /**
+             * Appearance Low
+             * @default 0.7
+             */
+            appearance_low: number;
+            /**
+             * Area Frac Fail
+             * @default 0.01
+             */
+            area_frac_fail: number;
+            /**
+             * Area Frac Warn
+             * @default 0.05
+             */
+            area_frac_warn: number;
+            /**
+             * Class High
+             * @default 0.75
+             */
+            class_high: number;
+            /**
+             * Class Read
+             * @default 0.5
+             */
+            class_read: number;
+            /**
+             * Closeup Frac
+             * @default 0.85
+             */
+            closeup_frac: number;
+            /**
+             * Color High
+             * @default 0.6
+             */
+            color_high: number;
+            /**
+             * Color Read
+             * @default 0.35
+             */
+            color_read: number;
+            /**
+             * Dark Fail
+             * @default 0.25
+             */
+            dark_fail: number;
+            /**
+             * Dark Warn
+             * @default 0.4
+             */
+            dark_warn: number;
+            /**
+             * Overexposed Fail
+             * @default 0.6
+             */
+            overexposed_fail: number;
+            /**
+             * Overexposed Warn
+             * @default 0.35
+             */
+            overexposed_warn: number;
+            /**
+             * Plate High
+             * @default 0.85
+             */
+            plate_high: number;
+            /**
+             * Plate Read
+             * @default 0.7
+             */
+            plate_read: number;
+            /**
+             * Plate Width Fail Px
+             * @default 60
+             */
+            plate_width_fail_px: number;
+            /**
+             * Plate Width Warn Px
+             * @default 100
+             */
+            plate_width_warn_px: number;
+            /**
+             * Sharpness Fail
+             * @default 300
+             */
+            sharpness_fail: number;
+            /**
+             * Sharpness Warn
+             * @default 750
+             */
+            sharpness_warn: number;
+            /**
+             * Short Side Fail Px
+             * @default 240
+             */
+            short_side_fail_px: number;
+            /**
+             * Short Side Warn Px
+             * @default 480
+             */
+            short_side_warn_px: number;
+            /**
+             * Streak Consecutive
+             * @default 3
+             */
+            streak_consecutive: number;
+            /**
+             * Streak Share
+             * @default 0.5
+             */
+            streak_share: number;
+            /**
+             * Streak Window
+             * @default 10
+             */
+            streak_window: number;
+            /**
+             * Tilt Fail Deg
+             * @default 20
+             */
+            tilt_fail_deg: number;
+            /**
+             * Tilt Fail Deg Double
+             * @default 15
+             */
+            tilt_fail_deg_double: number;
+            /**
+             * Tilt Warn Deg
+             * @default 10
+             */
+            tilt_warn_deg: number;
+            /**
+             * Type High
+             * @default 0.95
+             */
+            type_high: number;
+            /**
+             * Type Read
+             * @default 0.85
+             */
+            type_read: number;
         };
         /** RecognitionSummary */
         RecognitionSummary: {
@@ -4165,6 +4368,41 @@ export interface operations {
             };
         };
     };
+    label_recognition_api_v1_recognitions__recognition_id__label_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recognition_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecognitionLabelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_sessions_api_v1_sessions_get: {
         parameters: {
             query?: {
@@ -4449,6 +4687,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeeQuote"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_recognition_settings_api_v1_settings_recognition_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionSettings"];
+                };
+            };
+        };
+    };
+    put_recognition_settings_api_v1_settings_recognition_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecognitionSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionSettings"];
                 };
             };
             /** @description Validation Error */

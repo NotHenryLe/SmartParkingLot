@@ -4,20 +4,30 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sp_schemas.api import Page
 from sp_schemas.enums import ConfidenceLevel, VehicleClass
-from sp_schemas.recognition import RecognitionOut, RecognitionSettings, RecognitionSummary
+from sp_schemas.recognition import (
+    RecognitionLabelIn,
+    RecognitionOut,
+    RecognitionSettings,
+    RecognitionSummary,
+)
 from sqlalchemy import func, select
 
 from ...config import settings
 from ...models import Recognition, User
 from ...models.base import utcnow
-from ...services import recognition_images, recognition_store, recognizer_client
+from ...services import (
+    recognition_images,
+    recognition_settings,
+    recognition_store,
+    recognizer_client,
+)
 from ...services.recognition_images import MAX_UPLOAD_BYTES, UploadRejected
-from ..deps import CurrentUser, DbSession, RequireOperator
+from ..deps import CurrentUser, DbSession, RequireAdmin, RequireOperator, audit
 
 log = logging.getLogger(__name__)
 
@@ -25,11 +35,6 @@ router = APIRouter(prefix="/api/v1", tags=["recognition"])
 
 # `stats` and `compare` (Task 9) are declared above /recognitions/{recognition_id},
 # so that the path parameter never swallows them.
-
-
-async def _current_settings(session: DbSession) -> RecognitionSettings:
-    # Task 8 swaps in the stored row.
-    return RecognitionSettings()
 
 
 async def _names(session: DbSession, ids: set[int | None]) -> dict[int, str]:
@@ -91,7 +96,7 @@ async def upload_recognition(
         raise
     await session.refresh(row)
     return recognition_store.to_out(
-        row, await _current_settings(session), uploader=user.username
+        row, await recognition_settings.load(session), uploader=user.username
     )
 
 
@@ -122,7 +127,7 @@ async def list_recognitions(
     if model_set:
         filters.append(Recognition.model_set == model_set)
 
-    s = await _current_settings(session)
+    s = await recognition_settings.load(session)
     newest_first = (Recognition.created_at.desc(), Recognition.id.desc())
     stmt = select(Recognition).where(*filters).order_by(*newest_first)
 
@@ -167,7 +172,7 @@ async def get_recognition(
     names = await _names(session, {row.uploaded_by, row.labelled_by})
     return recognition_store.to_out(
         row,
-        await _current_settings(session),
+        await recognition_settings.load(session),
         uploader=names.get(row.uploaded_by),
         labeller=names.get(row.labelled_by),
     )
@@ -185,3 +190,86 @@ async def get_recognition_image(
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Image not found")
     return FileResponse(path, media_type="image/jpeg")
+
+
+def _label_snapshot(row: Recognition) -> dict | None:
+    """The row's label as it is audited; None while nothing has been confirmed."""
+    if row.labelled_at is None:
+        return None
+    return {
+        "plate": row.label_plate,
+        "line_type": row.label_line_type.value if row.label_line_type else None,
+        "vehicle_class": row.label_class.value if row.label_class else None,
+        "vehicle_type": row.label_type.value if row.label_type else None,
+        "color": row.label_color.value if row.label_color else None,
+        "unusable": row.label_unusable,
+    }
+
+
+@router.patch("/recognitions/{recognition_id}/label", response_model=RecognitionOut)
+async def label_recognition(
+    recognition_id: int,
+    body: RecognitionLabelIn,
+    request: Request,
+    session: DbSession,
+    user: RequireOperator,
+) -> RecognitionOut:
+    row = await _row_or_404(session, recognition_id)
+    before = _label_snapshot(row)
+    row.label_plate = body.plate
+    row.label_line_type = body.line_type
+    row.label_class = body.vehicle_class
+    row.label_type = body.vehicle_type
+    row.label_color = body.color
+    row.label_unusable = body.unusable
+    row.labelled_by = user.id
+    row.labelled_at = utcnow()
+    await audit(
+        session,
+        user,
+        "recognition.label",
+        "recognition",
+        recognition_id,
+        detail={"before": before, "after": _label_snapshot(row)},
+        request=request,
+    )
+    await session.commit()
+    await session.refresh(row)
+    names = await _names(session, {row.uploaded_by})
+    return recognition_store.to_out(
+        row,
+        await recognition_settings.load(session),
+        uploader=names.get(row.uploaded_by),
+        labeller=user.username,
+    )
+
+
+@router.get("/settings/recognition", response_model=RecognitionSettings)
+async def get_recognition_settings(
+    session: DbSession, user: RequireOperator
+) -> RecognitionSettings:
+    return await recognition_settings.load(session)
+
+
+@router.put("/settings/recognition", response_model=RecognitionSettings)
+async def put_recognition_settings(
+    body: RecognitionSettings,
+    request: Request,
+    session: DbSession,
+    user: RequireAdmin,
+) -> RecognitionSettings:
+    old = (await recognition_settings.load(session)).model_dump(mode="json")
+    saved = await recognition_settings.save(session, body, user)
+    new = saved.model_dump(mode="json")
+    changed = {field: [old[field], new[field]] for field in new if old[field] != new[field]}
+    await audit(
+        session,
+        user,
+        "settings.recognition",
+        "recognition_settings",
+        "1",
+        detail={"changed": changed},
+        request=request,
+    )
+    await session.commit()
+    return saved
