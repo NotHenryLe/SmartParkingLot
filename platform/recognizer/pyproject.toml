@@ -29,6 +29,7 @@ include = ["spl_recognizer*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["models: needs the model files (set MODELS_DIR); skipped when they are absent"]
 
 [tool.ruff]
 line-length = 100
