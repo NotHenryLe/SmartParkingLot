@@ -17,6 +17,7 @@ from .core import (
     Vehicle,
     Zone,
 )
+from .recognition import Recognition, RecognitionSettingsRow
 from .timeseries import Detection, NodeHealthRow, SensorReadingRow, SlotEvent
 
 #: Converted to hypertables in migration 0001, with the retention policies of
@@ -47,6 +48,8 @@ __all__ = [
     "Node",
     "NodeHealthRow",
     "ParkingSession",
+    "Recognition",
+    "RecognitionSettingsRow",
     "SensorReadingRow",
     "Slot",
     "SlotEvent",

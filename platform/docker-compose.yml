@@ -79,6 +79,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883
+      RECOGNIZER_URL: http://recognizer:8000
     depends_on:
       db:
         condition: service_healthy
@@ -90,6 +91,32 @@ services:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
       - media:/app/media
+
+  # Vehicle and plate recognition (plan 4c). The backend reaches it at RECOGNIZER_URL and
+  # nothing publishes its port. There is no depends_on from the backend: the platform
+  # works without the recognizer, and only the recognition page needs it (spec 6.2).
+  recognizer:
+    build:
+      context: .
+      dockerfile: recognizer/Dockerfile
+    restart: unless-stopped
+    environment:
+      MODELS_DIR: /models
+    volumes:
+      # The model files are git-ignored and rebuilt by ml/; they are not baked into the image.
+      - ./recognizer/models:/models:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   frontend:
     build:

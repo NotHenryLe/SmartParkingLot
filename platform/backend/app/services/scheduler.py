@@ -9,7 +9,7 @@ import asyncio
 import logging
 
 from ..db import WorkerSessionLocal
-from . import availability, health, session_engine
+from . import availability, health, recognition_retention, session_engine
 
 log = logging.getLogger(__name__)
 
@@ -70,6 +70,7 @@ async def slow_loop() -> None:
         # could block them (spec 2026-09-17 section 3.5).
         await _guarded("sweep_open_sim_sessions", session_engine.sweep_open_sim_sessions)
         await _guarded("sweep_cards_not_returned", session_engine.sweep_cards_not_returned)
+        await _guarded("sweep_unlabelled_recognitions", recognition_retention.sweep_unlabelled)
 
 
 def start(tasks: list[asyncio.Task]) -> None:

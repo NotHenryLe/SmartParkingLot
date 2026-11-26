@@ -602,6 +602,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recognitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Recognitions */
+        get: operations["list_recognitions_api_v1_recognitions_get"];
+        put?: never;
+        /** Upload Recognition */
+        post: operations["upload_recognition_api_v1_recognitions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recognitions/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare Recognitions */
+        post: operations["compare_recognitions_api_v1_recognitions_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recognitions/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recognition Statistics */
+        get: operations["recognition_statistics_api_v1_recognitions_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recognitions/{recognition_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Recognition */
+        get: operations["get_recognition_api_v1_recognitions__recognition_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recognitions/{recognition_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Recognition Image */
+        get: operations["get_recognition_image_api_v1_recognitions__recognition_id__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recognitions/{recognition_id}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Label Recognition */
+        patch: operations["label_recognition_api_v1_recognitions__recognition_id__label_patch"];
+        trace?: never;
+    };
     "/api/v1/sessions": {
         parameters: {
             query?: never;
@@ -726,6 +829,24 @@ export interface paths {
          *     before saving it (spec 2026-09-17 section 4.5). Nothing is written.
          */
         post: operations["fee_quote_draft_api_v1_settings_fee_quote_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/recognition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Recognition Settings */
+        get: operations["get_recognition_settings_api_v1_settings_recognition_get"];
+        /** Put Recognition Settings */
+        put: operations["put_recognition_settings_api_v1_settings_recognition_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1217,6 +1338,32 @@ export interface components {
          * @enum {string}
          */
         AlertSeverity: "info" | "warning" | "critical";
+        /** AnalyzeResult */
+        AnalyzeResult: {
+            /** Image Height */
+            image_height: number;
+            /** Image Width */
+            image_width: number;
+            /** Models */
+            models: {
+                [key: string]: string;
+            };
+            /** Standalone Plates */
+            standalone_plates: components["schemas"]["PlateAnalysis"][];
+            /** Timings Ms */
+            timings_ms: {
+                [key: string]: number;
+            };
+            /** Vehicles */
+            vehicles: components["schemas"]["VehicleAnalysis"][];
+            /** Working Scale */
+            working_scale: number;
+        };
+        /**
+         * AppearanceVerdict
+         * @enum {string}
+         */
+        AppearanceVerdict: "match" | "uncertain" | "mismatch" | "unknown";
         /** AuditOut */
         AuditOut: {
             /** Action */
@@ -1285,6 +1432,35 @@ export interface components {
             /** Code */
             code: string;
             state: components["schemas"]["SlotState"];
+        };
+        /** BodyTypeScore */
+        BodyTypeScore: {
+            /** P */
+            p: number;
+            vehicle_type: components["schemas"]["VehicleType"];
+        };
+        /** Body_upload_recognition_api_v1_recognitions_post */
+        Body_upload_recognition_api_v1_recognitions_post: {
+            /** Image */
+            image: string;
+        };
+        /** BucketStats */
+        BucketStats: {
+            /** Accuracy */
+            accuracy: number | null;
+            /** Bucket High */
+            bucket_high: number;
+            /** Bucket Low */
+            bucket_low: number;
+            /** Ci High */
+            ci_high: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            /** Correct */
+            correct: number;
+            field: components["schemas"]["RecognitionField"];
+            /** N */
+            n: number;
         };
         /** CardCreate */
         CardCreate: {
@@ -1368,6 +1544,28 @@ export interface components {
             vehicle_class?: components["schemas"]["VehicleClass"] | null;
         };
         /**
+         * CharBoxOut
+         * @description One read character; the box is in plate-crop pixels.
+         */
+        CharBoxOut: {
+            /** Box */
+            box: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Char */
+            char: string;
+            /** Conf */
+            conf: number;
+        };
+        /**
+         * CheckStatus
+         * @enum {string}
+         */
+        CheckStatus: "pass" | "warn" | "fail";
+        /**
          * ColorName
          * @description Doc 02 §4.2 — fixed eleven-class taxonomy.
          *
@@ -1377,6 +1575,44 @@ export interface components {
          * @enum {string}
          */
         ColorName: "white" | "black" | "silver" | "grey" | "red" | "blue" | "green" | "yellow" | "orange" | "brown_beige" | "other";
+        /** CompareIn */
+        CompareIn: {
+            /** A */
+            a: number;
+            /** B */
+            b: number;
+        };
+        /** CompareOut */
+        CompareOut: {
+            /** A */
+            a: number;
+            appearance: components["schemas"]["AppearanceVerdict"];
+            /** B */
+            b: number;
+            /** Class Agree */
+            class_agree: boolean | null;
+            /** Color Compatible */
+            color_compatible: boolean | null;
+            /** Plate A */
+            plate_a: string | null;
+            /** Plate B */
+            plate_b: string | null;
+            /** Plates Match */
+            plates_match: boolean | null;
+            /** Reasons */
+            reasons: string[];
+            /** Similarity */
+            similarity: number | null;
+            /** Type Agree */
+            type_agree: boolean | null;
+            view_a: components["schemas"]["VehicleView"] | null;
+            view_b: components["schemas"]["VehicleView"] | null;
+        };
+        /**
+         * ConfidenceLevel
+         * @enum {string}
+         */
+        ConfidenceLevel: "high" | "medium" | "low";
         /**
          * ConfusionMatrix
          * @description Binary confusion against ground truth, with occupied as the positive class.
@@ -1683,6 +1919,32 @@ export interface components {
             exit_ts: string;
             policy: components["schemas"]["FeePolicyIn"];
         };
+        /** FieldResult */
+        FieldResult: {
+            /** Conf */
+            conf: number | null;
+            field: components["schemas"]["RecognitionField"];
+            level: components["schemas"]["ConfidenceLevel"];
+            measured?: components["schemas"]["MeasuredConfidence"] | null;
+            /** Reasons */
+            reasons: string[];
+            /** Value */
+            value: string | null;
+        };
+        /** FieldStats */
+        FieldStats: {
+            /** Accuracy */
+            accuracy: number | null;
+            /** Ci High */
+            ci_high: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            /** Correct */
+            correct: number;
+            field: components["schemas"]["RecognitionField"];
+            /** N */
+            n: number;
+        };
         /** GateActionRequest */
         GateActionRequest: {
             /**
@@ -1923,10 +2185,48 @@ export interface components {
             /** Label */
             label?: string | null;
         };
+        /** MeasuredConfidence */
+        MeasuredConfidence: {
+            /** Bucket High */
+            bucket_high: number;
+            /** Bucket Low */
+            bucket_low: number;
+            /** Ci High */
+            ci_high: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            /** Correct */
+            correct: number;
+            /** Enough */
+            enough: boolean;
+            /** N */
+            n: number;
+        };
         /** Message */
         Message: {
             /** Detail */
             detail: string;
+        };
+        /** ModelSetInfo */
+        ModelSetInfo: {
+            /**
+             * First At
+             * Format: date-time
+             */
+            first_at: string;
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+            /** Model Set */
+            model_set: string;
+            /** Models */
+            models: {
+                [key: string]: string;
+            };
+            /** N */
+            n: number;
         };
         /**
          * NightBasis
@@ -2047,6 +2347,17 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Page[RecognitionSummary] */
+        Page_RecognitionSummary_: {
+            /** Items */
+            items: components["schemas"]["RecognitionSummary"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
         /** Page[SessionOut] */
         Page_SessionOut_: {
             /** Items */
@@ -2069,6 +2380,79 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * PlateAnalysis
+         * @description The box is in full-resolution image pixels; ``conf`` is 0.0 with no characters.
+         */
+        PlateAnalysis: {
+            bg_class: components["schemas"]["PlateBgClass"];
+            /** Box */
+            box: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Chars */
+            chars: components["schemas"]["CharBoxOut"][];
+            /** Clipped Frac */
+            clipped_frac: number;
+            /** Conf */
+            conf: number;
+            /** Det Conf */
+            det_conf: number;
+            /** Display */
+            display: string | null;
+            line_type: components["schemas"]["PlateLineType"] | null;
+            /** Mean V */
+            mean_v: number;
+            /** Norm */
+            norm: string | null;
+            /** Raw */
+            raw: string | null;
+            /** Sharpness */
+            sharpness: number;
+            /** Tilt Deg */
+            tilt_deg: number | null;
+            /** Valid */
+            valid: boolean;
+            /** Width Px */
+            width_px: number;
+        };
+        /**
+         * PlateBgClass
+         * @description Doc 03 §2 / CON-1 — plate background encodes the vehicle category.
+         * @enum {string}
+         */
+        PlateBgClass: "white" | "yellow" | "blue" | "red" | "other";
+        /** PlateJudgement */
+        PlateJudgement: {
+            /** Checks */
+            checks: components["schemas"]["QualityCheckResult"][];
+            /** Index */
+            index: number;
+            /** Readable */
+            readable: boolean;
+        };
+        /** PlateLineStats */
+        PlateLineStats: {
+            /** Char Accuracy */
+            char_accuracy: number | null;
+            /** Ci High */
+            ci_high: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            /** Exact */
+            exact: number;
+            line_type: components["schemas"]["PlateLineType"] | null;
+            /** N */
+            n: number;
+        };
+        /**
+         * PlateLineType
+         * @enum {string}
+         */
+        PlateLineType: "single" | "double";
         /**
          * PrimarySource
          * @description Which sensing source decides the *displayed* state for a slot (FR-7.5).
@@ -2107,6 +2491,315 @@ export interface components {
             updated_at: string;
             /** Zones */
             zones: components["schemas"]["AvailabilityZone"][];
+        };
+        /**
+         * QualityCheck
+         * @description Plan 4c: what the backend measures an image, a vehicle or a plate against.
+         * @enum {string}
+         */
+        QualityCheck: "plate_width_px" | "plate_sharpness" | "plate_brightness" | "plate_tilt_deg" | "vehicle_truncated" | "vehicle_area_frac" | "image_short_side_px";
+        /** QualityCheckResult */
+        QualityCheckResult: {
+            code: components["schemas"]["QualityCheck"];
+            /** Message */
+            message: string;
+            status: components["schemas"]["CheckStatus"];
+            /** Threshold */
+            threshold: number | null;
+            /** Value */
+            value: number | null;
+        };
+        /** QualityStats */
+        QualityStats: {
+            /** Accuracy */
+            accuracy: number | null;
+            /** Ci High */
+            ci_high: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            code: components["schemas"]["QualityCheck"];
+            /** Correct */
+            correct: number;
+            field: components["schemas"]["RecognitionField"];
+            /** N */
+            n: number;
+            status: components["schemas"]["CheckStatus"];
+        };
+        /**
+         * RecognitionConfusion
+         * @description Rows are the truth, columns the prediction.
+         */
+        RecognitionConfusion: {
+            /** Counts */
+            counts: number[][];
+            field: components["schemas"]["RecognitionField"];
+            /** Labels */
+            labels: string[];
+        };
+        /**
+         * RecognitionField
+         * @enum {string}
+         */
+        RecognitionField: "plate" | "vehicle_class" | "vehicle_type" | "color";
+        /** RecognitionLabel */
+        RecognitionLabel: {
+            color?: components["schemas"]["ColorName"] | null;
+            /**
+             * Labelled At
+             * Format: date-time
+             */
+            labelled_at: string;
+            /** Labelled By */
+            labelled_by: string | null;
+            line_type?: components["schemas"]["PlateLineType"] | null;
+            /** Plate */
+            plate?: string | null;
+            /**
+             * Unusable
+             * @default false
+             */
+            unusable: boolean;
+            vehicle_class?: components["schemas"]["VehicleClass"] | null;
+            vehicle_type?: components["schemas"]["VehicleType"] | null;
+        };
+        /**
+         * RecognitionLabelIn
+         * @description The admin's truth for one upload. Nothing is required: ``unusable`` stands alone.
+         */
+        RecognitionLabelIn: {
+            color?: components["schemas"]["ColorName"] | null;
+            line_type?: components["schemas"]["PlateLineType"] | null;
+            /** Plate */
+            plate?: string | null;
+            /**
+             * Unusable
+             * @default false
+             */
+            unusable: boolean;
+            vehicle_class?: components["schemas"]["VehicleClass"] | null;
+            vehicle_type?: components["schemas"]["VehicleType"] | null;
+        };
+        /** RecognitionOut */
+        RecognitionOut: {
+            analysis: components["schemas"]["AnalyzeResult"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Image Checks */
+            image_checks: components["schemas"]["QualityCheckResult"][];
+            /** Image Url */
+            image_url: string;
+            label: components["schemas"]["RecognitionLabel"] | null;
+            /** Model Set */
+            model_set: string;
+            /** Original Name */
+            original_name: string | null;
+            /** Standalone */
+            standalone: components["schemas"]["StandalonePlateJudgement"][];
+            /** Uploaded By */
+            uploaded_by: string | null;
+            /** Vehicles */
+            vehicles: components["schemas"]["VehicleJudgement"][];
+        };
+        /**
+         * RecognitionSettings
+         * @description Every threshold the backend judges with (spec section 6.3).
+         */
+        RecognitionSettings: {
+            /**
+             * Appearance High
+             * @default 0.9
+             */
+            appearance_high: number;
+            /**
+             * Appearance Low
+             * @default 0.7
+             */
+            appearance_low: number;
+            /**
+             * Area Frac Fail
+             * @default 0.01
+             */
+            area_frac_fail: number;
+            /**
+             * Area Frac Warn
+             * @default 0.05
+             */
+            area_frac_warn: number;
+            /**
+             * Class High
+             * @default 0.75
+             */
+            class_high: number;
+            /**
+             * Class Read
+             * @default 0.5
+             */
+            class_read: number;
+            /**
+             * Closeup Frac
+             * @default 0.85
+             */
+            closeup_frac: number;
+            /**
+             * Color High
+             * @default 0.6
+             */
+            color_high: number;
+            /**
+             * Color Read
+             * @default 0.35
+             */
+            color_read: number;
+            /**
+             * Dark Fail
+             * @default 0.25
+             */
+            dark_fail: number;
+            /**
+             * Dark Warn
+             * @default 0.4
+             */
+            dark_warn: number;
+            /**
+             * Overexposed Fail
+             * @default 0.6
+             */
+            overexposed_fail: number;
+            /**
+             * Overexposed Warn
+             * @default 0.35
+             */
+            overexposed_warn: number;
+            /**
+             * Plate High
+             * @default 0.85
+             */
+            plate_high: number;
+            /**
+             * Plate Read
+             * @default 0.7
+             */
+            plate_read: number;
+            /**
+             * Plate Width Fail Px
+             * @default 60
+             */
+            plate_width_fail_px: number;
+            /**
+             * Plate Width Warn Px
+             * @default 100
+             */
+            plate_width_warn_px: number;
+            /**
+             * Sharpness Fail
+             * @default 300
+             */
+            sharpness_fail: number;
+            /**
+             * Sharpness Warn
+             * @default 750
+             */
+            sharpness_warn: number;
+            /**
+             * Short Side Fail Px
+             * @default 240
+             */
+            short_side_fail_px: number;
+            /**
+             * Short Side Warn Px
+             * @default 480
+             */
+            short_side_warn_px: number;
+            /**
+             * Streak Consecutive
+             * @default 3
+             */
+            streak_consecutive: number;
+            /**
+             * Streak Share
+             * @default 0.5
+             */
+            streak_share: number;
+            /**
+             * Streak Window
+             * @default 10
+             */
+            streak_window: number;
+            /**
+             * Tilt Fail Deg
+             * @default 20
+             */
+            tilt_fail_deg: number;
+            /**
+             * Tilt Fail Deg Double
+             * @default 15
+             */
+            tilt_fail_deg_double: number;
+            /**
+             * Tilt Warn Deg
+             * @default 10
+             */
+            tilt_warn_deg: number;
+            /**
+             * Type High
+             * @default 0.95
+             */
+            type_high: number;
+            /**
+             * Type Read
+             * @default 0.85
+             */
+            type_read: number;
+        };
+        /** RecognitionStats */
+        RecognitionStats: {
+            /** By Quality */
+            by_quality: components["schemas"]["QualityStats"][];
+            /** Confusion */
+            confusion: components["schemas"]["RecognitionConfusion"][];
+            /** Fields */
+            fields: components["schemas"]["FieldStats"][];
+            /** Min N */
+            min_n: number;
+            /** Model Sets */
+            model_sets: components["schemas"]["ModelSetInfo"][];
+            /** N Confirmed */
+            n_confirmed: number;
+            /** N Unusable */
+            n_unusable: number;
+            /** Plate */
+            plate: components["schemas"]["PlateLineStats"][];
+            /** Reliability */
+            reliability: components["schemas"]["BucketStats"][];
+        };
+        /** RecognitionSummary */
+        RecognitionSummary: {
+            color: components["schemas"]["ColorName"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Labelled */
+            labelled: boolean;
+            /** Model Set */
+            model_set: string;
+            /** Plate Display */
+            plate_display: string | null;
+            plate_level: components["schemas"]["ConfidenceLevel"] | null;
+            /** Unusable */
+            unusable: boolean;
+            /** Uploaded By */
+            uploaded_by: string | null;
+            vehicle_class: components["schemas"]["VehicleClass"] | null;
+            vehicle_type: components["schemas"]["VehicleType"] | null;
         };
         /** RefreshRequest */
         RefreshRequest: {
@@ -2426,6 +3119,11 @@ export interface components {
             recall: number | null;
             source: components["schemas"]["Source"];
         };
+        /** StandalonePlateJudgement */
+        StandalonePlateJudgement: {
+            field: components["schemas"]["FieldResult"];
+            plate: components["schemas"]["PlateJudgement"];
+        };
         /**
          * StatsSummary
          * @description GET /api/v1/stats/summary.
@@ -2572,6 +3270,44 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VehicleAnalysis */
+        VehicleAnalysis: {
+            /** Also Truck */
+            also_truck: boolean;
+            /** Area Frac */
+            area_frac: number;
+            /** Box */
+            box: [
+                number,
+                number,
+                number,
+                number
+            ];
+            color: components["schemas"]["ColorName"];
+            /** Color Conf */
+            color_conf: number;
+            /** Color Hex */
+            color_hex: string;
+            /** Det Conf */
+            det_conf: number;
+            /** Detector Label */
+            detector_label: string;
+            /** Embedding B64 */
+            embedding_b64?: string | null;
+            /** Plates */
+            plates: components["schemas"]["PlateAnalysis"][];
+            /** Truncated */
+            truncated: boolean;
+            /** Type Conf */
+            type_conf: number | null;
+            /** Type Top3 */
+            type_top3: components["schemas"]["BodyTypeScore"][];
+            vehicle_class: components["schemas"]["VehicleClass"];
+            vehicle_type: components["schemas"]["VehicleType"] | null;
+            view: components["schemas"]["VehicleView"];
+            /** View Conf */
+            view_conf: number;
+        };
         /**
          * VehicleClass
          * @description Doc 02 section 4.1 as amended 2026-09-09.
@@ -2582,6 +3318,16 @@ export interface components {
          * @enum {string}
          */
         VehicleClass: "motorbike" | "car";
+        /** VehicleJudgement */
+        VehicleJudgement: {
+            /** Checks */
+            checks: components["schemas"]["QualityCheckResult"][];
+            /** Fields */
+            fields: components["schemas"]["FieldResult"][];
+            /** Index */
+            index: number;
+            plate: components["schemas"]["PlateJudgement"] | null;
+        };
         /** VehicleOut */
         VehicleOut: {
             /** Color Hex */
@@ -2626,6 +3372,11 @@ export interface components {
          * @enum {string}
          */
         VehicleType: "sedan" | "suv_crossover" | "hatchback" | "pickup" | "van_minibus" | "truck" | "scooter" | "underbone" | "manual_moto" | "big_bike" | "electric_moto" | "other";
+        /**
+         * VehicleView
+         * @enum {string}
+         */
+        VehicleView: "front" | "rear" | "side" | "unknown";
         /** ZoneCreate */
         ZoneCreate: {
             accepts: components["schemas"]["VehicleClass"];
@@ -3671,6 +4422,240 @@ export interface operations {
             };
         };
     };
+    list_recognitions_api_v1_recognitions_get: {
+        parameters: {
+            query?: {
+                labelled?: boolean | null;
+                level?: components["schemas"]["ConfidenceLevel"] | null;
+                vehicle_class?: components["schemas"]["VehicleClass"] | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                model_set?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_RecognitionSummary_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_recognition_api_v1_recognitions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_recognition_api_v1_recognitions_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_recognitions_api_v1_recognitions_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recognition_statistics_api_v1_recognitions_stats_get: {
+        parameters: {
+            query?: {
+                model_set?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionStats"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_recognition_api_v1_recognitions__recognition_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recognition_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_recognition_image_api_v1_recognitions__recognition_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recognition_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    label_recognition_api_v1_recognitions__recognition_id__label_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recognition_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecognitionLabelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_sessions_api_v1_sessions_get: {
         parameters: {
             query?: {
@@ -3955,6 +4940,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeeQuote"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_recognition_settings_api_v1_settings_recognition_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionSettings"];
+                };
+            };
+        };
+    };
+    put_recognition_settings_api_v1_settings_recognition_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecognitionSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionSettings"];
                 };
             };
             /** @description Validation Error */

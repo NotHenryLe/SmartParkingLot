@@ -23,6 +23,7 @@ import {
   LayoutDashboard,
   LogOut,
   MapPinned,
+  ScanLine,
   Settings,
 } from "lucide-react";
 
@@ -34,6 +35,7 @@ const NAV = [
   { href: "/admin", label: "Live overview", icon: LayoutDashboard },
   { href: "/admin/sessions", label: "Sessions", icon: Activity },
   { href: "/admin/review", label: "Review queue", icon: ClipboardCheck },
+  { href: "/admin/recognition", label: "Recognition", icon: ScanLine },
   { href: "/admin/vehicles", label: "Vehicles", icon: Car },
   { href: "/admin/cards", label: "Cards", icon: CreditCard },
   { href: "/admin/zones", label: "Zones & calibration", icon: MapPinned },

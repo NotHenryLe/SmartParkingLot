@@ -128,7 +128,8 @@ async function request<T>(
   retry = true,
 ): Promise<T> {
   const headers = new Headers(init.headers);
-  if (init.body && !headers.has("Content-Type")) {
+  // A FormData body gets its multipart Content-Type, boundary included, from the browser.
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   const access = tokens.access();
@@ -177,6 +178,8 @@ export const api = {
   put: <T>(path: string, body: unknown) =>
     request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  /** A multipart POST: no Content-Type is set, so the browser adds the boundary. */
+  upload: <T>(path: string, form: FormData) => request<T>(path, { method: "POST", body: form }),
   blob: (path: string) => requestBlob(path),
 };
 

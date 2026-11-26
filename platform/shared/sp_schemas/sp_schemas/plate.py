@@ -12,6 +12,7 @@ Reference: doc 03 sections 2 and 2.1; CON-1 (TT 24/2023/TT-BCA).
 import re
 
 __all__ = [
+    "CHAR_CLASSES",
     "normalise_plate",
     "format_plate",
     "correct_positional",
@@ -19,6 +20,10 @@ __all__ = [
     "plates_match",
     "VALID_PROVINCE_CODES",
 ]
+
+#: The OCR classes; a class id is the index into this string. The recognizer, the
+#: training scripts and the recognition export all read it from here.
+CHAR_CLASSES = "0123456789ABCDEFGHKLMNPSTUVXYZ"
 
 #: Province codes in current use. A code outside this set is strong evidence of
 #: an OCR error - doc 03 says use it to trigger a re-read, never to reject a car.

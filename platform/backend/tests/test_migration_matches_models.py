@@ -69,7 +69,10 @@ MIGRATION_0001_PATH = MIGRATIONS_DIR / "0001_initial.py"
 SCHEMA_0001_SQL = MIGRATIONS_DIR / "0001_initial_schema.sql"
 
 #: Migrations after the freeze create tables with plain op.create_table().
-LATER_CREATE_TABLE_MIGRATIONS = [MIGRATIONS_DIR / "0003_lot_features.py"]
+LATER_CREATE_TABLE_MIGRATIONS = [
+    MIGRATIONS_DIR / "0003_lot_features.py",
+    MIGRATIONS_DIR / "0006_recognitions.py",
+]
 
 #: Migrations after 0002 that add columns with a plain op.add_column() (plan 2c-4).
 LATER_ADD_COLUMN_MIGRATIONS = [MIGRATIONS_DIR / "0005_node_lifecycle_and_session_card.py"]
@@ -656,4 +659,18 @@ def test_migration_0005_adds_exactly_the_2c4_columns():
     assert _columns_added_after_0002() == {
         "nodes": {"retired_at"},
         "sessions": {"card_kind", "tag_plate", "tag_mismatch"},
+    }
+
+
+def test_migration_0006_creates_the_recognition_tables():
+    """Plan 4c: exactly the two recognition tables, with the columns of the spec."""
+    created = _columns_created_by_create_table(MIGRATIONS_DIR / "0006_recognitions.py")
+    assert created == {
+        "recognitions": {
+            "id", "created_at", "uploaded_by", "image_ref", "original_name", "model_set",
+            "analysis", "embeddings", "plate_norm", "plate_conf", "vehicle_class",
+            "vehicle_type", "color", "label_plate", "label_line_type", "label_class",
+            "label_type", "label_color", "label_unusable", "labelled_by", "labelled_at",
+        },
+        "recognition_settings": {"id", "values", "updated_at", "updated_by"},
     }

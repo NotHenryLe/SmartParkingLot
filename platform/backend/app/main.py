@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -21,6 +22,7 @@ from .api.v1 import (
     gates,
     lot_map,
     nodes,
+    recognitions,
     sessions,
     slots,
     stats,
@@ -33,6 +35,7 @@ from .core.logging import configure_logging
 from .core.mqtt import mqtt
 from .db import SessionLocal, dispose_engines
 from .services import availability, ingestor, scheduler
+from .services.recognition_images import FOLDER as RECOGNITIONS_FOLDER
 from .ws import admin as ws_admin
 from .ws import board as ws_board
 
@@ -107,6 +110,7 @@ for router in (
     nodes.router,
     stats.router,
     evaluation.router,
+    recognitions.router,
     export.router,
     admin_misc.router,
 ):
@@ -115,9 +119,28 @@ for router in (
 app.include_router(ws_board.router)
 app.include_router(ws_admin.router)
 
+
+class MediaFiles(StaticFiles):
+    """The public media mount. Uploaded recognition photos are private: they are
+    served only by the authenticated image endpoint, so this answers 404 for them."""
+
+    def lookup_path(self, path: str):
+        full_path, stat_result = super().lookup_path(path)
+        if stat_result is not None:
+            # Decide on the resolved file, not the string: "..", trailing dots or
+            # spaces, 8.3 names and the like all end at the same real folder.
+            private = os.path.normcase(
+                os.path.realpath(os.path.join(self.directory, RECOGNITIONS_FOLDER))
+            )
+            resolved = os.path.normcase(os.path.realpath(full_path))
+            if resolved == private or resolved.startswith(private + os.sep):
+                return "", None
+        return full_path, stat_result
+
+
 media_path = Path(settings.media_dir)
 media_path.mkdir(parents=True, exist_ok=True)
-app.mount("/media", StaticFiles(directory=str(media_path)), name="media")
+app.mount("/media", MediaFiles(directory=str(media_path)), name="media")
 
 
 @app.get("/health", response_model=HealthOut, tags=["ops"])

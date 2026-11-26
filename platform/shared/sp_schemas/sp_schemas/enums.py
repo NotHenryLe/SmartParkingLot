@@ -241,3 +241,48 @@ class RejectReason(StrEnum):
     LOT_FULL = "LOT_FULL"
     NO_OPEN_SESSION = "NO_OPEN_SESSION"
     PLATE_MISMATCH = "PLATE_MISMATCH"
+
+
+class QualityCheck(StrEnum):
+    """Plan 4c: what the backend measures an image, a vehicle or a plate against."""
+
+    PLATE_WIDTH_PX = "plate_width_px"
+    PLATE_SHARPNESS = "plate_sharpness"
+    PLATE_BRIGHTNESS = "plate_brightness"
+    PLATE_TILT_DEG = "plate_tilt_deg"
+    VEHICLE_TRUNCATED = "vehicle_truncated"
+    VEHICLE_AREA_FRAC = "vehicle_area_frac"
+    IMAGE_SHORT_SIDE_PX = "image_short_side_px"
+
+
+class CheckStatus(StrEnum):
+    PASS = "pass"
+    WARN = "warn"
+    FAIL = "fail"
+
+
+class ConfidenceLevel(StrEnum):
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class VehicleView(StrEnum):
+    FRONT = "front"
+    REAR = "rear"
+    SIDE = "side"
+    UNKNOWN = "unknown"
+
+
+class AppearanceVerdict(StrEnum):
+    MATCH = "match"
+    UNCERTAIN = "uncertain"
+    MISMATCH = "mismatch"
+    UNKNOWN = "unknown"
+
+
+class RecognitionField(StrEnum):
+    PLATE = "plate"
+    VEHICLE_CLASS = "vehicle_class"
+    VEHICLE_TYPE = "vehicle_type"
+    COLOR = "color"
