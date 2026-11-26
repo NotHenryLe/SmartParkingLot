@@ -64,6 +64,13 @@ class Outcome:
     char_accuracy: float | None
 
 
+def _truth_line_type(label: RecognitionLabel, plate) -> PlateLineType | None:
+    """The labelled line type, else the predicted plate's, else unknown."""
+    if label.line_type is not None:
+        return label.line_type
+    return plate.line_type if plate else None
+
+
 def outcomes(
     analysis: AnalyzeResult, label: RecognitionLabel, s: RecognitionSettings
 ) -> list[Outcome]:
@@ -85,7 +92,7 @@ def outcomes(
             correct=predicted == truth,
             conf=plate.conf if plate else 0.0,
             statuses={c.code: c.status for c in check_plate(plate, s)} if plate else {},
-            line_type=label.line_type if truth is not None else None,
+            line_type=_truth_line_type(label, plate) if truth is not None else None,
             char_accuracy=char_accuracy(predicted, truth) if truth is not None else None,
         )
     )
@@ -201,7 +208,12 @@ def aggregate(
     plates = [o for o in every if o.field == RecognitionField.PLATE]
     plate_lines = []
     for line_type in (PlateLineType.SINGLE, PlateLineType.DOUBLE, None):
-        mine = [o for o in plates if o.line_type == line_type]
+        # None is the no-plate truth; a labelled plate of unknown line type is in no row.
+        mine = [
+            o
+            for o in plates
+            if (o.truth is None if line_type is None else o.line_type == line_type)
+        ]
         if not mine:
             continue
         exact = sum(o.correct for o in mine)

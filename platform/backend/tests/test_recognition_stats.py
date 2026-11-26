@@ -135,7 +135,7 @@ def test_aggregate_split_by_line_type():
         [outcome(line_type=PlateLineType.SINGLE, char_accuracy=1.0)],
         [outcome(line_type=PlateLineType.SINGLE, correct=False, char_accuracy=0.5)],
         [outcome(line_type=PlateLineType.DOUBLE, char_accuracy=1.0)],
-        [outcome(line_type=None)],
+        [outcome(truth=None, predicted=None, line_type=None)],
     ]
     stats = aggregate(rows, 2, [])
     got = {p.line_type: p for p in stats.plate}
@@ -201,3 +201,20 @@ def test_compare_views_differ_ignores_similarity():
     assert got.similarity == 0.0
     assert got.appearance == AppearanceVerdict.MATCH
     assert got.reasons[-1] == "Views differ (front, rear); similarity ignored."
+
+
+def test_aggregate_plate_without_line_type():
+    # Label without a line type: the predicted plate's line type is used.
+    got = by_field(outcomes(analysis(), label(plate="51K12345"), S))[F.PLATE]
+    assert got.line_type == PlateLineType.SINGLE
+    # No label line type and no predicted plate: unknown, so in no per-line row.
+    unknown = by_field(
+        outcomes(analysis(vehicles=[vehicle_analysis(plates=[])]), label(plate="51K12345"), S)
+    )[F.PLATE]
+    assert unknown.line_type is None
+    no_plate = outcome(truth=None, predicted=None, line_type=None)
+    stats = aggregate([[got], [unknown], [no_plate]], 0, [])
+    rows = {p.line_type: p for p in stats.plate}
+    assert rows[PlateLineType.SINGLE].n == 1
+    assert rows[None].n == 1
+    assert next(f for f in stats.fields if f.field == F.PLATE).n == 3
