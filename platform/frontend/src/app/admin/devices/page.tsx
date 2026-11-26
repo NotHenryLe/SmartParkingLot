@@ -11,6 +11,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Line, LineChart, ResponsiveContainer, Tooltip, YAxis } from "recharts";
 
+import { chartColors, tooltipProps } from "@/lib/chart-theme";
+import { useTheme } from "@/components/theme-toggle";
 import { api, can, tokens } from "@/lib/api";
 import { fmtAge, fmtDateTime } from "@/lib/format";
 import {
@@ -147,7 +149,7 @@ export default function DevicesPage() {
                   {node.last_seen ? (
                     <>
                       {fmtDateTime(node.last_seen)}
-                      <span className="ml-1 text-xs text-slate-500">
+                      <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">
                         ({fmtAge(node.age_s ?? Infinity)} ago)
                       </span>
                     </>
@@ -201,13 +203,13 @@ export default function DevicesPage() {
       <Sheet open={Boolean(selected)} onClose={() => setSelected(null)} title={selected?.id ?? ""}>
         {selected && (
           <div className="space-y-4">
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               {selected.kind} · registered {fmtDateTime(selected.created_at)}
             </p>
             {health.isLoading ? (
               <Spinner />
             ) : (health.data ?? []).length === 0 ? (
-              <p className="text-sm text-slate-500">No health samples in the last 24 h.</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">No health samples in the last 24 h.</p>
             ) : (
               <>
                 <Sparkline data={health.data!} field="cpu_pct" label="CPU %" colour="#0EA5E9" />
@@ -234,6 +236,8 @@ function Sparkline({
   label: string;
   colour: string;
 }) {
+  const [theme] = useTheme();
+  const c = chartColors(theme);
   return (
     <div>
       <p className="mb-1 text-xs font-medium text-slate-600 dark:text-slate-300">{label}</p>
@@ -241,7 +245,7 @@ function Sparkline({
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data}>
             <YAxis hide domain={["auto", "auto"]} />
-            <Tooltip
+            <Tooltip {...tooltipProps(c)}
               labelFormatter={(_, payload) =>
                 payload?.[0] ? fmtDateTime(String(payload[0].payload.ts)) : ""
               }

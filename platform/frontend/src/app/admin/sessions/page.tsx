@@ -212,7 +212,7 @@ export default function SessionsPage() {
             </Table>
 
             <div className="mt-3 flex items-center justify-between text-sm">
-              <span className="text-slate-500">Page {page} of {pages}</span>
+              <span className="text-slate-500 dark:text-slate-400">Page {page} of {pages}</span>
               <div className="flex gap-2">
                 <Button size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
                   Previous

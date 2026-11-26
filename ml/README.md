@@ -1,0 +1,125 @@
+# ml - training workspace for the recognizer's models
+
+A separate Python 3.12 GPU environment (RTX 5060; Blackwell needs CUDA 12.8 or later). It is not
+part of the platform: `platform/check.py`'s `ml` gate runs its tests when `ml/.venv` exists and
+skips otherwise, and CI does not run it (no GPU environment there). Data, caches, runs and the venv
+are git-ignored. The reports in `ml/reports/` are committed; of `platform/recognizer/models/`, only
+`manifest.json` (and its README) are: the model files are rebuilt by step 7 below and checked
+against the manifest's SHA-256s.
+
+`ml/` is a package, `ml/spl_ml/`, with these parts:
+
+| Part | What it holds |
+|---|---|
+| `datasets/` | `winter2897`, `ocr_common`, `build_ocr`, `synthetic_plates` (the OCR set) and `body_type` (the body-type set) |
+| `train/` | `ocr_chars` (YOLO11n character detector) and `body_type` (SigLIP 2 embeddings, logistic-regression head, zero-shot text embeddings) |
+| `eval/` | `plate` (trained against baseline), `latency` and `report` (the shared report writer) |
+| `export/` | `export_all` (every model file and the manifest), `parity`, and `recipes` (a re-export of `spl_recognizer.preprocess`, the name the export report gives) |
+| `paths`, `gpu_check`, `metrics` | the data layout, a one-step GPU proof, and the Wilson interval, F1 and the like |
+
+The inference logic that the service shares with these scripts lives in
+`platform/recognizer/spl_recognizer/`: plate text, colour, the manifest, each model's pre- and
+post-processing (`preprocess`) and the body-type heads (`heads`).
+
+## Setup
+
+Run from the repository root. The uv and Python caches go inside `ml/data/cache`, so nothing lands
+on the C: drive. The commands below are Windows command-prompt (cmd) syntax; in another shell,
+set the two variables its own way:
+
+    set UV_CACHE_DIR=%CD%\ml\data\cache\uv
+    set UV_PYTHON_INSTALL_DIR=%CD%\ml\data\cache\uv-python
+    python -m pip install --user uv
+    python -m uv python install 3.12
+    python -m uv venv ml/.venv --python 3.12
+    python -m uv pip install --python ml/.venv -r ml/requirements.lock --extra-index-url https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
+    python -m uv pip install --python ml/.venv -e platform/shared/sp_schemas -e "platform/recognizer[dev,onnx]" -e "ml[roboflow]"
+
+`ml/requirements.lock` pins every package at the version the models were built with: torch
+2.11.0+cu128 on Python 3.12.16, transformers 5 (the export and the tests use its PIL image
+processor and `Siglip2Tokenizer`), Ultralytics and the rest. Every line is an exact version, so
+`unsafe-best-match` only lets uv take torch and torchvision's `+cu128` builds from the PyTorch index
+and the rest from PyPI. The editable installs then add the three local packages and change nothing
+else. After changing a dependency, write the lock again with
+`python -m uv pip freeze --python ml/.venv`, leaving out the `-e` lines (they hold this checkout's
+absolute path). A venv is tied to the checkout it was built in (its scripts hold absolute paths),
+so a moved or copied checkout needs it rebuilt with the commands above.
+
+Check the GPU: `ml/.venv/Scripts/python.exe -m spl_ml.gpu_check`
+
+Tests: `ml/.venv/Scripts/python.exe -m pytest ml/tests -m "not gpu and not models"`. Tests marked
+`models` need the trained files or the downloaded data; `platform/check.py --only ml` runs the first
+group.
+
+## Credentials
+
+Two sources need the user's own token. Place them yourself; nothing in the repository or on a
+command line holds a value.
+
+| Source | Where | Without it |
+|---|---|---|
+| Kaggle (Cars Body Type Cropped) | `~/.kaggle/kaggle.json`, as Kaggle's "Create New Token" downloads it | `datasets.body_type` prints that Kaggle was skipped and builds from the other sources |
+| Roboflow Universe | the `ROBOFLOW_API_KEY` environment variable | `datasets.build_ocr` prints that Roboflow was skipped; no Roboflow dataset is configured as a source yet either way |
+
+The committed models were built without either (neither was present), so the body-type set is VTID2
+plus Stanford Cars and the OCR set is winter2897 plus synthetic plates. Adding a source later means
+re-running everything from the step that reads it.
+
+## Rebuilding the models
+
+Every command runs from the repository root, in this order. Python that reads `ml/data` runs with
+`-I` (isolated mode), because downloaded data is untrusted. `PY` below is a placeholder for the
+venv's Python, `ml/.venv/Scripts/python.exe`, not a variable to set. `<date>` is `YYYYMMDD` in a
+run folder (`ml/runs/ocr-chars-20261124`) and `YYYY-MM-DD` in a report name
+(`ml/reports/2026-11-24-plate-ocr.md`).
+
+| Step | Command | Output |
+|---|---|---|
+| 1. OCR set | `PY -I -m spl_ml.datasets.build_ocr` | `ml/data/ocr/` (crops, labels, the split by plate string, `manifest.csv`, a contact sheet); the download is in `ml/data/raw/` |
+| 2. Synthetic plates | `PY -I -m spl_ml.datasets.synthetic_plates --count 6000` | added to the training split of `ml/data/ocr/`; first downloads the font, Barlow Condensed Bold and its `OFL.txt`, from google/fonts at a pinned commit into `ml/data/fonts/` (`--font-only` downloads it and stops; the rendering tests skip without it) |
+| 3. Train the character detector | `PY -I -m spl_ml.train.ocr_chars` | `ml/runs/ocr-chars-<date>/` (`weights/best.pt`, `summary.json`); `--batch 32` only after CUDA ran out of memory at 64 |
+| 4. Evaluate it | `PY -I -m spl_ml.eval.plate --weights ml/runs/ocr-chars-<date>/weights/best.pt` | `ml/reports/<date>-plate-ocr.md` and `.json` |
+| 5. Body-type set | `PY -I -m spl_ml.datasets.body_type` | `ml/data/body_type/` (images, `manifest.csv`, the split) |
+| 6. Train and evaluate the head | `PY -I -m spl_ml.train.body_type` | `ml/runs/body_type/` (`body_type_head.npz`, `zero_shot_text.npz`) and `ml/reports/<date>-body-type.md` and `.json` |
+| 7. Export | `PY -I -m spl_ml.export.export_all` | the six files and `manifest.json` in `platform/recognizer/models/`; intermediates in `ml/runs/export/`. The character detector is the `best.pt` the newest plate-ocr report evaluated (`--char-weights` names it explicitly); weights that report did not measure, by SHA-256, or outside the repository are refused |
+| 8. Parity | `PY -I -m pytest ml/tests -m models -k export_parity` | pass or fail |
+| 9. CPU latency | `PY -I -m spl_ml.eval.latency` | `ml/reports/<date>-export.md` and `.json` |
+
+Notes:
+
+- Every download the models were built from is pinned by SHA-256 (`spl_ml.downloads`): the
+  winter2897 archive (`winter2897.ARCHIVE_SHA256`), the font and its licence
+  (`synthetic_plates.FONT_FILES`, from google/fonts at `FONT_COMMIT`) and the fast-plate-ocr
+  baseline (`plate.BASELINE_FILES`). A file that is not the pinned one is refused, with both
+  hashes in the message, and never used; a refused download is deleted.
+- Reports state their figures per plate and per image, with 95 % Wilson intervals, and label the
+  test set. The figures are on public test splits, not on gate images; FR-3.1's 92 % is a target
+  about real gate images and no report claims it.
+- `export_all` produces every model file and the manifest. The recognizer only verifies them
+  (`spl_recognizer.manifest.verify`); nothing downloads a model at service start.
+- Export runs on the CPU and the YOLO files change hash on every export (Ultralytics writes the
+  date into the file), so commit a new set of files only together with the manifest `export_all`
+  wrote next to them.
+- Run the latency step from a process that opts out of Windows power throttling (the script does):
+  a windowless process is slowed about tenfold on this host.
+- The encoder ships as fp32; the int8 copy in `ml/runs/export/` is far from it (lowest cosine
+  0.6428) and is not used.
+
+## Retraining on collected images (G6, plan 4c)
+
+Plan 4c's confirmed uploads, exported by the platform (spec section 6.10), become the next training
+data. The path is: put the exported images and their confirmed labels where the dataset modules
+read, add a source module for them to `datasets/` (as `winter2897` and `body_type` do), then run the
+steps above from the one that reads it. Keep the public test split unchanged so that old and new
+reports stay comparable, and report the uploads' own split separately, per plate. Before adding a
+source, save the current test split's plate list (`ml/data/ocr/manifest.csv`, the `split=test`
+rows) and compare it after the rebuild: a new source's plate can join a near-duplicate group and
+rename it, which moves that group, test plates included, to another split.
+
+## Reports
+
+| Report | Subject |
+|---|---|
+| `reports/2026-11-24-plate-ocr.md` | trained character detector against the global baseline, by line type |
+| `reports/2026-11-24-body-type.md` | trained SigLIP 2 head against zero-shot, and the `other` rejection |
+| `reports/2026-11-25-export.md` | each model file, its contract, parity and CPU latency |

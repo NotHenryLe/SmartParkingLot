@@ -226,7 +226,7 @@ export function FeePolicyEditor({ editable }: { editable: boolean }) {
               "-mb-px border-b-2 px-3 py-2 text-sm transition",
               tab === option.key
                 ? "border-sky-600 font-medium text-sky-700 dark:text-sky-300"
-                : "border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300",
+                : "border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100",
             ].join(" ")}
           >
             {option.label}
@@ -255,7 +255,7 @@ export function FeePolicyEditor({ editable }: { editable: boolean }) {
             </button>
           ))}
           {inTab.length === 0 && (
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               No policy for this class yet.
               {tab !== "default" && " Its sessions are billed on the default policy."}
             </p>
@@ -282,13 +282,13 @@ export function FeePolicyEditor({ editable }: { editable: boolean }) {
                     </span>
                   )}
                   {errors.form && <span className="text-xs text-rose-600 dark:text-rose-400">{errors.form}</span>}
-                  {note && <span className="text-xs text-slate-500">{note}</span>}
+                  {note && <span className="text-xs text-slate-500 dark:text-slate-400">{note}</span>}
                 </div>
               )}
               <Preview draft={draft} />
             </>
           ) : (
-            <p className="text-sm text-slate-500">Select a policy, or create one.</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Select a policy, or create one.</p>
           )}
         </div>
       </div>
@@ -523,7 +523,7 @@ function Preview({ draft }: { draft: FeePolicyInput }) {
           <p className="text-lg font-semibold tabular-nums">
             {quote.data && !problem ? fmtFee(quote.data.fee, quote.data.currency) : "—"}
           </p>
-          <p className="text-xs text-slate-500">{problem ?? quote.data?.breakdown}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{problem ?? quote.data?.breakdown}</p>
         </div>
       </div>
     </section>

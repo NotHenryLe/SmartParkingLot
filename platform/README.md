@@ -117,32 +117,36 @@ One command runs every check the project has (plan 2c-1). From `platform/`:
 .venv/Scripts/python.exe check.py        # .venv/bin/python on Linux and macOS
 ```
 
-It runs eight gates in order, each in its own subprocess, and ends with a table of their results.
+It runs ten gates in order, each in its own subprocess, and ends with a table of their results.
 Every gate runs even after one fails, and the exit code is 0 only when every gate that ran passed.
 Nothing is written into the working tree except `next build`'s git-ignored output and the Unity
 editor's git-ignored `sim/unity/Library`, `Temp`, `Logs` and `UserSettings`.
 
 | Gate | What it runs |
 |---|---|
-| `lint` | `ruff check` on `backend/`, `shared/sp_schemas/` and `sim/`, each under its own config |
+| `lint` | `ruff check` on `backend/`, `shared/sp_schemas/`, `sim/`, `recognizer/` and the training workspace `../ml/`, each under its own config |
 | `schemas-tests` | the contract package's tests |
 | `backend-tests` | the backend's tests; the `db` tests skip themselves here |
+| `recognizer-tests` | the recognizer package's tests (`recognizer/tests`): plate text, colour, the model manifest, the models' pre- and post-processing and the body-type heads |
 | `contract` | the JSON Schemas and `frontend/src/types/api.d.ts`, regenerated into a temporary folder, and the Unity DTOs, the Unity lot data (`generate_lot_data.py --check`) and the broker ACL, rendered in memory by their own `--check`; each is compared with what is committed |
 | `frontend` | `tsc --noEmit`, then the node tests in `frontend/tests/` |
 | `build` | `next build` |
 | `db` | the `db` tests, against a throwaway TimescaleDB container |
 | `unity` | the Unity project's EditMode tests in batch mode (`sim/unity`); `skipped` where the project's Unity editor is not installed, and the editor must not hold the project open |
+| `ml` | the training workspace's tests that need neither the GPU nor trained models (`ml/tests`, in `ml/.venv`); `skipped` without `ml/.venv`, and CI does not run it |
 
-- `--fast` skips `build`, `db` and `unity`.
+- `--fast` skips `build`, `db` and `unity`; `ml` still runs (when `ml/.venv` exists), and takes a
+  few minutes.
 - `--only db` runs just the named gates; list several with commas.
 - `--keep-db` leaves the `db` gate's container running, and prints how to connect to it and
   remove it.
 
 Before the first run:
 - the host venv, with the backend's dev extras:
-  `python -m pip install -e shared/sp_schemas -e "backend[dev]"`
+  `python -m pip install -e shared/sp_schemas -e "backend[dev]" -e "recognizer[dev]"`
 - the frontend's packages: `npm ci` in `frontend/`
 - Docker, for the `db` gate only
+- `ml/.venv`, for the `ml` gate only: set it up as `ml/README.md` says
 - the Unity editor version in `sim/unity/ProjectSettings/ProjectVersion.txt`, for the `unity` gate only
 
 **The `db` marker.** A test that needs PostgreSQL is marked `db`. It runs only when
@@ -153,7 +157,7 @@ removes it afterwards; it never touches the compose stack. Each script in
 database, and in-process tests use the `fresh_db` fixture.
 
 `.github/workflows/contract.yml` runs the same checks on GitHub, except `unity`, which needs a
-licensed editor; a gate added to one is added to the other. The repository has no remote yet, so
+licensed editor, and `ml`, which needs the GPU environment; a gate added to one is added to the other. The repository has no remote yet, so
 the workflow has not run.
 
 The tests that matter, per the build guide: fee calculation (pure function),

@@ -1,0 +1,2456 @@
+{
+  "title": "Plate OCR: trained character detector vs global baseline",
+  "date": "2026-11-24",
+  "commit": "e96d436",
+  "test_sets": [
+    "winter2897 recognition set, public test split (https://github.com/winter2897/Real-time-Auto-License-Plate-Recognition-with-Jetson-Nano/blob/main/doc/dataset.md; licence: none stated; used for research, not redistributed): 305 real images of 183 plates"
+  ],
+  "test_set": {
+    "manifest": "ml/data/ocr/manifest.csv",
+    "composition": [
+      {
+        "source": "winter2897",
+        "line_type": "single",
+        "images": 50,
+        "plates": 18
+      },
+      {
+        "source": "winter2897",
+        "line_type": "double",
+        "images": 255,
+        "plates": 165
+      }
+    ]
+  },
+  "acceptance": {
+    "rule": "trained per-plate 2-line exact match > baseline's (spec 10.2, ruling R8)",
+    "trained": 0.9515151515151515,
+    "baseline": 0.9151515151515152,
+    "met": true
+  },
+  "trained": {
+    "weights": "ml/runs/ocr-chars-20261124/weights/best.pt",
+    "sha256": "e51279cac227ddf3a0ae800a8c5e423190d80d793d71a3e8a31e39fabc98751c",
+    "imgsz": 320,
+    "conf": 0.25,
+    "iou": 0.5,
+    "device": "cpu",
+    "per_image": {
+      "all": {
+        "n": 305,
+        "exact": 0.9475409836065574,
+        "exact_ci": [
+          0.916493105955491,
+          0.967455170442507
+        ],
+        "char_accuracy": 0.9926684881602915
+      },
+      "single": {
+        "n": 50,
+        "exact": 0.9,
+        "exact_ci": [
+          0.7863950966521162,
+          0.956524876008429
+        ],
+        "char_accuracy": 0.9825
+      },
+      "double": {
+        "n": 255,
+        "exact": 0.9568627450980393,
+        "exact_ci": [
+          0.9244193955188316,
+          0.9757450293649583
+        ],
+        "char_accuracy": 0.9946623093681917
+      }
+    },
+    "per_plate": {
+      "all": {
+        "n": 183,
+        "exact": 0.9398907103825137,
+        "exact_ci": [
+          0.8955842876117368,
+          0.9661081834439598
+        ],
+        "char_accuracy": 0.9922624468731026
+      },
+      "single": {
+        "n": 18,
+        "exact": 0.8333333333333334,
+        "exact_ci": [
+          0.6077750036164076,
+          0.9416352959953425
+        ],
+        "char_accuracy": 0.9756944444444444
+      },
+      "double": {
+        "n": 165,
+        "exact": 0.9515151515151515,
+        "exact_ci": [
+          0.9072535550422911,
+          0.9752303825655022
+        ],
+        "char_accuracy": 0.9940698653198653
+      }
+    },
+    "line_type_agreement": {
+      "matched": 305,
+      "crops": 305
+    },
+    "time": {
+      "crops": 305,
+      "median_ms": 12.45,
+      "mean_ms": 12.0,
+      "p95_ms": 13.76
+    },
+    "confusions": {
+      "matrix": {
+        "0": {
+          "0": 202,
+          "5": 1,
+          "6": 1
+        },
+        "1": {
+          "1": 381,
+          "L": 1
+        },
+        "2": {
+          "2": 248,
+          "8": 1
+        },
+        "3": {
+          "3": 164
+        },
+        "4": {
+          "4": 206
+        },
+        "5": {
+          "5": 338,
+          "6": 1,
+          "7": 1
+        },
+        "6": {
+          "6": 227,
+          "G": 1
+        },
+        "7": {
+          "7": 174
+        },
+        "8": {
+          "8": 105
+        },
+        "9": {
+          "9": 263
+        },
+        "A": {
+          "A": 17
+        },
+        "B": {
+          "B": 32,
+          "M": 1
+        },
+        "C": {
+          "C": 14
+        },
+        "D": {
+          "0": 1,
+          "D": 5
+        },
+        "E": {
+          "E": 15
+        },
+        "F": {
+          "F": 34
+        },
+        "G": {
+          "G": 15
+        },
+        "H": {
+          "H": 14,
+          "N": 1
+        },
+        "K": {
+          "K": 12,
+          "X": 1
+        },
+        "L": {
+          "L": 19
+        },
+        "M": {
+          "H": 1,
+          "M": 8
+        },
+        "N": {
+          "N": 14
+        },
+        "P": {
+          "P": 24
+        },
+        "S": {
+          "S": 18
+        },
+        "T": {
+          "T": 11
+        },
+        "U": {
+          "U": 13
+        },
+        "V": {
+          "V": 14
+        },
+        "X": {
+          "X": 13
+        },
+        "Y": {
+          "Y": 6
+        },
+        "Z": {
+          "2": 1,
+          "Z": 7
+        }
+      },
+      "missed": {},
+      "extra": {
+        "0": 1,
+        "1": 2,
+        "5": 1,
+        "6": 1,
+        "T": 1
+      }
+    }
+  },
+  "baseline": {
+    "model": "cct-s-v2-global-model",
+    "package": "fast-plate-ocr 1.1.0, https://github.com/ankandrew/fast-plate-ocr",
+    "weights_url": "https://github.com/ankandrew/cnn-ocr-lp/releases/download/arg-plates/cct_s_v2_global.onnx",
+    "licence": "the package's code is MIT; its model zoo page, README and `arg-plates` release state no licence for the weights or their training data (checked 2026-11-24); the spec (sections 3 and 14) records the training data as CC BY-NC-ND, acceptable for an academic pilot that redistributes nothing",
+    "per_image": {
+      "all": {
+        "n": 305,
+        "exact": 0.9311475409836065,
+        "exact_ci": [
+          0.8970403760702383,
+          0.9545288425842433
+        ],
+        "char_accuracy": 0.9901183970856101
+      },
+      "single": {
+        "n": 50,
+        "exact": 1.0,
+        "exact_ci": [
+          0.9286499658256813,
+          1.0
+        ],
+        "char_accuracy": 1.0
+      },
+      "double": {
+        "n": 255,
+        "exact": 0.9176470588235294,
+        "exact_ci": [
+          0.8773896518647618,
+          0.9455074404109775
+        ],
+        "char_accuracy": 0.9881808278867102
+      }
+    },
+    "per_plate": {
+      "all": {
+        "n": 183,
+        "exact": 0.9234972677595629,
+        "exact_ci": [
+          0.8756946361549391,
+          0.9538850720042718
+        ],
+        "char_accuracy": 0.9880135600080956
+      },
+      "single": {
+        "n": 18,
+        "exact": 1.0,
+        "exact_ci": [
+          0.8241154494176252,
+          1.0
+        ],
+        "char_accuracy": 1.0
+      },
+      "double": {
+        "n": 165,
+        "exact": 0.9151515151515152,
+        "exact_ci": [
+          0.8626249447352786,
+          0.9487864609846387
+        ],
+        "char_accuracy": 0.986705948372615
+      }
+    },
+    "time": {
+      "crops": 305,
+      "median_ms": 27.7,
+      "mean_ms": 25.15,
+      "p95_ms": 31.83
+    }
+  },
+  "training": {
+    "args": {
+      "data": "D:\\SmartParkingLot\\.claude\\worktrees\\vehicle-recognition-4\\ml\\data\\ocr\\data.yaml",
+      "imgsz": 320,
+      "epochs": 120,
+      "patience": 25,
+      "batch": 64,
+      "fliplr": 0.0,
+      "mosaic": 0.5,
+      "degrees": 7,
+      "perspective": 0.0005,
+      "seed": 0,
+      "device": 0,
+      "project": "D:\\SmartParkingLot\\.claude\\worktrees\\vehicle-recognition-4\\ml\\runs",
+      "name": "ocr-chars-20261124"
+    },
+    "base_weights": "yolo11n.pt",
+    "batch_deviation": null,
+    "started": "2026-11-24T18:58:32+07:00",
+    "seconds": 1581,
+    "epochs_run": 109,
+    "best_epoch": 84,
+    "stopped_early": true,
+    "val_map50": 0.9933943880800276,
+    "val_map50_95": 0.753162115650074,
+    "weights": "D:\\SmartParkingLot\\.claude\\worktrees\\vehicle-recognition-4\\ml\\runs\\ocr-chars-20261124\\weights\\best.pt"
+  },
+  "predictions": [
+    {
+      "path": "images/test/winter2897_3xemay1372.jpg",
+      "plate": "59H160919",
+      "line_type": "double",
+      "trained": "59H160919",
+      "baseline": "59H160919"
+    },
+    {
+      "path": "images/test/winter2897_3xemay192.jpg",
+      "plate": "59V200884",
+      "line_type": "double",
+      "trained": "59V200884",
+      "baseline": "59V200884"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2139.jpg",
+      "plate": "59V200884",
+      "line_type": "double",
+      "trained": "59V250884",
+      "baseline": "59V230884"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2190.jpg",
+      "plate": "59V200884",
+      "line_type": "double",
+      "trained": "59V200884",
+      "baseline": "59V200884"
+    },
+    {
+      "path": "images/test/winter2897_6xemay458.jpg",
+      "plate": "59V200884",
+      "line_type": "double",
+      "trained": "59V260884",
+      "baseline": "59V200884"
+    },
+    {
+      "path": "images/test/winter2897_6xemay503.jpg",
+      "plate": "59V200884",
+      "line_type": "double",
+      "trained": "59V200884",
+      "baseline": "59V200884"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2141.jpg",
+      "plate": "49F108660",
+      "line_type": "double",
+      "trained": "49F108660",
+      "baseline": "49F108660"
+    },
+    {
+      "path": "images/test/winter2897_3xemay459.jpg",
+      "plate": "49F108660",
+      "line_type": "double",
+      "trained": "49F108660",
+      "baseline": "49F108660"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2393.jpg",
+      "plate": "54L29072",
+      "line_type": "double",
+      "trained": "54L29072",
+      "baseline": "54L29072"
+    },
+    {
+      "path": "images/test/winter2897_5xemay687.jpg",
+      "plate": "54L29072",
+      "line_type": "double",
+      "trained": "54L29072",
+      "baseline": "54L29072"
+    },
+    {
+      "path": "images/test/winter2897_3xemay2012.jpg",
+      "plate": "72L21703",
+      "line_type": "double",
+      "trained": "72L21703",
+      "baseline": "72L21703"
+    },
+    {
+      "path": "images/test/winter2897_6xemay343.jpg",
+      "plate": "72L21703",
+      "line_type": "double",
+      "trained": "72L21703",
+      "baseline": "72L21703"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1333.jpg",
+      "plate": "59T103617",
+      "line_type": "double",
+      "trained": "59T103617",
+      "baseline": "59T103617"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2000.jpg",
+      "plate": "59T155500",
+      "line_type": "double",
+      "trained": "59T155500",
+      "baseline": "59T155500"
+    },
+    {
+      "path": "images/test/winter2897_6xemay332.jpg",
+      "plate": "59T155500",
+      "line_type": "double",
+      "trained": "59T155500",
+      "baseline": "59T155500"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2068.jpg",
+      "plate": "54X95114",
+      "line_type": "double",
+      "trained": "54X95114",
+      "baseline": "54X95114"
+    },
+    {
+      "path": "images/test/winter2897_5xemay394.jpg",
+      "plate": "54X95114",
+      "line_type": "double",
+      "trained": "54X95114",
+      "baseline": "54X95114"
+    },
+    {
+      "path": "images/test/winter2897_12xemay1442.jpg",
+      "plate": "55P10009",
+      "line_type": "double",
+      "trained": "55P10009",
+      "baseline": "55P10009"
+    },
+    {
+      "path": "images/test/winter2897_2xemay971.jpg",
+      "plate": "60B149139",
+      "line_type": "double",
+      "trained": "60B149139",
+      "baseline": "60B149139"
+    },
+    {
+      "path": "images/test/winter2897_11xemay702.jpg",
+      "plate": "76G111649",
+      "line_type": "double",
+      "trained": "76G111649",
+      "baseline": "76G111649"
+    },
+    {
+      "path": "images/test/winter2897_6xemay660.jpg",
+      "plate": "49E115383",
+      "line_type": "double",
+      "trained": "49E115383",
+      "baseline": "49E115383"
+    },
+    {
+      "path": "images/test/winter2897_8xemay752.jpg",
+      "plate": "49E115383",
+      "line_type": "double",
+      "trained": "49E115383",
+      "baseline": "49E115383"
+    },
+    {
+      "path": "images/test/winter2897_1xemay1907.jpg",
+      "plate": "60X46482",
+      "line_type": "double",
+      "trained": "60X46482",
+      "baseline": "60X46482"
+    },
+    {
+      "path": "images/test/winter2897_3xemay24.jpg",
+      "plate": "60X46482",
+      "line_type": "double",
+      "trained": "60X46482",
+      "baseline": "60X46482"
+    },
+    {
+      "path": "images/test/winter2897_3xemay83.jpg",
+      "plate": "94H41831",
+      "line_type": "double",
+      "trained": "94H41831",
+      "baseline": "94H41831"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2473.jpg",
+      "plate": "94H41831",
+      "line_type": "double",
+      "trained": "94H41831",
+      "baseline": "94H41831"
+    },
+    {
+      "path": "images/test/winter2897_7xemay2484.jpg",
+      "plate": "94H41831",
+      "line_type": "double",
+      "trained": "94H41831",
+      "baseline": "94H41831"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2404.jpg",
+      "plate": "69AB02673",
+      "line_type": "double",
+      "trained": "69AB02673",
+      "baseline": "69AB02673"
+    },
+    {
+      "path": "images/test/winter2897_8xemay696.jpg",
+      "plate": "69AB02673",
+      "line_type": "double",
+      "trained": "69AB02673",
+      "baseline": "69AB02673"
+    },
+    {
+      "path": "images/test/winter2897_6xemay99.jpg",
+      "plate": "52P50334",
+      "line_type": "double",
+      "trained": "52P50334",
+      "baseline": "52P50334"
+    },
+    {
+      "path": "images/test/winter2897_1xemay2196.jpg",
+      "plate": "84G122593",
+      "line_type": "double",
+      "trained": "84G122593",
+      "baseline": "84G122593"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1667.jpg",
+      "plate": "84G122593",
+      "line_type": "double",
+      "trained": "84G122593",
+      "baseline": "84G122593"
+    },
+    {
+      "path": "images/test/winter2897_5xemay2488.jpg",
+      "plate": "84G122593",
+      "line_type": "double",
+      "trained": "84G122593",
+      "baseline": "84G122593"
+    },
+    {
+      "path": "images/test/winter2897_6xemay97.jpg",
+      "plate": "84G122593",
+      "line_type": "double",
+      "trained": "84G122593",
+      "baseline": "84G122593"
+    },
+    {
+      "path": "images/test/winter2897_1xemay2110.jpg",
+      "plate": "59S138731",
+      "line_type": "double",
+      "trained": "59S138731",
+      "baseline": "59S138731"
+    },
+    {
+      "path": "images/test/winter2897_3xemay431.jpg",
+      "plate": "59S138731",
+      "line_type": "double",
+      "trained": "59S138731",
+      "baseline": "59S138731"
+    },
+    {
+      "path": "images/test/winter2897_5xemay1940.jpg",
+      "plate": "52U44702",
+      "line_type": "double",
+      "trained": "52U44702",
+      "baseline": "52U44702"
+    },
+    {
+      "path": "images/test/winter2897_8xemay27.jpg",
+      "plate": "52U44702",
+      "line_type": "double",
+      "trained": "52U44702",
+      "baseline": "52U44702"
+    },
+    {
+      "path": "images/test/winter2897_3xemay292.jpg",
+      "plate": "86B608797",
+      "line_type": "double",
+      "trained": "86B608797",
+      "baseline": "66B608797"
+    },
+    {
+      "path": "images/test/winter2897_12xemay414.jpg",
+      "plate": "54L64897",
+      "line_type": "double",
+      "trained": "54L64897",
+      "baseline": "54L64897"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1167.jpg",
+      "plate": "54T54498",
+      "line_type": "double",
+      "trained": "54T54498",
+      "baseline": "54T54498"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2240.jpg",
+      "plate": "54Z87524",
+      "line_type": "double",
+      "trained": "54Z87524",
+      "baseline": "54Z87524"
+    },
+    {
+      "path": "images/test/winter2897_6xemay54.jpg",
+      "plate": "54Z87524",
+      "line_type": "double",
+      "trained": "54Z87524",
+      "baseline": "54Z87524"
+    },
+    {
+      "path": "images/test/winter2897_1xemay2216.jpg",
+      "plate": "54H15326",
+      "line_type": "double",
+      "trained": "54N15326",
+      "baseline": "54H15326"
+    },
+    {
+      "path": "images/test/winter2897_6xemay527.jpg",
+      "plate": "54H15326",
+      "line_type": "double",
+      "trained": "54H15326",
+      "baseline": "54H15326"
+    },
+    {
+      "path": "images/test/winter2897_6xemay553.jpg",
+      "plate": "54H15326",
+      "line_type": "double",
+      "trained": "54H15326",
+      "baseline": "54H15326"
+    },
+    {
+      "path": "images/test/winter2897_8xemay2245.jpg",
+      "plate": "54H15326",
+      "line_type": "double",
+      "trained": "54H15326",
+      "baseline": "54H15326"
+    },
+    {
+      "path": "images/test/winter2897_12xemay1225.jpg",
+      "plate": "52U83666",
+      "line_type": "double",
+      "trained": "52U83666",
+      "baseline": "52U83666"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1461.jpg",
+      "plate": "59S141803",
+      "line_type": "double",
+      "trained": "59S141803",
+      "baseline": "59S141803"
+    },
+    {
+      "path": "images/test/winter2897_1xemay2434.jpg",
+      "plate": "54V38314",
+      "line_type": "double",
+      "trained": "54V38314",
+      "baseline": "54V38314"
+    },
+    {
+      "path": "images/test/winter2897_3xemay483.jpg",
+      "plate": "59U177792",
+      "line_type": "double",
+      "trained": "59U177792",
+      "baseline": "59I177792"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1299.jpg",
+      "plate": "67E106661",
+      "line_type": "double",
+      "trained": "67E106661",
+      "baseline": "67E106661"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1507.jpg",
+      "plate": "59N193305",
+      "line_type": "double",
+      "trained": "59N193305",
+      "baseline": "59N193305"
+    },
+    {
+      "path": "images/test/winter2897_13xemay494.jpg",
+      "plate": "59T164417",
+      "line_type": "double",
+      "trained": "59T164417",
+      "baseline": "59T164417"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2179.jpg",
+      "plate": "59T164417",
+      "line_type": "double",
+      "trained": "59T164417",
+      "baseline": "59T164417"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1050.jpg",
+      "plate": "59L116511",
+      "line_type": "double",
+      "trained": "59L116511",
+      "baseline": "59L116511"
+    },
+    {
+      "path": "images/test/winter2897_1xemay1500.jpg",
+      "plate": "71S39276",
+      "line_type": "double",
+      "trained": "71S39276",
+      "baseline": "71S39276"
+    },
+    {
+      "path": "images/test/winter2897_3xemay2254.jpg",
+      "plate": "59F164516",
+      "line_type": "double",
+      "trained": "59F164516",
+      "baseline": "59E164516"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1878.jpg",
+      "plate": "61C106403",
+      "line_type": "double",
+      "trained": "61C106403",
+      "baseline": "61C106403"
+    },
+    {
+      "path": "images/test/winter2897_3xemay222.jpg",
+      "plate": "61C106403",
+      "line_type": "double",
+      "trained": "61C106403",
+      "baseline": "61C106403"
+    },
+    {
+      "path": "images/test/winter2897_6xemay243.jpg",
+      "plate": "61C106403",
+      "line_type": "double",
+      "trained": "61C106403",
+      "baseline": "61C106403"
+    },
+    {
+      "path": "images/test/winter2897_9xemay129.jpg",
+      "plate": "54V66004",
+      "line_type": "double",
+      "trained": "54V66004",
+      "baseline": "54V66004"
+    },
+    {
+      "path": "images/test/winter2897_8xemay1308.jpg",
+      "plate": "52T74640",
+      "line_type": "double",
+      "trained": "52T74640",
+      "baseline": "52T74640"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1098.jpg",
+      "plate": "59B137858",
+      "line_type": "double",
+      "trained": "59B137858",
+      "baseline": "59B137858"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2035.jpg",
+      "plate": "62M136169",
+      "line_type": "double",
+      "trained": "62M136169",
+      "baseline": "62M136169"
+    },
+    {
+      "path": "images/test/winter2897_5xemay2120.jpg",
+      "plate": "59X277399",
+      "line_type": "double",
+      "trained": "59X277399",
+      "baseline": "59X277399"
+    },
+    {
+      "path": "images/test/winter2897_6xemay440.jpg",
+      "plate": "59X277399",
+      "line_type": "double",
+      "trained": "59X277399",
+      "baseline": "59X277399"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1985.jpg",
+      "plate": "59E113417",
+      "line_type": "double",
+      "trained": "59E113417",
+      "baseline": "59E113417"
+    },
+    {
+      "path": "images/test/winter2897_3xemay31.jpg",
+      "plate": "59E113417",
+      "line_type": "double",
+      "trained": "59E113417",
+      "baseline": "59E113417"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2061.jpg",
+      "plate": "59U145476",
+      "line_type": "double",
+      "trained": "59U145476",
+      "baseline": "59U145476"
+    },
+    {
+      "path": "images/test/winter2897_2xemay938.jpg",
+      "plate": "51S93114",
+      "line_type": "double",
+      "trained": "51S93114",
+      "baseline": "51S93114"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1484.jpg",
+      "plate": "47M76992",
+      "line_type": "double",
+      "trained": "47H76992",
+      "baseline": "47N76992"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1516.jpg",
+      "plate": "63H31295",
+      "line_type": "double",
+      "trained": "63H31295",
+      "baseline": "63H31295"
+    },
+    {
+      "path": "images/test/winter2897_8xemay937.jpg",
+      "plate": "59Z119632",
+      "line_type": "double",
+      "trained": "59Z119632",
+      "baseline": "59Z119632"
+    },
+    {
+      "path": "images/test/winter2897_2xemay616.jpg",
+      "plate": "59N176049",
+      "line_type": "double",
+      "trained": "59N176049",
+      "baseline": "59N176049"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2315.jpg",
+      "plate": "59N176049",
+      "line_type": "double",
+      "trained": "59N176049",
+      "baseline": "59N176049"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2415.jpg",
+      "plate": "52P20878",
+      "line_type": "double",
+      "trained": "52P20878",
+      "baseline": "52P20878"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1330.jpg",
+      "plate": "59D217148",
+      "line_type": "double",
+      "trained": "59D217148",
+      "baseline": "59D217148"
+    },
+    {
+      "path": "images/test/winter2897_1xemay2395.jpg",
+      "plate": "49B131215",
+      "line_type": "double",
+      "trained": "49B131215",
+      "baseline": "49B131215"
+    },
+    {
+      "path": "images/test/winter2897_6xemay68.jpg",
+      "plate": "49B131215",
+      "line_type": "double",
+      "trained": "49B131215",
+      "baseline": "49B131215"
+    },
+    {
+      "path": "images/test/winter2897_12xemay818.jpg",
+      "plate": "70B132168",
+      "line_type": "double",
+      "trained": "70B132168",
+      "baseline": "70B132168"
+    },
+    {
+      "path": "images/test/winter2897_1xemay756.jpg",
+      "plate": "70B132168",
+      "line_type": "double",
+      "trained": "70B132168",
+      "baseline": "70B132168"
+    },
+    {
+      "path": "images/test/winter2897_12xemay106.jpg",
+      "plate": "52L26661",
+      "line_type": "double",
+      "trained": "52L26661",
+      "baseline": "52L26661"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1749.jpg",
+      "plate": "52L26661",
+      "line_type": "double",
+      "trained": "52L26661",
+      "baseline": "52L26661"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1552.jpg",
+      "plate": "59S167082",
+      "line_type": "double",
+      "trained": "59S167082",
+      "baseline": "59S167082"
+    },
+    {
+      "path": "images/test/winter2897_5xemay1767.jpg",
+      "plate": "61D100626",
+      "line_type": "double",
+      "trained": "61D100626",
+      "baseline": "61D100626"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2130.jpg",
+      "plate": "59P224979",
+      "line_type": "double",
+      "trained": "59P224979",
+      "baseline": "59P24437"
+    },
+    {
+      "path": "images/test/winter2897_6xemay449.jpg",
+      "plate": "59P224979",
+      "line_type": "double",
+      "trained": "59P224979",
+      "baseline": "59P224379"
+    },
+    {
+      "path": "images/test/winter2897_5xemay1827.jpg",
+      "plate": "59Y144665",
+      "line_type": "double",
+      "trained": "59Y144665",
+      "baseline": "59Y144665"
+    },
+    {
+      "path": "images/test/winter2897_3xemay954.jpg",
+      "plate": "60C135331",
+      "line_type": "double",
+      "trained": "60C135331",
+      "baseline": "60C135331"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2126.jpg",
+      "plate": "59K162404",
+      "line_type": "double",
+      "trained": "59K162404",
+      "baseline": "59K162404"
+    },
+    {
+      "path": "images/test/winter2897_6xemay446.jpg",
+      "plate": "59K162404",
+      "line_type": "double",
+      "trained": "59K162404",
+      "baseline": "59K162404"
+    },
+    {
+      "path": "images/test/winter2897_1xemay2129.jpg",
+      "plate": "81B126810",
+      "line_type": "double",
+      "trained": "81B126810",
+      "baseline": "81B126810"
+    },
+    {
+      "path": "images/test/winter2897_1xemay542.jpg",
+      "plate": "81B126810",
+      "line_type": "double",
+      "trained": "81B126810",
+      "baseline": "81B126810"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2233.jpg",
+      "plate": "81B126810",
+      "line_type": "double",
+      "trained": "81B126810",
+      "baseline": "81B126810"
+    },
+    {
+      "path": "images/test/winter2897_6xemay44.jpg",
+      "plate": "81B126810",
+      "line_type": "double",
+      "trained": "81B126810",
+      "baseline": "81B126810"
+    },
+    {
+      "path": "images/test/winter2897_6xemay680.jpg",
+      "plate": "53Z11759",
+      "line_type": "double",
+      "trained": "53Z11759",
+      "baseline": "53Z11759"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1786.jpg",
+      "plate": "59S208082",
+      "line_type": "double",
+      "trained": "59S208082",
+      "baseline": "59S208082"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2424.jpg",
+      "plate": "59X136052",
+      "line_type": "double",
+      "trained": "59X136052",
+      "baseline": "59X136052"
+    },
+    {
+      "path": "images/test/winter2897_1xemay552.jpg",
+      "plate": "59P200263",
+      "line_type": "double",
+      "trained": "59P200263",
+      "baseline": "59P200263"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1335.jpg",
+      "plate": "59P200263",
+      "line_type": "double",
+      "trained": "59P200263",
+      "baseline": "59P200263"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2244.jpg",
+      "plate": "59P200263",
+      "line_type": "double",
+      "trained": "59P200263",
+      "baseline": "59P200263"
+    },
+    {
+      "path": "images/test/winter2897_8xemay1522.jpg",
+      "plate": "59S195762",
+      "line_type": "double",
+      "trained": "59S195762",
+      "baseline": "59S195762"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1448.jpg",
+      "plate": "79Z15804",
+      "line_type": "double",
+      "trained": "79Z15804",
+      "baseline": "79Z15804"
+    },
+    {
+      "path": "images/test/winter2897_9xemay1084.jpg",
+      "plate": "79Z15804",
+      "line_type": "double",
+      "trained": "79Z15804",
+      "baseline": "79Z15804"
+    },
+    {
+      "path": "images/test/winter2897_2xemay393.jpg",
+      "plate": "59N100018",
+      "line_type": "double",
+      "trained": "59N100018",
+      "baseline": "59N100018"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1055.jpg",
+      "plate": "59N100569",
+      "line_type": "double",
+      "trained": "59N100569",
+      "baseline": "59N100569"
+    },
+    {
+      "path": "images/test/winter2897_8xemay1689.jpg",
+      "plate": "73G117544",
+      "line_type": "double",
+      "trained": "73G117544",
+      "baseline": "73G117544"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1128.jpg",
+      "plate": "72C105018",
+      "line_type": "double",
+      "trained": "72C105018",
+      "baseline": "72C105018"
+    },
+    {
+      "path": "images/test/winter2897_6xemay84.jpg",
+      "plate": "60B157122",
+      "line_type": "double",
+      "trained": "60B157122",
+      "baseline": "60B157122"
+    },
+    {
+      "path": "images/test/winter2897_2xemay644.jpg",
+      "plate": "59C149684",
+      "line_type": "double",
+      "trained": "59C149684",
+      "baseline": "59C149684"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2346.jpg",
+      "plate": "59C149684",
+      "line_type": "double",
+      "trained": "59C149684",
+      "baseline": "59C149684"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2044.jpg",
+      "plate": "59T151002",
+      "line_type": "double",
+      "trained": "59T151002",
+      "baseline": "59T151002"
+    },
+    {
+      "path": "images/test/winter2897_9xemay372.jpg",
+      "plate": "59T151002",
+      "line_type": "double",
+      "trained": "59T151002",
+      "baseline": "59T151002"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1837.jpg",
+      "plate": "60F140494",
+      "line_type": "double",
+      "trained": "60F140494",
+      "baseline": "60F140494"
+    },
+    {
+      "path": "images/test/winter2897_5xemay2445.jpg",
+      "plate": "54F30096",
+      "line_type": "double",
+      "trained": "54F30096",
+      "baseline": "54F30096"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1271.jpg",
+      "plate": "70K105963",
+      "line_type": "double",
+      "trained": "70X105963",
+      "baseline": "70K105963"
+    },
+    {
+      "path": "images/test/winter2897_3xemay2394.jpg",
+      "plate": "59E170535",
+      "line_type": "double",
+      "trained": "59E170535",
+      "baseline": "59E170535"
+    },
+    {
+      "path": "images/test/winter2897_3xemay688.jpg",
+      "plate": "59E170535",
+      "line_type": "double",
+      "trained": "59E170535",
+      "baseline": "59E170535"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2084.jpg",
+      "plate": "59M176054",
+      "line_type": "double",
+      "trained": "59M176054",
+      "baseline": "59M176054"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2024.jpg",
+      "plate": "63B703323",
+      "line_type": "double",
+      "trained": "63B703323",
+      "baseline": "63B703323"
+    },
+    {
+      "path": "images/test/winter2897_8xemay354.jpg",
+      "plate": "63B703323",
+      "line_type": "double",
+      "trained": "63B703323",
+      "baseline": "63B703323"
+    },
+    {
+      "path": "images/test/winter2897_5xemay1110.jpg",
+      "plate": "83P199696",
+      "line_type": "double",
+      "trained": "83P199696",
+      "baseline": "83P199696"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1398.jpg",
+      "plate": "59T111692",
+      "line_type": "double",
+      "trained": "59T111692",
+      "baseline": "59T111692"
+    },
+    {
+      "path": "images/test/winter2897_10xemay1329.jpg",
+      "plate": "54V81990",
+      "line_type": "double",
+      "trained": "54V81990",
+      "baseline": "54V81990"
+    },
+    {
+      "path": "images/test/winter2897_9xemay1278.jpg",
+      "plate": "79Z110184",
+      "line_type": "double",
+      "trained": "79Z110184",
+      "baseline": "79Z110184"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1565.jpg",
+      "plate": "29B110559",
+      "line_type": "double",
+      "trained": "29B110559",
+      "baseline": "29B110559"
+    },
+    {
+      "path": "images/test/winter2897_6xemay375.jpg",
+      "plate": "95DB01179",
+      "line_type": "double",
+      "trained": "95DB01179",
+      "baseline": "95DB01179"
+    },
+    {
+      "path": "images/test/winter2897_11xemay1015.jpg",
+      "plate": "59X275198",
+      "line_type": "double",
+      "trained": "59X275198",
+      "baseline": "59X275198"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2191.jpg",
+      "plate": "66K120670",
+      "line_type": "double",
+      "trained": "66K120670",
+      "baseline": "66K120670"
+    },
+    {
+      "path": "images/test/winter2897_2xemay504.jpg",
+      "plate": "66K120670",
+      "line_type": "double",
+      "trained": "66K120670",
+      "baseline": "66K120670"
+    },
+    {
+      "path": "images/test/winter2897_2xemay924.jpg",
+      "plate": "59X140243",
+      "line_type": "double",
+      "trained": "59X140243",
+      "baseline": "59X140343"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2194.jpg",
+      "plate": "59N147102",
+      "line_type": "double",
+      "trained": "59N147102",
+      "baseline": "59N147102"
+    },
+    {
+      "path": "images/test/winter2897_3xemay507.jpg",
+      "plate": "59N147102",
+      "line_type": "double",
+      "trained": "59N147102",
+      "baseline": "59N147102"
+    },
+    {
+      "path": "images/test/winter2897_3xemay543.jpg",
+      "plate": "59N147102",
+      "line_type": "double",
+      "trained": "59N147102",
+      "baseline": "59N147102"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2234.jpg",
+      "plate": "59N147102",
+      "line_type": "double",
+      "trained": "59N147102",
+      "baseline": "59N14100"
+    },
+    {
+      "path": "images/test/winter2897_1xemay238.jpg",
+      "plate": "60B816455",
+      "line_type": "double",
+      "trained": "60B816455",
+      "baseline": "60B816455"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1670.jpg",
+      "plate": "54T14995",
+      "line_type": "double",
+      "trained": "54T14995",
+      "baseline": "54T14995"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1920.jpg",
+      "plate": "59P231316",
+      "line_type": "double",
+      "trained": "59P231316",
+      "baseline": "59P231316"
+    },
+    {
+      "path": "images/test/winter2897_2xemay896.jpg",
+      "plate": "59P231316",
+      "line_type": "double",
+      "trained": "59P231316",
+      "baseline": "59P231316"
+    },
+    {
+      "path": "images/test/winter2897_3xemay260.jpg",
+      "plate": "59P231316",
+      "line_type": "double",
+      "trained": "59P231316",
+      "baseline": "59P231316"
+    },
+    {
+      "path": "images/test/winter2897_4xemay1991.jpg",
+      "plate": "59P231316",
+      "line_type": "double",
+      "trained": "59P231316",
+      "baseline": "59P231316"
+    },
+    {
+      "path": "images/test/winter2897_5xemay324.jpg",
+      "plate": "59P231316",
+      "line_type": "double",
+      "trained": "59P231316",
+      "baseline": "59P231316"
+    },
+    {
+      "path": "images/test/winter2897_3xemay36.jpg",
+      "plate": "59V107473",
+      "line_type": "double",
+      "trained": "59V107473",
+      "baseline": "59V107473"
+    },
+    {
+      "path": "images/test/winter2897_3xemay9.jpg",
+      "plate": "59V107473",
+      "line_type": "double",
+      "trained": "59V107473",
+      "baseline": "59V107473"
+    },
+    {
+      "path": "images/test/winter2897_7xemay2040.jpg",
+      "plate": "59V107473",
+      "line_type": "double",
+      "trained": "59V107473",
+      "baseline": "59V107473"
+    },
+    {
+      "path": "images/test/winter2897_9xemay1362.jpg",
+      "plate": "54V39264",
+      "line_type": "double",
+      "trained": "54V39264",
+      "baseline": "54V39264"
+    },
+    {
+      "path": "images/test/winter2897_1xemay1709.jpg",
+      "plate": "64K104343",
+      "line_type": "double",
+      "trained": "64K104343",
+      "baseline": "64K104343"
+    },
+    {
+      "path": "images/test/winter2897_12xemay488.jpg",
+      "plate": "59Y164831",
+      "line_type": "double",
+      "trained": "59Y164831",
+      "baseline": "59Y104837"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2241.jpg",
+      "plate": "54L42110",
+      "line_type": "double",
+      "trained": "54L42110",
+      "baseline": "54L42110"
+    },
+    {
+      "path": "images/test/winter2897_6xemay549.jpg",
+      "plate": "54L42110",
+      "line_type": "double",
+      "trained": "54L42110",
+      "baseline": "54L42110"
+    },
+    {
+      "path": "images/test/winter2897_2xemay963.jpg",
+      "plate": "59C228114",
+      "line_type": "double",
+      "trained": "59C228114",
+      "baseline": "59C228114"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2108.jpg",
+      "plate": "59M156378",
+      "line_type": "double",
+      "trained": "59M1556378",
+      "baseline": "59M156338"
+    },
+    {
+      "path": "images/test/winter2897_10xemay272.jpg",
+      "plate": "59M121704",
+      "line_type": "double",
+      "trained": "59M121704",
+      "baseline": "59M121704"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1933.jpg",
+      "plate": "59M121704",
+      "line_type": "double",
+      "trained": "59M121704",
+      "baseline": "59M121704"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2049.jpg",
+      "plate": "59M121704",
+      "line_type": "double",
+      "trained": "59M121704",
+      "baseline": "59M121704"
+    },
+    {
+      "path": "images/test/winter2897_2xemay518.jpg",
+      "plate": "59E165903",
+      "line_type": "double",
+      "trained": "59E165903",
+      "baseline": "59E165903"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2206.jpg",
+      "plate": "59E165903",
+      "line_type": "double",
+      "trained": "59E165903",
+      "baseline": "59E165903"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2076.jpg",
+      "plate": "59H143986",
+      "line_type": "double",
+      "trained": "59H143986",
+      "baseline": "59H143986"
+    },
+    {
+      "path": "images/test/winter2897_2xemay400.jpg",
+      "plate": "59H143986",
+      "line_type": "double",
+      "trained": "59H143986",
+      "baseline": "59H143986"
+    },
+    {
+      "path": "images/test/winter2897_3xemay109.jpg",
+      "plate": "59U159897",
+      "line_type": "double",
+      "trained": "59U159897",
+      "baseline": "59U159897"
+    },
+    {
+      "path": "images/test/winter2897_9xemay1743.jpg",
+      "plate": "59U159897",
+      "line_type": "double",
+      "trained": "59U159897",
+      "baseline": "59U159897"
+    },
+    {
+      "path": "images/test/winter2897_11xemay308.jpg",
+      "plate": "59S218904",
+      "line_type": "double",
+      "trained": "59S218904",
+      "baseline": "59S218904"
+    },
+    {
+      "path": "images/test/winter2897_7xemay1973.jpg",
+      "plate": "59S218904",
+      "line_type": "double",
+      "trained": "59S218904",
+      "baseline": "59S218904"
+    },
+    {
+      "path": "images/test/winter2897_1xemay1125.jpg",
+      "plate": "54L18811",
+      "line_type": "double",
+      "trained": "54L18811",
+      "baseline": "54L18811"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1140.jpg",
+      "plate": "54S13034",
+      "line_type": "double",
+      "trained": "54S13034",
+      "baseline": "54S13034"
+    },
+    {
+      "path": "images/test/winter2897_3xemay639.jpg",
+      "plate": "59F126626",
+      "line_type": "double",
+      "trained": "59F126626",
+      "baseline": "59F126626"
+    },
+    {
+      "path": "images/test/winter2897_5xemay1735.jpg",
+      "plate": "52Y65446",
+      "line_type": "double",
+      "trained": "52Y65446",
+      "baseline": "52Y65446"
+    },
+    {
+      "path": "images/test/winter2897_9xemay1700.jpg",
+      "plate": "59M153773",
+      "line_type": "double",
+      "trained": "59M153773",
+      "baseline": "59M153773"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2057.jpg",
+      "plate": "59X256462",
+      "line_type": "double",
+      "trained": "59X256462",
+      "baseline": "59X256462"
+    },
+    {
+      "path": "images/test/winter2897_9xemay384.jpg",
+      "plate": "59X256462",
+      "line_type": "double",
+      "trained": "59X256462",
+      "baseline": "59X256462"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1654.jpg",
+      "plate": "59G161590",
+      "line_type": "double",
+      "trained": "59G161590",
+      "baseline": "59G161590"
+    },
+    {
+      "path": "images/test/winter2897_3xemay226.jpg",
+      "plate": "76G112000",
+      "line_type": "double",
+      "trained": "76G112000",
+      "baseline": "76G112000"
+    },
+    {
+      "path": "images/test/winter2897_5xemay916.jpg",
+      "plate": "60FL7420",
+      "line_type": "double",
+      "trained": "60FL7420",
+      "baseline": "60FL7420"
+    },
+    {
+      "path": "images/test/winter2897_10xemay1825.jpg",
+      "plate": "59U135226",
+      "line_type": "double",
+      "trained": "59U135226",
+      "baseline": "59U135226"
+    },
+    {
+      "path": "images/test/winter2897_2xemay183.jpg",
+      "plate": "59U135226",
+      "line_type": "double",
+      "trained": "59U135226",
+      "baseline": "59U135226"
+    },
+    {
+      "path": "images/test/winter2897_3xemay175.jpg",
+      "plate": "59U135226",
+      "line_type": "double",
+      "trained": "59U135226",
+      "baseline": "59U135226"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2312.jpg",
+      "plate": "59NZ43756",
+      "line_type": "double",
+      "trained": "59N243756",
+      "baseline": "59N243756"
+    },
+    {
+      "path": "images/test/winter2897_10xemay398.jpg",
+      "plate": "59B135294",
+      "line_type": "double",
+      "trained": "59B135294",
+      "baseline": "59B135294"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1492.jpg",
+      "plate": "59B135294",
+      "line_type": "double",
+      "trained": "59B135294",
+      "baseline": "59B135294"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2072.jpg",
+      "plate": "59B135294",
+      "line_type": "double",
+      "trained": "59B135294",
+      "baseline": "59B135294"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1628.jpg",
+      "plate": "93F94406",
+      "line_type": "double",
+      "trained": "93F94406",
+      "baseline": "93F94406"
+    },
+    {
+      "path": "images/test/winter2897_7xemay1947.jpg",
+      "plate": "63B138786",
+      "line_type": "double",
+      "trained": "63B138786",
+      "baseline": "63B138786"
+    },
+    {
+      "path": "images/test/winter2897_5xemay2355.jpg",
+      "plate": "66L135224",
+      "line_type": "double",
+      "trained": "66L135224",
+      "baseline": "66L135224"
+    },
+    {
+      "path": "images/test/winter2897_6xemay652.jpg",
+      "plate": "66L135224",
+      "line_type": "double",
+      "trained": "66L135224",
+      "baseline": "66L135224"
+    },
+    {
+      "path": "images/test/winter2897_8xemay1964.jpg",
+      "plate": "66L135224",
+      "line_type": "double",
+      "trained": "66L135224",
+      "baseline": "66L135224"
+    },
+    {
+      "path": "images/test/winter2897_9xemay985.jpg",
+      "plate": "61S40134",
+      "line_type": "double",
+      "trained": "61S40134",
+      "baseline": "61S40134"
+    },
+    {
+      "path": "images/test/winter2897_3xemay876.jpg",
+      "plate": "60C200684",
+      "line_type": "double",
+      "trained": "60C200684",
+      "baseline": "60C200684"
+    },
+    {
+      "path": "images/test/winter2897_10xemay1270.jpg",
+      "plate": "59Y173221",
+      "line_type": "double",
+      "trained": "59Y173281",
+      "baseline": "59T173281"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2164.jpg",
+      "plate": "59E134192",
+      "line_type": "double",
+      "trained": "59E134192",
+      "baseline": "59E124192"
+    },
+    {
+      "path": "images/test/winter2897_3xemay521.jpg",
+      "plate": "59E134192",
+      "line_type": "double",
+      "trained": "59E134192",
+      "baseline": "59E134192"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2210.jpg",
+      "plate": "59E134192",
+      "line_type": "double",
+      "trained": "59E134192",
+      "baseline": "59E134192"
+    },
+    {
+      "path": "images/test/winter2897_6xemay480.jpg",
+      "plate": "59E134192",
+      "line_type": "double",
+      "trained": "59E134192",
+      "baseline": "59E134192"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1213.jpg",
+      "plate": "59F111299",
+      "line_type": "double",
+      "trained": "59F111299",
+      "baseline": "59F111299"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2334.jpg",
+      "plate": "59N161776",
+      "line_type": "double",
+      "trained": "59N161776",
+      "baseline": "59N161776"
+    },
+    {
+      "path": "images/test/winter2897_3xemay633.jpg",
+      "plate": "59N161776",
+      "line_type": "double",
+      "trained": "59N161776",
+      "baseline": "59N161776"
+    },
+    {
+      "path": "images/test/winter2897_1xemay1835.jpg",
+      "plate": "75K30899",
+      "line_type": "double",
+      "trained": "75K30899",
+      "baseline": "75K30899"
+    },
+    {
+      "path": "images/test/winter2897_3xemay184.jpg",
+      "plate": "75K30899",
+      "line_type": "double",
+      "trained": "75K30899",
+      "baseline": "75K30899"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1557.jpg",
+      "plate": "59H155556",
+      "line_type": "double",
+      "trained": "59H155556",
+      "baseline": "59H155556"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2116.jpg",
+      "plate": "71B217757",
+      "line_type": "double",
+      "trained": "71M2T17757",
+      "baseline": "71B217157"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2101.jpg",
+      "plate": "71B217757",
+      "line_type": "double",
+      "trained": "71B217757",
+      "baseline": "71B213757"
+    },
+    {
+      "path": "images/test/winter2897_2xemay974.jpg",
+      "plate": "37E119145",
+      "line_type": "double",
+      "trained": "37E119145",
+      "baseline": "37E119145"
+    },
+    {
+      "path": "images/test/winter2897_5xemay1207.jpg",
+      "plate": "62K85607",
+      "line_type": "double",
+      "trained": "62K85607",
+      "baseline": "62K85607"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1534.jpg",
+      "plate": "59D106399",
+      "line_type": "double",
+      "trained": "59D106399",
+      "baseline": "59D106399"
+    },
+    {
+      "path": "images/test/winter2897_1xemay383.jpg",
+      "plate": "60C123774",
+      "line_type": "double",
+      "trained": "60C123774",
+      "baseline": "60C123774"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1953.jpg",
+      "plate": "60C123774",
+      "line_type": "double",
+      "trained": "60C123774",
+      "baseline": "50C123774"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2056.jpg",
+      "plate": "60C123774",
+      "line_type": "double",
+      "trained": "60C123774",
+      "baseline": "60C123774"
+    },
+    {
+      "path": "images/test/winter2897_2xemay430.jpg",
+      "plate": "60B223567",
+      "line_type": "double",
+      "trained": "60B223567",
+      "baseline": "60B223567"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2158.jpg",
+      "plate": "60B223567",
+      "line_type": "double",
+      "trained": "60B223567",
+      "baseline": "60BZ23567"
+    },
+    {
+      "path": "images/test/winter2897_9xemay475.jpg",
+      "plate": "60B223567",
+      "line_type": "double",
+      "trained": "60B223567",
+      "baseline": "60B223567"
+    },
+    {
+      "path": "images/test/winter2897_5xemay1594.jpg",
+      "plate": "16P96204",
+      "line_type": "double",
+      "trained": "16P96204",
+      "baseline": "16P96204"
+    },
+    {
+      "path": "images/test/winter2897_5xemay1951.jpg",
+      "plate": "59M190977",
+      "line_type": "double",
+      "trained": "59M190977",
+      "baseline": "59M190977"
+    },
+    {
+      "path": "images/test/winter2897_12xemay194.jpg",
+      "plate": "66P15739",
+      "line_type": "double",
+      "trained": "66P15739",
+      "baseline": "66P15739"
+    },
+    {
+      "path": "images/test/winter2897_2xemay728.jpg",
+      "plate": "66P15739",
+      "line_type": "double",
+      "trained": "66P15739",
+      "baseline": "66P15739"
+    },
+    {
+      "path": "images/test/winter2897_3xemay2442.jpg",
+      "plate": "66P15739",
+      "line_type": "double",
+      "trained": "66P15739",
+      "baseline": "66P15739"
+    },
+    {
+      "path": "images/test/winter2897_3xemay801.jpg",
+      "plate": "59P197255",
+      "line_type": "double",
+      "trained": "59P197255",
+      "baseline": "59P197255"
+    },
+    {
+      "path": "images/test/winter2897_5xemay1962.jpg",
+      "plate": "59L206377",
+      "line_type": "double",
+      "trained": "59L206377",
+      "baseline": "59L206377"
+    },
+    {
+      "path": "images/test/winter2897_6xemay2.jpg",
+      "plate": "59L206377",
+      "line_type": "double",
+      "trained": "59L206377",
+      "baseline": "59L206377"
+    },
+    {
+      "path": "images/test/winter2897_1xemay1147.jpg",
+      "plate": "59K184015",
+      "line_type": "double",
+      "trained": "59K184015",
+      "baseline": "59K184015"
+    },
+    {
+      "path": "images/test/winter2897_1xemay1519.jpg",
+      "plate": "51H32153",
+      "line_type": "double",
+      "trained": "51H32153",
+      "baseline": "51H32153"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1925.jpg",
+      "plate": "93P106312",
+      "line_type": "double",
+      "trained": "93P106312",
+      "baseline": "93P106312"
+    },
+    {
+      "path": "images/test/winter2897_8xemay265.jpg",
+      "plate": "93P106312",
+      "line_type": "double",
+      "trained": "93P106312",
+      "baseline": "93P106312"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2326.jpg",
+      "plate": "61H59381",
+      "line_type": "double",
+      "trained": "61H59381",
+      "baseline": "61H59381"
+    },
+    {
+      "path": "images/test/winter2897_8xemay626.jpg",
+      "plate": "61H59381",
+      "line_type": "double",
+      "trained": "61H59381",
+      "baseline": "61H59381"
+    },
+    {
+      "path": "images/test/winter2897_4xemay1961.jpg",
+      "plate": "59X203954",
+      "line_type": "double",
+      "trained": "59X203954",
+      "baseline": "59X209554"
+    },
+    {
+      "path": "images/test/winter2897_5xemay1036.jpg",
+      "plate": "59D150216",
+      "line_type": "double",
+      "trained": "59D150216",
+      "baseline": "59D150216"
+    },
+    {
+      "path": "images/test/winter2897_6xemay171.jpg",
+      "plate": "82K37689",
+      "line_type": "double",
+      "trained": "82K37689",
+      "baseline": "82K37689"
+    },
+    {
+      "path": "images/test/winter2897_9xemay1626.jpg",
+      "plate": "50N112582",
+      "line_type": "double",
+      "trained": "50N112582",
+      "baseline": "50N112582"
+    },
+    {
+      "path": "images/test/winter2897_3xemay754.jpg",
+      "plate": "59S187231",
+      "line_type": "double",
+      "trained": "59S187231",
+      "baseline": "59S187231"
+    },
+    {
+      "path": "images/test/winter2897_6xemay575.jpg",
+      "plate": "59K164227",
+      "line_type": "double",
+      "trained": "59K164227",
+      "baseline": "59K164227"
+    },
+    {
+      "path": "images/test/winter2897_9xemay1355.jpg",
+      "plate": "59N187957",
+      "line_type": "double",
+      "trained": "59N187957",
+      "baseline": "59N187957"
+    },
+    {
+      "path": "images/test/winter2897_3xemay783.jpg",
+      "plate": "59E165653",
+      "line_type": "double",
+      "trained": "59E165653",
+      "baseline": "59E165653"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1171.jpg",
+      "plate": "55P23999",
+      "line_type": "double",
+      "trained": "55P23999",
+      "baseline": "55P23999"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2124.jpg",
+      "plate": "56P19074",
+      "line_type": "double",
+      "trained": "56P19074",
+      "baseline": "56P19074"
+    },
+    {
+      "path": "images/test/winter2897_6xemay444.jpg",
+      "plate": "56P19074",
+      "line_type": "double",
+      "trained": "56P19074",
+      "baseline": "56P19074"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1102.jpg",
+      "plate": "49K127144",
+      "line_type": "double",
+      "trained": "49K127144",
+      "baseline": "49K127144"
+    },
+    {
+      "path": "images/test/winter2897_5xemay450.jpg",
+      "plate": "59C245633",
+      "line_type": "double",
+      "trained": "59C246633",
+      "baseline": "59C246633"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1349.jpg",
+      "plate": "59X149553",
+      "line_type": "double",
+      "trained": "59X149573",
+      "baseline": "59X149573"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2041.jpg",
+      "plate": "51Y67665",
+      "line_type": "double",
+      "trained": "51Y67665",
+      "baseline": "51Y67665"
+    },
+    {
+      "path": "images/test/winter2897_6xemay369.jpg",
+      "plate": "51Y67665",
+      "line_type": "double",
+      "trained": "51Y67665",
+      "baseline": "51Y67665"
+    },
+    {
+      "path": "images/test/winter2897_2xemay321.jpg",
+      "plate": "59V243654",
+      "line_type": "double",
+      "trained": "59V243654",
+      "baseline": "59V243654"
+    },
+    {
+      "path": "images/test/winter2897_3xemay1371.jpg",
+      "plate": "59U109278",
+      "line_type": "double",
+      "trained": "59U109278",
+      "baseline": "59U109278"
+    },
+    {
+      "path": "images/test/winter2897_5xemay597.jpg",
+      "plate": "79U24621",
+      "line_type": "double",
+      "trained": "79U24621",
+      "baseline": "79U24621"
+    },
+    {
+      "path": "images/test/winter2897_8xemay2293.jpg",
+      "plate": "79U24621",
+      "line_type": "double",
+      "trained": "79U24621",
+      "baseline": "79U24621"
+    },
+    {
+      "path": "images/test/winter2897_6xemay178.jpg",
+      "plate": "60B325220",
+      "line_type": "double",
+      "trained": "60B325220",
+      "baseline": "60B325220"
+    },
+    {
+      "path": "images/test/winter2897_6xemay515.jpg",
+      "plate": "60B325220",
+      "line_type": "double",
+      "trained": "60B325220",
+      "baseline": "60B325220"
+    },
+    {
+      "path": "images/test/winter2897_11xemay1003.jpg",
+      "plate": "71B197914",
+      "line_type": "double",
+      "trained": "71B197914",
+      "baseline": "71B197914"
+    },
+    {
+      "path": "images/test/winter2897_1xemay1524.jpg",
+      "plate": "54L55031",
+      "line_type": "double",
+      "trained": "54L55031",
+      "baseline": "54L55031"
+    },
+    {
+      "path": "images/test/winter2897_2xemay1585.jpg",
+      "plate": "59C232477",
+      "line_type": "double",
+      "trained": "59C232477",
+      "baseline": "59C232477"
+    },
+    {
+      "path": "images/test/winter2897_12xemay594.jpg",
+      "plate": "59S174203",
+      "line_type": "double",
+      "trained": "59S174203",
+      "baseline": "59S174203"
+    },
+    {
+      "path": "images/test/winter2897_2xemay2290.jpg",
+      "plate": "59S174203",
+      "line_type": "double",
+      "trained": "59S174203",
+      "baseline": "59S174203"
+    },
+    {
+      "path": "images/test/winter2897_1xemay572.jpg",
+      "plate": "59S228834",
+      "line_type": "double",
+      "trained": "59S228834",
+      "baseline": "59S228834"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2266.jpg",
+      "plate": "59S228834",
+      "line_type": "double",
+      "trained": "59S228834",
+      "baseline": "59S228834"
+    },
+    {
+      "path": "images/test/winter2897_4xemay2427.jpg",
+      "plate": "59S228834",
+      "line_type": "double",
+      "trained": "59S228834",
+      "baseline": "59S228834"
+    },
+    {
+      "path": "images/test/winter2897_3xemay281.jpg",
+      "plate": "53V97976",
+      "line_type": "double",
+      "trained": "53V97976",
+      "baseline": "53V97976"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate231.jpg",
+      "plate": "62A05772",
+      "line_type": "single",
+      "trained": "62A05772",
+      "baseline": "62A05772"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate352.jpg",
+      "plate": "62A05772",
+      "line_type": "single",
+      "trained": "62A05772",
+      "baseline": "62A05772"
+    },
+    {
+      "path": "images/test/winter2897_6CarLongPlate353.jpg",
+      "plate": "62A05772",
+      "line_type": "single",
+      "trained": "62A05772",
+      "baseline": "62A05772"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate388.jpg",
+      "plate": "86A06844",
+      "line_type": "single",
+      "trained": "86A06844",
+      "baseline": "86A06844"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate544.jpg",
+      "plate": "86A06844",
+      "line_type": "single",
+      "trained": "18GA06844",
+      "baseline": "86A06844"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate902.jpg",
+      "plate": "60LD4379",
+      "line_type": "single",
+      "trained": "60L04379",
+      "baseline": "60LD4379"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate355.jpg",
+      "plate": "51F22029",
+      "line_type": "single",
+      "trained": "51F22029",
+      "baseline": "51F22029"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate356.jpg",
+      "plate": "51F22029",
+      "line_type": "single",
+      "trained": "51F22029",
+      "baseline": "51F22029"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate554.jpg",
+      "plate": "51F22029",
+      "line_type": "single",
+      "trained": "51F22029",
+      "baseline": "51F22029"
+    },
+    {
+      "path": "images/test/winter2897_4CarLongPlate558.jpg",
+      "plate": "51F22029",
+      "line_type": "single",
+      "trained": "51F22029",
+      "baseline": "51F22029"
+    },
+    {
+      "path": "images/test/winter2897_5CarLongPlate237.jpg",
+      "plate": "51F22029",
+      "line_type": "single",
+      "trained": "51F22029",
+      "baseline": "51F22029"
+    },
+    {
+      "path": "images/test/winter2897_5CarLongPlate553.jpg",
+      "plate": "51F22029",
+      "line_type": "single",
+      "trained": "51F22029",
+      "baseline": "51F22029"
+    },
+    {
+      "path": "images/test/winter2897_5CarLongPlate555.jpg",
+      "plate": "51F22029",
+      "line_type": "single",
+      "trained": "51F22029",
+      "baseline": "51F22029"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate300.jpg",
+      "plate": "51F04275",
+      "line_type": "single",
+      "trained": "51F04275",
+      "baseline": "51F04275"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate492.jpg",
+      "plate": "51F04275",
+      "line_type": "single",
+      "trained": "51F04275",
+      "baseline": "51F04275"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate742.jpg",
+      "plate": "51F04275",
+      "line_type": "single",
+      "trained": "51F04275",
+      "baseline": "51F04275"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate748.jpg",
+      "plate": "51F04275",
+      "line_type": "single",
+      "trained": "51F04275",
+      "baseline": "51F04275"
+    },
+    {
+      "path": "images/test/winter2897_5CarLongPlate302.jpg",
+      "plate": "51F04275",
+      "line_type": "single",
+      "trained": "51F04275",
+      "baseline": "51F04275"
+    },
+    {
+      "path": "images/test/winter2897_5CarLongPlate943.jpg",
+      "plate": "51F04275",
+      "line_type": "single",
+      "trained": "51F04275",
+      "baseline": "51F04275"
+    },
+    {
+      "path": "images/test/winter2897_5CarLongPlate690.jpg",
+      "plate": "51G49160",
+      "line_type": "single",
+      "trained": "15LG49160",
+      "baseline": "51G49160"
+    },
+    {
+      "path": "images/test/winter2897_6CarLongPlate755.jpg",
+      "plate": "51G49160",
+      "line_type": "single",
+      "trained": "51G49160",
+      "baseline": "51G49160"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate619.jpg",
+      "plate": "51B21666",
+      "line_type": "single",
+      "trained": "51B21666",
+      "baseline": "51B21666"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate621.jpg",
+      "plate": "51B21666",
+      "line_type": "single",
+      "trained": "51B21666",
+      "baseline": "51B21666"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate269.jpg",
+      "plate": "51F06609",
+      "line_type": "single",
+      "trained": "51F06609",
+      "baseline": "51F06609"
+    },
+    {
+      "path": "images/test/winter2897_5CarLongPlate342.jpg",
+      "plate": "51F73029",
+      "line_type": "single",
+      "trained": "51F73029",
+      "baseline": "51F73029"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate652.jpg",
+      "plate": "51G01440",
+      "line_type": "single",
+      "trained": "51G01440",
+      "baseline": "51G01440"
+    },
+    {
+      "path": "images/test/winter2897_4CarLongPlate559.jpg",
+      "plate": "51G01440",
+      "line_type": "single",
+      "trained": "51G014406",
+      "baseline": "51G01440"
+    },
+    {
+      "path": "images/test/winter2897_8CarLongPlate651.jpg",
+      "plate": "51G01440",
+      "line_type": "single",
+      "trained": "51G01440",
+      "baseline": "51G01440"
+    },
+    {
+      "path": "images/test/winter2897_5CarLongPlate179.jpg",
+      "plate": "43A18650",
+      "line_type": "single",
+      "trained": "43A18650",
+      "baseline": "43A18650"
+    },
+    {
+      "path": "images/test/winter2897_4CarLongPlate268.jpg",
+      "plate": "51A64826",
+      "line_type": "single",
+      "trained": "51A64826",
+      "baseline": "51A64826"
+    },
+    {
+      "path": "images/test/winter2897_4CarLongPlate556.jpg",
+      "plate": "51A64826",
+      "line_type": "single",
+      "trained": "51A64826",
+      "baseline": "51A64826"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate253.jpg",
+      "plate": "51F61712",
+      "line_type": "single",
+      "trained": "51F61712",
+      "baseline": "51F61712"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate359.jpg",
+      "plate": "51F61712",
+      "line_type": "single",
+      "trained": "51F61712",
+      "baseline": "51F61712"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate439.jpg",
+      "plate": "51F61712",
+      "line_type": "single",
+      "trained": "51F61712",
+      "baseline": "51F61712"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate541.jpg",
+      "plate": "51F61712",
+      "line_type": "single",
+      "trained": "51F61712",
+      "baseline": "51F61712"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate678.jpg",
+      "plate": "51F61712",
+      "line_type": "single",
+      "trained": "51F61712",
+      "baseline": "51F61712"
+    },
+    {
+      "path": "images/test/winter2897_4CarLongPlate680.jpg",
+      "plate": "51F61712",
+      "line_type": "single",
+      "trained": "51F61712",
+      "baseline": "51F61712"
+    },
+    {
+      "path": "images/test/winter2897_4CarLongPlate701.jpg",
+      "plate": "51F61712",
+      "line_type": "single",
+      "trained": "51F61712",
+      "baseline": "51F61712"
+    },
+    {
+      "path": "images/test/winter2897_4CarLongPlate927.jpg",
+      "plate": "51F61712",
+      "line_type": "single",
+      "trained": "51F61712",
+      "baseline": "51F61712"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate682.jpg",
+      "plate": "51F55827",
+      "line_type": "single",
+      "trained": "51F55827",
+      "baseline": "51F55827"
+    },
+    {
+      "path": "images/test/winter2897_4CarLongPlate647.jpg",
+      "plate": "51F69545",
+      "line_type": "single",
+      "trained": "51F69545",
+      "baseline": "51F69545"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate782.jpg",
+      "plate": "51A72110",
+      "line_type": "single",
+      "trained": "51A72110",
+      "baseline": "51A72110"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate923.jpg",
+      "plate": "51A72110",
+      "line_type": "single",
+      "trained": "51A72110",
+      "baseline": "51A72110"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate942.jpg",
+      "plate": "51A72110",
+      "line_type": "single",
+      "trained": "51A72110",
+      "baseline": "51A72110"
+    },
+    {
+      "path": "images/test/winter2897_4CarLongPlate583.jpg",
+      "plate": "51A72110",
+      "line_type": "single",
+      "trained": "51A72110",
+      "baseline": "51A72110"
+    },
+    {
+      "path": "images/test/winter2897_4CarLongPlate836.jpg",
+      "plate": "51A72110",
+      "line_type": "single",
+      "trained": "51A72110",
+      "baseline": "51A72110"
+    },
+    {
+      "path": "images/test/winter2897_9CarLongPlate703.jpg",
+      "plate": "51A72110",
+      "line_type": "single",
+      "trained": "51A721100",
+      "baseline": "51A72110"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate881.jpg",
+      "plate": "51G48154",
+      "line_type": "single",
+      "trained": "51G48154",
+      "baseline": "51G48154"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate986.jpg",
+      "plate": "51G48154",
+      "line_type": "single",
+      "trained": "51G48154",
+      "baseline": "51G48154"
+    },
+    {
+      "path": "images/test/winter2897_3CarLongPlate500.jpg",
+      "plate": "62A05516",
+      "line_type": "single",
+      "trained": "62A05516",
+      "baseline": "62A05516"
+    }
+  ]
+}

@@ -17,6 +17,13 @@ next-env.d.ts
 # Local media and data
 platform/backend/media/
 
+# Recognition models: datasets, training runs and weights stay out of git
+ml/data/
+ml/runs/
+platform/recognizer/models/*
+!platform/recognizer/models/manifest.json
+!platform/recognizer/models/README.md
+
 # Subagent-driven development scratch (ledger, briefs, review packages)
 .superpowers/
 platform/frontend/tsconfig.tsbuildinfo

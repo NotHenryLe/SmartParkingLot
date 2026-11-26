@@ -1,0 +1,331 @@
+{
+  "schema_version": 1,
+  "models": {
+    "vehicle_detector": {
+      "file": "vehicle_detector.onnx",
+      "version": "vehicle_detector-20261125",
+      "sha256": "479f5bef352a498badaf307839dcc9072cfd63b61def83e3cf3251e5bf0beee1",
+      "source": "Ultralytics YOLO11s (COCO), https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11s.pt (SHA-256 85a76fe86dd8afe384648546b56a7a78580c7cb7b404fc595f97969322d502d5), export(format='onnx', imgsz=640, opset=17, simplify=True (onnxslim absent: not slimmed), nms=True, conf=0.25, iou=0.7, max_det=300, device='cpu') with ultralytics 8.4.218",
+      "licence": "AGPL-3.0 (Ultralytics)",
+      "input": {
+        "name": "images",
+        "shape": [
+          1,
+          3,
+          640,
+          640
+        ],
+        "dtype": "float32",
+        "layout": "NCHW",
+        "colour": "RGB",
+        "letterbox": {
+          "height": 640,
+          "width": 640,
+          "pad_value": 114,
+          "interpolation": "cv2.INTER_LINEAR",
+          "scaleup": true
+        },
+        "divide_by": 255.0,
+        "recipe": "From a BGR uint8 image (h, w): r = min(640 / h, 640 / w), scaling up as well as down; new_w = max(round(w * r), 1), new_h = max(round(h * r), 1) (Python's round, half to even); cv2.resize to (new_w, new_h) with INTER_LINEAR unless that is the image's own size; dw = (640 - new_w) / 2, dh = (640 - new_h) / 2; cv2.copyMakeBorder with (114, 114, 114): top = round(dh - 0.1), bottom = round(dh + 0.1), left = round(dw - 0.1), right = round(dw + 0.1); BGR to RGB; HWC to CHW; float32 divided by 255; a batch axis of 1.",
+        "made_with": "ultralytics.data.augment.LetterBox(auto=False), as Ultralytics' predictor feeds an ONNX model, then BGR to RGB, CHW, float32 / 255"
+      },
+      "output": "output0 [1, 300, 6] float32, one row per detection: x1, y1, x2, y2 in the 640 x 640 letterboxed input's pixels, score, class id (an index into `classes`, the 80 COCO names). NMS is inside the model (Ultralytics nms=True: class-wise, IoU 0.7, score > 0.25, at most 300); the rows after the last detection are all zero. Back to the image: subtract (left, top), divide by r, clip to the image (Ultralytics' scale_boxes). The recognizer keeps car (2), motorcycle (3), bus (5), truck (7).",
+      "classes": [
+        "person",
+        "bicycle",
+        "car",
+        "motorcycle",
+        "airplane",
+        "bus",
+        "train",
+        "truck",
+        "boat",
+        "traffic light",
+        "fire hydrant",
+        "stop sign",
+        "parking meter",
+        "bench",
+        "bird",
+        "cat",
+        "dog",
+        "horse",
+        "sheep",
+        "cow",
+        "elephant",
+        "bear",
+        "zebra",
+        "giraffe",
+        "backpack",
+        "umbrella",
+        "handbag",
+        "tie",
+        "suitcase",
+        "frisbee",
+        "skis",
+        "snowboard",
+        "sports ball",
+        "kite",
+        "baseball bat",
+        "baseball glove",
+        "skateboard",
+        "surfboard",
+        "tennis racket",
+        "bottle",
+        "wine glass",
+        "cup",
+        "fork",
+        "knife",
+        "spoon",
+        "bowl",
+        "banana",
+        "apple",
+        "sandwich",
+        "orange",
+        "broccoli",
+        "carrot",
+        "hot dog",
+        "pizza",
+        "donut",
+        "cake",
+        "chair",
+        "couch",
+        "potted plant",
+        "bed",
+        "dining table",
+        "toilet",
+        "tv",
+        "laptop",
+        "mouse",
+        "remote",
+        "keyboard",
+        "cell phone",
+        "microwave",
+        "oven",
+        "toaster",
+        "sink",
+        "refrigerator",
+        "book",
+        "clock",
+        "vase",
+        "scissors",
+        "teddy bear",
+        "hair drier",
+        "toothbrush"
+      ]
+    },
+    "plate_detector": {
+      "file": "plate_detector.onnx",
+      "version": "open-image-models-0.6.0:yolo-v9-t-640-license-plate-end2end",
+      "sha256": "c3c1026ca7d0585dd88084d68182dd897113712fa734ae1557ca70174440c076",
+      "source": "open-image-models 0.6.0 (https://github.com/ankandrew/open-image-models), model yolo-v9-t-640-license-plate-end2end: https://github.com/ankandrew/open-image-models/releases/download/assets/yolo-v9-t-640-license-plates-end2end.onnx, the file the package downloads, copied unchanged",
+      "licence": "MIT (open-image-models)",
+      "input": {
+        "name": "images",
+        "shape": [
+          1,
+          3,
+          640,
+          640
+        ],
+        "dtype": "float32",
+        "layout": "NCHW",
+        "colour": "RGB",
+        "letterbox": {
+          "height": 640,
+          "width": 640,
+          "pad_value": 114,
+          "interpolation": "cv2.INTER_LINEAR",
+          "scaleup": true
+        },
+        "divide_by": 255.0,
+        "recipe": "From a BGR uint8 image (h, w): r = min(640 / h, 640 / w), scaling up as well as down; new_w = max(round(w * r), 1), new_h = max(round(h * r), 1) (Python's round, half to even); cv2.resize to (new_w, new_h) with INTER_LINEAR unless that is the image's own size; dw = (640 - new_w) / 2, dh = (640 - new_h) / 2; cv2.copyMakeBorder with (114, 114, 114): top = round(dh - 0.1), bottom = round(dh + 0.1), left = round(dw - 0.1), right = round(dw + 0.1); BGR to RGB; HWC to CHW; float32 divided by 255; a batch axis of 1.",
+        "made_with": "open_image_models.detection.core.yolo_v9.preprocess (letterbox, BGR to RGB, / 255.0, float32), the same letterbox as Ultralytics'"
+      },
+      "output": "output0 [N, 7] float32 (the file names its first axis 'batch'; it is one row per detection over the whole batch), end to end: batch index, x1, y1, x2, y2 in the 640 x 640 letterboxed input's pixels, class id (an index into `classes`), score. NMS is inside the model (its NonMaxSuppression constants: IoU 0.45, score threshold 0.001, at most 100 boxes per class), so rows under the package's threshold come out too: open-image-models keeps the rows scoring at least 0.25 (its default_conf_thresh) and maps a box back with the unrounded half paddings: (x - dw) / r, (y - dh) / r, not clipped, then truncated to int.",
+      "classes": [
+        "License Plate"
+      ]
+    },
+    "char_detector": {
+      "file": "char_detector.onnx",
+      "version": "char_detector-20261125",
+      "sha256": "9c6e61e1ad1c64492b376545f4981539741e02aac52faa34694b7fd6b4f0d6ac",
+      "source": "YOLO11n fine-tuned on plate characters by spl_ml.train.ocr_chars (plan 4b task 7): ml/runs/ocr-chars-20261124/weights/best.pt (SHA-256 e51279cac227ddf3a0ae800a8c5e423190d80d793d71a3e8a31e39fabc98751c), from Ultralytics' yolo11n.pt (COCO), https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n.pt (SHA-256 0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1), on winter2897's Vietnamese plates (https://github.com/winter2897/Real-time-Auto-License-Plate-Recognition-with-Jetson-Nano/blob/main/doc/dataset.md) and synthetic plates rendered in Barlow Condensed Bold (https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/BarlowCondensed-Bold.ttf); export(format='onnx', imgsz=320, opset=17, simplify=True (onnxslim absent: not slimmed), nms=True, conf=0.25, iou=0.5, max_det=300, device='cpu') with ultralytics 8.4.218; evaluated in ml/reports/2026-11-24-plate-ocr.md",
+      "licence": "AGPL-3.0 (trained with Ultralytics); data: winter2897 (no licence stated), synthetic (Barlow Condensed, OFL 1.1)",
+      "input": {
+        "name": "images",
+        "shape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "dtype": "float32",
+        "layout": "NCHW",
+        "colour": "RGB",
+        "letterbox": {
+          "height": 320,
+          "width": 320,
+          "pad_value": 114,
+          "interpolation": "cv2.INTER_LINEAR",
+          "scaleup": true
+        },
+        "divide_by": 255.0,
+        "recipe": "From a BGR uint8 image (h, w): r = min(320 / h, 320 / w), scaling up as well as down; new_w = max(round(w * r), 1), new_h = max(round(h * r), 1) (Python's round, half to even); cv2.resize to (new_w, new_h) with INTER_LINEAR unless that is the image's own size; dw = (320 - new_w) / 2, dh = (320 - new_h) / 2; cv2.copyMakeBorder with (114, 114, 114): top = round(dh - 0.1), bottom = round(dh + 0.1), left = round(dw - 0.1), right = round(dw + 0.1); BGR to RGB; HWC to CHW; float32 divided by 255; a batch axis of 1.",
+        "made_with": "ultralytics.data.augment.LetterBox(auto=False), as Ultralytics' predictor feeds an ONNX model, then BGR to RGB, CHW, float32 / 255"
+      },
+      "output": "output0 [1, 300, 6] float32, one row per detection: x1, y1, x2, y2 in the 320 x 320 letterboxed input's pixels, score, class id (an index into `classes`, CHAR_CLASSES' characters in order). NMS is inside the model (Ultralytics nms=True: class-wise, IoU 0.5, score > 0.25, at most 300); the rows after the last detection are all zero. Back to the image: subtract (left, top), divide by r, clip to the image (Ultralytics' scale_boxes). Each row becomes CharBox(classes[id], score, x1, y1, x2, y2) and the boxes go to spl_recognizer.plate_text.read_plate.",
+      "classes": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H",
+        "K",
+        "L",
+        "M",
+        "N",
+        "P",
+        "S",
+        "T",
+        "U",
+        "V",
+        "X",
+        "Y",
+        "Z"
+      ]
+    },
+    "image_encoder": {
+      "file": "image_encoder.onnx",
+      "version": "image_encoder-20261125",
+      "sha256": "ee2c3db5808d47daf4b39c223578ac2fe2b2aafe43c43b06c00344ba28651c97",
+      "source": "SigLIP 2 https://huggingface.co/google/siglip2-base-patch16-224 at revision 75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2: the vision tower (get_image_features, its pooled output), fp32, eager attention, torch.onnx.export(opset_version=17, dynamo=False, dynamic batch) with torch 2.11.0+cu128",
+      "licence": "Apache-2.0",
+      "input": {
+        "name": "pixel_values",
+        "shape": [
+          "N",
+          3,
+          224,
+          224
+        ],
+        "dtype": "float32",
+        "layout": "NCHW",
+        "colour": "RGB",
+        "orientation": "upright: a decoded file's EXIF orientation applied (ImageOps.exif_transpose)",
+        "resize": {
+          "height": 224,
+          "width": 224,
+          "library": "Pillow",
+          "resample": "BILINEAR",
+          "keep_aspect": false
+        },
+        "rescale_factor": 0.00392156862745098,
+        "mean": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "std": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "recipe": "From an upright RGB Pillow image (a BGR frame crop: Image.fromarray(crop[..., ::-1])): image.resize((224, 224), Image.BILINEAR), the aspect ratio not kept (Pillow's bilinear filter widens as it shrinks, so cv2.INTER_LINEAR is not the same); uint8 to float64, times rescale_factor, to float32; (x - mean) / std per channel; HWC to CHW; images stacked on a batch axis. The embeddings of Task 8's head and zero-shot text were made this way.",
+        "made_with": "transformers 5.24.0 SiglipImageProcessorPil (backend 'pil') of google/siglip2-base-patch16-224 at 75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2, resizing with Pillow 13.0.0"
+      },
+      "output": "image_embeds [N, 768] float32: SigLIP 2's pooled image features (get_image_features), not normalised; body_type_head and zero_shot_text take each row L2-normalised.",
+      "classes": null
+    },
+    "body_type_head": {
+      "file": "body_type_head.npz",
+      "version": "body_type_head-20261125",
+      "sha256": "12f1ff6a1544b0d87b4617e9e426a2ea4cb81fbdc97be3a29217bb4c826eeb86",
+      "source": "ml/runs/body_type/body_type_head.npz (SHA-256 12f1ff6a1544b0d87b4617e9e426a2ea4cb81fbdc97be3a29217bb4c826eeb86): a logistic regression on SigLIP 2 image embeddings by spl_ml.train.body_type (plan 4b task 8), trained on VTID2 (https://data.mendeley.com/datasets/htsngg9tpc) and Stanford Cars (https://huggingface.co/datasets/tanganke/stanford_cars); evaluated in ml/reports/2026-11-24-body-type.md",
+      "licence": "data: VTID2 (https://data.mendeley.com/datasets/htsngg9tpc): CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); Stanford Cars via the Hugging Face mirror tanganke/stanford_cars (https://huggingface.co/datasets/tanganke/stanford_cars): none stated: the mirror's card states no licence or terms, and the original page (ai.stanford.edu/~jkrause/cars/car_dataset.html) is gone (404, checked 2026-11-24); the images are photos from the web, their copyright with their owners; used for research, not redistributed",
+      "input": {
+        "embedding": "the image encoder's image_embeds row e, L2-normalised: e / ||e||",
+        "arrays": {
+          "coef": "[5, 768] float32",
+          "intercept": "[5] float32",
+          "classes": "the class names, in `classes` order",
+          "other_threshold": "float32 scalar",
+          "encoder": "google/siglip2-base-patch16-224",
+          "encoder_revision": "75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2"
+        },
+        "other_threshold": 0.8548372983932495
+      },
+      "output": "p = softmax(coef @ e + intercept) over `classes`; the body type is classes[argmax p], or `other` when max p < other_threshold (0.8548).",
+      "classes": [
+        "sedan",
+        "suv_crossover",
+        "hatchback",
+        "pickup",
+        "van_minibus"
+      ]
+    },
+    "zero_shot_text": {
+      "file": "zero_shot_text.npz",
+      "version": "zero_shot_text-20261125",
+      "sha256": "d15456ba0f9e7949bfcae03fd885f384dbdc5be0bfc5c03a9152a18249956b5a",
+      "source": "ml/runs/body_type/zero_shot_text.npz (SHA-256 d15456ba0f9e7949bfcae03fd885f384dbdc5be0bfc5c03a9152a18249956b5a): SigLIP 2 text-tower embeddings (https://huggingface.co/google/siglip2-base-patch16-224 at 75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2) of the body-type and view prompts, lowercased and padded as SigLIP 2 was trained, by spl_ml.train.body_type (plan 4b task 8)",
+      "licence": "Apache-2.0",
+      "input": {
+        "embedding": "the image encoder's image_embeds row e, L2-normalised: e / ||e||",
+        "arrays": {
+          "body_labels": [
+            "sedan",
+            "suv_crossover",
+            "hatchback",
+            "pickup",
+            "van_minibus"
+          ],
+          "body_prompts": [
+            "a photo of a sedan car",
+            "a photo of an SUV",
+            "a photo of a hatchback car",
+            "a photo of a pickup truck",
+            "a photo of a van"
+          ],
+          "body_embeds": "[5, 768] float32, L2-normalised",
+          "view_labels": [
+            "front",
+            "rear",
+            "side"
+          ],
+          "view_prompts": [
+            "a photo of the front of a vehicle",
+            "a photo of the rear of a vehicle",
+            "a photo of the side of a vehicle"
+          ],
+          "view_embeds": "[3, 768] float32, L2-normalised",
+          "logit_scale": 4.724453449249268,
+          "logit_bias": -16.771724700927734,
+          "text_lowercase": true,
+          "text_padding": "max_length 64, on the right, pad id 0"
+        }
+      },
+      "output": "logits = exp(logit_scale) * e @ body_embeds.T + logit_bias, one per body_labels entry (`classes`), and the same with view_embeds per view_labels; the zero-shot answer is the argmax.",
+      "classes": [
+        "sedan",
+        "suv_crossover",
+        "hatchback",
+        "pickup",
+        "van_minibus"
+      ]
+    }
+  }
+}

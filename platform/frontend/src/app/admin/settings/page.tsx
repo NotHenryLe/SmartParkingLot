@@ -33,7 +33,7 @@ export default function SettingsPage() {
         </>
       ) : (
         <Card title="Accounts and audit">
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Visible to administrators only. Your role is <strong>{user?.role}</strong>.
           </p>
         </Card>
@@ -54,14 +54,14 @@ function ThresholdsSection() {
 
   return (
     <Card title="Thresholds and retention">
-      <p className="mb-3 text-xs text-slate-500">
+      <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
         Read-only here. These come from the environment, and a change that survives
         a restart has to be made in <code>.env</code> — a form that silently diverged
         from the file the process actually reads would be worse than no form.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <h3 className="mb-1 text-xs font-semibold uppercase text-slate-500">Behaviour</h3>
+          <h3 className="mb-1 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Behaviour</h3>
           <dl className="space-y-1 text-sm">
             {Object.entries(thresholds.data ?? {}).map(([key, value]) => (
               <div key={key} className="flex justify-between">
@@ -72,7 +72,7 @@ function ThresholdsSection() {
           </dl>
         </div>
         <div>
-          <h3 className="mb-1 text-xs font-semibold uppercase text-slate-500">
+          <h3 className="mb-1 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
             Retention (FR-7.9, NFR-9)
           </h3>
           <dl className="space-y-1 text-sm">
@@ -164,7 +164,7 @@ function UsersSection() {
         <Button variant="primary" onClick={create}>
           Create user
         </Button>
-        {note && <span className="text-xs text-slate-500">{note}</span>}
+        {note && <span className="text-xs text-slate-500 dark:text-slate-400">{note}</span>}
       </div>
     </Card>
   );
@@ -193,7 +193,7 @@ function AuditSection() {
                 <td className="px-3 py-1.5">
                   {row.entity ? `${row.entity} ${row.entity_id ?? ""}` : "—"}
                 </td>
-                <td className="max-w-md truncate px-3 py-1.5 text-xs text-slate-500">
+                <td className="max-w-md truncate px-3 py-1.5 text-xs text-slate-500 dark:text-slate-400">
                   {row.detail ? JSON.stringify(row.detail) : "—"}
                 </td>
                 <td className="px-3 py-1.5 text-xs">{row.ip ?? "—"}</td>
@@ -201,7 +201,7 @@ function AuditSection() {
             ))}
           </Table>
           <div className="mt-3 flex items-center justify-between text-sm">
-            <span className="text-slate-500">
+            <span className="text-slate-500 dark:text-slate-400">
               {audit.data?.total ?? 0} entries · page {page} of {pages}
             </span>
             <div className="flex gap-2">

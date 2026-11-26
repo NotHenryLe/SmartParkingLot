@@ -404,7 +404,7 @@ export default function ZonesPage() {
 
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <label className="text-xs">
-                      <span className="mb-0.5 block text-slate-500">Primary source</span>
+                      <span className="mb-0.5 block text-slate-500 dark:text-slate-400">Primary source</span>
                       <select
                         className={`${inputClass} py-1 text-xs`}
                         value={slot.primary_source}
@@ -416,7 +416,7 @@ export default function ZonesPage() {
                       </select>
                     </label>
                     <label className="text-xs">
-                      <span className="mb-0.5 block text-slate-500">Sonar index</span>
+                      <span className="mb-0.5 block text-slate-500 dark:text-slate-400">Sonar index</span>
                       <input
                         type="number"
                         min={0}
@@ -431,7 +431,7 @@ export default function ZonesPage() {
                       />
                     </label>
                     <label className="col-span-2 text-xs">
-                      <span className="mb-0.5 block text-slate-500">Sonar node</span>
+                      <span className="mb-0.5 block text-slate-500 dark:text-slate-400">Sonar node</span>
                       <select
                         className={`${inputClass} py-1 text-xs`}
                         value={slot.sonar_node_id ?? ""}
@@ -460,12 +460,12 @@ export default function ZonesPage() {
         <Card title={`Plan position · ${selected.code}`}>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Four corners in metres on the lot plan: x grows east, z grows north.
               </p>
               {position.map((row, index) => (
                 <div key={index} className="flex items-center gap-2">
-                  <span className="w-14 text-xs text-slate-500">Point {index + 1}</span>
+                  <span className="w-14 text-xs text-slate-500 dark:text-slate-400">Point {index + 1}</span>
                   <input
                     type="number"
                     step="0.1"
@@ -540,7 +540,7 @@ export default function ZonesPage() {
                   )}
                 </svg>
               ) : (
-                <p className="text-xs text-slate-500">Nothing to preview yet.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Nothing to preview yet.</p>
               )}
             </div>
           </div>

@@ -1,0 +1,3082 @@
+{
+  "title": "Car body type: SigLIP 2 head vs zero-shot",
+  "date": "2026-11-24",
+  "commit": "8b2ba0e",
+  "test_sets": [
+    "Body-type test split, public data, 15 % of each (label, source) stratum (seed 0): 2438 real images - vtid2 189 (https://data.mendeley.com/datasets/htsngg9tpc; licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)); stanford_cars 2249 (https://huggingface.co/datasets/tanganke/stanford_cars; licence: none stated: the mirror's card states no licence or terms, and the original page (ai.stanford.edu/~jkrause/cars/car_dataset.html) is gone (404, checked 2026-11-24); the images are photos from the web, their copyright with their owners; used for research, not redistributed)",
+    "Negatives: VTID2's `Other` folder, 486 real images (https://data.mendeley.com/datasets/htsngg9tpc; licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)), used for no training or choice"
+  ],
+  "acceptance": {
+    "rule": "five-class top-1 on the test split >= 85 % (spec 10.2)",
+    "trained_top1": 0.9819524200164069,
+    "met": true
+  },
+  "dataset": {
+    "manifest": "ml/data/body_type/manifest.csv",
+    "build": {
+      "seed": 0,
+      "splits_rule": "70/15/15 of each (label, source) stratum, ordered by sha256(seed:name)",
+      "classes": [
+        "sedan",
+        "suv_crossover",
+        "hatchback",
+        "pickup",
+        "van_minibus"
+      ],
+      "sources": [
+        {
+          "source": "kaggle",
+          "title": "Cars Body Type Cropped (Kaggle ademboukhris/cars-body-type-cropped)",
+          "url": "https://www.kaggle.com/datasets/ademboukhris/cars-body-type-cropped",
+          "licence": "CC0 1.0 (public domain)",
+          "used": false
+        },
+        {
+          "source": "vtid2",
+          "title": "Vehicle Type Image Dataset (Version 2): VTID2, version 3, by N. Boonsirisumpun and O. Surinta (Mendeley Data, doi:10.17632/htsngg9tpc.3)",
+          "url": "https://data.mendeley.com/datasets/htsngg9tpc",
+          "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+          "used": true,
+          "images": 4793,
+          "classes": 5,
+          "mapped": {
+            "sedan": 1222,
+            "suv_crossover": 680,
+            "hatchback": 602,
+            "pickup": 1689,
+            "other": 600
+          },
+          "unmapped_images": 0,
+          "unmapped_classes": 0
+        },
+        {
+          "source": "stanford_cars",
+          "title": "Stanford Cars (J. Krause et al., 3D Object Representations for Fine-Grained Categorization, 2013), via the Hugging Face mirror tanganke/stanford_cars at revision 9abf6cf7d6dfa7b95152a0d6e791ea9435b47a40, its train and test splits",
+          "url": "https://huggingface.co/datasets/tanganke/stanford_cars",
+          "licence": "none stated: the mirror's card states no licence or terms, and the original page (ai.stanford.edu/~jkrause/cars/car_dataset.html) is gone (404, checked 2026-11-24); the images are photos from the web, their copyright with their owners; used for research, not redistributed",
+          "used": true,
+          "images": 16185,
+          "classes": 196,
+          "mapped": {
+            "sedan": 8009,
+            "suv_crossover": 2855,
+            "hatchback": 1606,
+            "pickup": 1514,
+            "van_minibus": 1076
+          },
+          "unmapped_images": 1125,
+          "unmapped_classes": 14
+        }
+      ],
+      "dedupe": {
+        "method": "64-bit pHash (imagehash), Hamming distance <= 4 to an image kept earlier, sources pooled in the order kaggle, vtid2, stanford_cars, negatives included",
+        "max_distance": 4,
+        "unreadable": {},
+        "removed": 3092,
+        "removed_by_source": {
+          "vtid2": 3032,
+          "stanford_cars": 60
+        },
+        "removed_by_pair": {
+          "stanford_cars -> stanford_cars": 60,
+          "vtid2 -> vtid2": 3032
+        },
+        "cross_source": 0,
+        "label_disagreements": {
+          "sedan (kept: hatchback)": 2,
+          "suv_crossover (kept: sedan)": 4,
+          "suv_crossover (kept: hatchback)": 4,
+          "hatchback (kept: sedan)": 2,
+          "suv_crossover (kept: van_minibus)": 1
+        },
+        "examples": [
+          {
+            "dropped": "vtid2/Seden/PHOTO_236.jpg",
+            "kept": "vtid2/Hatchback/PHOTO_2.jpg"
+          },
+          {
+            "dropped": "vtid2/Seden/PHOTO_473.jpg",
+            "kept": "vtid2/Hatchback/PHOTO_2.jpg"
+          },
+          {
+            "dropped": "vtid2/SUV/PHOTO_166.jpg",
+            "kept": "vtid2/Seden/PHOTO_480.jpg"
+          },
+          {
+            "dropped": "vtid2/SUV/PHOTO_236.jpg",
+            "kept": "vtid2/Hatchback/PHOTO_284.jpg"
+          },
+          {
+            "dropped": "vtid2/SUV/PHOTO_413.jpg",
+            "kept": "vtid2/Hatchback/PHOTO_284.jpg"
+          },
+          {
+            "dropped": "vtid2/SUV/PHOTO_493.jpg",
+            "kept": "vtid2/Hatchback/PHOTO_284.jpg"
+          },
+          {
+            "dropped": "vtid2/SUV/PHOTO_508.jpg",
+            "kept": "vtid2/Seden/PHOTO_480.jpg"
+          },
+          {
+            "dropped": "vtid2/SUV/PHOTO_527.jpg",
+            "kept": "vtid2/Hatchback/PHOTO_284.jpg"
+          },
+          {
+            "dropped": "vtid2/SUV/PHOTO_547.jpg",
+            "kept": "vtid2/Seden/PHOTO_480.jpg"
+          },
+          {
+            "dropped": "vtid2/SUV/PHOTO_601.jpg",
+            "kept": "vtid2/Seden/PHOTO_480.jpg"
+          },
+          {
+            "dropped": "stanford_cars/images/test_03738.jpg",
+            "kept": "stanford_cars/images/test_01481.jpg"
+          },
+          {
+            "dropped": "stanford_cars/images/test_03751.jpg",
+            "kept": "stanford_cars/images/train_01528.jpg"
+          },
+          {
+            "dropped": "stanford_cars/images/test_05767.jpg",
+            "kept": "stanford_cars/images/test_03444.jpg"
+          }
+        ]
+      },
+      "splits": {
+        "train": {
+          "sedan": 5862,
+          "suv_crossover": 2083,
+          "hatchback": 1250,
+          "pickup": 1451,
+          "van_minibus": 748
+        },
+        "val": {
+          "sedan": 1257,
+          "suv_crossover": 447,
+          "hatchback": 268,
+          "pickup": 311,
+          "van_minibus": 160
+        },
+        "test": {
+          "sedan": 1255,
+          "suv_crossover": 445,
+          "hatchback": 267,
+          "pickup": 310,
+          "van_minibus": 161
+        }
+      },
+      "by_source": {
+        "train": {
+          "stanford_cars": {
+            "sedan": 5584,
+            "suv_crossover": 1995,
+            "hatchback": 1118,
+            "pickup": 1055,
+            "van_minibus": 748
+          },
+          "vtid2": {
+            "sedan": 278,
+            "suv_crossover": 88,
+            "hatchback": 132,
+            "pickup": 396,
+            "van_minibus": 0
+          }
+        },
+        "val": {
+          "stanford_cars": {
+            "sedan": 1197,
+            "suv_crossover": 428,
+            "hatchback": 240,
+            "pickup": 226,
+            "van_minibus": 160
+          },
+          "vtid2": {
+            "sedan": 60,
+            "suv_crossover": 19,
+            "hatchback": 28,
+            "pickup": 85,
+            "van_minibus": 0
+          }
+        },
+        "test": {
+          "stanford_cars": {
+            "sedan": 1196,
+            "suv_crossover": 427,
+            "hatchback": 239,
+            "pickup": 226,
+            "van_minibus": 161
+          },
+          "vtid2": {
+            "sedan": 59,
+            "suv_crossover": 18,
+            "hatchback": 28,
+            "pickup": 84,
+            "van_minibus": 0
+          }
+        }
+      },
+      "negatives": {
+        "vtid2": 486
+      },
+      "stops": []
+    }
+  },
+  "encoder": {
+    "id": "google/siglip2-base-patch16-224",
+    "revision": "75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2",
+    "licence": "Apache-2.0",
+    "processor": {
+      "do_convert_rgb": null,
+      "do_normalize": true,
+      "do_rescale": true,
+      "do_resize": true,
+      "image_mean": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "image_processor_type": "SiglipImageProcessor",
+      "image_std": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "resample": 2,
+      "rescale_factor": 0.00392156862745098,
+      "size": {
+        "height": 224,
+        "width": 224
+      }
+    },
+    "device": "cuda:0"
+  },
+  "selection": {
+    "C_grid": [
+      {
+        "C": 0.1,
+        "val_macro_f1": 0.9491470060244163
+      },
+      {
+        "C": 0.3,
+        "val_macro_f1": 0.9592694814616765
+      },
+      {
+        "C": 1,
+        "val_macro_f1": 0.9675862921628339
+      },
+      {
+        "C": 3,
+        "val_macro_f1": 0.9695763912109825
+      },
+      {
+        "C": 10,
+        "val_macro_f1": 0.9730500480820418
+      }
+    ],
+    "C": 10,
+    "val_top1": 0.9750306999590668,
+    "other_threshold": 0.8548372983932495,
+    "other_rule": "5th percentile of the top probability over the 2382 correctly classified validation images",
+    "n_iter": 57,
+    "convergence_warnings": [],
+    "zero_shot_val_top1": 0.896029471960704,
+    "zero_shot_val_macro_f1": 0.8778764784861494
+  },
+  "trained": {
+    "n": 2438,
+    "correct": 2394,
+    "top1": 0.9819524200164069,
+    "top1_ci": [
+      0.9758598116202934,
+      0.9865285758983728
+    ],
+    "macro_f1": 0.9785089157029706,
+    "per_class_f1": {
+      "sedan": 0.9859041482078131,
+      "suv_crossover": 0.98989898989899,
+      "hatchback": 0.9354838709677419,
+      "pickup": 0.9935275080906149,
+      "van_minibus": 0.9877300613496932
+    },
+    "confusion": [
+      [
+        1224,
+        1,
+        29,
+        1,
+        0
+      ],
+      [
+        0,
+        441,
+        1,
+        0,
+        3
+      ],
+      [
+        4,
+        2,
+        261,
+        0,
+        0
+      ],
+      [
+        0,
+        2,
+        0,
+        307,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        161
+      ]
+    ]
+  },
+  "zero_shot": {
+    "n": 2438,
+    "correct": 2198,
+    "top1": 0.9015586546349467,
+    "top1_ci": [
+      0.8890936881274067,
+      0.9127601258136777
+    ],
+    "macro_f1": 0.8825347786147271,
+    "per_class_f1": {
+      "sedan": 0.9325102880658436,
+      "suv_crossover": 0.9163179916317992,
+      "hatchback": 0.6319569120287253,
+      "pickup": 0.9686985172981878,
+      "van_minibus": 0.9631901840490797
+    },
+    "confusion": [
+      [
+        1133,
+        10,
+        111,
+        1,
+        0
+      ],
+      [
+        0,
+        438,
+        3,
+        1,
+        3
+      ],
+      [
+        40,
+        51,
+        176,
+        0,
+        0
+      ],
+      [
+        0,
+        11,
+        0,
+        294,
+        5
+      ],
+      [
+        2,
+        1,
+        0,
+        1,
+        157
+      ]
+    ],
+    "prompts": {
+      "sedan": "a photo of a sedan car",
+      "suv_crossover": "a photo of an SUV",
+      "hatchback": "a photo of a hatchback car",
+      "pickup": "a photo of a pickup truck",
+      "van_minibus": "a photo of a van"
+    },
+    "text": "lowercased, padded on the right to 64 tokens",
+    "val": {
+      "n": 2443,
+      "correct": 2189,
+      "top1": 0.896029471960704,
+      "top1_ci": [
+        0.8832977386514391,
+        0.9075176537303153
+      ],
+      "macro_f1": 0.8778764784861494,
+      "per_class_f1": {
+        "sedan": 0.9264282778462803,
+        "suv_crossover": 0.9173553719008265,
+        "hatchback": 0.5873873873873874,
+        "pickup": 0.9771986970684039,
+        "van_minibus": 0.9810126582278481
+      },
+      "confusion": [
+        [
+          1127,
+          9,
+          120,
+          1,
+          0
+        ],
+        [
+          0,
+          444,
+          3,
+          0,
+          0
+        ],
+        [
+          48,
+          57,
+          163,
+          0,
+          0
+        ],
+        [
+          0,
+          9,
+          1,
+          300,
+          1
+        ],
+        [
+          1,
+          2,
+          0,
+          2,
+          155
+        ]
+      ]
+    }
+  },
+  "other": {
+    "in_class_rejected": 142,
+    "in_class_share": 0.05824446267432322,
+    "accepted": 2296,
+    "accepted_correct": 2286,
+    "rejected_would_be_right": 108,
+    "negatives_rejected": 478,
+    "negatives_share": 0.9835390946502057,
+    "negatives_accepted_as": {
+      "hatchback": 5,
+      "pickup": 2,
+      "van_minibus": 1
+    },
+    "motorcycles": 468,
+    "motorcycles_rejected": 463,
+    "vans": 18,
+    "vans_read_as": {
+      "other": 15,
+      "pickup": 2,
+      "van_minibus": 1
+    },
+    "threshold": 0.8548372983932495
+  },
+  "revisions": {
+    "notes": [
+      "First run (the report committed with 7adcae4): the zero-shot prompts were tokenised as written. SigLIP 2 reads lowercased text (the checkpoint's tokenizer config says `do_lower_case`, which the GemmaTokenizer AutoTokenizer loads ignores), and \"SUV\" as written is another token than \"suv\", so the SUV prompt never won. That run's zero-shot test figures: top-1 74.7 % (1820/2438; 95 % CI 72.9-76.3 %), macro-F1 0.647, suv_crossover F1 0.000. Found in review and diagnosed on validation only (top-1 73.9 %, 1806/2443, as written; 89.6 %, 2189/2443, lowercased); the prompts are now lowercased before tokenising (`tokenize_prompts`) and the baseline was scored on test again (controller ruling R9: a bug fix diagnosed on validation, not tuning). Only the suv_crossover text embedding changed."
+    ],
+    "head_check": {
+      "report_commit": "b596992 (with uncommitted changes)",
+      "differs": []
+    }
+  },
+  "by_source": {
+    "stanford_cars": {
+      "trained": {
+        "n": 2249,
+        "correct": 2213,
+        "top1": 0.9839928857269897,
+        "top1_ci": [
+          0.9779197183637679,
+          0.9884154203339549
+        ],
+        "macro_f1": 0.9812801502736066,
+        "per_class_f1": {
+          "sedan": 0.9869143098353735,
+          "suv_crossover": 0.9929742388758782,
+          "hatchback": 0.9357429718875502,
+          "pickup": 1.0,
+          "van_minibus": 0.9907692307692307
+        },
+        "confusion": [
+          [
+            1169,
+            1,
+            26,
+            0,
+            0
+          ],
+          [
+            0,
+            424,
+            0,
+            0,
+            3
+          ],
+          [
+            4,
+            2,
+            233,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            226,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            161
+          ]
+        ]
+      },
+      "zero_shot": {
+        "n": 2249,
+        "correct": 2023,
+        "top1": 0.8995108937305469,
+        "top1_ci": [
+          0.8863957687239366,
+          0.9112635074542024
+        ],
+        "macro_f1": 0.8807189078101685,
+        "per_class_f1": {
+          "sedan": 0.9304535637149028,
+          "suv_crossover": 0.9195652173913044,
+          "hatchback": 0.6024096385542169,
+          "pickup": 0.972972972972973,
+          "van_minibus": 0.9781931464174455
+        },
+        "confusion": [
+          [
+            1077,
+            10,
+            109,
+            0,
+            0
+          ],
+          [
+            0,
+            423,
+            0,
+            1,
+            3
+          ],
+          [
+            40,
+            49,
+            150,
+            0,
+            0
+          ],
+          [
+            0,
+            10,
+            0,
+            216,
+            0
+          ],
+          [
+            2,
+            1,
+            0,
+            1,
+            157
+          ]
+        ]
+      }
+    },
+    "vtid2": {
+      "trained": {
+        "n": 189,
+        "correct": 181,
+        "top1": 0.9576719576719577,
+        "top1_ci": [
+          0.9187108973239921,
+          0.9783984400803853
+        ],
+        "macro_f1": 0.7586136294823677,
+        "per_class_f1": {
+          "sedan": 0.9649122807017544,
+          "suv_crossover": 0.918918918918919,
+          "hatchback": 0.9333333333333333,
+          "pickup": 0.9759036144578314,
+          "van_minibus": 0.0
+        },
+        "confusion": [
+          [
+            55,
+            0,
+            3,
+            1,
+            0
+          ],
+          [
+            0,
+            17,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            28,
+            0,
+            0
+          ],
+          [
+            0,
+            2,
+            0,
+            81,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "zero_shot": {
+        "n": 189,
+        "correct": 175,
+        "top1": 0.9259259259259259,
+        "top1_ci": [
+          0.8795158904220409,
+          0.9553662097057324
+        ],
+        "macro_f1": 0.7291315047477822,
+        "per_class_f1": {
+          "sedan": 0.9739130434782609,
+          "suv_crossover": 0.8333333333333334,
+          "hatchback": 0.8813559322033898,
+          "pickup": 0.9570552147239264,
+          "van_minibus": 0.0
+        },
+        "confusion": [
+          [
+            56,
+            0,
+            2,
+            1,
+            0
+          ],
+          [
+            0,
+            15,
+            3,
+            0,
+            0
+          ],
+          [
+            0,
+            2,
+            26,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            78,
+            5
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      }
+    }
+  },
+  "outputs": {
+    "ml/runs/body_type/body_type_head.npz": {
+      "sha256": "12f1ff6a1544b0d87b4617e9e426a2ea4cb81fbdc97be3a29217bb4c826eeb86"
+    },
+    "ml/runs/body_type/zero_shot_text.npz": {
+      "sha256": "d15456ba0f9e7949bfcae03fd885f384dbdc5be0bfc5c03a9152a18249956b5a"
+    },
+    "ml/runs/body_type/selection.json": {
+      "sha256": "91074c63f7353dd4f8324e8f2a180586a60168a5f9596fb92e35c4282ae3c4c4"
+    }
+  },
+  "truck": "measured in plan 4c (spec section 16): no truck set exists here",
+  "stanford_source": "https://huggingface.co/datasets/tanganke/stanford_cars",
+  "predictions": {
+    "root": "ml/data/body_type",
+    "test_rule": "a model is wrong, or the head's top probability is below other_threshold",
+    "test_columns": [
+      "path",
+      "label",
+      "trained",
+      "trained_top_probability",
+      "zero_shot"
+    ],
+    "test": [
+      [
+        "test/hatchback/stanford_cars_images_train_06338.jpg",
+        "hatchback",
+        "hatchback",
+        0.9923,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_06350.jpg",
+        "hatchback",
+        "hatchback",
+        0.931,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_08056.jpg",
+        "hatchback",
+        "hatchback",
+        0.9796,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_08060.jpg",
+        "hatchback",
+        "hatchback",
+        0.9689,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03245.jpg",
+        "hatchback",
+        "hatchback",
+        0.9865,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03726.jpg",
+        "hatchback",
+        "hatchback",
+        0.9276,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_04871.jpg",
+        "hatchback",
+        "hatchback",
+        0.9398,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_04338.jpg",
+        "hatchback",
+        "hatchback",
+        0.9628,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07297.jpg",
+        "hatchback",
+        "hatchback",
+        0.9973,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03721.jpg",
+        "hatchback",
+        "hatchback",
+        0.8037,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_06351.jpg",
+        "hatchback",
+        "hatchback",
+        0.9923,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_04898.jpg",
+        "hatchback",
+        "hatchback",
+        0.9807,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_06278.jpg",
+        "hatchback",
+        "hatchback",
+        0.9508,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_01857.jpg",
+        "hatchback",
+        "hatchback",
+        0.7762,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03259.jpg",
+        "hatchback",
+        "hatchback",
+        0.9952,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07375.jpg",
+        "hatchback",
+        "hatchback",
+        0.9844,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_06343.jpg",
+        "hatchback",
+        "hatchback",
+        0.9385,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_06271.jpg",
+        "hatchback",
+        "hatchback",
+        0.961,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07710.jpg",
+        "hatchback",
+        "hatchback",
+        0.9989,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03795.jpg",
+        "hatchback",
+        "hatchback",
+        0.5836,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03294.jpg",
+        "hatchback",
+        "hatchback",
+        0.6167,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_06264.jpg",
+        "hatchback",
+        "hatchback",
+        0.9886,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07685.jpg",
+        "hatchback",
+        "hatchback",
+        0.9833,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03770.jpg",
+        "hatchback",
+        "hatchback",
+        0.6113,
+        "hatchback"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07258.jpg",
+        "hatchback",
+        "hatchback",
+        0.6196,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03262.jpg",
+        "hatchback",
+        "hatchback",
+        0.9947,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07711.jpg",
+        "hatchback",
+        "hatchback",
+        0.8756,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07419.jpg",
+        "hatchback",
+        "hatchback",
+        0.9412,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07382.jpg",
+        "hatchback",
+        "hatchback",
+        0.9808,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_06339.jpg",
+        "hatchback",
+        "hatchback",
+        0.9563,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_01843.jpg",
+        "hatchback",
+        "hatchback",
+        0.684,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_06266.jpg",
+        "hatchback",
+        "hatchback",
+        0.8811,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03725.jpg",
+        "hatchback",
+        "hatchback",
+        0.7876,
+        "hatchback"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03284.jpg",
+        "hatchback",
+        "hatchback",
+        0.9876,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_04276.jpg",
+        "hatchback",
+        "hatchback",
+        0.9287,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07444.jpg",
+        "hatchback",
+        "hatchback",
+        0.9635,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07971.jpg",
+        "hatchback",
+        "hatchback",
+        0.9641,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07407.jpg",
+        "hatchback",
+        "hatchback",
+        0.9967,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03919.jpg",
+        "hatchback",
+        "hatchback",
+        0.9628,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03741.jpg",
+        "hatchback",
+        "hatchback",
+        0.9296,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_06273.jpg",
+        "hatchback",
+        "suv_crossover",
+        0.9992,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_04958.jpg",
+        "hatchback",
+        "hatchback",
+        0.9543,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03268.jpg",
+        "hatchback",
+        "hatchback",
+        0.9283,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07424.jpg",
+        "hatchback",
+        "hatchback",
+        0.9973,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_06348.jpg",
+        "hatchback",
+        "hatchback",
+        0.7997,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_04259.jpg",
+        "hatchback",
+        "hatchback",
+        0.9686,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07947.jpg",
+        "hatchback",
+        "hatchback",
+        0.9267,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03231.jpg",
+        "hatchback",
+        "hatchback",
+        0.9375,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03736.jpg",
+        "hatchback",
+        "hatchback",
+        0.804,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03760.jpg",
+        "hatchback",
+        "sedan",
+        0.6748,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_04359.jpg",
+        "hatchback",
+        "hatchback",
+        0.7759,
+        "hatchback"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07798.jpg",
+        "hatchback",
+        "hatchback",
+        0.8216,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07392.jpg",
+        "hatchback",
+        "hatchback",
+        0.9895,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07337.jpg",
+        "hatchback",
+        "hatchback",
+        0.9962,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03244.jpg",
+        "hatchback",
+        "hatchback",
+        0.9669,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07384.jpg",
+        "hatchback",
+        "hatchback",
+        0.9942,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03861.jpg",
+        "hatchback",
+        "hatchback",
+        0.9255,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07399.jpg",
+        "hatchback",
+        "hatchback",
+        0.8918,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07247.jpg",
+        "hatchback",
+        "hatchback",
+        0.8328,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03317.jpg",
+        "hatchback",
+        "hatchback",
+        0.9857,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07388.jpg",
+        "hatchback",
+        "hatchback",
+        0.9475,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07785.jpg",
+        "hatchback",
+        "hatchback",
+        0.9947,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_04316.jpg",
+        "hatchback",
+        "hatchback",
+        0.9018,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_06249.jpg",
+        "hatchback",
+        "hatchback",
+        0.9919,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_08050.jpg",
+        "hatchback",
+        "hatchback",
+        0.9895,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07387.jpg",
+        "hatchback",
+        "hatchback",
+        0.9706,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07305.jpg",
+        "hatchback",
+        "hatchback",
+        0.9903,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07396.jpg",
+        "hatchback",
+        "hatchback",
+        0.9615,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03646.jpg",
+        "hatchback",
+        "hatchback",
+        0.83,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_04375.jpg",
+        "hatchback",
+        "sedan",
+        0.9562,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03152.jpg",
+        "hatchback",
+        "hatchback",
+        0.819,
+        "hatchback"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07343.jpg",
+        "hatchback",
+        "hatchback",
+        0.9986,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03715.jpg",
+        "hatchback",
+        "hatchback",
+        0.7621,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03228.jpg",
+        "hatchback",
+        "hatchback",
+        0.906,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03724.jpg",
+        "hatchback",
+        "hatchback",
+        0.6055,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07815.jpg",
+        "hatchback",
+        "hatchback",
+        0.993,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07331.jpg",
+        "hatchback",
+        "hatchback",
+        0.7362,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_01856.jpg",
+        "hatchback",
+        "hatchback",
+        0.9686,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03797.jpg",
+        "hatchback",
+        "hatchback",
+        0.7403,
+        "hatchback"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_06361.jpg",
+        "hatchback",
+        "hatchback",
+        0.9914,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03340.jpg",
+        "hatchback",
+        "hatchback",
+        0.9959,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_06263.jpg",
+        "hatchback",
+        "hatchback",
+        0.6585,
+        "hatchback"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07393.jpg",
+        "hatchback",
+        "suv_crossover",
+        0.8429,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07689.jpg",
+        "hatchback",
+        "hatchback",
+        0.9937,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03327.jpg",
+        "hatchback",
+        "hatchback",
+        0.9705,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07311.jpg",
+        "hatchback",
+        "hatchback",
+        0.9492,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07695.jpg",
+        "hatchback",
+        "hatchback",
+        0.9893,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_07294.jpg",
+        "hatchback",
+        "hatchback",
+        0.9375,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_test_03251.jpg",
+        "hatchback",
+        "hatchback",
+        0.8307,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03779.jpg",
+        "hatchback",
+        "sedan",
+        0.6011,
+        "hatchback"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_06358.jpg",
+        "hatchback",
+        "sedan",
+        0.6239,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03288.jpg",
+        "hatchback",
+        "hatchback",
+        0.9871,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_08052.jpg",
+        "hatchback",
+        "hatchback",
+        0.9474,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03300.jpg",
+        "hatchback",
+        "hatchback",
+        0.9767,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_03789.jpg",
+        "hatchback",
+        "hatchback",
+        0.6885,
+        "sedan"
+      ],
+      [
+        "test/hatchback/stanford_cars_images_train_07788.jpg",
+        "hatchback",
+        "hatchback",
+        0.9513,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/vtid2_Hatchback_PHOTO_323.jpg",
+        "hatchback",
+        "hatchback",
+        0.9572,
+        "suv_crossover"
+      ],
+      [
+        "test/hatchback/vtid2_Hatchback_PHOTO_153.jpg",
+        "hatchback",
+        "hatchback",
+        0.6349,
+        "hatchback"
+      ],
+      [
+        "test/hatchback/vtid2_Hatchback_PHOTO_251.jpg",
+        "hatchback",
+        "hatchback",
+        0.5685,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/stanford_cars_images_train_01137.jpg",
+        "pickup",
+        "pickup",
+        0.6048,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/stanford_cars_images_test_01232.jpg",
+        "pickup",
+        "pickup",
+        0.8987,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/stanford_cars_images_test_00707.jpg",
+        "pickup",
+        "pickup",
+        0.8243,
+        "pickup"
+      ],
+      [
+        "test/pickup/stanford_cars_images_train_01275.jpg",
+        "pickup",
+        "pickup",
+        0.9934,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/stanford_cars_images_train_05999.jpg",
+        "pickup",
+        "pickup",
+        0.898,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/stanford_cars_images_train_06030.jpg",
+        "pickup",
+        "pickup",
+        0.9552,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/stanford_cars_images_train_06539.jpg",
+        "pickup",
+        "pickup",
+        0.5643,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/stanford_cars_images_train_06026.jpg",
+        "pickup",
+        "pickup",
+        0.9974,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/stanford_cars_images_train_06538.jpg",
+        "pickup",
+        "pickup",
+        0.9854,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/stanford_cars_images_train_01263.jpg",
+        "pickup",
+        "pickup",
+        0.9537,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/stanford_cars_images_train_01257.jpg",
+        "pickup",
+        "pickup",
+        0.9734,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/vtid2_Pickup_PHOTO_840.jpg",
+        "pickup",
+        "pickup",
+        0.7641,
+        "van_minibus"
+      ],
+      [
+        "test/pickup/vtid2_Pickup_PHOTO_140-1-.jpg",
+        "pickup",
+        "suv_crossover",
+        0.9334,
+        "van_minibus"
+      ],
+      [
+        "test/pickup/vtid2_Pickup_PHOTO_201-1-.jpg",
+        "pickup",
+        "pickup",
+        0.9734,
+        "suv_crossover"
+      ],
+      [
+        "test/pickup/vtid2_Pickup_PHOTO_478-1-.jpg",
+        "pickup",
+        "suv_crossover",
+        0.9102,
+        "van_minibus"
+      ],
+      [
+        "test/pickup/vtid2_Pickup_PHOTO_738.jpg",
+        "pickup",
+        "van_minibus",
+        0.7951,
+        "van_minibus"
+      ],
+      [
+        "test/pickup/vtid2_Pickup_PHOTO_1133.jpg",
+        "pickup",
+        "pickup",
+        0.6692,
+        "van_minibus"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03930.jpg",
+        "sedan",
+        "hatchback",
+        0.5602,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_03384.jpg",
+        "sedan",
+        "sedan",
+        0.7687,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_02756.jpg",
+        "sedan",
+        "sedan",
+        0.9971,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_06183.jpg",
+        "sedan",
+        "sedan",
+        0.9986,
+        "suv_crossover"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_01492.jpg",
+        "sedan",
+        "hatchback",
+        0.6481,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01149.jpg",
+        "sedan",
+        "sedan",
+        0.9729,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_02707.jpg",
+        "sedan",
+        "sedan",
+        0.9758,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_00861.jpg",
+        "sedan",
+        "sedan",
+        0.7446,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_07986.jpg",
+        "sedan",
+        "sedan",
+        0.7688,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00651.jpg",
+        "sedan",
+        "sedan",
+        0.9884,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_02808.jpg",
+        "sedan",
+        "sedan",
+        0.9973,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_00837.jpg",
+        "sedan",
+        "sedan",
+        0.8634,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00848.jpg",
+        "sedan",
+        "sedan",
+        0.9976,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04842.jpg",
+        "sedan",
+        "sedan",
+        0.9267,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_02811.jpg",
+        "sedan",
+        "sedan",
+        0.936,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04824.jpg",
+        "sedan",
+        "sedan",
+        0.7679,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00559.jpg",
+        "sedan",
+        "sedan",
+        0.9231,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00192.jpg",
+        "sedan",
+        "sedan",
+        0.9968,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03737.jpg",
+        "sedan",
+        "sedan",
+        0.872,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_03813.jpg",
+        "sedan",
+        "hatchback",
+        0.9784,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_08028.jpg",
+        "sedan",
+        "suv_crossover",
+        0.6561,
+        "suv_crossover"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00650.jpg",
+        "sedan",
+        "sedan",
+        0.9933,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04515.jpg",
+        "sedan",
+        "sedan",
+        0.9945,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_02790.jpg",
+        "sedan",
+        "sedan",
+        0.9932,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_01493.jpg",
+        "sedan",
+        "sedan",
+        0.8048,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_08016.jpg",
+        "sedan",
+        "sedan",
+        0.9505,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_03828.jpg",
+        "sedan",
+        "sedan",
+        0.7202,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_05583.jpg",
+        "sedan",
+        "sedan",
+        0.5956,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01155.jpg",
+        "sedan",
+        "sedan",
+        0.6654,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_02821.jpg",
+        "sedan",
+        "sedan",
+        0.9986,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04693.jpg",
+        "sedan",
+        "sedan",
+        0.5546,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04701.jpg",
+        "sedan",
+        "sedan",
+        0.5204,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_06178.jpg",
+        "sedan",
+        "sedan",
+        0.9988,
+        "suv_crossover"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03418.jpg",
+        "sedan",
+        "sedan",
+        0.522,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01685.jpg",
+        "sedan",
+        "sedan",
+        0.7546,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00365.jpg",
+        "sedan",
+        "sedan",
+        0.7472,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04818.jpg",
+        "sedan",
+        "sedan",
+        0.9187,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_01195.jpg",
+        "sedan",
+        "sedan",
+        0.9513,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_06927.jpg",
+        "sedan",
+        "sedan",
+        0.9836,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_06402.jpg",
+        "sedan",
+        "sedan",
+        0.9861,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01511.jpg",
+        "sedan",
+        "sedan",
+        0.5039,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04830.jpg",
+        "sedan",
+        "sedan",
+        0.9783,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_00867.jpg",
+        "sedan",
+        "sedan",
+        0.9939,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04493.jpg",
+        "sedan",
+        "sedan",
+        0.8669,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_00622.jpg",
+        "sedan",
+        "sedan",
+        0.9771,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00631.jpg",
+        "sedan",
+        "sedan",
+        0.9904,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_02395.jpg",
+        "sedan",
+        "sedan",
+        0.7453,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04765.jpg",
+        "sedan",
+        "hatchback",
+        0.5455,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_00830.jpg",
+        "sedan",
+        "sedan",
+        0.9948,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04498.jpg",
+        "sedan",
+        "sedan",
+        0.9896,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_02787.jpg",
+        "sedan",
+        "sedan",
+        0.9816,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01497.jpg",
+        "sedan",
+        "sedan",
+        0.51,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04827.jpg",
+        "sedan",
+        "sedan",
+        0.9808,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_01519.jpg",
+        "sedan",
+        "hatchback",
+        0.8049,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_08033.jpg",
+        "sedan",
+        "sedan",
+        0.9122,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04698.jpg",
+        "sedan",
+        "hatchback",
+        0.7256,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_01520.jpg",
+        "sedan",
+        "hatchback",
+        0.6964,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00063.jpg",
+        "sedan",
+        "sedan",
+        0.7717,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04774.jpg",
+        "sedan",
+        "sedan",
+        0.5212,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04520.jpg",
+        "sedan",
+        "sedan",
+        0.985,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_02692.jpg",
+        "sedan",
+        "sedan",
+        0.993,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01495.jpg",
+        "sedan",
+        "hatchback",
+        0.6863,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04017.jpg",
+        "sedan",
+        "sedan",
+        0.8419,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04455.jpg",
+        "sedan",
+        "sedan",
+        0.9745,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_01671.jpg",
+        "sedan",
+        "hatchback",
+        0.6513,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01681.jpg",
+        "sedan",
+        "hatchback",
+        0.6789,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_08133.jpg",
+        "sedan",
+        "sedan",
+        0.988,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00842.jpg",
+        "sedan",
+        "sedan",
+        0.9924,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_03803.jpg",
+        "sedan",
+        "sedan",
+        0.672,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00123.jpg",
+        "sedan",
+        "sedan",
+        0.9977,
+        "suv_crossover"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04495.jpg",
+        "sedan",
+        "sedan",
+        0.9268,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_02480.jpg",
+        "sedan",
+        "sedan",
+        0.9888,
+        "suv_crossover"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01167.jpg",
+        "sedan",
+        "sedan",
+        0.9567,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00392.jpg",
+        "sedan",
+        "sedan",
+        0.8076,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_06287.jpg",
+        "sedan",
+        "sedan",
+        0.8035,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_06016.jpg",
+        "sedan",
+        "sedan",
+        0.9939,
+        "suv_crossover"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04484.jpg",
+        "sedan",
+        "sedan",
+        0.9759,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_06867.jpg",
+        "sedan",
+        "sedan",
+        0.7147,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03562.jpg",
+        "sedan",
+        "sedan",
+        0.9344,
+        "suv_crossover"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03431.jpg",
+        "sedan",
+        "sedan",
+        0.8299,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04713.jpg",
+        "sedan",
+        "sedan",
+        0.5428,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_05170.jpg",
+        "sedan",
+        "sedan",
+        0.7376,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03163.jpg",
+        "sedan",
+        "hatchback",
+        0.8261,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_03900.jpg",
+        "sedan",
+        "sedan",
+        0.7866,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_02822.jpg",
+        "sedan",
+        "hatchback",
+        0.6154,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_03669.jpg",
+        "sedan",
+        "sedan",
+        0.9227,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_08114.jpg",
+        "sedan",
+        "sedan",
+        0.9911,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_02397.jpg",
+        "sedan",
+        "sedan",
+        0.755,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_02683.jpg",
+        "sedan",
+        "sedan",
+        0.7836,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03809.jpg",
+        "sedan",
+        "hatchback",
+        0.5277,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_07989.jpg",
+        "sedan",
+        "sedan",
+        0.8244,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00320.jpg",
+        "sedan",
+        "sedan",
+        0.8469,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04512.jpg",
+        "sedan",
+        "sedan",
+        0.9249,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04680.jpg",
+        "sedan",
+        "hatchback",
+        0.6194,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01148.jpg",
+        "sedan",
+        "sedan",
+        0.6148,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_02789.jpg",
+        "sedan",
+        "sedan",
+        0.6001,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03595.jpg",
+        "sedan",
+        "sedan",
+        0.8372,
+        "suv_crossover"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01501.jpg",
+        "sedan",
+        "hatchback",
+        0.6322,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_01194.jpg",
+        "sedan",
+        "sedan",
+        0.8861,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_02787.jpg",
+        "sedan",
+        "sedan",
+        0.9921,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04696.jpg",
+        "sedan",
+        "hatchback",
+        0.6612,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03742.jpg",
+        "sedan",
+        "sedan",
+        0.9766,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04787.jpg",
+        "sedan",
+        "sedan",
+        0.7568,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_07987.jpg",
+        "sedan",
+        "sedan",
+        0.7216,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01706.jpg",
+        "sedan",
+        "sedan",
+        0.8365,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00152.jpg",
+        "sedan",
+        "sedan",
+        0.9682,
+        "suv_crossover"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04751.jpg",
+        "sedan",
+        "sedan",
+        0.9781,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04430.jpg",
+        "sedan",
+        "sedan",
+        0.8851,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04436.jpg",
+        "sedan",
+        "sedan",
+        0.9639,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_08124.jpg",
+        "sedan",
+        "sedan",
+        0.9245,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04462.jpg",
+        "sedan",
+        "sedan",
+        0.8803,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00376.jpg",
+        "sedan",
+        "hatchback",
+        0.6371,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_03799.jpg",
+        "sedan",
+        "hatchback",
+        0.562,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04452.jpg",
+        "sedan",
+        "sedan",
+        0.8453,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00798.jpg",
+        "sedan",
+        "sedan",
+        0.8161,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04232.jpg",
+        "sedan",
+        "hatchback",
+        0.6668,
+        "suv_crossover"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_02705.jpg",
+        "sedan",
+        "sedan",
+        0.9887,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_08125.jpg",
+        "sedan",
+        "sedan",
+        0.8578,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03134.jpg",
+        "sedan",
+        "sedan",
+        0.6893,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_05296.jpg",
+        "sedan",
+        "sedan",
+        0.9973,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03032.jpg",
+        "sedan",
+        "sedan",
+        0.9835,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04488.jpg",
+        "sedan",
+        "sedan",
+        0.9694,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00629.jpg",
+        "sedan",
+        "sedan",
+        0.9993,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04500.jpg",
+        "sedan",
+        "sedan",
+        0.9443,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_03632.jpg",
+        "sedan",
+        "sedan",
+        0.998,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_03410.jpg",
+        "sedan",
+        "sedan",
+        0.8068,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03949.jpg",
+        "sedan",
+        "sedan",
+        0.7002,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_01508.jpg",
+        "sedan",
+        "hatchback",
+        0.7379,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_08121.jpg",
+        "sedan",
+        "sedan",
+        0.735,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04780.jpg",
+        "sedan",
+        "sedan",
+        0.9291,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01908.jpg",
+        "sedan",
+        "sedan",
+        0.8838,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_02701.jpg",
+        "sedan",
+        "sedan",
+        0.9698,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01490.jpg",
+        "sedan",
+        "hatchback",
+        0.8995,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_07314.jpg",
+        "sedan",
+        "sedan",
+        0.976,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01173.jpg",
+        "sedan",
+        "sedan",
+        0.9415,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_01688.jpg",
+        "sedan",
+        "sedan",
+        0.6118,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_08030.jpg",
+        "sedan",
+        "sedan",
+        0.8512,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04844.jpg",
+        "sedan",
+        "sedan",
+        0.9913,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_00619.jpg",
+        "sedan",
+        "sedan",
+        0.9961,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04715.jpg",
+        "sedan",
+        "sedan",
+        0.5771,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03417.jpg",
+        "sedan",
+        "sedan",
+        0.6881,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_00768.jpg",
+        "sedan",
+        "sedan",
+        0.8596,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04783.jpg",
+        "sedan",
+        "sedan",
+        0.9675,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04813.jpg",
+        "sedan",
+        "sedan",
+        0.9663,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01507.jpg",
+        "sedan",
+        "hatchback",
+        0.9381,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_07321.jpg",
+        "sedan",
+        "sedan",
+        0.8913,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04563.jpg",
+        "sedan",
+        "sedan",
+        0.685,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04510.jpg",
+        "sedan",
+        "sedan",
+        0.9066,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_01512.jpg",
+        "sedan",
+        "hatchback",
+        0.8446,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03944.jpg",
+        "sedan",
+        "hatchback",
+        0.5904,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_01747.jpg",
+        "sedan",
+        "sedan",
+        0.9903,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00847.jpg",
+        "sedan",
+        "sedan",
+        0.9745,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_02671.jpg",
+        "sedan",
+        "sedan",
+        0.9904,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03932.jpg",
+        "sedan",
+        "hatchback",
+        0.567,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_00868.jpg",
+        "sedan",
+        "sedan",
+        0.8834,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_01174.jpg",
+        "sedan",
+        "sedan",
+        0.953,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_04759.jpg",
+        "sedan",
+        "sedan",
+        0.682,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_03631.jpg",
+        "sedan",
+        "sedan",
+        0.9991,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04817.jpg",
+        "sedan",
+        "sedan",
+        0.882,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04707.jpg",
+        "sedan",
+        "hatchback",
+        0.608,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04630.jpg",
+        "sedan",
+        "sedan",
+        0.8213,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_03914.jpg",
+        "sedan",
+        "sedan",
+        0.7852,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_04343.jpg",
+        "sedan",
+        "sedan",
+        0.8422,
+        "sedan"
+      ],
+      [
+        "test/sedan/stanford_cars_images_train_03873.jpg",
+        "sedan",
+        "sedan",
+        0.7656,
+        "hatchback"
+      ],
+      [
+        "test/sedan/stanford_cars_images_test_00834.jpg",
+        "sedan",
+        "sedan",
+        0.627,
+        "hatchback"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_1157.jpg",
+        "sedan",
+        "pickup",
+        0.9762,
+        "pickup"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_1023.jpg",
+        "sedan",
+        "sedan",
+        0.7082,
+        "sedan"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_1074.jpg",
+        "sedan",
+        "sedan",
+        0.7938,
+        "sedan"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_147.jpg",
+        "sedan",
+        "hatchback",
+        0.6283,
+        "sedan"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_294.jpg",
+        "sedan",
+        "hatchback",
+        0.5922,
+        "sedan"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_680.jpg",
+        "sedan",
+        "sedan",
+        0.7936,
+        "hatchback"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_117.jpg",
+        "sedan",
+        "hatchback",
+        0.773,
+        "hatchback"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_1040.jpg",
+        "sedan",
+        "sedan",
+        0.821,
+        "sedan"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_415.jpg",
+        "sedan",
+        "sedan",
+        0.7562,
+        "sedan"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_920.jpg",
+        "sedan",
+        "sedan",
+        0.8494,
+        "sedan"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_180.jpg",
+        "sedan",
+        "sedan",
+        0.7004,
+        "sedan"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_1147.jpg",
+        "sedan",
+        "sedan",
+        0.5204,
+        "sedan"
+      ],
+      [
+        "test/sedan/vtid2_Seden_PHOTO_480.jpg",
+        "sedan",
+        "sedan",
+        0.7513,
+        "sedan"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_train_02011.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.6107,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_train_07901.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.6303,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_train_00030.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.8429,
+        "pickup"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_test_02030.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.5995,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_train_07630.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.7007,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_test_07551.jpg",
+        "suv_crossover",
+        "van_minibus",
+        0.9909,
+        "van_minibus"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_test_05783.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.8463,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_train_00489.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.7568,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_test_07549.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.8158,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_test_02028.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.621,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_train_05779.jpg",
+        "suv_crossover",
+        "van_minibus",
+        0.7582,
+        "van_minibus"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_test_07544.jpg",
+        "suv_crossover",
+        "van_minibus",
+        0.9958,
+        "van_minibus"
+      ],
+      [
+        "test/suv_crossover/stanford_cars_images_train_00484.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.8457,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/vtid2_SUV_PHOTO_208.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.6098,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/vtid2_SUV_PHOTO_244.jpg",
+        "suv_crossover",
+        "hatchback",
+        0.7726,
+        "hatchback"
+      ],
+      [
+        "test/suv_crossover/vtid2_SUV_PHOTO_304.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.8249,
+        "hatchback"
+      ],
+      [
+        "test/suv_crossover/vtid2_SUV_PHOTO_135.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.4996,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/vtid2_SUV_PHOTO_170.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.8326,
+        "suv_crossover"
+      ],
+      [
+        "test/suv_crossover/vtid2_SUV_PHOTO_196.jpg",
+        "suv_crossover",
+        "suv_crossover",
+        0.7271,
+        "hatchback"
+      ],
+      [
+        "test/van_minibus/stanford_cars_images_test_01277.jpg",
+        "van_minibus",
+        "van_minibus",
+        0.9634,
+        "suv_crossover"
+      ],
+      [
+        "test/van_minibus/stanford_cars_images_train_01368.jpg",
+        "van_minibus",
+        "van_minibus",
+        0.9569,
+        "sedan"
+      ],
+      [
+        "test/van_minibus/stanford_cars_images_test_01344.jpg",
+        "van_minibus",
+        "van_minibus",
+        0.7107,
+        "sedan"
+      ],
+      [
+        "test/van_minibus/stanford_cars_images_test_03175.jpg",
+        "van_minibus",
+        "van_minibus",
+        0.8883,
+        "pickup"
+      ]
+    ],
+    "test_left_out": 2121,
+    "negatives_rule": "the head accepts it, or it is one of NEGATIVE_VANS",
+    "negatives_columns": [
+      "path",
+      "trained",
+      "trained_top_probability"
+    ],
+    "negatives": [
+      [
+        "negatives/vtid2_Other_PHOTO_132.jpg",
+        "hatchback",
+        0.8812
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_146.jpg",
+        "van_minibus",
+        0.9702
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_149.jpg",
+        "van_minibus",
+        0.5515
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_157.jpg",
+        "van_minibus",
+        0.7151
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_174.jpg",
+        "van_minibus",
+        0.7608
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_202.jpg",
+        "van_minibus",
+        0.7675
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_213.jpg",
+        "van_minibus",
+        0.7215
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_233.jpg",
+        "hatchback",
+        0.9244
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_259.jpg",
+        "van_minibus",
+        0.6702
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_291.jpg",
+        "pickup",
+        0.8997
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_319.jpg",
+        "van_minibus",
+        0.6886
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_366.jpg",
+        "van_minibus",
+        0.7241
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_382.jpg",
+        "pickup",
+        0.7492
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_426.jpg",
+        "hatchback",
+        0.8652
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_431.jpg",
+        "pickup",
+        0.7982
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_443.jpg",
+        "van_minibus",
+        0.7517
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_449.jpg",
+        "pickup",
+        0.6542
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_479.jpg",
+        "hatchback",
+        0.8914
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_538.jpg",
+        "van_minibus",
+        0.6667
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_549.jpg",
+        "pickup",
+        0.8611
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_550.jpg",
+        "pickup",
+        0.6645
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_570.jpg",
+        "hatchback",
+        0.8726
+      ],
+      [
+        "negatives/vtid2_Other_PHOTO_574.jpg",
+        "van_minibus",
+        0.7289
+      ]
+    ],
+    "negatives_left_out": 463,
+    "every_image": "ml/runs/body_type/predictions.csv (not committed)"
+  }
+}

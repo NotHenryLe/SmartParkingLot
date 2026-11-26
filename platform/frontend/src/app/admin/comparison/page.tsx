@@ -25,6 +25,8 @@ import {
   YAxis,
 } from "recharts";
 
+import { chartColors, tooltipProps } from "@/lib/chart-theme";
+import { useTheme } from "@/components/theme-toggle";
 import { api, can, qs, tokens } from "@/lib/api";
 import { fmtDateTime, fmtRatio } from "@/lib/format";
 import {
@@ -53,6 +55,8 @@ const RANGES = [
 ];
 
 export default function ComparisonPage() {
+  const [theme] = useTheme();
+  const c = chartColors(theme);
   const user = tokens.user();
   const [rangeIndex, setRangeIndex] = useState(1);
   const to = useMemo(() => new Date(), []);
@@ -162,7 +166,7 @@ export default function ComparisonPage() {
               ) : entry ? (
                 <ConfusionGrid metrics={entry} />
               ) : (
-                <p className="py-6 text-center text-sm text-slate-500">
+                <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
                   No paired observations for this source yet.
                 </p>
               )}
@@ -196,7 +200,7 @@ export default function ComparisonPage() {
       </Card>
 
       <Card title="Latency to reflect a confirmed change (FR-10.3)">
-        <p className="mb-2 text-xs text-slate-500">
+        <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
           Measured from the operator&apos;s ground-truth assertion to the first event
           from that source carrying the asserted state. It therefore includes the
           operator&apos;s own reaction time and is an upper bound, not a sensor figure.
@@ -226,7 +230,7 @@ export default function ComparisonPage() {
       </Card>
 
       <Card title="Threshold sweep — accuracy as a function of T_occupied">
-        <p className="mb-2 text-xs text-slate-500">
+        <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
           Computed entirely from stored <code>fill_ratio</code> values. Because the
           ratio was persisted on every event rather than only the thresholded
           verdict, this needs no re-inference and no stored video.
@@ -234,18 +238,18 @@ export default function ComparisonPage() {
         {sweep.isLoading ? (
           <Spinner />
         ) : (sweep.data ?? []).length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-500">
+          <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
             No camera observations paired with ground truth yet.
           </p>
         ) : (
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={sweep.data}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
-                <XAxis dataKey="threshold" fontSize={11} />
-                <YAxis domain={[0, 1]} fontSize={11} />
-                <Tooltip />
-                <Legend />
+                <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
+                <XAxis dataKey="threshold" tick={{ fill: c.tick, fontSize: 11 }} />
+                <YAxis domain={[0, 1]} tick={{ fill: c.tick, fontSize: 11 }} />
+                <Tooltip {...tooltipProps(c)} />
+                <Legend formatter={(v) => <span style={{ color: c.tick }}>{v}</span>} />
                 <Line dataKey="accuracy" name="Accuracy" stroke="#0EA5E9" dot={false} isAnimationActive={false} />
                 <Line dataKey="precision" name="Precision" stroke="#22C55E" dot={false} isAnimationActive={false} />
                 <Line dataKey="recall" name="Recall" stroke="#F97316" dot={false} isAnimationActive={false} />
@@ -257,7 +261,7 @@ export default function ComparisonPage() {
       </Card>
 
       <Card title="Disagreements (FR-10.7)">
-        <p className="mb-2 text-xs text-slate-500">
+        <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
           Where the two sources contradicted each other, with the ground truth at
           that moment where one exists. The classic case — a non-vehicle obstacle
           the camera correctly ignores and the sonar reports as occupied — shows up
@@ -327,7 +331,7 @@ function ConfusionGrid({ metrics }: { metrics: SourceMetrics }) {
     <div className="space-y-2">
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-xs uppercase text-slate-500">
+          <tr className="text-xs uppercase text-slate-500 dark:text-slate-400">
             <th />
             <th className="px-3 py-1">Predicted occupied</th>
             <th className="px-3 py-1">Predicted free</th>
@@ -335,18 +339,18 @@ function ConfusionGrid({ metrics }: { metrics: SourceMetrics }) {
         </thead>
         <tbody>
           <tr>
-            <th className="px-3 py-1 text-left text-xs uppercase text-slate-500">Truly occupied</th>
+            <th className="px-3 py-1 text-left text-xs uppercase text-slate-500 dark:text-slate-400">Truly occupied</th>
             {cell(tp, true)}
             {cell(fn, false)}
           </tr>
           <tr>
-            <th className="px-3 py-1 text-left text-xs uppercase text-slate-500">Truly free</th>
+            <th className="px-3 py-1 text-left text-xs uppercase text-slate-500 dark:text-slate-400">Truly free</th>
             {cell(fp, false)}
             {cell(tn, true)}
           </tr>
         </tbody>
       </table>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-500 dark:text-slate-400">
         n = {metrics.n} · accuracy {fmtRatio(metrics.accuracy, 4)} · F1{" "}
         {fmtRatio(metrics.f1, 4)}. An UNKNOWN reading is excluded rather than scored as
         wrong — it is an absent answer, and availability is reported separately (FR-10.6).
@@ -375,7 +379,7 @@ function GroundTruthLogger() {
 
   return (
     <Card title="Log ground truth (FR-10.1)">
-      <p className="mb-3 text-xs text-slate-500">
+      <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
         What is actually in the slot, right now, as observed by a person. Written to
         slot_events with source=ground_truth; it never changes what the dashboard
         displays, because an annotation is evidence about the sensors, not a
@@ -404,7 +408,7 @@ function GroundTruthLogger() {
         <Button variant="primary" onClick={submit}>
           Record observation
         </Button>
-        {note && <span className="text-xs text-slate-500">{note}</span>}
+        {note && <span className="text-xs text-slate-500 dark:text-slate-400">{note}</span>}
       </div>
     </Card>
   );
@@ -418,6 +422,8 @@ function GroundTruthLogger() {
  * spreadsheet.
  */
 function CostCalculator() {
+  const [theme] = useTheme();
+  const c = chartColors(theme);
   const [inputs, setInputs] = useState({
     slots: 10,
     sensorCost: 90_000,
@@ -515,17 +521,17 @@ function CostCalculator() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={curve}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.25)" />
-                <XAxis dataKey="slots" fontSize={11} label={{ value: "slots", position: "insideBottom", offset: -2, fontSize: 11 }} />
-                <YAxis fontSize={11} tickFormatter={(v) => `${(Number(v) / 1e6).toFixed(0)}M`} />
-                <Tooltip formatter={(v) => `${Number(v).toLocaleString("vi-VN")} ₫`} />
-                <Legend />
+                <CartesianGrid strokeDasharray="3 3" stroke={c.grid} />
+                <XAxis dataKey="slots" tick={{ fill: c.tick, fontSize: 11 }} label={{ value: "slots", position: "insideBottom", offset: -2, fontSize: 11, fill: c.tick }} />
+                <YAxis tick={{ fill: c.tick, fontSize: 11 }} tickFormatter={(v) => `${(Number(v) / 1e6).toFixed(0)}M`} />
+                <Tooltip {...tooltipProps(c)} formatter={(v) => `${Number(v).toLocaleString("vi-VN")} ₫`} />
+                <Legend formatter={(v) => <span style={{ color: c.tick }}>{v}</span>} />
                 <Line dataKey="ultrasonic" name="Ultrasonic" stroke="#F59E0B" dot={false} strokeWidth={2} isAnimationActive={false} />
                 <Line dataKey="camera" name="Camera + DL" stroke="#0EA5E9" dot={false} strokeWidth={2} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
-          <p className="mt-2 text-xs text-slate-500">
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             At 100 slots: ultrasonic {(hundred?.ultrasonic ?? 0).toLocaleString("vi-VN")} ₫,
             camera {(hundred?.camera ?? 0).toLocaleString("vi-VN")} ₫. The ultrasonic
             curve is close to linear in slot count; the camera curve steps once per
