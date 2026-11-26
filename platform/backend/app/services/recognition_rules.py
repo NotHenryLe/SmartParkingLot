@@ -18,9 +18,10 @@ from sp_schemas import (
     VehicleType,
     VehicleView,
 )
-from sp_schemas.plate import is_valid_plate
+from sp_schemas.plate import is_valid_plate, plates_match
 from sp_schemas.recognition import (
     AnalyzeResult,
+    CompareOut,
     FieldResult,
     PlateAnalysis,
     PlateJudgement,
@@ -275,11 +276,22 @@ def field_level(
     return level, reasons
 
 
-def _main_plate(plates: list[PlateAnalysis]) -> tuple[int, PlateAnalysis] | None:
+def main_plate(plates: list[PlateAnalysis]) -> tuple[int, PlateAnalysis] | None:
+    """The plate with the highest ``det_conf`` and its index; the one judged and summarised."""
     if not plates:
         return None
     index = max(range(len(plates)), key=lambda i: plates[i].det_conf)
     return index, plates[index]
+
+
+def main_subjects(
+    analysis: AnalyzeResult,
+) -> tuple[VehicleAnalysis | None, PlateAnalysis | None]:
+    """The main vehicle (the recognizer lists the largest first) and its main plate, or
+    the main standalone plate when no vehicle was found."""
+    vehicle = analysis.vehicles[0] if analysis.vehicles else None
+    found = main_plate(vehicle.plates if vehicle else analysis.standalone_plates)
+    return vehicle, found[1] if found else None
 
 
 def _failed(checks: list[QualityCheckResult]) -> list[QualityCheckResult]:
@@ -370,7 +382,7 @@ def _judge_vehicle(
             cap_reason=cap,
         )
     )
-    main = _main_plate(v.plates)
+    main = main_plate(v.plates)
     plate_checks: list[QualityCheckResult] = []
     plate_judgement = None
     if main is not None:
@@ -386,7 +398,7 @@ def judge(
     image_checks = check_image(analysis.image_width, analysis.image_height, s)
     vehicles = [_judge_vehicle(i, v, image_checks, s) for i, v in enumerate(analysis.vehicles)]
     standalone: list[StandalonePlateJudgement] = []
-    main = _main_plate(analysis.standalone_plates)
+    main = main_plate(analysis.standalone_plates)
     if main is not None:
         index, plate = main
         checks = check_plate(plate, s)
@@ -468,3 +480,89 @@ def appearance_verdict(
     if similarity >= s.appearance_high and colour_ok:
         return AppearanceVerdict.MATCH
     return AppearanceVerdict.UNCERTAIN
+
+
+def cosine(a: list[float] | None, b: list[float] | None) -> float | None:
+    if a is None or b is None:
+        return None
+    norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+    if norm == 0:
+        return None
+    return sum(x * y for x, y in zip(a, b, strict=True)) / norm
+
+
+def compare_results(
+    id_a: int,
+    a: AnalyzeResult,
+    embedding_a: list[float] | None,
+    id_b: int,
+    b: AnalyzeResult,
+    embedding_b: list[float] | None,
+    s: RecognitionSettings,
+) -> CompareOut:
+    """Whether two results show the same vehicle, from each side's main vehicle and plate."""
+    vehicle_a, plate_a = main_subjects(a)
+    vehicle_b, plate_b = main_subjects(b)
+    norm_a = plate_a.norm if plate_a else None
+    norm_b = plate_b.norm if plate_b else None
+    reasons: list[str] = []
+
+    matched = None
+    if is_valid_plate(norm_a) and is_valid_plate(norm_b):
+        matched = plates_match(norm_a, norm_b)
+    if matched is None:
+        reasons.append("A plate could not be read on one side.")
+    elif matched:
+        reasons.append(f"Plates match ({norm_a}).")
+    else:
+        reasons.append(f"Plates differ ({norm_a} vs {norm_b}).")
+
+    class_agree = type_agree = colour_ok = similarity = None
+    view_a = view_b = None
+    if vehicle_a is not None and vehicle_b is not None:
+        class_agree = vehicle_a.vehicle_class == vehicle_b.vehicle_class
+        colour_ok = colours_compatible(vehicle_a.color, vehicle_b.color)
+        colours = f"{vehicle_a.color.value}, {vehicle_b.color.value}"
+        reasons.append(
+            f"Colours are compatible ({colours})." if colour_ok else f"Colours differ ({colours})."
+        )
+        if vehicle_a.vehicle_type is not None and vehicle_b.vehicle_type is not None:
+            type_agree = vehicle_a.vehicle_type == vehicle_b.vehicle_type
+            types = f"{vehicle_a.vehicle_type.value}, {vehicle_b.vehicle_type.value}"
+            reasons.append(
+                f"Body types agree ({vehicle_a.vehicle_type.value})."
+                if type_agree
+                else f"Body types differ ({types})."
+            )
+        view_a, view_b = vehicle_a.view, vehicle_b.view
+        similarity = cosine(embedding_a, embedding_b)
+        if similarity is not None:
+            views_differ = VehicleView.UNKNOWN not in (view_a, view_b) and view_a != view_b
+            reasons.append(
+                f"Views differ ({view_a.value}, {view_b.value}); similarity ignored."
+                if views_differ
+                else f"Similarity {similarity:.2f}."
+            )
+
+    return CompareOut(
+        a=id_a,
+        b=id_b,
+        plate_a=norm_a,
+        plate_b=norm_b,
+        plates_match=matched,
+        class_agree=class_agree,
+        type_agree=type_agree,
+        color_compatible=colour_ok,
+        similarity=similarity,
+        view_a=view_a,
+        view_b=view_b,
+        appearance=appearance_verdict(
+            similarity,
+            view_a or VehicleView.UNKNOWN,
+            view_b or VehicleView.UNKNOWN,
+            bool(colour_ok),
+            type_agree,
+            s,
+        ),
+        reasons=reasons,
+    )

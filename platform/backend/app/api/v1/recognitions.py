@@ -10,9 +10,14 @@ from fastapi.responses import FileResponse
 from sp_schemas.api import Page
 from sp_schemas.enums import ConfidenceLevel, VehicleClass
 from sp_schemas.recognition import (
+    AnalyzeResult,
+    CompareIn,
+    CompareOut,
+    ModelSetInfo,
     RecognitionLabelIn,
     RecognitionOut,
     RecognitionSettings,
+    RecognitionStats,
     RecognitionSummary,
 )
 from sqlalchemy import func, select
@@ -23,18 +28,17 @@ from ...models.base import utcnow
 from ...services import (
     recognition_images,
     recognition_settings,
+    recognition_stats,
     recognition_store,
     recognizer_client,
 )
 from ...services.recognition_images import MAX_UPLOAD_BYTES, UploadRejected
+from ...services.recognition_rules import compare_results
 from ..deps import CurrentUser, DbSession, RequireAdmin, RequireOperator, audit
 
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["recognition"])
-
-# `stats` and `compare` (Task 9) are declared above /recognitions/{recognition_id},
-# so that the path parameter never swallows them.
 
 
 async def _names(session: DbSession, ids: set[int | None]) -> dict[int, str]:
@@ -96,7 +100,10 @@ async def upload_recognition(
         raise
     await session.refresh(row)
     return recognition_store.to_out(
-        row, await recognition_settings.load(session), uploader=user.username
+        row,
+        await recognition_settings.load(session),
+        await _measured_for_row(session, row),
+        uploader=user.username,
     )
 
 
@@ -136,8 +143,10 @@ async def list_recognitions(
             await session.execute(select(func.count()).select_from(Recognition).where(*filters))
         ).scalar_one()
         rows = (
-            await session.execute(stmt.offset((page - 1) * page_size).limit(page_size))
-        ).scalars().all()
+            (await session.execute(stmt.offset((page - 1) * page_size).limit(page_size)))
+            .scalars()
+            .all()
+        )
         names = await _names(session, {r.uploaded_by for r in rows})
         items = [
             recognition_store.to_summary(r, s, uploader=names.get(r.uploaded_by)) for r in rows
@@ -164,6 +173,100 @@ async def _row_or_404(session: DbSession, recognition_id: int) -> Recognition:
     return row
 
 
+async def _stats(
+    session: DbSession,
+    s: RecognitionSettings,
+    model_set: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+) -> RecognitionStats:
+    """The statistics of the labelled rows; the model-set list ignores ``model_set``."""
+    window = []
+    if date_from:
+        window.append(Recognition.created_at >= date_from)
+    if date_to:
+        window.append(Recognition.created_at <= date_to)
+    labelled = [Recognition.labelled_at.is_not(None), *window]
+    if model_set:
+        labelled.append(Recognition.model_set == model_set)
+    rows = (await session.execute(select(Recognition).where(*labelled))).scalars().all()
+    usable = [r for r in rows if not r.label_unusable]
+    per_row = [
+        recognition_stats.outcomes(
+            AnalyzeResult.model_validate(r.analysis), recognition_store.label_of(r, None), s
+        )
+        for r in usable
+    ]
+
+    sets = await session.execute(
+        select(
+            Recognition.model_set,
+            func.count(),
+            func.min(Recognition.created_at),
+            func.max(Recognition.created_at),
+        )
+        .where(*window)
+        .group_by(Recognition.model_set)
+        .order_by(func.min(Recognition.created_at))
+    )
+    infos = []
+    for name, n, first_at, last_at in sets.all():
+        analysis = (
+            await session.execute(
+                select(Recognition.analysis).where(Recognition.model_set == name).limit(1)
+            )
+        ).scalar_one()
+        infos.append(
+            ModelSetInfo(
+                model_set=name,
+                models=analysis.get("models", {}),
+                n=n,
+                first_at=first_at,
+                last_at=last_at,
+            )
+        )
+    return recognition_stats.aggregate(per_row, len(rows) - len(usable), infos)
+
+
+async def _measured_for_row(session: DbSession, row: Recognition) -> recognition_store.Measured:
+    """The lookup of measured accuracy under the row's own model set."""
+    stats = await _stats(session, await recognition_settings.load(session), row.model_set)
+
+    def measured(field, conf):
+        return recognition_stats.measured_for(stats, field, conf)
+
+    return measured
+
+
+@router.get("/recognitions/stats", response_model=RecognitionStats)
+async def recognition_statistics(
+    session: DbSession,
+    user: CurrentUser,
+    model_set: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+) -> RecognitionStats:
+    s = await recognition_settings.load(session)
+    return await _stats(session, s, model_set, date_from, date_to)
+
+
+@router.post("/recognitions/compare", response_model=CompareOut)
+async def compare_recognitions(
+    body: CompareIn, session: DbSession, user: CurrentUser
+) -> CompareOut:
+    row_a = await _row_or_404(session, body.a)
+    row_b = await _row_or_404(session, body.b)
+    return compare_results(
+        body.a,
+        AnalyzeResult.model_validate(row_a.analysis),
+        recognition_store.embedding_at(row_a.embeddings, 0),
+        body.b,
+        AnalyzeResult.model_validate(row_b.analysis),
+        recognition_store.embedding_at(row_b.embeddings, 0),
+        await recognition_settings.load(session),
+    )
+
+
 @router.get("/recognitions/{recognition_id}", response_model=RecognitionOut)
 async def get_recognition(
     recognition_id: int, session: DbSession, user: CurrentUser
@@ -173,6 +276,7 @@ async def get_recognition(
     return recognition_store.to_out(
         row,
         await recognition_settings.load(session),
+        await _measured_for_row(session, row),
         uploader=names.get(row.uploaded_by),
         labeller=names.get(row.labelled_by),
     )
@@ -239,6 +343,7 @@ async def label_recognition(
     return recognition_store.to_out(
         row,
         await recognition_settings.load(session),
+        await _measured_for_row(session, row),
         uploader=names.get(row.uploaded_by),
         labeller=user.username,
     )

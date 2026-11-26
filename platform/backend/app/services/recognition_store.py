@@ -11,16 +11,14 @@ from sp_schemas.recognition import (
     AnalyzeResult,
     FieldResult,
     MeasuredConfidence,
-    PlateAnalysis,
     RecognitionLabel,
     RecognitionOut,
     RecognitionSettings,
     RecognitionSummary,
-    VehicleAnalysis,
 )
 
 from ..models import Recognition
-from .recognition_rules import judge
+from .recognition_rules import judge, main_subjects
 
 EMBEDDING_DIM = 768
 EMBEDDING_BYTES = EMBEDDING_DIM * 4
@@ -59,20 +57,10 @@ def embedding_at(blob: bytes | None, index: int) -> list[float] | None:
     return list(_VECTOR.unpack_from(blob, start))
 
 
-def _main_plate(plates: list[PlateAnalysis]) -> PlateAnalysis | None:
-    return max(plates, key=lambda p: p.det_conf, default=None)
-
-
-def _main_vehicle(result: AnalyzeResult) -> VehicleAnalysis | None:
-    # The recognizer orders vehicles largest first, and judge() treats index 0 as the main one.
-    return result.vehicles[0] if result.vehicles else None
-
-
 def main_fields(result: AnalyzeResult) -> dict:
     """The denormalised columns: the main vehicle's class, type and colour, and its
     main plate (the highest ``det_conf``), or a standalone plate when no vehicle was found."""
-    vehicle = _main_vehicle(result)
-    plate = _main_plate(vehicle.plates if vehicle else result.standalone_plates)
+    vehicle, plate = main_subjects(result)
     return {
         "plate_norm": plate.norm if plate else None,
         "plate_conf": plate.conf if plate and plate.norm else None,
@@ -86,7 +74,7 @@ def image_url(recognition_id: int) -> str:
     return f"/api/v1/recognitions/{recognition_id}/image"
 
 
-def _label_of(row: Recognition, labeller: str | None) -> RecognitionLabel | None:
+def label_of(row: Recognition, labeller: str | None) -> RecognitionLabel | None:
     if row.labelled_at is None:
         return None
     return RecognitionLabel(
@@ -133,15 +121,14 @@ def to_out(
         image_checks=image_checks,
         vehicles=vehicles,
         standalone=standalone,
-        label=_label_of(row, labeller),
+        label=label_of(row, labeller),
     )
 
 
 def _plate_field(result: AnalyzeResult, s: RecognitionSettings) -> FieldResult | None:
     """The plate field of the main vehicle, or of the standalone plate."""
     _, vehicles, standalone = judge(result, s)
-    main = _main_vehicle(result)
-    if main is not None:
+    if result.vehicles:
         judgement = vehicles[0]
         return next((f for f in judgement.fields if f.field == RecognitionField.PLATE), None)
     return standalone[0].field if standalone else None

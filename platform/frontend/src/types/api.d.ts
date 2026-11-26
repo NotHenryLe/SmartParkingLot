@@ -620,6 +620,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recognitions/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compare Recognitions */
+        post: operations["compare_recognitions_api_v1_recognitions_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recognitions/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recognition Statistics */
+        get: operations["recognition_statistics_api_v1_recognitions_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recognitions/{recognition_id}": {
         parameters: {
             query?: never;
@@ -1325,6 +1359,11 @@ export interface components {
             /** Working Scale */
             working_scale: number;
         };
+        /**
+         * AppearanceVerdict
+         * @enum {string}
+         */
+        AppearanceVerdict: "match" | "uncertain" | "mismatch" | "unknown";
         /** AuditOut */
         AuditOut: {
             /** Action */
@@ -1404,6 +1443,24 @@ export interface components {
         Body_upload_recognition_api_v1_recognitions_post: {
             /** Image */
             image: string;
+        };
+        /** BucketStats */
+        BucketStats: {
+            /** Accuracy */
+            accuracy: number | null;
+            /** Bucket High */
+            bucket_high: number;
+            /** Bucket Low */
+            bucket_low: number;
+            /** Ci High */
+            ci_high: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            /** Correct */
+            correct: number;
+            field: components["schemas"]["RecognitionField"];
+            /** N */
+            n: number;
         };
         /** CardCreate */
         CardCreate: {
@@ -1518,26 +1575,44 @@ export interface components {
          * @enum {string}
          */
         ColorName: "white" | "black" | "silver" | "grey" | "red" | "blue" | "green" | "yellow" | "orange" | "brown_beige" | "other";
+        /** CompareIn */
+        CompareIn: {
+            /** A */
+            a: number;
+            /** B */
+            b: number;
+        };
+        /** CompareOut */
+        CompareOut: {
+            /** A */
+            a: number;
+            appearance: components["schemas"]["AppearanceVerdict"];
+            /** B */
+            b: number;
+            /** Class Agree */
+            class_agree: boolean | null;
+            /** Color Compatible */
+            color_compatible: boolean | null;
+            /** Plate A */
+            plate_a: string | null;
+            /** Plate B */
+            plate_b: string | null;
+            /** Plates Match */
+            plates_match: boolean | null;
+            /** Reasons */
+            reasons: string[];
+            /** Similarity */
+            similarity: number | null;
+            /** Type Agree */
+            type_agree: boolean | null;
+            view_a: components["schemas"]["VehicleView"] | null;
+            view_b: components["schemas"]["VehicleView"] | null;
+        };
         /**
          * ConfidenceLevel
          * @enum {string}
          */
         ConfidenceLevel: "high" | "medium" | "low";
-        /**
-         * ConfusionMatrix
-         * @description Binary confusion against ground truth, with occupied as the positive class.
-         */
-        ConfusionMatrix: {
-            /** False Negative */
-            false_negative: number;
-            /** False Positive */
-            false_positive: number;
-            source: components["schemas"]["Source"];
-            /** True Negative */
-            true_negative: number;
-            /** True Positive */
-            true_positive: number;
-        };
         /**
          * Direction
          * @enum {string}
@@ -1841,6 +1916,20 @@ export interface components {
             /** Value */
             value: string | null;
         };
+        /** FieldStats */
+        FieldStats: {
+            /** Accuracy */
+            accuracy: number | null;
+            /** Ci High */
+            ci_high: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            /** Correct */
+            correct: number;
+            field: components["schemas"]["RecognitionField"];
+            /** N */
+            n: number;
+        };
         /** GateActionRequest */
         GateActionRequest: {
             /**
@@ -2103,6 +2192,27 @@ export interface components {
             /** Detail */
             detail: string;
         };
+        /** ModelSetInfo */
+        ModelSetInfo: {
+            /**
+             * First At
+             * Format: date-time
+             */
+            first_at: string;
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+            /** Model Set */
+            model_set: string;
+            /** Models */
+            models: {
+                [key: string]: string;
+            };
+            /** N */
+            n: number;
+        };
         /**
          * NightBasis
          * @description Which moment decides whether the night rate applies.
@@ -2309,6 +2419,20 @@ export interface components {
             /** Readable */
             readable: boolean;
         };
+        /** PlateLineStats */
+        PlateLineStats: {
+            /** Char Accuracy */
+            char_accuracy: number | null;
+            /** Ci High */
+            ci_high: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            /** Exact */
+            exact: number;
+            line_type: components["schemas"]["PlateLineType"] | null;
+            /** N */
+            n: number;
+        };
         /**
          * PlateLineType
          * @enum {string}
@@ -2369,6 +2493,22 @@ export interface components {
             threshold: number | null;
             /** Value */
             value: number | null;
+        };
+        /** QualityStats */
+        QualityStats: {
+            /** Accuracy */
+            accuracy: number | null;
+            /** Ci High */
+            ci_high: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            code: components["schemas"]["QualityCheck"];
+            /** Correct */
+            correct: number;
+            field: components["schemas"]["RecognitionField"];
+            /** N */
+            n: number;
+            status: components["schemas"]["CheckStatus"];
         };
         /**
          * RecognitionField
@@ -2589,6 +2729,27 @@ export interface components {
              * @default 0.85
              */
             type_read: number;
+        };
+        /** RecognitionStats */
+        RecognitionStats: {
+            /** By Quality */
+            by_quality: components["schemas"]["QualityStats"][];
+            /** Confusion */
+            confusion: components["schemas"]["sp_schemas__recognition__ConfusionMatrix"][];
+            /** Fields */
+            fields: components["schemas"]["FieldStats"][];
+            /** Min N */
+            min_n: number;
+            /** Model Sets */
+            model_sets: components["schemas"]["ModelSetInfo"][];
+            /** N Confirmed */
+            n_confirmed: number;
+            /** N Unusable */
+            n_unusable: number;
+            /** Plate */
+            plate: components["schemas"]["PlateLineStats"][];
+            /** Reliability */
+            reliability: components["schemas"]["BucketStats"][];
         };
         /** RecognitionSummary */
         RecognitionSummary: {
@@ -2915,7 +3076,7 @@ export interface components {
         SourceMetrics: {
             /** Accuracy */
             accuracy: number | null;
-            confusion: components["schemas"]["ConfusionMatrix"];
+            confusion: components["schemas"]["sp_schemas__api__ConfusionMatrix"];
             /** F1 */
             f1: number | null;
             /** N */
@@ -3236,6 +3397,32 @@ export interface components {
             name?: string | null;
             /** Node Id */
             node_id?: string | null;
+        };
+        /**
+         * ConfusionMatrix
+         * @description Binary confusion against ground truth, with occupied as the positive class.
+         */
+        sp_schemas__api__ConfusionMatrix: {
+            /** False Negative */
+            false_negative: number;
+            /** False Positive */
+            false_positive: number;
+            source: components["schemas"]["Source"];
+            /** True Negative */
+            true_negative: number;
+            /** True Positive */
+            true_positive: number;
+        };
+        /**
+         * ConfusionMatrix
+         * @description Rows are the truth, columns the prediction.
+         */
+        sp_schemas__recognition__ConfusionMatrix: {
+            /** Counts */
+            counts: number[][];
+            field: components["schemas"]["RecognitionField"];
+            /** Labels */
+            labels: string[];
         };
     };
     responses: never;
@@ -4293,6 +4480,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecognitionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_recognitions_api_v1_recognitions_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recognition_statistics_api_v1_recognitions_stats_get: {
+        parameters: {
+            query?: {
+                model_set?: string | null;
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecognitionStats"];
                 };
             };
             /** @description Validation Error */
