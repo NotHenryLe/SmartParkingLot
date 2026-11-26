@@ -83,7 +83,7 @@ def _plate(bg: tuple[int, int, int], fg: tuple[int, int, int]) -> np.ndarray:
 @pytest.mark.parametrize(
     "bg, fg, expected",
     [
-        ((235, 235, 235), (0, 0, 0), PlateBgClass.WHITE),
+        ((255, 255, 255), (0, 0, 0), PlateBgClass.WHITE),
         ((0, 210, 240), (0, 0, 0), PlateBgClass.YELLOW),
         ((160, 60, 0), (255, 255, 255), PlateBgClass.BLUE),
         ((30, 30, 200), (255, 255, 255), PlateBgClass.RED),
@@ -92,6 +92,12 @@ def _plate(bg: tuple[int, int, int], fg: tuple[int, int, int]) -> np.ndarray:
 )
 def test_plate_background_classes(bg, fg, expected):
     assert plate_bg_class(_plate(bg, fg)) == expected
+
+
+def test_plate_background_blown_out_white():
+    crop = _plate((255, 255, 255), (0, 0, 0))
+    crop[5:25, 150:195] = (200, 255, 255)
+    assert plate_bg_class(crop) == PlateBgClass.WHITE
 
 
 def test_truncated_and_area_fraction():

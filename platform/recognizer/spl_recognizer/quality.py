@@ -24,6 +24,10 @@ _MIN_TILT_CHARS = 3
 #: Background naming: below this saturation the plate is white or unnamed.
 _GREY_S = 0.25
 _WHITE_MIN_V = 0.55
+#: dominant_colour drops L* > 95, so a blown-out background would lose to the text's edges.
+NEAR_WHITE_S = 0.25
+NEAR_WHITE_V = 0.85
+NEAR_WHITE_SHARE = 0.40
 
 
 def plate_sharpness(crop_bgr: np.ndarray) -> float:
@@ -59,6 +63,10 @@ def plate_tilt_deg(rows: list[list[CharBox]]) -> float | None:
 
 def plate_bg_class(crop_bgr: np.ndarray) -> PlateBgClass:
     """Name the largest colour cluster of the crop."""
+    hsv = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2HSV)
+    near_white = (hsv[:, :, 1] < NEAR_WHITE_S * 255) & (hsv[:, :, 2] >= NEAR_WHITE_V * 255)
+    if near_white.mean() >= NEAR_WHITE_SHARE:
+        return PlateBgClass.WHITE
     found = dominant_colour(crop_bgr)
     if found is None:
         return PlateBgClass.OTHER
