@@ -1,0 +1,210 @@
+"""The recognition upload, history, result and image endpoints against PostgreSQL
+- plan 4c, Task 7. The recognizer itself is stubbed: only the HTTP call is replaced."""
+
+import io
+import shutil
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from PIL import Image
+from sp_schemas import UserRole
+from sqlalchemy import func, select
+
+from app.config import settings
+from app.db import WorkerSessionLocal
+from app.models import Recognition
+from app.services import recognizer_client
+
+from .db_helpers import api, auth_headers
+from .recognition_fixtures import analysis, empty_analysis, plate_analysis, vehicle_analysis
+from .test_recognition_images import jpeg_with_exif
+
+pytestmark = pytest.mark.db
+
+
+def stored_files() -> list[Path]:
+    root = Path(settings.media_dir) / "recognitions"
+    return [p for p in root.rglob("*") if p.is_file()] if root.exists() else []
+
+
+@pytest.fixture(autouse=True)
+def no_stored_files():
+    shutil.rmtree(Path(settings.media_dir) / "recognitions", ignore_errors=True)
+    yield
+    shutil.rmtree(Path(settings.media_dir) / "recognitions", ignore_errors=True)
+
+
+def stub_analyze(monkeypatch, result=None, error: Exception | None = None) -> list[bytes]:
+    """Replace the recognizer call. The list collects the JPEGs it was given."""
+    seen: list[bytes] = []
+
+    async def fake(jpeg: bytes, filename: str):
+        seen.append(jpeg)
+        if error is not None:
+            raise error
+        return result if result is not None else analysis()
+
+    monkeypatch.setattr(recognizer_client, "analyze", fake)
+    return seen
+
+
+def png_bytes() -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 48), (10, 120, 200)).save(buffer, "JPEG")
+    return buffer.getvalue()
+
+
+async def upload(client, headers, data: bytes | None = None, name="car.jpg"):
+    return await client.post(
+        "/api/v1/recognitions",
+        files={"image": (name, data if data is not None else png_bytes(), "image/jpeg")},
+        headers=headers,
+    )
+
+
+async def row_count() -> int:
+    async with WorkerSessionLocal() as db:
+        return (await db.execute(select(func.count()).select_from(Recognition))).scalar_one()
+
+
+async def test_db_upload_stores_and_judges(fresh_db, monkeypatch):
+    stub_analyze(monkeypatch)
+    headers = await auth_headers()
+    async with api() as client:
+        response = await upload(client, headers)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    plate_field = next(f for f in body["vehicles"][0]["fields"] if f["field"] == "plate")
+    assert plate_field["level"] == "high"
+    assert all(v["embedding_b64"] is None for v in body["analysis"]["vehicles"])
+    assert body["original_name"] == "car.jpg"
+    assert body["uploaded_by"] == "operator"
+    assert body["image_url"] == f"/api/v1/recognitions/{body['id']}/image"
+    assert body["label"] is None
+    files = stored_files()
+    assert len(files) == 1
+    assert files[0].suffix == ".jpg"
+    async with WorkerSessionLocal() as db:
+        row = await db.get(Recognition, body["id"])
+    assert row.plate_norm == "51K12345"
+    assert row.vehicle_class.value == "car"
+    assert row.image_ref.startswith("recognitions/")
+
+
+async def test_db_upload_applies_exif_orientation(fresh_db, monkeypatch):
+    seen = stub_analyze(monkeypatch)
+    headers = await auth_headers()
+    async with api() as client:
+        response = await upload(client, headers, jpeg_with_exif())
+    assert response.status_code == 201, response.text
+    assert Image.open(io.BytesIO(seen[0])).size == (20, 40)
+    assert len(Image.open(io.BytesIO(seen[0])).getexif()) == 0
+    assert Image.open(stored_files()[0]).size == (20, 40)
+
+
+async def test_db_upload_with_nothing_found(fresh_db, monkeypatch):
+    stub_analyze(monkeypatch, empty_analysis())
+    headers = await auth_headers()
+    async with api() as client:
+        response = await upload(client, headers)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["vehicles"] == []
+    assert body["standalone"] == []
+
+
+async def test_db_upload_too_large_leaves_nothing(fresh_db, monkeypatch):
+    stub_analyze(monkeypatch)
+    headers = await auth_headers()
+    async with api() as client:
+        response = await upload(client, headers, b"\0" * (15 * 1024 * 1024 + 1))
+    assert response.status_code == 413
+    assert response.json()["detail"] == "Image is larger than 15 MB"
+    assert await row_count() == 0
+    assert stored_files() == []
+
+
+async def test_db_upload_recognizer_down_leaves_nothing(fresh_db, monkeypatch):
+    down = recognizer_client.RecognizerUnavailable("Recognizer is not reachable: x")
+    stub_analyze(monkeypatch, error=down)
+    headers = await auth_headers()
+    async with api() as client:
+        response = await upload(client, headers)
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Recognizer is not reachable: x"
+    assert await row_count() == 0
+    assert stored_files() == []
+
+
+async def test_db_viewer_cannot_upload(fresh_db, monkeypatch):
+    stub_analyze(monkeypatch)
+    headers = await auth_headers(UserRole.VIEWER)
+    async with api() as client:
+        response = await upload(client, headers)
+    assert response.status_code == 403
+    assert stored_files() == []
+
+
+async def test_db_history_filters_and_pages(fresh_db, monkeypatch):
+    low = analysis(vehicles=[vehicle_analysis(plates=[plate_analysis(conf=0.3)])])
+    headers = await auth_headers()
+    async with api() as client:
+        ids = []
+        for result in (analysis(), low, empty_analysis()):
+            stub_analyze(monkeypatch, result)
+            ids.append((await upload(client, headers)).json()["id"])
+        async with WorkerSessionLocal() as db:
+            row = await db.get(Recognition, ids[0])
+            row.labelled_at = datetime.now(UTC)
+            await db.commit()
+
+        everything = (await client.get("/api/v1/recognitions", headers=headers)).json()
+        assert everything["total"] == 3
+        assert [i["id"] for i in everything["items"]] == ids[::-1]  # newest first
+
+        unlabelled = (
+            await client.get("/api/v1/recognitions?labelled=false", headers=headers)
+        ).json()
+        assert sorted(i["id"] for i in unlabelled["items"]) == sorted(ids[1:])
+
+        lows = (await client.get("/api/v1/recognitions?level=low", headers=headers)).json()
+        assert [i["id"] for i in lows["items"]] == [ids[1]]
+        assert lows["total"] == 1
+        assert lows["items"][0]["plate_level"] == "low"
+
+        both = (
+            await client.get("/api/v1/recognitions?level=low&labelled=false", headers=headers)
+        ).json()
+        assert [i["id"] for i in both["items"]] == [ids[1]]
+
+        paged = (
+            await client.get("/api/v1/recognitions?page=2&page_size=2", headers=headers)
+        ).json()
+        assert paged["total"] == 3
+        assert [i["id"] for i in paged["items"]] == [ids[0]]
+        assert paged["items"][0]["labelled"] is True
+        assert paged["items"][0]["plate_display"] == "51K-123.45"
+
+        one = await client.get(f"/api/v1/recognitions/{ids[1]}", headers=headers)
+        assert one.status_code == 200
+        assert one.json()["id"] == ids[1]
+        assert (await client.get("/api/v1/recognitions/9999", headers=headers)).status_code == 404
+
+
+async def test_db_image_needs_auth(fresh_db, monkeypatch):
+    stub_analyze(monkeypatch)
+    headers = await auth_headers()
+    async with api() as client:
+        created = (await upload(client, headers)).json()
+        url = created["image_url"]
+        assert (await client.get(url)).status_code == 401
+        response = await client.get(url, headers=headers)
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/jpeg"
+        assert response.content[:2] == b"\xff\xd8"
+        missing = await client.get("/api/v1/recognitions/9999/image", headers=headers)
+        assert missing.status_code == 404
+        # The public mount never serves it.
+        ref = stored_files()[0].relative_to(settings.media_dir).as_posix()
+        assert (await client.get(f"/media/{ref}")).status_code == 404
