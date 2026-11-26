@@ -234,7 +234,8 @@ def gate_contract(scratch: Path) -> bool:
     emitted = run(
         [sys.executable, "-c", EMIT_OPENAPI, document],
         BACKEND,
-        python_env(BACKEND, SP_SCHEMAS, POSTGRES_PASSWORD="ci"),
+        # Importing the app creates MEDIA_DIR; its default is the container's /app/media.
+        python_env(BACKEND, SP_SCHEMAS, POSTGRES_PASSWORD="ci", MEDIA_DIR=str(scratch / "media")),
     )
     converted = emitted and run(["node", OPENAPI_TYPESCRIPT, document, "-o", generated], FRONTEND)
     types = converted and _text(API_TYPES) == _text(generated)

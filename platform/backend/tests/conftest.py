@@ -32,8 +32,13 @@ from .db_harness import (
 TEST_DATABASE = "spl_pytest"
 SKIP_REASON = "no test database: run platform/check.py --only db"
 
+# app.main creates settings.media_dir when it is imported, and the default is the
+# container's /app/media: a CI runner cannot create it, and on Windows it lands in
+# D:\app\media. Every run gets a throwaway folder instead, removed at the end.
+_media = Path(tempfile.mkdtemp(prefix="spl-pytest-media-"))
+os.environ["MEDIA_DIR"] = str(_media)
+
 if ADMIN_URL:
-    _media = Path(tempfile.mkdtemp(prefix="spl-pytest-media-"))
     _variables = database_env(TEST_DATABASE, _media)
     try:
         recreate_database(TEST_DATABASE)
@@ -66,7 +71,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     if ADMIN_URL:
         drop_database(TEST_DATABASE)
-        shutil.rmtree(_media, ignore_errors=True)
+    shutil.rmtree(_media, ignore_errors=True)
 
 
 @pytest.fixture

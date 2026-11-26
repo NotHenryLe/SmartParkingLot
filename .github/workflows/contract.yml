@@ -83,6 +83,9 @@ jobs:
           # server, so no database, broker or cache is needed here.
           JWT_SECRET: ci-only-secret-value-at-least-32-characters-long
           POSTGRES_PASSWORD: ci
+          # Importing the app creates MEDIA_DIR; the default /app/media is the
+          # container's path, which the runner cannot create.
+          MEDIA_DIR: ${{ runner.temp }}/media
         run: |
           python - <<'PY'
           import json, pathlib
