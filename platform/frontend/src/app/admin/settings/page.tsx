@@ -9,6 +9,7 @@ import { api, can, qs, tokens } from "@/lib/api";
 import { fmtDateTime } from "@/lib/format";
 import { Badge, Button, Card, Field, Spinner, Table, inputClass } from "@/components/ui";
 import { FeePolicyEditor } from "@/components/fee-policy-editor";
+import { RecognitionSettingsSection } from "@/components/recognition-settings";
 import type { AuditEntry, Page, User } from "@/lib/types";
 
 export default function SettingsPage() {
@@ -26,6 +27,7 @@ export default function SettingsPage() {
 
       <FeePolicyEditor editable={isAdmin} />
       <ThresholdsSection />
+      <RecognitionSettingsSection />
       {isAdmin ? (
         <>
           <UsersSection />
