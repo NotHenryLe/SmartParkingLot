@@ -186,6 +186,23 @@ what it saw, the platform decides which source is shown.
 
 ---
 
+## Recognizer
+
+`recognizer` is an optional service (plan 4c) that reads a photo: vehicles, plates, plate text,
+body type and colour. The platform runs without it; only the recognition page
+(`/admin/recognition`) needs it, and uploads return 503 while it is down. Nothing publishes its port.
+
+- **Models.** Six ONNX files in `recognizer/models/`, pinned by `manifest.json`. They are git-ignored,
+  rebuilt by `ml/` (see `ml/README.md`) and mounted read-only at `/models`; the service refuses to
+  start if a file is missing or its hash differs.
+- **`RECOGNIZER_URL`.** The backend's address for it, default `http://recognizer:8000`. Images stay on
+  the machine: nothing is sent to a cloud service.
+- **Training data.** Labelled recognitions export with
+  `docker compose -p smartparkinglot -f <absolute path of the live docker-compose.yml> exec backend python -m scripts.export_recognitions --out /tmp/recognitions`,
+  then `cp` the folder to `ml/data/collected` (see the script's docstring).
+
+---
+
 ## Useful commands
 
 ```bash
