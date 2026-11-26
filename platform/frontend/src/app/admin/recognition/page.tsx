@@ -121,7 +121,7 @@ function AnalyzeTab() {
 
       {selectedId !== null && result.isLoading && <Spinner />}
       {selectedId !== null && result.error && <ErrorNote error={result.error} />}
-      {result.data && selectedId !== null && <ResultView out={result.data} onChanged={put} />}
+      {result.data && selectedId !== null && <ResultView key={result.data.id} out={result.data} onChanged={put} />}
 
       <History selectedId={selectedId} onOpen={setSelectedId} />
     </div>

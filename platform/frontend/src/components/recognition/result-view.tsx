@@ -94,7 +94,7 @@ export function ResultView({
   const vehicle: VehicleAnalysis | undefined = judgement ? out.analysis.vehicles[judgement.index] : undefined;
   const mainPlate: PlateAnalysis | undefined =
     judgement?.plate && vehicle ? vehicle.plates[judgement.plate.index] : undefined;
-  const standalone = subject?.kind === "plate" ? out.standalone[0] : undefined;
+  const standalone = subject?.kind === "plate" ? out.standalone[subject.index] : undefined;
   const standalonePlate = standalone ? out.analysis.standalone_plates[standalone.plate.index] : undefined;
 
   return (
@@ -206,9 +206,8 @@ export function ResultView({
 
       <Card title="Confirm or correct">
         <LabelForm
-          key={`${out.id}-${out.label?.labelled_at ?? "none"}-${selected}`}
+          key={`${out.id}-${out.label?.labelled_at ?? "none"}`}
           out={out}
-          selected={selected}
           editable={editable}
           onSaved={onChanged}
         />

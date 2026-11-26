@@ -6,7 +6,7 @@ import type { KeyboardEvent } from "react";
 
 import { api } from "@/lib/api";
 import { fmtDateTime, labelise } from "@/lib/format";
-import { vehicleTypeLabel } from "@/lib/recognition";
+import { mainSubject, vehicleTypeLabel } from "@/lib/recognition";
 import type {
   ColorName,
   PlateLineType,
@@ -56,7 +56,7 @@ interface Draft {
 }
 
 /** The form's starting point: the saved label, else what the model predicted for the selected subject. */
-function initialDraft(out: RecognitionOut, selected: number): Draft {
+function initialDraft(out: RecognitionOut): Draft {
   const label = out.label;
   if (label) {
     return {
@@ -68,7 +68,8 @@ function initialDraft(out: RecognitionOut, selected: number): Draft {
       unusable: label.unusable,
     };
   }
-  const judgement = out.vehicles[selected];
+  const subject = mainSubject(out);
+  const judgement = subject?.kind === "vehicle" ? out.vehicles[0] : undefined;
   if (judgement) {
     const vehicle = out.analysis.vehicles[judgement.index];
     const plate = judgement.plate ? vehicle.plates[judgement.plate.index] : undefined;
@@ -81,7 +82,7 @@ function initialDraft(out: RecognitionOut, selected: number): Draft {
       unusable: false,
     };
   }
-  const standalone = out.standalone[0];
+  const standalone = subject?.kind === "plate" ? out.standalone[subject.index] : undefined;
   if (standalone) {
     const plate = out.analysis.standalone_plates[standalone.plate.index];
     return {
@@ -98,17 +99,14 @@ function initialDraft(out: RecognitionOut, selected: number): Draft {
 
 export function LabelForm({
   out,
-  selected,
   editable,
   onSaved,
 }: {
   out: RecognitionOut;
-  /** The selected vehicle's position in `out.vehicles`. */
-  selected: number;
   editable: boolean;
   onSaved: (out: RecognitionOut) => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(() => initialDraft(out, selected));
+  const [draft, setDraft] = useState<Draft>(() => initialDraft(out));
 
   const save = useMutation({
     mutationFn: (body: RecognitionLabelIn) =>
@@ -161,6 +159,11 @@ export function LabelForm({
       <p className="text-xs text-slate-500 dark:text-slate-400">
         Prefilled from the prediction. Correct what is wrong and confirm; press Enter to save.
       </p>
+      {out.vehicles.length > 1 && (
+        <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+          This label describes Vehicle 1, the main subject.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Plate">
           <input
