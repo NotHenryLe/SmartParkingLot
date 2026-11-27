@@ -157,8 +157,8 @@ removes it afterwards; it never touches the compose stack. Each script in
 database, and in-process tests use the `fresh_db` fixture.
 
 `.github/workflows/contract.yml` runs the same checks on GitHub, except `unity`, which needs a
-licensed editor, and `ml`, which needs the GPU environment; a gate added to one is added to the other. The repository has no remote yet, so
-the workflow has not run.
+licensed editor, and `ml`, which needs the GPU environment; a gate added to one is added to the other.
+It runs on every push to `main` and on every pull request.
 
 The tests that matter, per the build guide: fee calculation (pure function),
 plate normalisation and the positional confusion corrector, the two-source

@@ -4,9 +4,9 @@
 # build, instead of breaking silently at 2 a.m.
 #
 # platform/check.py runs the same checks on a developer's machine, and this
-# workflow mirrors its gates except `unity`, which needs a licensed Unity
-# editor. The repository has no remote yet, so this workflow has not run; it is
-# kept in step with check.py so that it works as soon as one exists.
+# workflow mirrors its gates except two: `unity`, which needs a licensed Unity
+# editor, and `ml`, which needs the GPU environment in ml/.venv (the lint job
+# still checks ml/). A gate added to one is added to the other.
 
 name: contract
 
