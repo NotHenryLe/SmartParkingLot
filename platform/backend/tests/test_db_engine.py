@@ -105,13 +105,15 @@ async def test_a_tag_read_with_one_confusable_character_is_its_own_vehicle(
     fresh_db, events
 ):
     """59F1234S6 is 59F123456 with the second 5 read as S. plates_match accepts
-    it, so the entry is neither flagged nor alerted."""
+    it, so the tag is no mismatch and nothing is alerted. The read itself is not a valid plate
+    (S is no digit), so since plan 4d the entry is unreadable and still flagged for review."""
     await add_lanes()
     await add_tag("REG0001", "59F123456", MOTO)
     await capture("gate-moto-in", Direction.ENTRY, "59F1234S6")
     await tap("gate-moto-in", Direction.ENTRY, "REG0001")
     session = await open_session("REG0001")
-    assert not session.mismatch_flag and not session.needs_review
+    assert not session.mismatch_flag and not session.tag_mismatch
+    assert session.plate_in_readable is False and session.needs_review
     assert await alert_count() == 0 and not data(events, "alert")
 
 

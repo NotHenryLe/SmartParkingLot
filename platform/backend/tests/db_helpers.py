@@ -9,6 +9,7 @@ from sp_schemas import (
     CardEvent,
     CardKind,
     CardStatus,
+    DetectionOrigin,
     Direction,
     GateEvent,
     NodeKind,
@@ -72,15 +73,30 @@ async def add_tag(uid: str, plate: str, vehicle_class: VehicleClass) -> None:
 
 
 async def capture(
-    gate: str, direction: Direction, plate: str | None, reported=None
-) -> None:
+    gate: str,
+    direction: Direction,
+    plate: str | None,
+    reported=None,
+    *,
+    issues=None,
+    conf: float | None = ...,
+    sim: bool = True,
+    origin: DetectionOrigin = DetectionOrigin.CAMERA,
+    recognition_id: int | None = None,
+) -> int | None:
+    """A gate capture; `conf` defaults to 0.95 with a plate. Returns the new session id at an
+    entry, else None."""
+    if conf is ...:
+        conf = 0.95 if plate else None
     event = GateEvent(
-        event_id=uuid7(), node_id=gate, ts=datetime.now(UTC), sim=True,
+        event_id=uuid7(), node_id=gate, ts=datetime.now(UTC), sim=sim,
         direction=direction, plate_norm=plate, plate_text=plate,
-        plate_conf=0.95 if plate else None, vehicle_class=reported,
+        plate_conf=conf, vehicle_class=reported, plate_issues=issues,
     )
     async with WorkerSessionLocal() as db:
-        await session_engine.on_gate_event(db, event, ROOMY)
+        return await session_engine.on_gate_event(
+            db, event, ROOMY, origin=origin, recognition_id=recognition_id
+        )
 
 
 async def tap(

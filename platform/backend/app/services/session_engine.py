@@ -30,8 +30,10 @@ from sp_schemas.enums import (
     AlertSeverity,
     CardKind,
     CardStatus,
+    DetectionOrigin,
     Direction,
     GateAction,
+    PlateSource,
     RejectReason,
     SessionStatus,
     VehicleClass,
@@ -39,6 +41,7 @@ from sp_schemas.enums import (
 from sp_schemas.ids import uuid7
 from sp_schemas.mqtt import CardEvent, GateCommand, GateEvent
 from sp_schemas.plate import format_plate, normalise_plate
+from sp_schemas.recognition import RecognitionSettings
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,9 +50,10 @@ from ..config import settings
 from ..core import bus
 from ..core.mqtt import mqtt
 from ..models import Alert, Card, Detection, FeePolicy, Node, ParkingSession, Vehicle
-from . import linker
+from . import linker, recognition_settings
 from .alerts import raise_alert
 from .fee import choose_policy, compute_fee
+from .recognition_rules import event_readable
 from .session_rules import (
     class_needs_review,
     exit_comparison_plate,
@@ -57,6 +61,7 @@ from .session_rules import (
     free_for_class,
     lane_class,
     tag_mismatch_at_entry,
+    unreadable_streak,
 )
 
 log = logging.getLogger(__name__)
@@ -175,7 +180,13 @@ async def _upsert_vehicle(
     return vehicle.id
 
 
-async def record_detection(session: AsyncSession, ev: GateEvent) -> bool:
+async def record_detection(
+    session: AsyncSession,
+    ev: GateEvent,
+    *,
+    origin: DetectionOrigin = DetectionOrigin.CAMERA,
+    recognition_id: int | None = None,
+) -> bool:
     """Persist the capture. Returns False if this event_id was already stored.
 
     The (ts, event_id) primary key makes this the database-level idempotency
@@ -198,6 +209,9 @@ async def record_detection(session: AsyncSession, ev: GateEvent) -> bool:
             color_hex=ev.color_hex,
             image_ref=ev.image_ref,
             sim=ev.sim,
+            plate_issues=[i.value for i in ev.plate_issues or []],
+            origin=origin.value,
+            recognition_id=recognition_id,
         )
         .on_conflict_do_nothing(index_elements=["ts", "event_id"])
         .returning(Detection.__table__.c.event_id)
@@ -205,36 +219,103 @@ async def record_detection(session: AsyncSession, ev: GateEvent) -> bool:
     return (await session.execute(stmt)).first() is not None
 
 
-async def on_gate_event(session: AsyncSession, ev: GateEvent, snapshot: dict) -> None:
+async def on_gate_event(
+    session: AsyncSession,
+    ev: GateEvent,
+    snapshot: dict,
+    *,
+    origin: DetectionOrigin = DetectionOrigin.CAMERA,
+    recognition_id: int | None = None,
+) -> int | None:
     """A capture burst finished at a gate. `snapshot` is the availability
-    snapshot the capacity check reads."""
-    fresh = await record_detection(session, ev)
+    snapshot the capacity check reads. Returns the new session's id at an entry,
+    else None (a duplicate event, or an exit)."""
+    fresh = await record_detection(session, ev, origin=origin, recognition_id=recognition_id)
     if not fresh:
         log.info("duplicate gate event dropped", extra={"event_id": str(ev.event_id)})
-        return
+        return None
+
+    settings_ = await recognition_settings.load(session)
+    await _check_unreadable_streak(session, ev.node_id, settings_)
 
     if ev.direction is Direction.EXIT:
         # The exit flow is driven by the card, not by the plate. The detection is
         # persisted above and looked up when the driver taps.
         await session.commit()
+        return None
+
+    return await _create_pending(session, ev, snapshot, settings_, origin)
+
+
+async def _check_unreadable_streak(
+    session: AsyncSession, gate_id: str, s: RecognitionSettings
+) -> None:
+    """Raise gate_unreadable_streak when the gate's newest captures trip the rule (decision 7),
+    unless one is still unacknowledged for this gate."""
+    det = Detection.__table__.c
+    rows = (
+        await session.execute(
+            select(det.plate_norm, det.plate_conf, det.plate_issues)
+            .where(det.gate_id == gate_id)
+            .order_by(det.ts.desc())
+            .limit(s.streak_window)
+        )
+    ).all()
+    unreadable = [not event_readable(r.plate_norm, r.plate_conf, r.plate_issues, s) for r in rows]
+    if not unreadable_streak(unreadable, s.streak_consecutive, s.streak_window, s.streak_share):
         return
-
-    await _create_pending(session, ev, snapshot)
-
-
-async def _create_pending(session: AsyncSession, ev: GateEvent, snapshot: dict) -> None:
-    lane = await _lane(session, ev.node_id)
-    plate_norm = normalise_plate(ev.plate_norm or ev.plate_text)
-    needs_review = (
-        ev.needs_review or plate_norm is None or class_needs_review(lane, ev.vehicle_class)
+    open_alert = (
+        await session.execute(
+            select(Alert.id).where(
+                Alert.kind == AlertKind.GATE_UNREADABLE_STREAK,
+                Alert.entity == "gate",
+                Alert.entity_id == gate_id,
+                Alert.acknowledged_at.is_(None),
+            )
+        )
+    ).first()
+    if open_alert is not None:
+        return
+    await raise_alert(
+        session,
+        AlertKind.GATE_UNREADABLE_STREAK,
+        AlertSeverity.WARNING,
+        f"Gate {gate_id} is failing to read plates: its recent captures were unreadable",
+        entity="gate",
+        entity_id=gate_id,
     )
 
-    vehicle_id = await _upsert_vehicle(session, ev, lane)
+
+async def _create_pending(
+    session: AsyncSession,
+    ev: GateEvent,
+    snapshot: dict,
+    s: RecognitionSettings,
+    origin: DetectionOrigin,
+) -> int:
+    lane = await _lane(session, ev.node_id)
+    plate_norm = normalise_plate(ev.plate_norm or ev.plate_text)
+    issues = [i.value for i in ev.plate_issues or []]
+    readable = event_readable(plate_norm, ev.plate_conf, ev.plate_issues, s)
+    needs_review = (
+        ev.needs_review
+        or plate_norm is None
+        or not readable
+        or class_needs_review(lane, ev.vehicle_class)
+    )
+
+    # An upload is not a vehicle the lot has seen: it stays out of the registry.
+    vehicle_id = (
+        None if origin is DetectionOrigin.UPLOAD else await _upsert_vehicle(session, ev, lane)
+    )
     ps = ParkingSession(
         vehicle_id=vehicle_id,
         plate_in=plate_norm,
         plate_in_conf=ev.plate_conf,
         plate_in_original=plate_norm,
+        plate_in_readable=readable,
+        plate_in_issues=issues,
+        plate_in_source=PlateSource.OCR if plate_norm else None,
         vehicle_class=lane,
         vehicle_type=ev.vehicle_type,
         color_name=ev.color_name,
@@ -256,6 +337,17 @@ async def _create_pending(session: AsyncSession, ev: GateEvent, snapshot: dict) 
         .values(session_id=ps.id)
     )
 
+    if not readable and not ev.sim:
+        await raise_alert(
+            session,
+            AlertKind.ENTRY_PLATE_UNREADABLE,
+            AlertSeverity.INFO,
+            f"Entry plate unreadable on session {ps.id} at {ev.node_id}: "
+            f"{', '.join(issues) or 'low confidence'}",
+            entity="session",
+            entity_id=str(ps.id),
+        )
+
     # Capacity gate (doc 01 section 4.2 item 5), per class since plan 2b: refuse
     # entry rather than admit a vehicle that then circles the lot forever.
     if free_for_class(snapshot, lane) <= 0:
@@ -270,7 +362,7 @@ async def _create_pending(session: AsyncSession, ev: GateEvent, snapshot: dict) 
         )
         await session.commit()
         log.info("entry rejected, full", extra={"gate_id": ev.node_id})
-        return
+        return ps.id
 
     await session.commit()
     log.info(
@@ -301,6 +393,7 @@ async def _create_pending(session: AsyncSession, ev: GateEvent, snapshot: dict) 
             },
         },
     )
+    return ps.id
 
 
 async def on_card_event(session: AsyncSession, ev: CardEvent, snapshot: dict) -> None:
@@ -380,6 +473,7 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
             vehicle_class=lane,
             status=SessionStatus.PENDING,
             needs_review=True,
+            plate_in_readable=False,
             sim=ev.sim,
             created_at=_utc(ev.ts),
         )
