@@ -5,7 +5,17 @@ case. session_engine gathers the facts (the gate's config, the availability
 snapshot, the card and its vehicle) and acts on the answers.
 """
 
-from sp_schemas.enums import CardKind, VehicleClass
+from dataclasses import dataclass
+
+from sp_schemas.enums import (
+    AlertKind,
+    AlertSeverity,
+    AppearanceVerdict,
+    CardKind,
+    ExitHoldReason,
+    PlateSource,
+    VehicleClass,
+)
 from sp_schemas.plate import plates_match
 
 
@@ -78,3 +88,116 @@ def exit_mismatch(expected: str | None, exit_plate: str | None) -> bool:
     """FR-4.5: hold the barrier only when both plates were read and differ. A
     missing plate is an unknown, never a mismatch."""
     return bool(expected and exit_plate and not plates_match(expected, exit_plate))
+
+
+# --- The exit decision (plan 4d, spec section 6.6) ---------------------------------------
+
+
+@dataclass(frozen=True)
+class EntryFacts:
+    plate: str | None
+    readable: bool
+    source: PlateSource | None
+    card_kind: CardKind | None
+    tag_plate: str | None
+
+
+@dataclass(frozen=True)
+class ExitFacts:
+    #: False for no detection in the window, or one whose plate_issues has inference_failed.
+    captured: bool
+    plate: str | None
+    readable: bool
+
+
+@dataclass(frozen=True)
+class ExitDecision:
+    open: bool
+    hold_reason: ExitHoldReason | None
+    needs_review: bool
+    capture_missing: bool
+    expected: str | None
+    alert: tuple[AlertKind, AlertSeverity] | None
+
+
+def expected_exit_plate(entry: EntryFacts) -> str | None:
+    """What the exit plate must match (decision 4): the entry plate when it is readable or was
+    typed by staff, else a registered tag's plate, else nothing (the entry side is unreadable)."""
+    if entry.plate and (entry.readable or entry.source is PlateSource.MANUAL):
+        return entry.plate
+    if entry.card_kind is CardKind.REGISTERED:
+        return entry.tag_plate
+    return None
+
+
+_UNREADABLE = (AlertKind.PLATE_UNREADABLE, AlertSeverity.CRITICAL)
+
+
+def exit_decision(
+    entry: EntryFacts, exit: ExitFacts, appearance: AppearanceVerdict
+) -> ExitDecision:
+    """Spec 6.6's table, rows checked top to bottom. Only the plates hold the barrier; the
+    appearance only flags. A missing capture opens it (FR-1.5)."""
+    expected = expected_exit_plate(entry)
+
+    def decide(
+        open: bool,
+        hold_reason: ExitHoldReason | None = None,
+        needs_review: bool = False,
+        capture_missing: bool = False,
+        alert: tuple[AlertKind, AlertSeverity] | None = None,
+    ) -> ExitDecision:
+        return ExitDecision(open, hold_reason, needs_review, capture_missing, expected, alert)
+
+    if (
+        expected is not None
+        and exit.captured
+        and exit.readable
+        and not plates_match(expected, exit.plate)
+    ):
+        return decide(
+            False,
+            ExitHoldReason.PLATE_MISMATCH,
+            alert=(AlertKind.PLATE_MISMATCH, AlertSeverity.CRITICAL),
+        )
+    if not exit.captured:
+        return decide(
+            True,
+            needs_review=True,
+            capture_missing=True,
+            alert=(AlertKind.EXIT_CAMERA_OUTAGE, AlertSeverity.CRITICAL),
+        )
+    if expected is None or not exit.readable:
+        return decide(False, ExitHoldReason.PLATE_UNREADABLE, alert=_UNREADABLE)
+    if entry.readable and appearance in (AppearanceVerdict.MISMATCH, AppearanceVerdict.UNCERTAIN):
+        return decide(
+            True,
+            needs_review=True,
+            alert=(AlertKind.APPEARANCE_MISMATCH, AlertSeverity.WARNING),
+        )
+    return decide(True)
+
+
+def outcome_sentence(decision: ExitDecision) -> str:
+    """The compare page's sentence for an exit decision (decision 10). A hold with no expected
+    plate is the entry side's fault; any other unreadable hold is the exit's."""
+    if decision.hold_reason is ExitHoldReason.PLATE_MISMATCH:
+        return "Barrier would hold: plates differ."
+    if decision.hold_reason is ExitHoldReason.PLATE_UNREADABLE:
+        side = "entry" if decision.expected is None else "exit"
+        return f"Barrier would hold: {side} plate unreadable."
+    if decision.needs_review:
+        return "Barrier would open; flagged for review: the vehicles look different."
+    return "Barrier would open."
+
+
+def unreadable_streak(
+    newest_first: list[bool], consecutive: int, window: int, share: float
+) -> bool:
+    """The gate_unreadable_streak rule (decision 7); True in the list means unreadable. Fires on
+    ``consecutive`` newest in a row, or, once ``window`` captures exist, on ``share`` of them."""
+    if len(newest_first) >= consecutive and all(newest_first[:consecutive]):
+        return True
+    if len(newest_first) >= window:
+        return sum(newest_first[:window]) >= share * window - 1e-9
+    return False

@@ -12,6 +12,7 @@ from sp_schemas import (
     CheckStatus,
     ColorName,
     ConfidenceLevel,
+    PlateIssue,
     QualityCheck,
     RecognitionField,
     VehicleClass,
@@ -247,6 +248,39 @@ def plate_readable(
     if plate is None or not is_valid_plate(plate.norm):
         return False
     return plate.conf >= s.plate_read and all(c.status != _FAIL for c in checks)
+
+def plate_issues_from(
+    plate: PlateAnalysis | None, checks: list[QualityCheckResult], s: RecognitionSettings
+) -> list[PlateIssue]:
+    """Why a plate could not be read (plan 4d decision 3), in enum order with no duplicates.
+
+    Width, sharpness and tilt come from their failed checks. Dark and overexposed read the raw
+    values, because the merged brightness check reports only the worse side.
+    """
+    if plate is None:
+        return [PlateIssue.NO_PLATE]
+    failed = {c.code for c in _failed(checks)}
+    flags = (
+        (PlateIssue.PLATE_TOO_SMALL, QualityCheck.PLATE_WIDTH_PX in failed),
+        (PlateIssue.PLATE_BLURRY, QualityCheck.PLATE_SHARPNESS in failed),
+        (PlateIssue.PLATE_TOO_DARK, plate.mean_v < s.dark_fail),
+        (PlateIssue.PLATE_OVEREXPOSED, plate.clipped_frac > s.overexposed_fail),
+        (PlateIssue.PLATE_TILTED, QualityCheck.PLATE_TILT_DEG in failed),
+    )
+    return [issue for issue, hit in flags if hit]
+
+
+def event_readable(
+    plate_norm: str | None,
+    plate_conf: float | None,
+    issues: list[PlateIssue] | None,
+    s: RecognitionSettings,
+) -> bool:
+    """A gate event's plate is readable: valid grammar, no issue, and a confidence at or above
+    ``plate_read``. A node that sends no confidence is not penalised (plan 4d decision 2)."""
+    if not is_valid_plate(plate_norm) or issues:
+        return False
+    return plate_conf is None or plate_conf >= s.plate_read
 
 
 def field_level(

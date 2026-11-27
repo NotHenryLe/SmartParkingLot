@@ -7,6 +7,7 @@ from sp_schemas import (
     ColorName,
     ConfidenceLevel,
     PlateBgClass,
+    PlateIssue,
     PlateLineType,
     QualityCheck,
     RecognitionField,
@@ -31,8 +32,10 @@ from app.services.recognition_rules import (
     check_plate,
     check_vehicle,
     colours_compatible,
+    event_readable,
     field_level,
     judge,
+    plate_issues_from,
     plate_readable,
     wilson,
 )
@@ -481,3 +484,42 @@ A = AppearanceVerdict
 )
 def test_appearance_verdict_rows(sim, va, vb, colour_ok, type_agree, expected):
     assert appearance_verdict(sim, va, vb, colour_ok, type_agree, S) == expected
+
+
+# --- Plate issues and event readability (plan 4d) -------------------------------
+
+
+def test_plate_issues_from_rows():
+    issue = PlateIssue
+    assert plate_issues_from(None, [], S) == [issue.NO_PLATE]
+    good = plate()
+    assert plate_issues_from(good, check_plate(good, S), S) == []
+    bad = plate(width_px=10.0, sharpness=10.0, tilt_deg=40.0)
+    assert plate_issues_from(bad, check_plate(bad, S), S) == [
+        issue.PLATE_TOO_SMALL,
+        issue.PLATE_BLURRY,
+        issue.PLATE_TILTED,
+    ]
+    dark = plate(mean_v=0.0)
+    assert plate_issues_from(dark, check_plate(dark, S), S) == [issue.PLATE_TOO_DARK]
+    glare = plate(clipped_frac=1.0)
+    assert plate_issues_from(glare, check_plate(glare, S), S) == [issue.PLATE_OVEREXPOSED]
+    # A warn-level brightness is not an issue.
+    warn = plate(mean_v=(S.dark_warn + S.dark_fail) / 2)
+    assert plate_issues_from(warn, check_plate(warn, S), S) == []
+
+
+@pytest.mark.parametrize(
+    ("norm", "conf", "issues", "expected"),
+    [
+        ("51K12345", 0.95, None, True),
+        ("51K12345", 0.69, None, False),
+        ("51K12345", None, None, True),
+        ("51K12345", 0.95, [], True),
+        ("NOTAPLATE", 0.95, None, False),
+        ("51K12345", 0.95, [PlateIssue.PLATE_BLURRY], False),
+        (None, 0.95, None, False),
+    ],
+)
+def test_event_readable_rows(norm, conf, issues, expected):
+    assert event_readable(norm, conf, issues, S) is expected

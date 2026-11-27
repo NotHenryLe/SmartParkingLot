@@ -1,0 +1,146 @@
+"""The exit decision, the outcome sentence and the unreadable streak - plan 4d, spec 6.6."""
+
+import pytest
+from sp_schemas import (
+    AlertKind,
+    AlertSeverity,
+    AppearanceVerdict,
+    CardKind,
+    ExitHoldReason,
+    PlateSource,
+)
+
+from app.services.session_rules import (
+    EntryFacts,
+    ExitDecision,
+    ExitFacts,
+    exit_decision,
+    expected_exit_plate,
+    outcome_sentence,
+    unreadable_streak,
+)
+
+A = AppearanceVerdict
+H = ExitHoldReason
+K, SEV = AlertKind, AlertSeverity
+PLATE, OTHER = "51K12345", "30A99999"
+
+
+def entry(plate=PLATE, readable=True, source=PlateSource.OCR, kind=CardKind.GUEST, tag=None):
+    return EntryFacts(plate, readable, source, kind, tag)
+
+
+def out(captured=True, plate=PLATE, readable=True):
+    return ExitFacts(captured, plate, readable)
+
+
+MISMATCH = (K.PLATE_MISMATCH, SEV.CRITICAL)
+UNREADABLE = (K.PLATE_UNREADABLE, SEV.CRITICAL)
+OUTAGE = (K.EXIT_CAMERA_OUTAGE, SEV.CRITICAL)
+LOOKS = (K.APPEARANCE_MISMATCH, SEV.WARNING)
+TAG_ENTRY = entry(None, False, None, CardKind.REGISTERED, PLATE)
+MANUAL_ENTRY = entry(PLATE, False, PlateSource.MANUAL)
+NO_CAPTURE = out(captured=False, plate=None, readable=False)
+UNREAD_EXIT = out(plate=None, readable=False)
+
+HOLD_MISMATCH = (False, H.PLATE_MISMATCH, False, False, PLATE, MISMATCH)
+HOLD_UNREAD = (False, H.PLATE_UNREADABLE, False, False, PLATE, UNREADABLE)
+HOLD_UNREAD_BLIND = (False, H.PLATE_UNREADABLE, False, False, None, UNREADABLE)
+OPEN_CLEAN = (True, None, False, False, PLATE, None)
+OPEN_LOOKS = (True, None, True, False, PLATE, LOOKS)
+OPEN_OUTAGE = (True, None, True, True, PLATE, OUTAGE)
+OPEN_OUTAGE_BLIND = (True, None, True, True, None, OUTAGE)
+
+# id, entry, exit, appearance, then (open, hold, needs_review, capture_missing, expected, alert)
+ROWS = [
+    ("mismatch", entry(), out(plate=OTHER), A.MATCH, HOLD_MISMATCH),
+    ("mismatch-any-appearance", entry(), out(plate=OTHER), A.UNKNOWN, HOLD_MISMATCH),
+    ("no-capture", entry(), NO_CAPTURE, A.UNKNOWN, OPEN_OUTAGE),
+    ("no-capture-blind-entry", entry(None, False), NO_CAPTURE, A.UNKNOWN, OPEN_OUTAGE_BLIND),
+    ("guest-blind-entry-readable-exit", entry(None, False), out(), A.UNKNOWN, HOLD_UNREAD_BLIND),
+    ("unreadable-exit", entry(), UNREAD_EXIT, A.MATCH, HOLD_UNREAD),
+    ("both-unreadable", entry(None, False), UNREAD_EXIT, A.UNKNOWN, HOLD_UNREAD_BLIND),
+    ("appearance-mismatch", entry(), out(), A.MISMATCH, OPEN_LOOKS),
+    ("appearance-uncertain", entry(), out(), A.UNCERTAIN, OPEN_LOOKS),
+    ("appearance-match", entry(), out(), A.MATCH, OPEN_CLEAN),
+    ("appearance-unknown", entry(), out(), A.UNKNOWN, OPEN_CLEAN),
+    ("typed-entry-matches", MANUAL_ENTRY, out(), A.UNKNOWN, OPEN_CLEAN),
+    ("typed-entry-differs", MANUAL_ENTRY, out(plate=OTHER), A.UNKNOWN, HOLD_MISMATCH),
+    ("tag-unreadable-entry-matching-exit", TAG_ENTRY, out(), A.MISMATCH, OPEN_CLEAN),
+    ("tag-unreadable-entry-other-exit", TAG_ENTRY, out(plate=OTHER), A.UNKNOWN, HOLD_MISMATCH),
+]
+
+
+@pytest.mark.parametrize(
+    ("ent", "ext", "appearance", "result"),
+    [r[1:] for r in ROWS],
+    ids=[r[0] for r in ROWS],
+)
+def test_exit_decision_rows(ent, ext, appearance, result):
+    assert exit_decision(ent, ext, appearance) == ExitDecision(*result)
+
+
+@pytest.mark.parametrize(
+    ("ent", "expected"),
+    [
+        (entry(), PLATE),
+        (entry(None, False), None),
+        (entry(PLATE, False), None),
+        (MANUAL_ENTRY, PLATE),
+        (entry(PLATE, False, PlateSource.OCR, CardKind.REGISTERED, OTHER), OTHER),
+        (entry(None, False, None, CardKind.REGISTERED, None), None),
+        (entry(None, False, None, CardKind.GUEST, OTHER), None),
+    ],
+)
+def test_expected_exit_plate(ent, expected):
+    assert expected_exit_plate(ent) == expected
+
+
+def _decision(**kw) -> ExitDecision:
+    base = dict(
+        open=True,
+        hold_reason=None,
+        needs_review=False,
+        capture_missing=False,
+        expected=PLATE,
+        alert=None,
+    )
+    base.update(kw)
+    return ExitDecision(**base)
+
+
+def test_outcome_sentences():
+    assert outcome_sentence(_decision()) == "Barrier would open."
+    assert (
+        outcome_sentence(_decision(open=False, hold_reason=H.PLATE_UNREADABLE, expected=None))
+        == "Barrier would hold: entry plate unreadable."
+    )
+    assert (
+        outcome_sentence(_decision(open=False, hold_reason=H.PLATE_UNREADABLE))
+        == "Barrier would hold: exit plate unreadable."
+    )
+    assert (
+        outcome_sentence(_decision(open=False, hold_reason=H.PLATE_MISMATCH))
+        == "Barrier would hold: plates differ."
+    )
+    assert (
+        outcome_sentence(_decision(needs_review=True))
+        == "Barrier would open; flagged for review: the vehicles look different."
+    )
+
+
+@pytest.mark.parametrize(
+    ("items", "expected"),
+    [
+        ([True, True, True], True),
+        ([True, True, False], False),
+        ([False, True, True, True], False),
+        ([True, False] * 5, True),
+        ([True, False] * 4 + [True], False),
+        ([False] * 5 + [True] * 5, True),
+        ([False] * 6 + [True] * 4, False),
+        ([], False),
+    ],
+)
+def test_unreadable_streak_rows(items, expected):
+    assert unreadable_streak(items, 3, 10, 0.5) is expected
