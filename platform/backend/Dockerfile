@@ -21,18 +21,23 @@ RUN pip install /opt/sp_schemas
 
 COPY backend/pyproject.toml /app/pyproject.toml
 RUN pip install --no-deps -e . 2>/dev/null || true
-# aiomqtt stays below 3: the backend's and the mock's reconnect handling was
-# verified against 2.5.1's Client enter/exit behaviour (plan 2a task 7).
-# sqlalchemy stays below 2.1: 2.1 no longer installs greenlet on its own (it moved
-# to the sqlalchemy[asyncio] extra), so an image built from this list crashed at
-# the first `sqlalchemy.ext.asyncio` import. 2.0.x is what the tests ran against.
+# The same pins as backend/pyproject.toml's dependencies, plus pytest and
+# pytest-asyncio from its dev extra; the reason for each is there, and
+# tests/test_dependency_pins.py fails when the two lists differ. They are listed
+# here rather than installed from the pyproject so that this layer stays cached
+# until a pin changes. Each stops below the next minor, so this image, CI and the
+# host venv run the versions the gates passed with: a floating Starlette (1.10
+# in CI, 1.6 on the host) hung CI on 2026-11-26.
 RUN pip install \
-      "fastapi>=0.115" "uvicorn[standard]>=0.32" "sqlmodel>=0.0.22" \
-      "sqlalchemy>=2.0.36,<2.1" "asyncpg>=0.30" "psycopg[binary]>=3.2" \
-      "alembic>=1.14" "pydantic>=2.9,<3" "pydantic-settings>=2.6" \
-      "aiomqtt>=2.3,<3" "redis>=5.2" "pyjwt>=2.10" "passlib[bcrypt]>=1.7.4" \
-      "bcrypt<4.1" "python-multipart>=0.0.17" "httpx>=0.28" "pillow>=11.0" \
-      "pytest>=8.3" "pytest-asyncio>=0.24"
+      "fastapi>=0.165,<0.166" "starlette>=1.10,<1.11" \
+      "uvicorn[standard]>=0.54,<0.55" "sqlmodel>=0.0.50,<0.0.51" \
+      "sqlalchemy>=2.0.36,<2.1" "asyncpg>=0.32,<0.33" "psycopg[binary]>=3.3,<3.4" \
+      "alembic>=1.20,<1.21" "pydantic>=2.14,<2.15" "pydantic-settings>=2.16,<2.17" \
+      "aiomqtt>=2.5.1,<2.6" "redis>=8.2,<8.3" "pyjwt>=2.15,<2.16" \
+      "passlib[bcrypt]>=1.7.4,<1.8" "bcrypt>=4.0.1,<4.1" \
+      "python-multipart>=0.0.34,<0.0.35" "httpx>=0.29,<0.30" "pillow>=13.0,<13.1" \
+      "pyyaml>=6.0,<6.1" \
+      "pytest>=9.2,<9.3" "pytest-asyncio>=1.5,<1.6"
 
 # gen_nodes.load_nodes() reads nodes.yaml from Path(__file__).parents[2], which
 # is platform/ on the host and / in here, and scripts.seed calls it in this

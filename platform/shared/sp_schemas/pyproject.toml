@@ -3,10 +3,15 @@ name = "sp-schemas"
 version = "1.0.0"
 description = "Smart Parking Lot — the contract. Every MQTT payload and REST model, defined exactly once."
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.9,<3"]
+dependencies = [
+    # Below the next minor, as in the backend and the recognizer: the committed JSON Schemas
+    # (shared/schemas) are pydantic's output, and CI's schemas job installs only this package.
+    "pydantic>=2.14,<2.15",
+]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+# The backend's pytest pin; CI and check.py run these tests with the backend's dev extra.
+dev = ["pytest>=9.2,<9.3"]
 
 [build-system]
 requires = ["setuptools>=68"]
