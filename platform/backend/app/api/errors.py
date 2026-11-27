@@ -10,16 +10,15 @@ ends as a 500 with its traceback.
 
 import logging
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 log = logging.getLogger(__name__)
 
-#: Starlette deprecates HTTP_422_UNPROCESSABLE_ENTITY, and its replacement,
-#: HTTP_422_UNPROCESSABLE_CONTENT, is missing from the Starlette versions
-#: fastapi>=0.115 allows. So neither name is used.
-UNPROCESSABLE = 422
+#: Starlette's name since 0.48 (the backend pins starlette>=1.10). The older
+#: HTTP_422_UNPROCESSABLE_ENTITY still works but warns that it is deprecated.
+UNPROCESSABLE = status.HTTP_422_UNPROCESSABLE_CONTENT
 
 #: PostgreSQL's SQLSTATE codes (its manual's appendix A).
 UNIQUE_VIOLATION = "23505"
