@@ -787,3 +787,37 @@ planning".
   - HEIC is not accepted, and the limit is 50 megapixels.
   - Images are served only by an authenticated endpoint, and the public `/media` mount refuses
     `recognitions/`.
+
+Recorded while writing plan 4d (2026-11-27). Details are in
+`docs/superpowers/plans/2026-11-27-vehicle-recognition-4d-gate-integration.md`, "Decisions recorded
+while planning".
+
+- **Columns (§6.9).** Migration `0007` adds the session facts of §6.9 plus three more:
+  `exit_capture_missing`, `released_by_sim`, and `appearance_score`. Detections gain `origin`,
+  `recognition_id` (a plain integer, with no foreign key) and `plate_issues`, which R9 needs.
+  Recognitions gain `sent_gate_id`, `sent_direction`, `sent_event_id` and `sent_session_id` (§6.2).
+- **Readability of a node's event (§6.3).** A valid plate with no `plate_conf` counts as readable,
+  because every current node sends a confidence. An upload's `plate_issues` come from its main plate's
+  failed checks. Too dark and overexposed are read from the raw values, not from the merged brightness
+  check.
+- **Simulator-driven gates (R10).** A gate counts as simulator-driven when either:
+  - a simulated camera detection (`origin = camera`) reached it in the last 300 s; or
+  - its node is online with `fw_version` `2.0-sim` (the mock) or `unity-sim*` (Unity).
+- **The streak alert (§6.6)** fires when a gate's three newest captures were all unreadable, or when
+  at least 5 of its last 10 were. It is raised once per gate until someone acknowledges it, and
+  simulated captures count. The outage alert is acknowledged by the system at that gate's next real
+  exit capture.
+- **The new alert kinds** and their severities:
+
+  | Kind | Severity |
+  |---|---|
+  | `plate_unreadable` | critical |
+  | `entry_plate_unreadable` | info |
+  | `appearance_mismatch` | warning |
+  | `exit_camera_outage` | critical |
+  | `gate_unreadable_streak` | warning |
+
+- **Compare (§7.2)** says what the exit decision would do, with image A as the entry and image B as
+  the exit.
+- **Unity's guard (R11)** is mirrored in C# under EditMode tests. The `unity` gate needs the user's
+  Unity licence.
