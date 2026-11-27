@@ -494,12 +494,19 @@ def test_plate_issues_from_rows():
     assert plate_issues_from(None, [], S) == [issue.NO_PLATE]
     good = plate()
     assert plate_issues_from(good, check_plate(good, S), S) == []
-    bad = plate(width_px=10.0, sharpness=10.0, tilt_deg=40.0)
-    assert plate_issues_from(bad, check_plate(bad, S), S) == [
-        issue.PLATE_TOO_SMALL,
-        issue.PLATE_BLURRY,
-        issue.PLATE_TILTED,
-    ]
+    for kw, expected in (
+        (dict(width_px=10.0), [issue.PLATE_TOO_SMALL]),
+        (dict(sharpness=10.0), [issue.PLATE_BLURRY]),
+        (dict(tilt_deg=40.0), [issue.PLATE_TILTED]),
+        (
+            dict(width_px=10.0, sharpness=10.0, tilt_deg=40.0),
+            [issue.PLATE_TOO_SMALL, issue.PLATE_BLURRY, issue.PLATE_TILTED],
+        ),
+        # The merged brightness check reports only dark on a tie; the raw values give both.
+        (dict(mean_v=0.0, clipped_frac=1.0), [issue.PLATE_TOO_DARK, issue.PLATE_OVEREXPOSED]),
+    ):
+        p = plate(**kw)
+        assert plate_issues_from(p, check_plate(p, S), S) == expected, kw
     dark = plate(mean_v=0.0)
     assert plate_issues_from(dark, check_plate(dark, S), S) == [issue.PLATE_TOO_DARK]
     glare = plate(clipped_frac=1.0)

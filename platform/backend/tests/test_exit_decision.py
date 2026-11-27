@@ -66,7 +66,9 @@ ROWS = [
     ("appearance-unknown", entry(), out(), A.UNKNOWN, OPEN_CLEAN),
     ("typed-entry-matches", MANUAL_ENTRY, out(), A.UNKNOWN, OPEN_CLEAN),
     ("typed-entry-differs", MANUAL_ENTRY, out(plate=OTHER), A.UNKNOWN, HOLD_MISMATCH),
-    ("tag-unreadable-entry-matching-exit", TAG_ENTRY, out(), A.MISMATCH, OPEN_CLEAN),
+    ("tag-unreadable-entry-matching-exit", TAG_ENTRY, out(), A.MISMATCH, OPEN_LOOKS),
+    ("tag-unreadable-entry-matching-exit-match", TAG_ENTRY, out(), A.MATCH, OPEN_CLEAN),
+    ("typed-entry-appearance-mismatch", MANUAL_ENTRY, out(), A.MISMATCH, OPEN_LOOKS),
     ("tag-unreadable-entry-other-exit", TAG_ENTRY, out(plate=OTHER), A.UNKNOWN, HOLD_MISMATCH),
 ]
 
@@ -124,9 +126,16 @@ def test_outcome_sentences():
         == "Barrier would hold: plates differ."
     )
     assert (
-        outcome_sentence(_decision(needs_review=True))
+        outcome_sentence(_decision(needs_review=True, alert=LOOKS))
         == "Barrier would open; flagged for review: the vehicles look different."
     )
+    # A flag for another reason is not the appearance sentence.
+    assert outcome_sentence(_decision(needs_review=True)) == "Barrier would open."
+
+
+def test_outcome_sentence_refuses_a_missing_capture():
+    with pytest.raises(ValueError, match="missing capture"):
+        outcome_sentence(_decision(needs_review=True, capture_missing=True, alert=OUTAGE))
 
 
 @pytest.mark.parametrize(
@@ -139,6 +148,7 @@ def test_outcome_sentences():
         ([True, False] * 4 + [True], False),
         ([False] * 5 + [True] * 5, True),
         ([False] * 6 + [True] * 4, False),
+        ([False] * 10 + [True] * 5, False),
         ([], False),
     ],
 )
