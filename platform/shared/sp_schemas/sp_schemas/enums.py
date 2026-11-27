@@ -230,6 +230,12 @@ class AlertKind(StrEnum):
     #: A registered tag presented at entry on a vehicle whose plate is not the
     #: tag's (spec 2026-09-17 section 3.3). A WARNING: the barrier still opens.
     TAG_VEHICLE_MISMATCH = "tag_vehicle_mismatch"
+    #: Plan 4d: gate integration. Every value fits the VARCHAR(32) column.
+    PLATE_UNREADABLE = "plate_unreadable"
+    ENTRY_PLATE_UNREADABLE = "entry_plate_unreadable"
+    APPEARANCE_MISMATCH = "appearance_mismatch"
+    EXIT_CAMERA_OUTAGE = "exit_camera_outage"
+    GATE_UNREADABLE_STREAK = "gate_unreadable_streak"
 
 
 class RejectReason(StrEnum):
@@ -279,6 +285,33 @@ class AppearanceVerdict(StrEnum):
     UNCERTAIN = "uncertain"
     MISMATCH = "mismatch"
     UNKNOWN = "unknown"
+
+
+class PlateIssue(StrEnum):
+    """Plan 4d: why a capture's plate could not be read."""
+
+    NO_PLATE = "no_plate"
+    PLATE_TOO_SMALL = "plate_too_small"
+    PLATE_BLURRY = "plate_blurry"
+    PLATE_TOO_DARK = "plate_too_dark"
+    PLATE_OVEREXPOSED = "plate_overexposed"
+    PLATE_TILTED = "plate_tilted"
+    INFERENCE_FAILED = "inference_failed"
+
+
+class PlateSource(StrEnum):
+    OCR = "ocr"
+    MANUAL = "manual"
+
+
+class ExitHoldReason(StrEnum):
+    PLATE_MISMATCH = "plate_mismatch"
+    PLATE_UNREADABLE = "plate_unreadable"
+
+
+class DetectionOrigin(StrEnum):
+    CAMERA = "camera"
+    UPLOAD = "upload"
 
 
 class RecognitionField(StrEnum):

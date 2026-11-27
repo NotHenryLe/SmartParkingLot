@@ -61,6 +61,17 @@ namespace SmartParkingSim.Bridge
         public const string Other = "other";
     }
 
+    public static class PlateIssue
+    {
+        public const string NoPlate = "no_plate";
+        public const string PlateTooSmall = "plate_too_small";
+        public const string PlateBlurry = "plate_blurry";
+        public const string PlateTooDark = "plate_too_dark";
+        public const string PlateOverexposed = "plate_overexposed";
+        public const string PlateTilted = "plate_tilted";
+        public const string InferenceFailed = "inference_failed";
+    }
+
     public static class PlateLineType
     {
         public const string Single = "single";
@@ -275,6 +286,9 @@ namespace SmartParkingSim.Bridge
 
         [JsonProperty("plate_crop_ref")]
         public string plate_crop_ref;
+
+        [JsonProperty("plate_issues")]
+        public List<string> plate_issues;
 
         [JsonProperty("plate_line_type")]
         public string plate_line_type;

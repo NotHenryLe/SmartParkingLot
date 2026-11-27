@@ -13,15 +13,19 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from .enums import (
     AlertKind,
     AlertSeverity,
+    AppearanceVerdict,
     CardKind,
     CardStatus,
     ColorName,
     Direction,
+    ExitHoldReason,
     FeeMode,
     LinkConfidence,
     LotFeatureKind,
     NightBasis,
     NodeKind,
+    PlateIssue,
+    PlateSource,
     PrimarySource,
     SessionStatus,
     SlotState,
@@ -199,6 +203,23 @@ class SessionOut(APIModel):
     #: The tag's plate failed plates_match against plate_in. Recomputed when an
     #: operator corrects plate_in; mismatch_flag stays the review flag.
     tag_mismatch: bool = False
+    # Plan 4d: gate integration. All defaulted so old callers still validate.
+    plate_in_readable: bool | None = None
+    plate_in_issues: list[PlateIssue] = []
+    plate_in_source: PlateSource | None = None
+    plate_out_readable: bool | None = None
+    plate_out_issues: list[PlateIssue] = []
+    exit_hold_reason: ExitHoldReason | None = None
+    exit_capture_missing: bool = False
+    #: status == OPEN and exit_hold_reason is not None.
+    held: bool = False
+    appearance_verdict: AppearanceVerdict | None = None
+    appearance_score: float | None = None
+    #: A username, or "simulator".
+    released_by: str | None = None
+    released_at: datetime | None = None
+    recognition_in_id: int | None = None
+    recognition_out_id: int | None = None
 
 
 class SessionPatch(APIModel):

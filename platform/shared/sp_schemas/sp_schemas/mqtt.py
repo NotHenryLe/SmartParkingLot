@@ -18,6 +18,7 @@ from .enums import (
     Direction,
     GateAction,
     PlateBgClass,
+    PlateIssue,
     PlateLineType,
     PrimarySource,
     SlotState,
@@ -75,6 +76,10 @@ class GateEvent(Envelope):
     image_ref: str | None = None
     plate_crop_ref: str | None = None
     needs_review: bool = False
+    plate_issues: list[PlateIssue] | None = Field(
+        default=None,
+        description="Why the plate is unreadable. Optional: the mock and Unity send none.",
+    )
 
     @model_validator(mode="after")
     def _class_matches_type(self) -> "GateEvent":

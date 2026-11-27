@@ -8,6 +8,7 @@ threshold that sets a level, a check status or readability lives in
 
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import Field, field_validator, model_validator
 
@@ -18,10 +19,13 @@ from .enums import (
     CheckStatus,
     ColorName,
     ConfidenceLevel,
+    Direction,
+    ExitHoldReason,
     PlateBgClass,
     PlateLineType,
     QualityCheck,
     RecognitionField,
+    SessionStatus,
     VehicleClass,
     VehicleType,
     VehicleView,
@@ -152,6 +156,16 @@ class StandalonePlateJudgement(APIModel):
     field: FieldResult
 
 
+def _normalise_label_plate(v: str | None) -> str | None:
+    """A valid grammar is not required: the truth may be an unusual plate."""
+    if v is None or v == "":
+        return None
+    norm = normalise_plate(v)
+    if norm is None or len(norm) > 12:
+        raise ValueError(f"Not a plate: '{v}'")
+    return norm
+
+
 # --- The label --------------------------------------------------------------
 
 
@@ -168,13 +182,7 @@ class RecognitionLabelIn(APIModel):
     @field_validator("plate")
     @classmethod
     def _normalise_plate(cls, v: str | None) -> str | None:
-        # A valid grammar is not required: the truth may be an unusual plate.
-        if v is None or v == "":
-            return None
-        norm = normalise_plate(v)
-        if norm is None or len(norm) > 12:
-            raise ValueError(f"Not a plate: '{v}'")
-        return norm
+        return _normalise_label_plate(v)
 
     @model_validator(mode="after")
     def _type_matches_class(self) -> "RecognitionLabelIn":
@@ -249,6 +257,41 @@ class CompareOut(APIModel):
     view_b: VehicleView | None
     appearance: AppearanceVerdict
     reasons: list[str]
+    #: The exit decision with A as the entry and B as the exit (plan 4d).
+    exit_outcome: str | None = None
+
+
+# --- Gate integration (plan 4d) ---------------------------------------------
+
+
+class SendToGateIn(APIModel):
+    gate_id: str
+    card_uid: str | None = Field(default=None, min_length=1, max_length=32)
+
+
+class SendToGateOut(APIModel):
+    event_id: UUID
+    direction: Direction
+    session_id: int | None
+    status: SessionStatus | None
+    held: bool
+    hold_reason: ExitHoldReason | None
+    message: str
+
+
+class ReleaseIn(APIModel):
+    note: str | None = None
+    plate_out: str | None = None
+
+    @field_validator("plate_out")
+    @classmethod
+    def _normalise_plate_out(cls, v: str | None) -> str | None:
+        return _normalise_label_plate(v)
+
+
+class SimReleaseIn(APIModel):
+    gate_id: str
+    card_uid: str
 
 
 # --- Statistics -------------------------------------------------------------

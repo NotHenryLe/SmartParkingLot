@@ -38,6 +38,20 @@
       "title": "PlateBgClass",
       "type": "string"
     },
+    "PlateIssue": {
+      "description": "Plan 4d: why a capture's plate could not be read.",
+      "enum": [
+        "no_plate",
+        "plate_too_small",
+        "plate_blurry",
+        "plate_too_dark",
+        "plate_overexposed",
+        "plate_tilted",
+        "inference_failed"
+      ],
+      "title": "PlateIssue",
+      "type": "string"
+    },
     "PlateLineType": {
       "enum": [
         "single",
@@ -185,6 +199,22 @@
       ],
       "default": null,
       "title": "Plate Crop Ref"
+    },
+    "plate_issues": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/PlateIssue"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Why the plate is unreadable. Optional: the mock and Unity send none.",
+      "title": "Plate Issues"
     },
     "plate_line_type": {
       "anyOf": [

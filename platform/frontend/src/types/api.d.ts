@@ -1310,7 +1310,7 @@ export interface components {
          * AlertKind
          * @enum {string}
          */
-        AlertKind: "node_offline" | "camera_degraded" | "duplicate_card" | "card_blocked" | "card_not_returned" | "plate_mismatch" | "rejected_full" | "unknown_card" | "link_ambiguous" | "session_abandoned" | "tag_vehicle_mismatch";
+        AlertKind: "node_offline" | "camera_degraded" | "duplicate_card" | "card_blocked" | "card_not_returned" | "plate_mismatch" | "rejected_full" | "unknown_card" | "link_ambiguous" | "session_abandoned" | "tag_vehicle_mismatch" | "plate_unreadable" | "entry_plate_unreadable" | "appearance_mismatch" | "exit_camera_outage" | "gate_unreadable_streak";
         /** AlertOut */
         AlertOut: {
             /** Acknowledged At */
@@ -1593,6 +1593,8 @@ export interface components {
             class_agree: boolean | null;
             /** Color Compatible */
             color_compatible: boolean | null;
+            /** Exit Outcome */
+            exit_outcome?: string | null;
             /** Plate A */
             plate_a: string | null;
             /** Plate B */
@@ -1702,6 +1704,11 @@ export interface components {
              */
             to_ts: string;
         };
+        /**
+         * ExitHoldReason
+         * @enum {string}
+         */
+        ExitHoldReason: "plate_mismatch" | "plate_unreadable";
         /**
          * FeeMode
          * @description FLAT charges per visit; BLOCK is the original per-hour model, retained.
@@ -2425,6 +2432,12 @@ export interface components {
          * @enum {string}
          */
         PlateBgClass: "white" | "yellow" | "blue" | "red" | "other";
+        /**
+         * PlateIssue
+         * @description Plan 4d: why a capture's plate could not be read.
+         * @enum {string}
+         */
+        PlateIssue: "no_plate" | "plate_too_small" | "plate_blurry" | "plate_too_dark" | "plate_overexposed" | "plate_tilted" | "inference_failed";
         /** PlateJudgement */
         PlateJudgement: {
             /** Checks */
@@ -2453,6 +2466,11 @@ export interface components {
          * @enum {string}
          */
         PlateLineType: "single" | "double";
+        /**
+         * PlateSource
+         * @enum {string}
+         */
+        PlateSource: "ocr" | "manual";
         /**
          * PrimarySource
          * @description Which sensing source decides the *displayed* state for a slot (FR-7.5).
@@ -2853,6 +2871,9 @@ export interface components {
         };
         /** SessionOut */
         SessionOut: {
+            /** Appearance Score */
+            appearance_score?: number | null;
+            appearance_verdict?: components["schemas"]["AppearanceVerdict"] | null;
             card_kind?: components["schemas"]["CardKind"] | null;
             /** Card Uid */
             card_uid: string | null;
@@ -2870,12 +2891,23 @@ export interface components {
             entry_gate: string | null;
             /** Entry Ts */
             entry_ts: string | null;
+            /**
+             * Exit Capture Missing
+             * @default false
+             */
+            exit_capture_missing: boolean;
             /** Exit Gate */
             exit_gate: string | null;
+            exit_hold_reason?: components["schemas"]["ExitHoldReason"] | null;
             /** Exit Ts */
             exit_ts: string | null;
             /** Fee */
             fee: number | null;
+            /**
+             * Held
+             * @default false
+             */
+            held: boolean;
             /** Id */
             id: number;
             /** Image In Ref */
@@ -2896,14 +2928,37 @@ export interface components {
             /** Plate In Conf */
             plate_in_conf: number | null;
             /**
+             * Plate In Issues
+             * @default []
+             */
+            plate_in_issues: components["schemas"]["PlateIssue"][];
+            /**
              * Plate In Original
              * @description The OCR's own first answer, kept when an operator corrects the plate so the model's error rate stays measurable (FR-3.9).
              */
             plate_in_original?: string | null;
+            /** Plate In Readable */
+            plate_in_readable?: boolean | null;
+            plate_in_source?: components["schemas"]["PlateSource"] | null;
             /** Plate Out */
             plate_out: string | null;
             /** Plate Out Conf */
             plate_out_conf: number | null;
+            /**
+             * Plate Out Issues
+             * @default []
+             */
+            plate_out_issues: components["schemas"]["PlateIssue"][];
+            /** Plate Out Readable */
+            plate_out_readable?: boolean | null;
+            /** Recognition In Id */
+            recognition_in_id?: number | null;
+            /** Recognition Out Id */
+            recognition_out_id?: number | null;
+            /** Released At */
+            released_at?: string | null;
+            /** Released By */
+            released_by?: string | null;
             /** Sim */
             sim: boolean;
             /** Slot Code */
