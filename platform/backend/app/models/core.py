@@ -6,15 +6,18 @@ import sqlalchemy as sa
 from sp_schemas.enums import (
     AlertKind,
     AlertSeverity,
+    AppearanceVerdict,
     BarrierState,
     CardKind,
     CardStatus,
     ColorName,
+    ExitHoldReason,
     FeeMode,
     LinkConfidence,
     LotFeatureKind,
     NightBasis,
     NodeKind,
+    PlateSource,
     PrimarySource,
     SessionStatus,
     SlotState,
@@ -267,6 +270,7 @@ class ParkingSession(SQLModel, table=True):
     """Doc 01 section 5.1: NONE -> PENDING -> OPEN -> CLOSED."""
 
     __tablename__ = "sessions"
+    __table_args__ = (sa.Index("ix_sessions_held", "status", "exit_hold_reason"),)
 
     id: int | None = Field(default=None, primary_key=True)
     card_uid: str | None = Field(
@@ -344,6 +348,41 @@ class ParkingSession(SQLModel, table=True):
         default=False,
         sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false()),
     )
+    #: Plan 4d gate integration. Readability of each side's plate and why it
+    #: could not be read (PlateIssue values), and where the entry plate came
+    #: from. NULL means not decided (no capture, or a session from before 4d).
+    plate_in_readable: bool | None = Field(default=None, sa_column=sa.Column(sa.Boolean))
+    plate_in_issues: list | None = Field(default=None, sa_column=sa.Column(JSONB))
+    plate_in_source: PlateSource | None = Field(
+        default=None, sa_column=sa.Column(enum_column(PlateSource))
+    )
+    plate_out_readable: bool | None = Field(default=None, sa_column=sa.Column(sa.Boolean))
+    plate_out_issues: list | None = Field(default=None, sa_column=sa.Column(JSONB))
+    #: Held means status OPEN and this is set; only a release or a force-close
+    #: clears it.
+    exit_hold_reason: ExitHoldReason | None = Field(
+        default=None, sa_column=sa.Column(enum_column(ExitHoldReason))
+    )
+    #: No capture at all at the exit: the barrier opened (FR-1.5) and the
+    #: session is flagged.
+    exit_capture_missing: bool = Field(
+        default=False,
+        sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false()),
+    )
+    appearance_verdict: AppearanceVerdict | None = Field(
+        default=None, sa_column=sa.Column(enum_column(AppearanceVerdict))
+    )
+    appearance_score: float | None = Field(default=None, sa_column=sa.Column(sa.Float))
+    #: Who released a held barrier: a user, or a simulator (released_by NULL).
+    released_by: int | None = Field(
+        default=None,
+        sa_column=sa.Column(sa.Integer, sa.ForeignKey("users.id", ondelete="SET NULL")),
+    )
+    released_by_sim: bool = Field(
+        default=False,
+        sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false()),
+    )
+    released_at: datetime | None = Field(default=None, sa_column=sa.Column(TZDateTime))
     #: Doc 06 section 7.2 shows sim as a session flag; FR-10 excludes simulated
     #: rows from every evaluation query.
     sim: bool = Field(

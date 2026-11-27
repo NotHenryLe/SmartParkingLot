@@ -2,6 +2,7 @@
 the operator's label for it, and the saved judging settings."""
 
 from datetime import datetime
+from uuid import UUID
 
 import sqlalchemy as sa
 from sp_schemas.enums import ColorName, PlateLineType, VehicleClass, VehicleType
@@ -69,6 +70,12 @@ class Recognition(SQLModel, table=True):
     labelled_at: datetime | None = Field(
         default=None, sa_column=sa.Column(TZDateTime, index=True)
     )
+
+    # --- where it went (plan 4d): the gate capture an upload was sent as ----
+    sent_gate_id: str | None = Field(default=None, sa_column=sa.Column(sa.String(64)))
+    sent_direction: str | None = Field(default=None, sa_column=sa.Column(sa.String(8)))
+    sent_event_id: UUID | None = Field(default=None, sa_column=sa.Column(sa.Uuid))
+    sent_session_id: int | None = Field(default=None, sa_column=sa.Column(sa.Integer))
 
 
 class RecognitionSettingsRow(SQLModel, table=True):

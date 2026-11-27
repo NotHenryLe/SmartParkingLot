@@ -221,6 +221,12 @@ class SessionOut(APIModel):
     recognition_in_id: int | None = None
     recognition_out_id: int | None = None
 
+    @field_validator("plate_in_issues", "plate_out_issues", mode="before")
+    @classmethod
+    def _no_issues_is_an_empty_list(cls, value):
+        """sessions.plate_*_issues is NULL until a capture is judged."""
+        return [] if value is None else value
+
 
 class SessionPatch(APIModel):
     """Operator corrections. Every field here is audited (FR-8.11)."""

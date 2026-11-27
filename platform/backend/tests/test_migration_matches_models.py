@@ -75,7 +75,10 @@ LATER_CREATE_TABLE_MIGRATIONS = [
 ]
 
 #: Migrations after 0002 that add columns with a plain op.add_column() (plan 2c-4).
-LATER_ADD_COLUMN_MIGRATIONS = [MIGRATIONS_DIR / "0005_node_lifecycle_and_session_card.py"]
+LATER_ADD_COLUMN_MIGRATIONS = [
+    MIGRATIONS_DIR / "0005_node_lifecycle_and_session_card.py",
+    MIGRATIONS_DIR / "0007_gate_integration.py",
+]
 
 
 def _columns_created_by_create_table(path: Path) -> dict[str, set[str]]:
@@ -656,9 +659,25 @@ def test_every_model_column_is_created_by_a_migration():
 
 def test_migration_0005_adds_exactly_the_2c4_columns():
     """Spec 2026-10-01 section 9.1: one node column, three session columns."""
-    assert _columns_added_after_0002() == {
+    added = _columns_added_by_add_column(MIGRATIONS_DIR / "0005_node_lifecycle_and_session_card.py")
+    assert added == {
         "nodes": {"retired_at"},
         "sessions": {"card_kind", "tag_plate", "tag_mismatch"},
+    }
+
+
+def test_migration_0007_adds_exactly_the_4d_columns():
+    """Plan 4d decision 1: the gate-integration columns, nothing else."""
+    assert _columns_added_by_add_column(MIGRATIONS_DIR / "0007_gate_integration.py") == {
+        "sessions": {
+            "plate_in_readable", "plate_in_issues", "plate_in_source",
+            "plate_out_readable", "plate_out_issues",
+            "exit_hold_reason", "exit_capture_missing",
+            "appearance_verdict", "appearance_score",
+            "released_by", "released_by_sim", "released_at",
+        },
+        "detections": {"origin", "recognition_id", "plate_issues"},
+        "recognitions": {"sent_gate_id", "sent_direction", "sent_event_id", "sent_session_id"},
     }
 
 

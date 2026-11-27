@@ -9,7 +9,7 @@ from datetime import datetime
 from uuid import UUID
 
 import sqlalchemy as sa
-from sp_schemas.enums import ColorName, SlotState, Source, VehicleType
+from sp_schemas.enums import ColorName, DetectionOrigin, SlotState, Source, VehicleType
 from sqlmodel import Field, SQLModel
 
 from .base import JSONB, TZDateTime, enum_column
@@ -94,6 +94,20 @@ class Detection(SQLModel, table=True):
     sim: bool = Field(
         default=False, sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false())
     )
+    #: Plan 4d: a gate camera's capture, or an upload sent to a gate.
+    origin: DetectionOrigin = Field(
+        default=DetectionOrigin.CAMERA,
+        sa_column=sa.Column(
+            enum_column(DetectionOrigin),
+            nullable=False,
+            server_default=DetectionOrigin.CAMERA.value,
+        ),
+    )
+    #: The upload's recognitions.id. A plain integer, no foreign key: the
+    #: hypertable outlives expired uploads.
+    recognition_id: int | None = Field(default=None, sa_column=sa.Column(sa.Integer))
+    #: PlateIssue values for the capture (R9 reads inference_failed here).
+    plate_issues: list | None = Field(default=None, sa_column=sa.Column(JSONB))
 
 
 class NodeHealthRow(SQLModel, table=True):
