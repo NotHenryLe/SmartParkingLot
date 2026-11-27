@@ -72,24 +72,6 @@ def tag_mismatch_at_entry(
     )
 
 
-def exit_comparison_plate(
-    entry_plate: str | None, card_kind: CardKind | None, tag_plate: str | None
-) -> str | None:
-    """What the exit plate must match (decision B4): the entry plate when one was
-    read, otherwise a registered tag's plate, otherwise nothing."""
-    if entry_plate:
-        return entry_plate
-    if card_kind is CardKind.REGISTERED:
-        return tag_plate
-    return None
-
-
-def exit_mismatch(expected: str | None, exit_plate: str | None) -> bool:
-    """FR-4.5: hold the barrier only when both plates were read and differ. A
-    missing plate is an unknown, never a mismatch."""
-    return bool(expected and exit_plate and not plates_match(expected, exit_plate))
-
-
 # --- The exit decision (plan 4d, spec section 6.6) ---------------------------------------
 
 

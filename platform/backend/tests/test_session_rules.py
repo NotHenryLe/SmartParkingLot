@@ -10,8 +10,6 @@ from app.services import scheduler
 from app.services.fee import choose_policy
 from app.services.session_rules import (
     class_needs_review,
-    exit_comparison_plate,
-    exit_mismatch,
     free_for_class,
     lane_class,
     tag_mismatch_at_entry,
@@ -94,35 +92,6 @@ def test_a_class_the_snapshot_does_not_list_has_no_free_bay():
 )
 def test_a_tag_on_another_vehicle_is_flagged_at_entry(kind, tag_plate, entry_plate, flagged):
     assert tag_mismatch_at_entry(kind, tag_plate, entry_plate) is flagged
-
-
-@pytest.mark.parametrize(
-    ("entry_plate", "kind", "tag_plate", "expected"),
-    [
-        ("59K100001", TAG, "59F123456", "59K100001"),  # the entry plate wins, even over a tag
-        ("59K100001", GUEST, None, "59K100001"),
-        (None, TAG, "59F123456", "59F123456"),  # no entry plate: the tag's plate
-        (None, GUEST, None, None),  # nothing to compare with
-        (None, None, None, None),
-    ],
-)
-def test_the_exit_compares_with_the_entry_plate_then_the_tag(
-    entry_plate, kind, tag_plate, expected
-):
-    assert exit_comparison_plate(entry_plate, kind, tag_plate) == expected
-
-
-@pytest.mark.parametrize(
-    ("expected", "exit_plate", "held"),
-    [
-        ("59F123456", "59F123456", False),
-        ("59F123456", "59K765432", True),
-        ("59F123456", None, False),
-        (None, "59K765432", False),
-    ],
-)
-def test_only_two_read_plates_that_differ_hold_the_barrier(expected, exit_plate, held):
-    assert exit_mismatch(expected, exit_plate) is held
 
 
 def _policy(id: int, vehicle_class: VehicleClass | None) -> FeePolicy:

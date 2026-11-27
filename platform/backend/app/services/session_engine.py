@@ -9,7 +9,9 @@
 Two rules dominate this file:
 
   * A model must never gate the barrier (FR-1.5). Every path where inference
-    failed still ends with the arm going up and needs_review set.
+    failed still ends with the arm going up and needs_review set. Since plan 4d
+    a plate that was captured but cannot be read holds the exit (R4), while no
+    capture at all still opens it (R9); spec 2026-11-24 section 6.6.
   * The session is created BEFORE the card is read, then bound (AD-8). The card
     UID does not exist at capture time, so a single insert is impossible.
 
@@ -28,11 +30,14 @@ from sp_schemas import topics
 from sp_schemas.enums import (
     AlertKind,
     AlertSeverity,
+    AppearanceVerdict,
     CardKind,
     CardStatus,
     DetectionOrigin,
     Direction,
+    ExitHoldReason,
     GateAction,
+    PlateIssue,
     PlateSource,
     RejectReason,
     SessionStatus,
@@ -41,7 +46,7 @@ from sp_schemas.enums import (
 from sp_schemas.ids import uuid7
 from sp_schemas.mqtt import CardEvent, GateCommand, GateEvent
 from sp_schemas.plate import format_plate, normalise_plate
-from sp_schemas.recognition import RecognitionSettings
+from sp_schemas.recognition import AnalyzeResult, RecognitionSettings
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -49,15 +54,27 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import settings
 from ..core import bus
 from ..core.mqtt import mqtt
-from ..models import Alert, Card, Detection, FeePolicy, Node, ParkingSession, Vehicle
+from ..models import (
+    Alert,
+    Card,
+    Detection,
+    FeePolicy,
+    Node,
+    ParkingSession,
+    Recognition,
+    Vehicle,
+)
 from . import linker, recognition_settings
 from .alerts import raise_alert
 from .fee import choose_policy, compute_fee
-from .recognition_rules import event_readable
+from .recognition_rules import compare_results, event_readable
+from .recognition_store import embedding_at
 from .session_rules import (
+    EntryFacts,
+    ExitDecision,
+    ExitFacts,
     class_needs_review,
-    exit_comparison_plate,
-    exit_mismatch,
+    exit_decision,
     free_for_class,
     lane_class,
     tag_mismatch_at_entry,
@@ -240,23 +257,44 @@ async def on_gate_event(
 
     if ev.direction is Direction.EXIT:
         # The exit flow is driven by the card, not by the plate. The detection is
-        # persisted above and looked up when the driver taps.
+        # persisted above and looked up when the driver taps. A camera capture the
+        # node could judge ends the gate's outage (R9); an upload is not the camera.
+        if origin is DetectionOrigin.CAMERA and _captured(ev.plate_issues):
+            await _end_outage(session, ev.node_id)
         await session.commit()
         return None
 
     return await _create_pending(session, ev, snapshot, settings_, origin)
 
 
+def _captured(issues: list | None) -> bool:
+    """A capture the exit can judge: the node's inference ran (spec 6.6, R9). Stored issues are
+    strings, which compare equal to their PlateIssue."""
+    return PlateIssue.INFERENCE_FAILED not in (issues or [])
+
+
+async def _gate_alert_open(session: AsyncSession, kind: AlertKind, gate_id: str) -> bool:
+    """Whether this gate already has an unacknowledged alert of this kind."""
+    query = select(Alert.id).where(
+        Alert.kind == kind,
+        Alert.entity == "gate",
+        Alert.entity_id == gate_id,
+        Alert.acknowledged_at.is_(None),
+    )
+    return (await session.execute(query.limit(1))).first() is not None
+
+
 async def _check_unreadable_streak(
     session: AsyncSession, gate_id: str, s: RecognitionSettings
 ) -> None:
-    """Raise gate_unreadable_streak when the gate's newest captures trip the rule (decision 7),
-    unless one is still unacknowledged for this gate."""
+    """Raise gate_unreadable_streak when the gate's newest camera captures trip the rule
+    (decision 7), unless one is still unacknowledged for this gate. Uploads are left out
+    (ruling R5): the streak tells staff to check a camera, and an upload is not the camera."""
     det = Detection.__table__.c
     rows = (
         await session.execute(
             select(det.plate_norm, det.plate_conf, det.plate_issues)
-            .where(det.gate_id == gate_id)
+            .where(det.gate_id == gate_id, det.origin == DetectionOrigin.CAMERA)
             .order_by(det.ts.desc())
             .limit(s.streak_window)
         )
@@ -264,17 +302,7 @@ async def _check_unreadable_streak(
     unreadable = [not event_readable(r.plate_norm, r.plate_conf, r.plate_issues, s) for r in rows]
     if not unreadable_streak(unreadable, s.streak_consecutive, s.streak_window, s.streak_share):
         return
-    open_alert = (
-        await session.execute(
-            select(Alert.id).where(
-                Alert.kind == AlertKind.GATE_UNREADABLE_STREAK,
-                Alert.entity == "gate",
-                Alert.entity_id == gate_id,
-                Alert.acknowledged_at.is_(None),
-            )
-        )
-    ).first()
-    if open_alert is not None:
+    if await _gate_alert_open(session, AlertKind.GATE_UNREADABLE_STREAK, gate_id):
         return
     await raise_alert(
         session,
@@ -627,60 +655,215 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
         )
         return
 
+    if ps.exit_hold_reason is not None:
+        # Only a release opens a held barrier (spec 2026-11-24 section 6.6): another
+        # tap does not decide again, even after a capture that would now pass.
+        await session.commit()  # releases the row lock
+        log.info("exit tap on a held session, still held", extra={"session_id": ps.id})
+        return
+
     now = _utc(ev.ts)
+    s = await recognition_settings.load(session)
     detection = await _latest_exit_detection(session, ev.node_id, now)
     if detection is not None:
         ps.plate_out = detection.plate_norm
         ps.plate_out_conf = detection.plate_conf
+        ps.plate_out_issues = list(detection.plate_issues or [])
         ps.image_out_ref = detection.image_ref
         detection.session_id = ps.id
 
     ps.exit_gate = ev.node_id
 
-    # The card facts the entry stored (spec 2026-10-01 section 5.1), not the
-    # card's registration now.
-    expected = exit_comparison_plate(ps.plate_in, ps.card_kind, ps.tag_plate)
+    # Spec 6.6's table (exit_decision): the plates hold the barrier, a missing
+    # capture opens it (FR-1.5), and the appearance only flags. The entry side is
+    # what the entry stored, card facts included (spec 2026-10-01 section 5.1), not
+    # the card's registration now.
+    exit_facts = _exit_facts(detection, s)
+    verdict, score = await _appearance(session, ps, detection, s)
+    decision = exit_decision(_entry_facts(ps, s), exit_facts, verdict)
+    ps.plate_out_readable = exit_facts.readable if exit_facts.captured else None
+    ps.exit_capture_missing = decision.capture_missing
+    ps.appearance_verdict, ps.appearance_score = verdict, score
 
-    # FR-4.5 with decision B4: an exit plate that differs from the entry plate -
-    # or, when no entry plate was read, from a registered tag's plate - holds the
-    # barrier for a manual release. A missing plate on either side is an unknown,
-    # not a mismatch: treating it as one would strand every driver whenever a
-    # camera is dirty.
-    if exit_mismatch(expected, ps.plate_out):
-        ps.mismatch_flag = True
-        ps.needs_review = True
-        source = "entered as" if ps.plate_in else "its tag is registered to"
-        await raise_alert(
-            session,
-            AlertKind.PLATE_MISMATCH,
-            AlertSeverity.CRITICAL,
-            f"Plate mismatch on session {ps.id}: {source} {format_plate(expected)}, "
-            f"leaving as {format_plate(ps.plate_out)}",
-            "session",
-            str(ps.id),
-        )
-        await session.commit()
-        await bus.publish(
-            bus.CH_ADMIN,
-            {
-                "type": "session_mismatch",
-                "data": {
-                    "session_id": ps.id,
-                    "gate_id": ev.node_id,
-                    "plate_in": format_plate(ps.plate_in),
-                    "expected_plate": format_plate(expected),
-                    "plate_out": format_plate(ps.plate_out),
-                    "vehicle_class": _value(ps.vehicle_class),
-                    "card_kind": _value(ps.card_kind),
-                    "ts": now.isoformat(),
-                },
-            },
-        )
-        log.warning("plate mismatch, barrier held", extra={"session_id": ps.id})
+    if not decision.open:
+        await _hold(session, ps, decision, now)
         return
 
+    if decision.needs_review:
+        ps.needs_review = True
+    if decision.capture_missing:
+        await _outage(session, ps, decision)
+    elif decision.alert is not None:
+        kind, severity = decision.alert
+        await raise_alert(
+            session, kind, severity,
+            f"Exit opened on session {ps.id} at {ps.exit_gate}: the vehicles look different "
+            f"({verdict.value})",
+            "session", str(ps.id),
+        )
     await finalise(session, ps, now, SessionStatus.CLOSED)
     await send_gate_command(ev.node_id, GateAction.OPEN, "session_closed", ps.id)
+
+
+def _entry_facts(ps: ParkingSession, s: RecognitionSettings) -> EntryFacts:
+    """The entry side of the exit decision, from what the session stored.
+
+    A session opened before plan 4d has no plate_in_readable (migration 0007 left it NULL):
+    its plate is judged by spec 6.3's rule on what it did store, so a vehicle parked across
+    the upgrade is held only for a weak read, not for the upgrade.
+    """
+    readable = ps.plate_in_readable
+    if readable is None:
+        readable = event_readable(ps.plate_in, ps.plate_in_conf, None, s)
+    return EntryFacts(
+        plate=ps.plate_in,
+        readable=readable,
+        source=ps.plate_in_source,
+        card_kind=ps.card_kind,
+        tag_plate=ps.tag_plate,
+    )
+
+
+def _exit_facts(detection: Detection | None, s: RecognitionSettings) -> ExitFacts:
+    """The exit side: no detection in the window, or one whose inference failed, is no
+    capture (R9); otherwise the stored read, judged by spec 6.3's rule."""
+    if detection is None:
+        return ExitFacts(captured=False, plate=None, readable=False)
+    return ExitFacts(
+        captured=_captured(detection.plate_issues),
+        plate=detection.plate_norm,
+        readable=event_readable(
+            detection.plate_norm, detection.plate_conf, detection.plate_issues, s
+        ),
+    )
+
+
+async def _appearance(
+    session: AsyncSession, ps: ParkingSession, detection: Detection | None, s: RecognitionSettings
+) -> tuple[AppearanceVerdict, float | None]:
+    """Spec 6.7 at the exit (decision 5): the verdict and similarity of compare_results on the
+    entry's and the exit's recognitions, as the compare route calls it. Unknown unless both
+    detections carry a recognition id and both rows still exist.
+
+    The appearance never holds a barrier (P4), so a stored analysis that no longer validates
+    gives unknown instead of an error that would leave the arm down (FR-1.5).
+    """
+    unknown = (AppearanceVerdict.UNKNOWN, None)
+    if detection is None or detection.recognition_id is None:
+        return unknown
+    entry_recognition_id = (
+        await session.execute(
+            select(Detection.recognition_id)
+            .where(
+                Detection.session_id == ps.id,
+                Detection.direction == Direction.ENTRY.value,
+            )
+            .order_by(Detection.ts.desc())
+            .limit(1)
+        )
+    ).scalars().first()
+    if entry_recognition_id is None:
+        return unknown
+    entry_row = await session.get(Recognition, entry_recognition_id)
+    exit_row = await session.get(Recognition, detection.recognition_id)
+    if entry_row is None or exit_row is None:
+        return unknown
+    try:
+        compared = compare_results(
+            entry_row.id,
+            AnalyzeResult.model_validate(entry_row.analysis),
+            embedding_at(entry_row.embeddings, 0),
+            exit_row.id,
+            AnalyzeResult.model_validate(exit_row.analysis),
+            embedding_at(exit_row.embeddings, 0),
+            s,
+        )
+    except ValueError:  # pydantic's ValidationError is one
+        log.exception(
+            "could not compare the entry and exit recognitions",
+            extra={"session_id": ps.id, "recognitions": [entry_row.id, exit_row.id]},
+        )
+        return unknown
+    return compared.appearance, compared.similarity
+
+
+async def _hold(
+    session: AsyncSession, ps: ParkingSession, decision: ExitDecision, now: datetime
+) -> None:
+    """Hold the exit barrier (spec 6.6): the session stays OPEN with its hold reason, flagged
+    and alerted, until a release or a force-close. No gate command is sent."""
+    gate_id = ps.exit_gate
+    mismatch = decision.hold_reason is ExitHoldReason.PLATE_MISMATCH
+    ps.exit_hold_reason = decision.hold_reason
+    ps.needs_review = True
+    kind, severity = decision.alert
+    if mismatch:
+        ps.mismatch_flag = True
+        # The expected plate is the entry plate unless the entry was unreadable and a
+        # registered tag supplied it (decision 4).
+        source = "entered as" if decision.expected == ps.plate_in else "its tag is registered to"
+        message = (
+            f"Plate mismatch on session {ps.id}: {source} {format_plate(decision.expected)}, "
+            f"leaving as {format_plate(ps.plate_out)}"
+        )
+    else:
+        # The side follows the expected plate, as in outcome_sentence: with none, the
+        # entry could not be read; with one, the exit could not.
+        side = "entry" if decision.expected is None else "exit"
+        message = f"Exit held on session {ps.id} at {gate_id}: {side} plate unreadable"
+    await raise_alert(session, kind, severity, message, "session", str(ps.id))
+    await session.commit()
+
+    held = {
+        "session_id": ps.id,
+        "gate_id": gate_id,
+        "plate_in": format_plate(ps.plate_in),
+        "plate_out": format_plate(ps.plate_out),
+        "expected_plate": format_plate(decision.expected),
+        "vehicle_class": _value(ps.vehicle_class),
+        "card_kind": _value(ps.card_kind),
+        "ts": now.isoformat(),
+    }
+    await bus.publish(
+        bus.CH_ADMIN,
+        {"type": "session_held", "data": {**held, "reason": decision.hold_reason.value}},
+    )
+    if mismatch:
+        await bus.publish(bus.CH_ADMIN, {"type": "session_mismatch", "data": held})
+    log.warning(
+        "exit held",
+        extra={"session_id": ps.id, "gate_id": gate_id, "reason": decision.hold_reason.value},
+    )
+
+
+async def _outage(session: AsyncSession, ps: ParkingSession, decision: ExitDecision) -> None:
+    """R9: the exit had no capture, so the barrier opens. One exit_camera_outage alert per gate,
+    open until that gate's next capture acknowledges it (_end_outage)."""
+    gate_id = ps.exit_gate
+    if await _gate_alert_open(session, AlertKind.EXIT_CAMERA_OUTAGE, gate_id):
+        return
+    kind, severity = decision.alert
+    await raise_alert(
+        session, kind, severity,
+        f"Exit camera outage at {gate_id}: session {ps.id} left with no capture to check",
+        entity="gate", entity_id=gate_id,
+    )
+
+
+async def _end_outage(session: AsyncSession, gate_id: str) -> None:
+    """The gate captured again: its outage alert is acknowledged by the system (R9), so no user
+    is recorded."""
+    await session.execute(
+        update(Alert)
+        .where(
+            Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE,
+            Alert.entity == "gate",
+            Alert.entity_id == gate_id,
+            Alert.acknowledged_at.is_(None),
+        )
+        .values(acknowledged_at=datetime.now(UTC), acknowledged_by=None)
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def finalise(

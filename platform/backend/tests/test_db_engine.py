@@ -44,7 +44,8 @@ async def vehicle_class_of(plate: str) -> VehicleClass | None:
 
 async def test_a_held_exit_names_the_plate_it_expected_from_the_tag(fresh_db, events):
     """No entry plate was read, so the exit is compared with the registered
-    tag's plate (decision B4), and the held-exit event says which plate that was."""
+    tag's plate (plan 4d decision 4, as B4 had it), and the held-exit event says
+    which plate that was."""
     await add_lanes()
     await add_tag("REG0001", "59F123456", MOTO)
     await capture("gate-moto-in", Direction.ENTRY, None)

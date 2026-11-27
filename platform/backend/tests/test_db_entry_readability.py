@@ -110,6 +110,18 @@ async def test_db_streak_alert_once(fresh_db, events):
     assert alerts[0].entity_id == GATE
 
 
+async def test_db_unreadable_uploads_do_not_trip_the_streak(fresh_db, events):
+    """Ruling R5: the streak is a camera-health signal, and an upload is not the camera.
+    Simulated camera captures still count."""
+    await add_lanes()
+    for _ in range(4):
+        await capture(GATE, Direction.ENTRY, PLATE, conf=0.5, origin=DetectionOrigin.UPLOAD)
+    assert await alerts_of(AlertKind.GATE_UNREADABLE_STREAK) == []
+    for _ in range(3):
+        await capture(GATE, Direction.ENTRY, PLATE, conf=0.5, sim=True)
+    assert len(await alerts_of(AlertKind.GATE_UNREADABLE_STREAK)) == 1
+
+
 async def test_db_streak_needs_the_threshold_and_is_per_gate(fresh_db, events):
     await add_lanes()
     await capture(GATE, Direction.ENTRY, PLATE, conf=0.5)

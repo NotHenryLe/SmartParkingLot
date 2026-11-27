@@ -15,6 +15,7 @@ from sp_schemas import (
     CardKind,
     CardStatus,
     Direction,
+    ExitHoldReason,
     FeeMode,
     GateAction,
     GateEvent,
@@ -188,11 +189,13 @@ async def main() -> None:
     assert ps.mismatch_flag and ps.needs_review, ps
     assert COMMANDS[-1][:2] == ("gate-moto-in", GateAction.OPEN)
     assert await alert_count(AlertKind.TAG_VEHICLE_MISMATCH) == 1
-    # B4: it leaves on the plate it came in with, so the exit opens.
+    # Its entry plate was read, so that plate is the one expected at the exit, even
+    # over the tag's (decision 4, as B4 had it): it leaves on it, so the exit opens.
     await leave("gate-moto-out", "59K100005", "REG0001")
     assert (await by_id(ps.id)).status is SessionStatus.CLOSED
 
-    # B4: no entry plate on a tag - the exit is compared with the tag's plate.
+    # No entry plate on a tag: the tag's plate is the expected plate (decision 4, as
+    # B4 had it), and the exit opens on it.
     ps = await enter("gate-moto-in", None, "REG0001")
     assert not ps.mismatch_flag and ps.needs_review, ps
     await leave("gate-moto-out", "59F123456", "REG0001")
@@ -204,13 +207,25 @@ async def main() -> None:
     await leave("gate-moto-out", "59K999999", "REG0001")
     held = await by_id(ps.id)
     assert held.status is SessionStatus.OPEN and held.mismatch_flag, held
+    assert held.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH, held
     assert len(COMMANDS) == before, "a held exit sends no command"
     assert await alert_count(AlertKind.PLATE_MISMATCH) == 1
 
-    # A guest with no entry plate has nothing to compare, so the exit opens. With
-    # no car policy and the default switched off, the car is billed nothing.
+    # R4 reverses B4 (spec 2026-11-24 section 6.6): a guest with no entry plate has
+    # nothing the exit plate could be compared with, and that now holds the barrier
+    # where B4 opened it.
     ps = await enter("gate-car-in", None, "GUEST-H")
+    before = len(COMMANDS)
     await leave("gate-car-out", "51K77777", "GUEST-H")
+    blind = await by_id(ps.id)
+    assert blind.status is SessionStatus.OPEN, blind
+    assert blind.exit_hold_reason is ExitHoldReason.PLATE_UNREADABLE, blind
+    assert len(COMMANDS) == before, "a held exit sends no command"
+    assert await alert_count(AlertKind.PLATE_UNREADABLE) == 1
+
+    # With no car policy and the default switched off, a car is billed nothing.
+    ps = await enter("gate-car-in", "51K77777", "GUEST-J")
+    await leave("gate-car-out", "51K77777", "GUEST-J")
     car_closed = await by_id(ps.id)
     assert car_closed.status is SessionStatus.CLOSED and car_closed.fee is None, car_closed
 
