@@ -72,7 +72,7 @@ SLOW_GATES = ("build", "db", "unity")
 PYTHON_GATES = {"lint", "schemas-tests", "backend-tests", "recognizer-tests", "contract", "db"}
 PYTHON_MODULES = ("ruff", "pytest", "pytest_asyncio", "psycopg", "yaml")
 #: What the recognizer-tests gate needs on top of PYTHON_MODULES.
-RECOGNIZER_MODULES = ("numpy", "cv2", "PIL", "onnxruntime", "fastapi", "python_multipart", "httpx")
+RECOGNIZER_MODULES = ("numpy", "cv2", "PIL", "onnxruntime", "fastapi", "python_multipart", "httpx2")
 NODE_GATES = {"contract", "frontend", "build"}
 MIN_NODE_MAJOR = 24
 
