@@ -21,8 +21,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    # 0.x: the transport under the service tests' TestClient.
-    "httpx>=0.29,<0.30",
+    # The transport under the service tests' TestClient: Pydantic's fork of httpx,
+    # which Starlette 1.10 prefers (it warns when it falls back to httpx).
+    "httpx2>=2.16,<2.17",
     # The gates' test runner.
     "pytest>=9.2,<9.3",
     # A new ruff can change what the lint gate reports.
