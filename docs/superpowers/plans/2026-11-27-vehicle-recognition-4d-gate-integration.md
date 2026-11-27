@@ -232,7 +232,7 @@
     | otherwise | | | open, no alert, no review |
 
     The outage row's alert is deduplicated by the engine (Task 5), not here.
-  - `outcome_sentence(decision: ExitDecision, entry_readable: bool) -> str`: the five sentences of decision 10.
+  - `outcome_sentence(decision: ExitDecision) -> str`: the five sentences of decision 10. A `plate_unreadable` hold names the entry when `decision.expected is None`, and the exit otherwise (ruling R1). It raises `ValueError` for a decision with `capture_missing`.
   - `unreadable_streak(newest_first: list[bool], consecutive: int, window: int, share: float) -> bool` (decision 7). `True` in the list means unreadable. The share rule applies only when `len >= window`.
 
 - [ ] **Step 1: Write the failing tests:**
@@ -424,7 +424,7 @@
 - Modify: `platform/backend/app/services/recognition_rules.py` (`compare_results`)
 - Test: `platform/backend/tests/test_recognition_stats.py` (or wherever the `compare_results` tests live)
 
-**Interfaces:** `compare_results` fills `CompareOut.exit_outcome` with `outcome_sentence(exit_decision(EntryFacts(...A, guest card...), ExitFacts(captured=True, ...B), appearance), entry_readable)`. Readability is A's and B's main-plate readability under the settings passed in; add a settings parameter if `compare_results` does not take one yet.
+**Interfaces:** `compare_results` fills `CompareOut.exit_outcome` with `outcome_sentence(exit_decision(EntryFacts(...A, guest card...), ExitFacts(captured=True, ...B), appearance))`. Readability is A's and B's main-plate readability under the settings passed in; add a settings parameter if `compare_results` does not take one yet.
 
 - [ ] **Step 1: Write the failing tests** `test_compare_outcome_*`, one for each of the five sentences.
 - [ ] **Step 2–4:** Run, implement, run `--fast`. Regenerate `api.d.ts` if the schema changed. It did not, since Task 1 added the field.
