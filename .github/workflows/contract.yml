@@ -66,8 +66,8 @@ jobs:
           cache: npm
           cache-dependency-path: platform/frontend/package-lock.json
 
-      # From the backend's own dependency list, so its pins (aiomqtt<3,
-      # bcrypt<4.1) live in pyproject.toml alone.
+      # From the backend's own dependency list, so CI runs its pins (each below
+      # the next minor); backend/Dockerfile repeats them for the image.
       - name: Install backend and contract
         run: pip install ./platform/shared/sp_schemas ./platform/backend
 

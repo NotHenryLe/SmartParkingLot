@@ -3,24 +3,45 @@ name = "spl-recognizer"
 version = "0.1.0"
 description = "Smart Parking Lot - vehicle and plate recognition (inference-time logic shared by training and the recognizer service)"
 requires-python = ">=3.12"
+# Every pin stops below the next minor (below the next patch for 0.0.x), at versions
+# every gate passed with, as in the backend: recognizer/Dockerfile installs this file,
+# so the image, CI and the host venv run the same code. The service pins match the
+# backend's. Raise a pin on purpose and run every gate (and ml/'s, which shares the code).
 dependencies = [
-    "numpy>=2",
-    "opencv-python-headless>=4.10",
+    # Every image and model tensor is an array.
+    "numpy>=2.5,<2.6",
+    # Resizing, padding and colour conversion (preprocess.py, quality.py).
+    "opencv-python-headless>=5.1,<5.2",
     # The image encoder's recipe resizes with Pillow (spl_recognizer.preprocess.encoder_pixels).
-    "pillow>=11",
-    "pydantic>=2.9,<3",
+    "pillow>=13.0,<13.1",
+    # Validates the manifest and the results (sp_schemas models), as in the backend.
+    "pydantic>=2.14,<2.15",
     "sp-schemas",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "httpx>=0.28",
-    "pytest>=8.3",
-    # Pinned to a minor, like the backend: a new ruff can change what the lint gate reports.
+    # 0.x: the transport under the service tests' TestClient.
+    "httpx>=0.29,<0.30",
+    # The gates' test runner.
+    "pytest>=9.2,<9.3",
+    # A new ruff can change what the lint gate reports.
     "ruff>=0.16,<0.17",
 ]
-onnx = ["onnxruntime>=1.20"]
-service = ["fastapi>=0.115", "uvicorn[standard]>=0.32", "python-multipart>=0.0.17"]
+onnx = [
+    # Runs the models; a minor can change kernels and so the scores near a threshold.
+    "onnxruntime>=1.32,<1.33",
+]
+service = [
+    # 0.x: a minor can change routing and validation.
+    "fastapi>=0.165,<0.166",
+    # FastAPI asks only >=1.6; since 1.10 FileResponse waits for http.disconnect.
+    "starlette>=1.10,<1.11",
+    # 0.x: the server the image runs.
+    "uvicorn[standard]>=0.54,<0.55",
+    # 0.0.x: parses the uploaded images.
+    "python-multipart>=0.0.34,<0.0.35",
+]
 
 [build-system]
 requires = ["setuptools>=68"]

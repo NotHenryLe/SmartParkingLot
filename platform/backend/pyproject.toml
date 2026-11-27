@@ -3,36 +3,62 @@ name = "spl-backend"
 version = "1.0.0"
 description = "Smart Parking Lot - IoT platform backend (FastAPI + SQLModel + aiomqtt)"
 requires-python = ">=3.12"
+# Every pin stops below the next minor (below the next patch for 0.0.x), at versions
+# every gate passed with, so CI, the image and the host venv run the same code: on
+# 2026-11-26 CI got Starlette 1.10 and the host had 1.6, and a test hung only in CI.
+# backend/Dockerfile repeats this list (tests/test_dependency_pins.py keeps the two
+# equal). Raise a pin on purpose, in both places, and run every gate.
 dependencies = [
-    "fastapi>=0.115",
-    "uvicorn[standard]>=0.32",
-    "sqlmodel>=0.0.22",
-    # Below 2.1, like backend/Dockerfile: 2.1 no longer installs greenlet on its own,
-    # and the async engine needs it.
+    # 0.x: a minor can change routing, validation and the OpenAPI that api.d.ts is made from.
+    "fastapi>=0.165,<0.166",
+    # FastAPI asks only >=1.6; since 1.10 FileResponse waits for http.disconnect.
+    "starlette>=1.10,<1.11",
+    # 0.x: the server the image runs.
+    "uvicorn[standard]>=0.54,<0.55",
+    # 0.0.x: every release may change the table models.
+    "sqlmodel>=0.0.50,<0.0.51",
+    # 2.1 no longer installs greenlet on its own, and the async engine needs it.
     "sqlalchemy>=2.0.36,<2.1",
-    "asyncpg>=0.30",
-    "psycopg[binary]>=3.2",
-    "alembic>=1.14",
-    "pydantic>=2.9,<3",
-    "pydantic-settings>=2.6",
-    "aiomqtt>=2.3,<3",
-    "redis>=5.2",
-    "pyjwt>=2.10",
-    "passlib[bcrypt]>=1.7.4",
-    "bcrypt<4.1",
-    "python-multipart>=0.0.17",
-    "httpx>=0.28",
-    "pillow>=11.0",
-    "pyyaml>=6.0",
+    # 0.x: the async engine's driver; the 409 and 503 handlers read its errors' sqlstate.
+    "asyncpg>=0.32,<0.33",
+    # Alembic's and the db tests' driver.
+    "psycopg[binary]>=3.3,<3.4",
+    # Runs the migrations, which test_migration_matches_models compares with the models.
+    "alembic>=1.20,<1.21",
+    # Validates every payload; a minor can change error texts and generated schemas.
+    "pydantic>=2.14,<2.15",
+    # Reads .env into Settings.
+    "pydantic-settings>=2.16,<2.17",
+    # The reconnect handling was verified against 2.5.1's Client enter/exit (plan 2a task 7).
+    "aiomqtt>=2.5.1,<2.6",
+    # From 8 on every connection has a default socket timeout (2c-3 follow-ups, sections 2-3).
+    "redis>=8.2,<8.3",
+    # Signs and checks the login tokens.
+    "pyjwt>=2.15,<2.16",
+    # 1.7.4 is the original project's last release; 1.9 (2026-11-23) is a new maintainer's.
+    "passlib[bcrypt]>=1.7.4,<1.8",
+    # passlib 1.7.4 reads bcrypt.__about__, which 4.1 removed.
+    "bcrypt>=4.0.1,<4.1",
+    # 0.0.x: parses the recognition uploads.
+    "python-multipart>=0.0.34,<0.0.35",
+    # 0.x: the recognizer client, and the transport under the tests' TestClient.
+    "httpx>=0.29,<0.30",
+    # Decodes, rotates and thumbnails the recognition images.
+    "pillow>=13.0,<13.1",
+    # Reads nodes.yaml.
+    "pyyaml>=6.0,<6.1",
     "sp-schemas",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.3",
-    "pytest-asyncio>=0.24",
-    "aiosqlite>=0.20",
-    # Pinned to a minor: a new ruff can change what the lint gate reports.
+    # The gates' test runner.
+    "pytest>=9.2,<9.3",
+    # Its event-loop scoping rules have changed between minors.
+    "pytest-asyncio>=1.5,<1.6",
+    # 0.x: the unit tests' database.
+    "aiosqlite>=0.22,<0.23",
+    # A new ruff can change what the lint gate reports.
     "ruff>=0.16,<0.17",
 ]
 
