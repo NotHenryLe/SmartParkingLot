@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile, 
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sp_schemas.api import Page
-from sp_schemas.enums import ConfidenceLevel, VehicleClass
+from sp_schemas.enums import ConfidenceLevel, Direction, NodeKind, VehicleClass
 from sp_schemas.recognition import (
     AnalyzeResult,
     CompareIn,
@@ -19,18 +19,22 @@ from sp_schemas.recognition import (
     RecognitionSettings,
     RecognitionStats,
     RecognitionSummary,
+    SendToGateIn,
+    SendToGateOut,
 )
 from sqlalchemy import func, select
 
 from ...config import settings
-from ...models import Recognition, User
+from ...models import Node, Recognition, User
 from ...models.base import utcnow
 from ...services import (
+    ingestor,
     recognition_images,
     recognition_settings,
     recognition_stats,
     recognition_store,
     recognizer_client,
+    send_to_gate,
 )
 from ...services.recognition_images import MAX_UPLOAD_BYTES, UploadRejected
 from ...services.recognition_rules import compare_results
@@ -280,6 +284,36 @@ async def get_recognition(
         await _measured_for_row(session, row),
         uploader=names.get(row.uploaded_by),
         labeller=names.get(row.labelled_by),
+    )
+
+
+@router.post("/recognitions/{recognition_id}/send-to-gate", response_model=SendToGateOut)
+async def send_recognition_to_gate(
+    recognition_id: int, body: SendToGateIn, session: DbSession, user: RequireOperator
+) -> SendToGateOut:
+    row = await _row_or_404(session, recognition_id)
+    node = await session.get(Node, body.gate_id)
+    if node is None or node.kind is not NodeKind.GATE or node.retired_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Gate not found")
+    try:
+        direction = Direction((node.config or {}).get("direction"))
+    except ValueError:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, "The gate has no direction configured"
+        ) from None
+    now = utcnow()
+    if await send_to_gate.simulator_driving(session, body.gate_id, now):
+        raise HTTPException(status.HTTP_409_CONFLICT, send_to_gate.SIM_REFUSAL)
+    return await send_to_gate.send(
+        session,
+        row,
+        AnalyzeResult.model_validate(row.analysis),
+        await recognition_settings.load(session),
+        body.gate_id,
+        direction,
+        body.card_uid,
+        await ingestor._availability(session),
+        now,
     )
 
 

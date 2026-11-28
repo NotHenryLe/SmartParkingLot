@@ -705,6 +705,23 @@ export interface paths {
         patch: operations["label_recognition_api_v1_recognitions__recognition_id__label_patch"];
         trace?: never;
     };
+    "/api/v1/recognitions/{recognition_id}/send-to-gate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Recognition To Gate */
+        post: operations["send_recognition_to_gate_api_v1_recognitions__recognition_id__send_to_gate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sessions": {
         parameters: {
             query?: never;
@@ -2917,6 +2934,30 @@ export interface components {
              */
             motorbike: number;
         };
+        /** SendToGateIn */
+        SendToGateIn: {
+            /** Card Uid */
+            card_uid?: string | null;
+            /** Gate Id */
+            gate_id: string;
+        };
+        /** SendToGateOut */
+        SendToGateOut: {
+            direction: components["schemas"]["Direction"];
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /** Held */
+            held: boolean;
+            hold_reason: components["schemas"]["ExitHoldReason"] | null;
+            /** Message */
+            message: string;
+            /** Session Id */
+            session_id: number | null;
+            status: components["schemas"]["SessionStatus"] | null;
+        };
         /** SessionOut */
         SessionOut: {
             /** Appearance Score */
@@ -4746,6 +4787,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecognitionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_recognition_to_gate_api_v1_recognitions__recognition_id__send_to_gate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recognition_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendToGateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendToGateOut"];
                 };
             };
             /** @description Validation Error */

@@ -1,0 +1,217 @@
+"""Sending a stored recognition to a gate as a camera capture (plan 4d Task 7, R10), against
+spl_pytest. The recognizer is stubbed; recognitions are stored through the upload endpoint."""
+
+import base64
+import shutil
+import struct
+from pathlib import Path
+
+import pytest
+from sp_schemas import Direction, ExitHoldReason, SessionStatus, UserRole
+from sp_schemas.enums import AppearanceVerdict, DetectionOrigin
+from sqlalchemy import select, update
+
+from app.config import settings
+from app.db import WorkerSessionLocal
+from app.models import Node, ParkingSession, Recognition
+from app.models.timeseries import Detection
+from app.services import ingestor
+
+from .db_helpers import ROOMY, add_lanes, api, auth_headers, capture
+from .recognition_fixtures import analysis, vehicle_analysis
+from .test_db_recognitions_api import stub_analyze, upload
+
+pytestmark = pytest.mark.db
+
+IN, OUT = "gate-car-in", "gate-car-out"
+REFUSAL = "Stop the simulation before sending uploads to this gate"
+
+
+@pytest.fixture(autouse=True)
+def no_stored_files():
+    shutil.rmtree(Path(settings.media_dir) / "recognitions", ignore_errors=True)
+    yield
+    shutil.rmtree(Path(settings.media_dir) / "recognitions", ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def roomy_lot(monkeypatch):
+    """An empty test database has no bays, which the capacity check reads as a full lot."""
+
+    async def snapshot(_session):
+        return ROOMY
+
+    monkeypatch.setattr(ingestor, "_availability", snapshot)
+
+
+def vector() -> str:
+    return base64.b64encode(struct.pack("<768f", *([0.5] * 768))).decode()
+
+
+async def stored(monkeypatch, result=None, headers=None) -> int:
+    """Store one recognition through the upload endpoint; its id."""
+    stub_analyze(monkeypatch, result)
+    async with api() as client:
+        response = await upload(client, headers or await auth_headers())
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+async def send(recognition_id: int, gate: str, card_uid: str | None = None, headers=None):
+    body = {"gate_id": gate, **({"card_uid": card_uid} if card_uid else {})}
+    async with api() as client:
+        return await client.post(
+            f"/api/v1/recognitions/{recognition_id}/send-to-gate",
+            json=body,
+            headers=headers or await auth_headers(),
+        )
+
+
+async def detections_of(gate: str) -> list:
+    async with WorkerSessionLocal() as db:
+        query = select(Detection).where(Detection.gate_id == gate).order_by(Detection.ts)
+        return list((await db.execute(query)).scalars())
+
+
+async def session_row(session_id: int) -> ParkingSession:
+    async with WorkerSessionLocal() as db:
+        return await db.get(ParkingSession, session_id)
+
+
+async def test_db_send_entry_without_card_waits(fresh_db, monkeypatch):
+    await add_lanes()
+    headers = await auth_headers()
+    rid = await stored(monkeypatch, headers=headers)
+    response = await send(rid, IN, headers=headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["direction"] == "entry"
+    assert body["status"] == "pending"
+    assert body["held"] is False and body["hold_reason"] is None
+    assert body["message"] == "Entry recorded; the session waits for a card."
+    async with WorkerSessionLocal() as db:
+        row = await db.get(Recognition, rid)
+        assert (row.sent_gate_id, row.sent_direction) == (IN, "entry")
+        assert str(row.sent_event_id) == body["event_id"]
+        assert row.sent_session_id == body["session_id"]
+
+
+async def test_db_send_entry_with_card_opens(fresh_db, monkeypatch):
+    await add_lanes()
+    headers = await auth_headers()
+    rid = await stored(monkeypatch, headers=headers)
+    response = await send(rid, IN, "UP-1", headers=headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "open"
+    assert body["message"] == f"Session {body['session_id']} is open."
+    ps = await session_row(body["session_id"])
+    assert ps.sim is True and ps.plate_in == "51K12345"
+    [det] = await detections_of(IN)
+    assert det.origin is DetectionOrigin.UPLOAD and det.recognition_id == rid
+    assert det.sim is True
+
+
+async def test_db_send_exit_with_card_closes_and_compares_appearance(fresh_db, monkeypatch):
+    await add_lanes()
+    headers = await auth_headers()
+    result = analysis(vehicles=[vehicle_analysis(embedding_b64=vector())])
+    rid = await stored(monkeypatch, result, headers)
+    opened = (await send(rid, IN, "UP-2", headers)).json()
+    closed = await send(rid, OUT, "UP-2", headers)
+    assert closed.status_code == 200, closed.text
+    body = closed.json()
+    assert body["session_id"] == opened["session_id"]
+    assert body["status"] == "closed" and body["held"] is False
+    assert body["message"] == f"Session {body['session_id']} closed."
+    ps = await session_row(body["session_id"])
+    assert ps.appearance_verdict is AppearanceVerdict.MATCH
+
+
+async def test_db_send_unreadable_entry_then_exit_holds(fresh_db, monkeypatch):
+    await add_lanes()
+    headers = await auth_headers()
+    no_plate = analysis(vehicles=[vehicle_analysis(plates=[])])
+    unreadable = await stored(monkeypatch, no_plate, headers)
+    readable = await stored(monkeypatch, None, headers)
+    opened = (await send(unreadable, IN, "UP-3", headers)).json()
+    assert opened["status"] == "open"
+    held = await send(readable, OUT, "UP-3", headers)
+    assert held.status_code == 200, held.text
+    body = held.json()
+    assert body["held"] is True and body["hold_reason"] == "plate_unreadable"
+    assert body["status"] == "open"
+    assert body["message"] == "Barrier held: plate unreadable."
+    ps = await session_row(opened["session_id"])
+    assert ps.exit_hold_reason is ExitHoldReason.PLATE_UNREADABLE
+    assert ps.status is SessionStatus.OPEN
+
+
+async def test_db_send_refused_at_simulator_gate(fresh_db, monkeypatch):
+    await add_lanes()
+    headers = await auth_headers()
+    rid = await stored(monkeypatch, headers=headers)
+
+    # An upload's own detection never makes a gate simulator-driven.
+    assert (await send(rid, IN, headers=headers)).status_code == 200
+    assert (await send(rid, IN, headers=headers)).status_code == 200
+
+    # A recent simulated camera detection does.
+    await capture(OUT, Direction.EXIT, "59X112345")
+    refused = await send(rid, OUT, headers=headers)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == REFUSAL
+    assert len(await detections_of(OUT)) == 1
+
+    # So does an online node running simulator firmware.
+    async with WorkerSessionLocal() as db:
+        await db.execute(
+            update(Node).where(Node.id == "gate-moto-in").values(online=True, fw_version="2.0-sim")
+        )
+        await db.execute(
+            update(Node)
+            .where(Node.id == "gate-moto-out")
+            .values(online=True, fw_version="unity-sim-1")
+        )
+        await db.commit()
+    for gate in ("gate-moto-in", "gate-moto-out"):
+        response = await send(rid, gate, headers=headers)
+        assert (response.status_code, response.json()["detail"]) == (409, REFUSAL)
+    async with WorkerSessionLocal() as db:
+        await db.execute(update(Node).where(Node.id == "gate-moto-in").values(online=False))
+        await db.commit()
+    assert (await send(rid, "gate-moto-in", headers=headers)).status_code == 200
+
+
+async def test_db_send_exit_without_open_session(fresh_db, monkeypatch):
+    await add_lanes()
+    headers = await auth_headers()
+    rid = await stored(monkeypatch, headers=headers)
+    response = await send(rid, OUT, "NOBODY", headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["session_id"] is None and body["status"] is None
+    assert body["held"] is False
+    assert body["message"] == "No open session for card NOBODY."
+
+    plain = await send(rid, OUT, headers=headers)
+    assert plain.json()["message"] == "Exit recorded; waiting for a card tap."
+
+
+async def test_db_send_unknown_recognition_gate_and_direction(fresh_db, monkeypatch):
+    await add_lanes()
+    headers = await auth_headers()
+    rid = await stored(monkeypatch, headers=headers)
+    assert (await send(rid + 99, IN, headers=headers)).status_code == 404
+    assert (await send(rid, "no-such-gate", headers=headers)).status_code == 404
+    async with WorkerSessionLocal() as db:
+        await db.execute(update(Node).where(Node.id == IN).values(config={"accepts": "car"}))
+        await db.commit()
+    assert (await send(rid, IN, headers=headers)).status_code == 422
+
+
+async def test_db_viewer_cannot_send(fresh_db, monkeypatch):
+    await add_lanes()
+    rid = await stored(monkeypatch)
+    viewer = await auth_headers(UserRole.VIEWER)
+    assert (await send(rid, IN, headers=viewer)).status_code == 403
