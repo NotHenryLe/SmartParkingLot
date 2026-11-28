@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { nextId, selectCurrent } from "../src/lib/review-selection.ts";
+import { nextId, selectCurrent, shortcutApplies } from "../src/lib/review-selection.ts";
 
 test("a session inserted before the current one leaves it current", () => {
   assert.equal(selectCurrent([1, 2, 3], [9, 1, 2, 3], 2), 2);
@@ -40,4 +40,21 @@ test("nextId steps down the list and stays on the last", () => {
   assert.equal(nextId([1, 2, 3], 3), 3);
   assert.equal(nextId([1, 2, 3], null), 1);
   assert.equal(nextId([], 1), null);
+});
+
+test("the queue's shortcuts apply on the plate input and outside any control", () => {
+  // Plan 4e decision 6: Enter on a clicked button or in the release note is that control's own.
+  const el = (tagName: string, id = "", isContentEditable = false) => ({
+    tagName,
+    id,
+    isContentEditable,
+  });
+  assert.equal(shortcutApplies(el("INPUT", "review-plate"), "review-plate"), true);
+  assert.equal(shortcutApplies(el("BODY"), "review-plate"), true);
+  assert.equal(shortcutApplies(null, "review-plate"), true);
+  assert.equal(shortcutApplies(el("BUTTON"), "review-plate"), false);
+  assert.equal(shortcutApplies(el("INPUT", "release-note"), "review-plate"), false);
+  assert.equal(shortcutApplies(el("TEXTAREA"), "review-plate"), false);
+  assert.equal(shortcutApplies(el("SELECT"), "review-plate"), false);
+  assert.equal(shortcutApplies(el("DIV", "", true), "review-plate"), false);
 });

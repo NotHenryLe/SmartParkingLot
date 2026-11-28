@@ -10,12 +10,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { api, can, tokens } from "@/lib/api";
-import { heldFor, holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
+import { heldFor, holdReasonLabel, plateIssueLabel, releaseBody } from "@/lib/recognition";
 import type { AppearanceVerdict, PlateIssue, SessionOut } from "@/lib/recognition-types";
 import { CaptureImage } from "@/components/capture-image";
 import { Badge, Button, Card, ErrorNote, inputClass } from "@/components/ui";
 
 export const HELD_QUERY_KEY = ["held-sessions"] as const;
+
+/** How long a failed-release notice stays up. */
+const NOTICE_TTL_MS = 20_000;
 
 /** Live events after which the held list is stale. */
 export function isHeldEvent(type: string): boolean {
@@ -76,10 +79,7 @@ function ReleaseForm({
     setBusy(true);
     let failure: string | null = null;
     try {
-      await api.post(`/api/v1/sessions/${session.id}/release`, {
-        note: note.trim() || undefined,
-        plate_out: plateOut.trim() || undefined,
-      });
+      await api.post(`/api/v1/sessions/${session.id}/release`, releaseBody(note, plateOut));
     } catch (exc) {
       // A 409 means someone released first: the card goes away on the refetch, so the
       // panel keeps the reason.
@@ -203,6 +203,16 @@ export function HeldVehicles() {
       setNoticeSession(null);
     }
   }, [noticeSession, noticeId, held.data]);
+  // It also expires, so it cannot outlive a held list that never loads (plan 4e decision 7). A
+  // newer notice restarts the clock.
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = setTimeout(() => {
+      setNotice(null);
+      setNoticeSession(null);
+    }, NOTICE_TTL_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   // TanStack keeps the last data when a refresh fails: show the error above it, never instead.
   if (held.error && !held.data) return <ErrorNote error={held.error} />;

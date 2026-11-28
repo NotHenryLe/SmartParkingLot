@@ -105,6 +105,14 @@ export function plateIssueLabel(issue: PlateIssue): string {
   }[issue];
 }
 
+/** The body of POST /sessions/{id}/release: trimmed, with empty fields left out. */
+export function releaseBody(note: string, plateOut: string): { note?: string; plate_out?: string } {
+  const body: { note?: string; plate_out?: string } = {};
+  if (note.trim()) body.note = note.trim();
+  if (plateOut.trim()) body.plate_out = plateOut.trim();
+  return body;
+}
+
 /** How long a vehicle has been held, from an ISO timestamp: "2 min", "1 h 15 min". "" if unparsable. */
 export function heldFor(since: string, now: Date): string {
   const start = Date.parse(since);

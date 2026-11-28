@@ -19,8 +19,18 @@ import {
   plateIssueLabel,
   plateLines,
   plateStyle,
+  releaseBody,
   vehicleTypeLabel,
 } from "../src/lib/recognition.ts";
+
+test("the release body trims and leaves out empty fields", () => {
+  assert.deepEqual(releaseBody("  ", ""), {});
+  assert.deepEqual(releaseBody(" checked papers ", " 59f1 234.56 "), {
+    note: "checked papers",
+    plate_out: "59f1 234.56",
+  });
+  assert.deepEqual(releaseBody("", "51K12345"), { plate_out: "51K12345" });
+});
 
 test("plateLines splits a double-line plate at the first dash", () => {
   assert.deepEqual(plateLines("59H1-609.19", "double"), ["59H1", "609.19"]);

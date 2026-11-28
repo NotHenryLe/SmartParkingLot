@@ -19,7 +19,7 @@ import { fmtDateTime, labelise } from "@/lib/format";
 import { CaptureImage } from "@/components/capture-image";
 import { holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
 import { reviewBadges } from "@/lib/review-badges";
-import { nextId, selectCurrent } from "@/lib/review-selection";
+import { nextId, selectCurrent, shortcutApplies } from "@/lib/review-selection";
 import { Badge, Button, Card, ErrorNote, Spinner, inputClass } from "@/components/ui";
 import type { Page, ParkingSession } from "@/lib/types";
 
@@ -84,6 +84,13 @@ export default function ReviewPage() {
     setNote(null);
   }
 
+  // After a queue item, Skip or Confirm is clicked, focus returns to the plate input, so the next
+  // Enter confirms the session on screen instead of pressing that button again (plan 4e
+  // decision 6). After the next paint, when the selection has rendered.
+  const focusPlate = useCallback(() => {
+    requestAnimationFrame(() => document.getElementById(PLATE_INPUT_ID)?.focus());
+  }, []);
+
   const advance = useCallback(() => {
     setSelection((s) => ({ ...s, id: nextId(s.ids, s.id) }));
     setNote(null);
@@ -109,20 +116,15 @@ export default function ReviewPage() {
       setNote(exc instanceof Error ? exc.message : "Update failed");
     } finally {
       setBusy(false);
+      focusPlate();
     }
-  }, [current, value, busy, queue]);
+  }, [current, value, busy, queue, focusPlate]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // Enter in another field (a release note, say) or on a button is that control's own.
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        target.id !== PLATE_INPUT_ID &&
-        (target.matches("input, textarea, select, button") || target.isContentEditable)
-      ) {
-        return;
-      }
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!shortcutApplies(target, PLATE_INPUT_ID)) return;
       if (event.key === "Enter") {
         event.preventDefault();
         void confirm();
@@ -229,7 +231,14 @@ export default function ReviewPage() {
                   <Button variant="primary" onClick={confirm} disabled={busy || isHeld}>
                     Confirm and next
                   </Button>
-                  <Button onClick={advance}>Skip</Button>
+                  <Button
+                    onClick={() => {
+                      advance();
+                      focusPlate();
+                    }}
+                  >
+                    Skip
+                  </Button>
                   {isHeld && (
                     <span className="text-xs text-rose-700 dark:text-rose-300">
                       The vehicle is held at the barrier: release it from the Held at exit panel above.
@@ -249,6 +258,7 @@ export default function ReviewPage() {
                     onClick={() => {
                       setSelection((s) => ({ ...s, id: item.id }));
                       setNote(null);
+                      focusPlate();
                     }}
                     className={[
                       "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm",

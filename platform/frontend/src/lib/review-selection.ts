@@ -24,6 +24,26 @@ export function selectCurrent(
   return next[0];
 }
 
+/** The parts of a keydown target that decide whether the queue's Enter and ArrowDown apply. */
+export interface KeyTarget {
+  tagName: string;
+  id: string;
+  isContentEditable: boolean;
+}
+
+const CONTROLS = new Set(["INPUT", "TEXTAREA", "SELECT", "BUTTON"]);
+
+/**
+ * Whether the queue's shortcuts apply to a key pressed on `target` (plan 4e decision 6): on the
+ * plate input and outside any control, yes; on another field (a release note) or a button, the
+ * key is that control's own.
+ */
+export function shortcutApplies(target: KeyTarget | null, plateInputId: string): boolean {
+  if (target === null) return true;
+  if (target.id === plateInputId) return true;
+  return !CONTROLS.has(target.tagName.toUpperCase()) && !target.isContentEditable;
+}
+
 /** The id after `currentId` in `ids`, staying on the last one. */
 export function nextId(ids: readonly number[], currentId: number | null): number | null {
   if (ids.length === 0) return null;
