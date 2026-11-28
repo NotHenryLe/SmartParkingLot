@@ -31,17 +31,24 @@ export interface KeyTarget {
   isContentEditable: boolean;
 }
 
-const CONTROLS = new Set(["INPUT", "TEXTAREA", "SELECT", "BUTTON"]);
-
 /**
- * Whether the queue's shortcuts apply to a key pressed on `target` (plan 4e decision 6): on the
- * plate input and outside any control, yes; on another field (a release note) or a button, the
- * key is that control's own.
+ * Whether the queue's shortcuts apply to a key pressed on `target` (plan 4e decision 6, final
+ * review): on the plate input and on the page itself, yes; on anything else that has focus (a
+ * release note, a button, a sidebar link) the key is that element's own.
  */
 export function shortcutApplies(target: KeyTarget | null, plateInputId: string): boolean {
   if (target === null) return true;
   if (target.id === plateInputId) return true;
-  return !CONTROLS.has(target.tagName.toUpperCase()) && !target.isContentEditable;
+  return target.tagName.toUpperCase() === "BODY";
+}
+
+/**
+ * Whether focus may go back to the plate field after an action finishes (final review): only if
+ * it is still where the action started, or nowhere in particular (the page itself). A slow
+ * Confirm must not pull focus out of a release note the operator has moved on to.
+ */
+export function mayRefocus<T extends KeyTarget>(atStart: T | null, now: T | null): boolean {
+  return now === null || now === atStart || now.tagName.toUpperCase() === "BODY";
 }
 
 /** The id after `currentId` in `ids`, staying on the last one. */

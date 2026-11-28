@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { nextId, selectCurrent, shortcutApplies } from "../src/lib/review-selection.ts";
+import { mayRefocus, nextId, selectCurrent, shortcutApplies } from "../src/lib/review-selection.ts";
 
 test("a session inserted before the current one leaves it current", () => {
   assert.equal(selectCurrent([1, 2, 3], [9, 1, 2, 3], 2), 2);
@@ -57,4 +57,20 @@ test("the queue's shortcuts apply on the plate input and outside any control", (
   assert.equal(shortcutApplies(el("TEXTAREA"), "review-plate"), false);
   assert.equal(shortcutApplies(el("SELECT"), "review-plate"), false);
   assert.equal(shortcutApplies(el("DIV", "", true), "review-plate"), false);
+  // Final review: Enter on a focused link (the sidebar), or anything else that is not the page
+  // itself, is that element's own.
+  assert.equal(shortcutApplies(el("A"), "review-plate"), false);
+  assert.equal(shortcutApplies(el("SUMMARY"), "review-plate"), false);
+  assert.equal(shortcutApplies(el("DIV"), "review-plate"), false);
+});
+
+test("focus returns to the plate field only if the operator has not moved it meanwhile", () => {
+  // Final review: a slow Confirm must not pull focus out of the release note being typed in.
+  const body = { tagName: "BODY", id: "", isContentEditable: false };
+  const button = { tagName: "BUTTON", id: "", isContentEditable: false };
+  const note = { tagName: "INPUT", id: "", isContentEditable: false };
+  assert.equal(mayRefocus(button, button), true, "still on the clicked button");
+  assert.equal(mayRefocus(button, body), true, "the button went away with its row");
+  assert.equal(mayRefocus(button, null), true);
+  assert.equal(mayRefocus(button, note), false, "the operator moved on to a release note");
 });

@@ -19,7 +19,7 @@ import { fmtDateTime, labelise } from "@/lib/format";
 import { CaptureImage } from "@/components/capture-image";
 import { holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
 import { reviewBadges } from "@/lib/review-badges";
-import { nextId, selectCurrent, shortcutApplies } from "@/lib/review-selection";
+import { mayRefocus, nextId, selectCurrent, shortcutApplies } from "@/lib/review-selection";
 import { Badge, Button, Card, ErrorNote, Spinner, inputClass } from "@/components/ui";
 import type { Page, ParkingSession } from "@/lib/types";
 
@@ -86,9 +86,16 @@ export default function ReviewPage() {
 
   // After a queue item, Skip or Confirm is clicked, focus returns to the plate input, so the next
   // Enter confirms the session on screen instead of pressing that button again (plan 4e
-  // decision 6). After the next paint, when the selection has rendered.
-  const focusPlate = useCallback(() => {
-    requestAnimationFrame(() => document.getElementById(PLATE_INPUT_ID)?.focus());
+  // decision 6). After the next paint, when the selection has rendered, and only if the operator
+  // has not moved focus elsewhere since the action started (a slow Confirm, then a release note).
+  const focusPlate = useCallback((atStart: Element | null) => {
+    requestAnimationFrame(() => {
+      const now = document.activeElement;
+      const asTarget = (el: Element | null) => (el instanceof HTMLElement ? el : null);
+      if (mayRefocus(asTarget(atStart), asTarget(now))) {
+        document.getElementById(PLATE_INPUT_ID)?.focus();
+      }
+    });
   }, []);
 
   const advance = useCallback(() => {
@@ -99,6 +106,7 @@ export default function ReviewPage() {
   const confirm = useCallback(async () => {
     // A held vehicle leaves through its release, not through a confirm (spec 6.6).
     if (!current || busy || current.held) return;
+    const startedOn = document.activeElement;
     setBusy(true);
     try {
       await api.patch(`/api/v1/sessions/${current.id}`, {
@@ -116,7 +124,7 @@ export default function ReviewPage() {
       setNote(exc instanceof Error ? exc.message : "Update failed");
     } finally {
       setBusy(false);
-      focusPlate();
+      focusPlate(startedOn);
     }
   }, [current, value, busy, queue, focusPlate]);
 
@@ -234,7 +242,7 @@ export default function ReviewPage() {
                   <Button
                     onClick={() => {
                       advance();
-                      focusPlate();
+                      focusPlate(document.activeElement);
                     }}
                   >
                     Skip
@@ -258,7 +266,7 @@ export default function ReviewPage() {
                     onClick={() => {
                       setSelection((s) => ({ ...s, id: item.id }));
                       setNote(null);
-                      focusPlate();
+                      focusPlate(document.activeElement);
                     }}
                     className={[
                       "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm",
