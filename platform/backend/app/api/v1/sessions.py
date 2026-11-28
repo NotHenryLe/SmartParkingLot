@@ -14,13 +14,13 @@ from sp_schemas.enums import (
 )
 from sp_schemas.plate import format_plate, normalise_plate
 from sp_schemas.recognition import ReleaseIn
-from sqlalchemy import Select, and_, func, select
+from sqlalchemy import Select, and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from ...models import Detection, ParkingSession, Slot, User
 from ...services import linker, session_engine
-from ...services.session_rules import tag_mismatch_at_entry
+from ...services.session_rules import tag_mismatch_at_entry, typed_plate_readable
 from ..deps import CurrentUser, DbSession, RequireOperator, audit
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
@@ -213,7 +213,11 @@ async def review_queue(
         await session.execute(
             session_rows()
             .where(condition)
-            .order_by(_held().desc(), ParkingSession.created_at.asc())
+            .order_by(
+                _held().desc(),
+                case((_held(), _held_at()), else_=None).asc().nulls_last(),
+                ParkingSession.created_at.asc(),
+            )
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -231,7 +235,9 @@ async def held_sessions(session: DbSession, user: CurrentUser) -> list[SessionOu
     """Vehicles waiting at an exit barrier for a release, oldest first (spec 6.6)."""
     rows = (
         await session.execute(
-            session_rows().where(_held()).order_by(ParkingSession.created_at.asc())
+            session_rows()
+            .where(_held())
+            .order_by(_held_at().asc().nulls_last(), ParkingSession.id.asc())
         )
     ).all()
     return [row_out(row) for row in rows]
@@ -290,21 +296,21 @@ async def patch_session(
             ps.plate_in_original = ps.plate_in
         changes["plate_in"] = [ps.plate_in, corrected]
         ps.plate_in = corrected
-        if not held:
-            # A plate typed by staff makes the entry readable (R5); a typed plate on a held
-            # session is only stored, it opens and clears nothing.
-            before = [ps.plate_in_source, ps.plate_in_readable]
-            if corrected:
-                ps.plate_in_source, ps.plate_in_readable = PlateSource.MANUAL, True
-            else:
-                ps.plate_in_readable = False
-            after = [ps.plate_in_source, ps.plate_in_readable]
-            if after != before:
-                changes["plate_in_source"] = [
-                    str(before[0]) if before[0] else None,
-                    str(after[0]) if after[0] else None,
-                ]
-                changes["plate_in_readable"] = [before[1], after[1]]
+        # A plate typed by staff is the staff's and counts as read (R5, plan 4e decision 3),
+        # held or not. On a held session it moves nothing else: no decision is re-run and
+        # nothing opens, since only a release opens a held barrier (spec 6.6, decision 4).
+        before = [ps.plate_in_source, ps.plate_in_readable]
+        if typed_plate_readable(corrected):
+            ps.plate_in_source, ps.plate_in_readable = PlateSource.MANUAL, True
+        else:
+            ps.plate_in_readable = False
+        after = [ps.plate_in_source, ps.plate_in_readable]
+        if after != before:
+            changes["plate_in_source"] = [
+                str(before[0]) if before[0] else None,
+                str(after[0]) if after[0] else None,
+            ]
+            changes["plate_in_readable"] = [before[1], after[1]]
         # The tag check follows the corrected plate (spec 2026-10-01 section
         # 5.2): a corrected OCR misread stops claiming the tag was on another
         # vehicle. mismatch_flag, the review flag, is the operator's to clear.

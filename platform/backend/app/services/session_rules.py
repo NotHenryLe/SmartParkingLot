@@ -16,7 +16,7 @@ from sp_schemas.enums import (
     PlateSource,
     VehicleClass,
 )
-from sp_schemas.plate import plates_match
+from sp_schemas.plate import normalise_plate, plates_match
 
 
 def lane_class(config: dict | None) -> VehicleClass | None:
@@ -100,6 +100,13 @@ class ExitDecision:
     capture_missing: bool
     expected: str | None
     alert: tuple[AlertKind, AlertSeverity] | None
+
+
+def typed_plate_readable(plate: str | None) -> bool:
+    """A plate typed by staff counts as read whenever it is not empty, whatever its grammar
+    (spec R5: "counts as a read plate"; spec 6.9: an empty plate leaves the side unreadable). The
+    review queue's entry plate and the release's exit plate both follow it (plan 4e decision 3)."""
+    return bool(normalise_plate(plate)) if plate else False
 
 
 def expected_exit_plate(entry: EntryFacts) -> str | None:

@@ -14,7 +14,6 @@ from sp_schemas import (
     Direction,
     ExitHoldReason,
     GateAction,
-    PlateSource,
     SessionStatus,
     UserRole,
 )
@@ -313,7 +312,7 @@ async def test_db_patch_cannot_clear_flags_on_held(fresh_db, events, commands):
     assert row.status is SessionStatus.OPEN
     assert row.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
     assert (row.needs_review, row.mismatch_flag) == (True, True)
-    assert (row.plate_in, row.plate_in_source) == (OTHER, PlateSource.OCR), "stored, not manual"
+    assert row.plate_in == OTHER
     assert commands == []
 
     # A force-close is still allowed.
@@ -323,6 +322,52 @@ async def test_db_patch_cannot_clear_flags_on_held(fresh_db, events, commands):
         )
     assert closed.status_code == 200, closed.text
     assert closed.json()["status"] == "force_closed" and closed.json()["held"] is False
+
+
+async def test_db_typing_a_plate_on_a_held_session_records_it_as_staffs_and_keeps_the_hold(
+    fresh_db, events, commands
+):
+    """Plan 4e decision 4: the plate is the staff's (the sheet's "Typed by staff" badge), and
+    nothing else moves: still held, no decision re-run, no gate command (spec 6.6)."""
+    await add_lanes()
+    sid = await hold("GUEST-1")
+    headers = await auth_headers()
+    async with api() as client:
+        typed = await client.patch(
+            f"/api/v1/sessions/{sid}", json={"plate_in": "59F123456"}, headers=headers
+        )
+    assert typed.status_code == 200, typed.text
+    body = typed.json()
+    assert (body["plate_in_source"], body["plate_in_readable"]) == ("manual", True)
+    assert body["held"] is True
+    row = await session_row(sid)
+    assert row.status is SessionStatus.OPEN
+    assert row.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
+    assert commands == []
+    changes = (await audits("session.patch"))[-1].detail["changes"]
+    assert changes["plate_in_source"] == ["ocr", "manual"]
+
+
+async def test_db_held_list_is_oldest_hold_first(fresh_db, events, commands):
+    """Review Focus 3: A entered first but was held second, so B, waiting longer, comes first in
+    the held list and at the top of the review queue."""
+    await add_lanes()
+    ids = {}
+    for uid in ("GUEST-A", "GUEST-B"):
+        await capture(IN, Direction.ENTRY, PLATE)
+        await tap(IN, Direction.ENTRY, uid)
+        ids[uid] = (await open_session(uid)).id
+    for uid in ("GUEST-B", "GUEST-A"):
+        await capture(OUT, Direction.EXIT, OTHER)
+        await tap(OUT, Direction.EXIT, uid)
+        assert (await session_row(ids[uid])).exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
+    headers = await auth_headers(UserRole.VIEWER)
+    async with api() as client:
+        held = await client.get("/api/v1/sessions/held", headers=headers)
+        review = await client.get("/api/v1/sessions/review", headers=headers)
+    expected = [ids["GUEST-B"], ids["GUEST-A"]]
+    assert [item["id"] for item in held.json()] == expected
+    assert [item["id"] for item in review.json()["items"]][:2] == expected
 
 
 async def test_db_force_close_with_a_flag_clear_on_held_is_allowed(fresh_db, events, commands):
@@ -499,15 +544,17 @@ async def test_db_release_with_a_typed_plate_makes_the_exit_readable(
     assert response.json()["plate_out_readable"] is True
 
 
-async def test_db_release_with_an_invalid_typed_plate_is_not_readable(
+async def test_db_release_typed_exit_plate_counts_as_read_whatever_its_grammar(
     fresh_db, events, commands
 ):
+    """Plan 4e decision 3: a plate the guard types counts as read, as one typed in the review
+    queue does, even when its grammar is unusual (Review Focus 5)."""
     await add_lanes()
     sid = await hold_unreadable_exit("GUEST-1")
-    response = await operator_release(sid, {"plate_out": "ZZ"})
+    response = await operator_release(sid, {"plate_out": "ZZ123"})
     assert response.status_code == 200, response.text
     row = await session_row(sid)
-    assert (row.plate_out, row.plate_out_readable) == ("ZZ", False)
+    assert (row.plate_out, row.plate_out_readable) == ("ZZ123", True)
 
 
 # --- the released_by field ----------------------------------------------------------------

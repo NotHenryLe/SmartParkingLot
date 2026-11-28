@@ -110,3 +110,9 @@ def test_input_lengths_are_bounded():
         SimReleaseIn(gate_id="g", card_uid="u" * 33)
     with pytest.raises(ValidationError):
         SimReleaseIn(gate_id="g", card_uid="")
+
+
+def test_gate_event_plate_issues_says_what_a_node_without_inference_sends():
+    """4d final review M11: FR-1.5 at the exit depends on a node sending inference_failed."""
+    text = GateEvent.model_fields["plate_issues"].description
+    assert "inference_failed" in text and "FR-1.5" in text

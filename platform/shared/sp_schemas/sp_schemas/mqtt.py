@@ -78,7 +78,13 @@ class GateEvent(Envelope):
     needs_review: bool = False
     plate_issues: list[PlateIssue] | None = Field(
         default=None,
-        description="Why the plate is unreadable. Optional: the mock and Unity send none.",
+        description=(
+            "Why the plate is unreadable. A node that captured an image but could not run its "
+            'inference sends ["inference_failed"]: at the exit that counts as no capture, so the '
+            "card opens the barrier (FR-1.5, R9) instead of holding it. Without it, a capture "
+            "with no plate is an unreadable plate and holds the exit (R4). Optional: the mock "
+            "and Unity send none."
+        ),
     )
 
     @model_validator(mode="after")

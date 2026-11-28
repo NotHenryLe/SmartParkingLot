@@ -13,6 +13,7 @@ from app.services.session_rules import (
     free_for_class,
     lane_class,
     tag_mismatch_at_entry,
+    typed_plate_readable,
 )
 
 MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
@@ -136,3 +137,12 @@ def test_the_simulated_session_sweep_runs_before_the_card_sweep():
     could block it, so the order inside the slow loop matters."""
     source = inspect.getsource(scheduler.slow_loop)
     assert source.index("sweep_open_sim_sessions") < source.index("sweep_cards_not_returned")
+
+
+@pytest.mark.parametrize(
+    ("typed", "readable"),
+    [("59F123456", True), ("ZZ123", True), ("59f1-234.56", True), ("", False), (None, False)],
+)
+def test_typed_plate_readable_is_any_nonempty_plate(typed, readable):
+    """Plan 4e decision 3: R5's "counts as a read plate"; an empty plate stays unreadable."""
+    assert typed_plate_readable(typed) is readable

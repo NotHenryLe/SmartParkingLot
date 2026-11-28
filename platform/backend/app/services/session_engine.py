@@ -45,7 +45,7 @@ from sp_schemas.enums import (
 )
 from sp_schemas.ids import uuid7
 from sp_schemas.mqtt import CardEvent, GateCommand, GateEvent
-from sp_schemas.plate import format_plate, is_valid_plate, normalise_plate
+from sp_schemas.plate import format_plate, normalise_plate
 from sp_schemas.recognition import AnalyzeResult, RecognitionSettings
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -79,6 +79,7 @@ from .session_rules import (
     free_for_class,
     lane_class,
     tag_mismatch_at_entry,
+    typed_plate_readable,
     unreadable_streak,
 )
 
@@ -896,9 +897,9 @@ async def release(
     if not is_held(ps):
         raise NotHeld(ps.id)
     if plate_out:
-        # Typed by the person at the barrier; readable when it is a valid plate.
+        # Typed by the person at the barrier: read whatever its grammar (plan 4e decision 3).
         ps.plate_out = plate_out
-        ps.plate_out_readable = is_valid_plate(plate_out)
+        ps.plate_out_readable = typed_plate_readable(plate_out)
     ps.released_by = user.id if user is not None else None
     ps.released_by_sim = by_sim
     ps.released_at = at
