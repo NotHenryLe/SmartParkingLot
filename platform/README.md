@@ -132,7 +132,7 @@ editor's git-ignored `sim/unity/Library`, `Temp`, `Logs` and `UserSettings`.
 | `frontend` | `tsc --noEmit`, then the node tests in `frontend/tests/` |
 | `build` | `next build` |
 | `db` | the `db` tests, against a throwaway TimescaleDB container |
-| `unity` | the Unity project's EditMode tests in batch mode (`sim/unity`); `skipped` where the project's Unity editor is not installed, and the editor must not hold the project open |
+| `unity` | the Unity project's EditMode tests in batch mode (`sim/unity`); `skipped` where the project's Unity editor is not installed. It needs a Unity licence (be signed in to Unity Hub; without one the editor stops with "Access token is unavailable"), and no editor may hold the project open |
 | `ml` | the training workspace's tests that need neither the GPU nor trained models (`ml/tests`, in `ml/.venv`); `skipped` without `ml/.venv`, and CI does not run it |
 
 - `--fast` skips `build`, `db` and `unity`; `ml` still runs (when `ml/.venv` exists), and takes a
@@ -177,7 +177,11 @@ what it saw, the platform decides which source is shown.
   never counted as free. The board greys out rather than presenting a stale
   number as current.
 - **A model never gates the barrier.** With ANPR down, a card tap still opens a
-  session with `plate = UNKNOWN` and `needs_review = true` (FR-1.5).
+  session with `plate = UNKNOWN` and `needs_review = true` (FR-1.5). At the exit
+  the same holds for an outage, no capture or a node's `inference_failed`: the card
+  opens the barrier and an `exit_camera_outage` alert is raised. A capture whose
+  plate cannot be read is different: it holds the barrier until an operator
+  releases the vehicle (FR-4.5, FR-4.13).
 - **Adding slot 11** is a row in `slots` plus a polygon drawn in the dashboard.
   It is never a code change (NFR-10).
 - **Plain MQTT on 1883** is acceptable on an isolated LAN for the pilot and is
@@ -200,6 +204,18 @@ body type and colour. The platform runs without it; only the recognition page
 - **Training data.** Labelled recognitions export with
   `docker compose -p smartparkinglot -f <absolute path of the live docker-compose.yml> exec backend python -m scripts.export_recognitions --out /tmp/recognitions`,
   then `docker compose -p smartparkinglot -f <same absolute path> cp backend:/tmp/recognitions <repo>/ml/data/collected` (see the script's docstring).
+
+**Held vehicles and the simulators (plan 4d).**
+- A held vehicle leaves only through `POST /api/v1/sessions/{id}/release` (the panel's Release
+  button) or a force-close. The mock and Unity act as the guard: about 60–120 s after a hold they call
+  `POST /api/internal/sim/release` with the same `SIM_CONTROL_TOKEN` as `sim/reset`. Without the token
+  they release nothing, and each hold times out on the simulator's side after 180 s while the session
+  stays held until the 2-hour sweep.
+- Send-to-gate answers 409 at a gate a simulator drives, and keeps doing so for 300 s after the mock
+  stops, so stop the simulation and wait before sending uploads to a gate.
+- **Rollback of migration `0007`.** Its downgrade refuses while any session is held. Release or
+  force-close the held sessions first, then run `alembic downgrade 0006` inside the backend container,
+  then redeploy the previous images.
 
 ---
 
