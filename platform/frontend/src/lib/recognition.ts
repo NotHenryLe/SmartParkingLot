@@ -6,8 +6,10 @@
 import type {
   CheckStatus,
   ConfidenceLevel,
+  ExitHoldReason,
   MeasuredConfidence,
   PlateBgClass,
+  PlateIssue,
   PlateLineType,
   RecognitionField,
   RecognitionOut,
@@ -85,6 +87,34 @@ export function plateStyle(bg: PlateBgClass): string {
     red: "bg-red-600 text-white",
     other: "bg-slate-200 text-black",
   }[bg];
+}
+
+export function holdReasonLabel(reason: ExitHoldReason): string {
+  return { plate_mismatch: "Plates differ", plate_unreadable: "Plate unreadable" }[reason];
+}
+
+export function plateIssueLabel(issue: PlateIssue): string {
+  return {
+    no_plate: "No plate found",
+    plate_too_small: "Plate too small",
+    plate_blurry: "Plate blurred",
+    plate_too_dark: "Plate too dark",
+    plate_overexposed: "Plate overexposed",
+    plate_tilted: "Plate tilted",
+    inference_failed: "Camera or recognizer did not run",
+  }[issue];
+}
+
+/** How long a vehicle has been held, from an ISO timestamp: "2 min", "1 h 15 min". "" if unparsable. */
+export function heldFor(since: string, now: Date): string {
+  const start = Date.parse(since);
+  if (Number.isNaN(start)) return "";
+  const minutes = Math.max(0, Math.floor((now.getTime() - start) / 60_000));
+  if (minutes < 1) return "under 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
 }
 
 export function fieldLabel(field: RecognitionField): string {

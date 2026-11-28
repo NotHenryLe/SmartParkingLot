@@ -11,9 +11,12 @@ import { test } from "node:test";
 import {
   checkTone,
   fieldLabel,
+  heldFor,
+  holdReasonLabel,
   levelTone,
   mainSubject,
   measuredSentence,
+  plateIssueLabel,
   plateLines,
   plateStyle,
   vehicleTypeLabel,
@@ -124,4 +127,29 @@ test("fieldLabel names the four fields", () => {
   assert.equal(fieldLabel("vehicle_class"), "Class");
   assert.equal(fieldLabel("vehicle_type"), "Body type");
   assert.equal(fieldLabel("color"), "Colour");
+});
+
+test("holdReasonLabel names why an exit is held", () => {
+  assert.equal(holdReasonLabel("plate_mismatch"), "Plates differ");
+  assert.equal(holdReasonLabel("plate_unreadable"), "Plate unreadable");
+});
+
+test("plateIssueLabel names every plate issue", () => {
+  assert.equal(plateIssueLabel("no_plate"), "No plate found");
+  assert.equal(plateIssueLabel("plate_too_small"), "Plate too small");
+  assert.equal(plateIssueLabel("plate_blurry"), "Plate blurred");
+  assert.equal(plateIssueLabel("plate_too_dark"), "Plate too dark");
+  assert.equal(plateIssueLabel("plate_overexposed"), "Plate overexposed");
+  assert.equal(plateIssueLabel("plate_tilted"), "Plate tilted");
+  assert.equal(plateIssueLabel("inference_failed"), "Camera or recognizer did not run");
+});
+
+test("heldFor says how long a vehicle has waited", () => {
+  const now = new Date("2026-11-28T10:00:00Z");
+  assert.equal(heldFor("2026-11-28T09:58:00Z", now), "2 min");
+  assert.equal(heldFor("2026-11-28T09:59:40Z", now), "under 1 min");
+  assert.equal(heldFor("2026-11-28T10:00:30Z", now), "under 1 min");
+  assert.equal(heldFor("2026-11-28T08:45:00Z", now), "1 h 15 min");
+  assert.equal(heldFor("2026-11-28T08:00:00Z", now), "2 h");
+  assert.equal(heldFor("not a time", now), "");
 });

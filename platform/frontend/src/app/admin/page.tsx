@@ -29,8 +29,11 @@ import {
   Spinner,
   StateDot,
 } from "@/components/ui";
+import { HELD_QUERY_KEY, HeldVehicles, isHeldEvent } from "@/components/held-vehicles";
 import { LotPlan } from "@/components/lot-plan";
 import { useTheme } from "@/components/theme-toggle";
+import { holdReasonLabel, heldFor } from "@/lib/recognition";
+import type { ExitHoldReason } from "@/lib/recognition-types";
 import type {
   Alert,
   GateStatus,
@@ -107,6 +110,7 @@ export default function OverviewPage() {
         void queryClient.invalidateQueries({ queryKey: ["summary"] });
         setTicker((current) => [event, ...current].slice(0, 20));
       }
+      if (isHeldEvent(event.type)) void queryClient.invalidateQueries({ queryKey: HELD_QUERY_KEY });
       if (event.type === "alert") {
         void queryClient.invalidateQueries({ queryKey: ["alerts"] });
         setTicker((current) => [event, ...current].slice(0, 20));
@@ -259,6 +263,8 @@ export default function OverviewPage() {
           </ul>
         </div>
       )}
+
+      <HeldVehicles />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-10">
         <Kpi label="Total slots" value={counts.total} />
@@ -440,7 +446,9 @@ export default function OverviewPage() {
                   <li key={index} className="flex items-start gap-2 text-xs">
                     <Badge
                       tone={
-                        event.type === "session_mismatch" || event.type === "gate_reject"
+                        event.type === "session_mismatch" ||
+                        event.type === "session_held" ||
+                        event.type === "gate_reject"
                           ? "red"
                           : event.type === "alert"
                             ? "amber"
@@ -485,6 +493,11 @@ function describe(event: LiveEvent): string {
       return `Session ${data.session_id} closed · fee ${data.fee ?? "—"}${tags(data)}`;
     case "session_mismatch":
       return `Plate mismatch: expected ${data.expected_plate ?? data.plate_in}, out ${data.plate_out} — barrier held${tags(data)}`;
+    case "session_held": {
+      const reason = holdReasonLabel(data.reason as ExitHoldReason) ?? data.reason;
+      const since = typeof data.ts === "string" ? heldFor(data.ts, new Date()) : "";
+      return `Exit held at ${data.gate_id} (session ${data.session_id}): ${reason}${since ? ` · held ${since}` : ""}${tags(data)}`;
+    }
     case "gate_reject":
       return `Rejected at ${data.gate_id}: ${data.reason}`;
     case "alert":

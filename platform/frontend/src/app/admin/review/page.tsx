@@ -9,16 +9,31 @@
  * answerable after the humans have tidied up.
  */
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { useAdminEvents } from "@/lib/live";
+import { HELD_QUERY_KEY, HeldVehicles, isHeldEvent } from "@/components/held-vehicles";
 import { fmtDateTime, labelise } from "@/lib/format";
 import { reviewBadges } from "@/lib/review-badges";
 import { Badge, Button, Card, ErrorNote, Spinner, inputClass } from "@/components/ui";
 import type { Page, ParkingSession } from "@/lib/types";
 
 export default function ReviewPage() {
+  const queryClient = useQueryClient();
+  // A hold or a close changes the held panel; a release also changes the queue below it.
+  useAdminEvents(
+    useCallback(
+      (event) => {
+        if (isHeldEvent(event.type)) {
+          void queryClient.invalidateQueries({ queryKey: HELD_QUERY_KEY });
+          void queryClient.invalidateQueries({ queryKey: ["review"] });
+        }
+      },
+      [queryClient],
+    ),
+  );
   const queue = useQuery({
     queryKey: ["review"],
     queryFn: () => api.get<Page<ParkingSession>>("/api/v1/sessions/review?page_size=100"),
@@ -94,6 +109,8 @@ export default function ReviewPage() {
           <kbd className="rounded border border-slate-200 px-1 dark:border-slate-700">↓</kbd> next
         </p>
       </header>
+
+      <HeldVehicles />
 
       {items.length === 0 ? (
         <Card>

@@ -41,3 +41,6 @@ export type PlateBgClass = S["PlateBgClass"];
 export type VehicleType = S["VehicleType"];
 export type VehicleClass = S["VehicleClass"];
 export type ColorName = S["ColorName"];
+export type PlateIssue = S["PlateIssue"];
+export type ExitHoldReason = S["ExitHoldReason"];
+export type SessionOut = S["SessionOut"];
