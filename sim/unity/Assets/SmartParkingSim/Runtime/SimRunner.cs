@@ -172,7 +172,8 @@ namespace SmartParkingSim
         {
             int seed = config.randomSeed;
             var traffic = new Traffic(LotData.Bays, LotData.Fleet, config, new SimRandom(seed + 1));
-            _director = new TrafficDirector(traffic, new Barriers(_scene.BarrierArms, _bridge), config, new SimRandom(seed + 2), _bridge);
+            _director = new TrafficDirector(traffic, new Barriers(_scene.BarrierArms, _bridge), config, new SimRandom(seed + 2), _bridge,
+                _api, _local.SimControlToken);
             _obstacles = new Obstacles(traffic.Bays, config, new SimRandom(seed + 3));
             Shader maskShader = Shader.Find("SmartParkingSim/MaskUnlit");
             if (maskShader == null) throw new InvalidOperationException("the SmartParkingSim/MaskUnlit shader is missing");

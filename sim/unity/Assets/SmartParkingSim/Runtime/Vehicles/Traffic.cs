@@ -161,6 +161,7 @@ namespace SmartParkingSim.Vehicles
                     actions.Add(new CardTapAction(journey.ExitGate, Direction.Exit, journey.CardUid, journey.SessionId));
                     journey.Phase = Phase.ExitWait;
                     journey.WaitingSince = now;
+                    journey.ReleaseDue = now + _rng.Range(LotData.Mix.GuardReleaseMinS, LotData.Mix.GuardReleaseMaxS);
                     break;
                 case Phase.ExitWait when now - journey.WaitingSince >= LotData.Mix.ExitHoldTimeoutS:
                     Debug.LogWarning(
@@ -169,6 +170,11 @@ namespace SmartParkingSim.Vehicles
                     _queues[journey.ExitGate].Remove(journey);
                     RestCard(journey, now);
                     Finish(journey, Outcome.HoldExpired);
+                    break;
+                case Phase.ExitWait when journey.ReleaseDue.HasValue && now >= journey.ReleaseDue.Value:
+                    // Asked once; the hold timeout stays the fallback if the request fails.
+                    journey.ReleaseDue = null;
+                    actions.Add(new ReleaseRequestAction(journey.ExitGate, journey.CardUid));
                     break;
             }
         }

@@ -180,6 +180,53 @@ namespace SmartParkingSim.Tests
         }
 
         [Test]
+        public void HeldExitRequestsReleaseInWindow()
+        {
+            Traffic traffic = NewTraffic();
+            Journey journey = Admit(traffic, "motorbike");
+            double tapped = ToExitWait(traffic, journey);
+            Assert.IsNotNull(journey.ReleaseDue);
+            double wait = journey.ReleaseDue.Value - tapped;
+            Assert.GreaterOrEqual(wait, LotData.Mix.GuardReleaseMinS);
+            Assert.LessOrEqual(wait, LotData.Mix.GuardReleaseMaxS);
+            Assert.IsEmpty(traffic.Tick(journey.ReleaseDue.Value - 0.1).OfType<ReleaseRequestAction>());
+            var request = traffic.Tick(journey.ReleaseDue.Value).OfType<ReleaseRequestAction>().Single();
+            Assert.AreEqual("gate-moto-out", request.GateId);
+            Assert.AreEqual(journey.CardUid, request.CardUid);
+            Assert.IsNull(journey.ReleaseDue, "asked once");
+            Assert.IsEmpty(traffic.Tick(tapped + LotData.Mix.GuardReleaseMaxS + 1.0).OfType<ReleaseRequestAction>());
+            Assert.AreEqual(Phase.ExitWait, journey.Phase);
+        }
+
+        [Test]
+        public void ReleasedExitFinishesAsLeft()
+        {
+            Traffic traffic = NewTraffic();
+            Journey journey = Admit(traffic, "motorbike");
+            double tapped = ToExitWait(traffic, journey);
+            traffic.Tick(journey.ReleaseDue.Value);
+            // The backend's release arrives as an OPEN naming the session.
+            traffic.OnCommand("gate-moto-out", GateAction.Open, 42, 15, "exit", tapped + 100.0);
+            Assert.AreEqual(Phase.ExitPassing, journey.Phase);
+            traffic.ClearedBarrier(journey, tapped + 102.0);
+            Assert.AreEqual(Outcome.Left, journey.Outcome);
+        }
+
+        [Test]
+        public void UnreleasedHoldExpiresAt180()
+        {
+            Traffic traffic = NewTraffic();
+            Journey journey = Admit(traffic, "motorbike");
+            double tapped = ToExitWait(traffic, journey);
+            Assert.AreEqual(1, traffic.Tick(tapped + LotData.Mix.GuardReleaseMaxS).OfType<ReleaseRequestAction>().Count());
+            Assert.AreEqual(Phase.ExitWait, journey.Phase, "a failed request leaves the vehicle held");
+            traffic.Tick(tapped + LotData.Mix.ExitHoldTimeoutS - 0.1);
+            Assert.AreEqual(Phase.ExitWait, journey.Phase);
+            traffic.Tick(tapped + LotData.Mix.ExitHoldTimeoutS);
+            Assert.AreEqual(Outcome.HoldExpired, journey.Outcome);
+        }
+
+        [Test]
         public void The_barrier_closes_on_auto_close_and_a_pass_through_cancels_it()
         {
             Traffic traffic = NewTraffic();

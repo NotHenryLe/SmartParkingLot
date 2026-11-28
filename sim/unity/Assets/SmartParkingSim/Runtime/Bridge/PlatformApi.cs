@@ -20,6 +20,8 @@ namespace SmartParkingSim.Bridge
     {
         private const string LeftToSweep = "the previous run's sessions are left to the backend's hourly sweep";
 
+        private const double ReleaseTimeoutS = 5.0;
+
         private readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         private readonly string _base;
         private string _username;
@@ -65,6 +67,51 @@ namespace SmartParkingSim.Bridge
                 {
                     return $"retiring the previous run's sessions failed ({exc.GetType().Name}): {LeftToSweep}";
                 }
+            }
+        }
+
+        /// <summary>
+        /// POST /api/internal/sim/release: the simulated guard asks the backend to release the vehicle
+        /// held at an exit (plan 4d, R11). Returns "released", "already" (someone released it first) or
+        /// "failed"; never throws, because the journey's own hold timeout is the fallback.
+        /// </summary>
+        public async Task<string> RequestReleaseAsync(string simControlToken, string gateId, string cardUid,
+                                                      CancellationToken cancel)
+        {
+            if (string.IsNullOrEmpty(simControlToken))
+            {
+                Debug.LogWarning($"[sim] no SIM_CONTROL_TOKEN: cannot release card {cardUid} at {gateId}");
+                return "failed";
+            }
+            try
+            {
+                string body = JsonConvert.SerializeObject(new { gate_id = gateId, card_uid = cardUid });
+                var request = new HttpRequestMessage(HttpMethod.Post, $"{_base}/api/internal/sim/release")
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                };
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", simControlToken);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                timeout.CancelAfter(TimeSpan.FromSeconds(ReleaseTimeoutS));
+                using HttpResponseMessage response = await _http.SendAsync(request, timeout.Token);
+                int status = (int)response.StatusCode;
+                if (status == 200)
+                {
+                    Debug.Log($"[sim] released card {cardUid} at {gateId}");
+                    return "released";
+                }
+                if (status == 409)
+                {
+                    Debug.Log($"[sim] card {cardUid} at {gateId} was already released");
+                    return "already";
+                }
+                Debug.LogWarning($"[sim] release of card {cardUid} at {gateId} failed with HTTP {status}");
+                return "failed";
+            }
+            catch (Exception exc)
+            {
+                Debug.LogWarning($"[sim] release of card {cardUid} at {gateId} failed ({exc.GetType().Name})");
+                return "failed";
             }
         }
 

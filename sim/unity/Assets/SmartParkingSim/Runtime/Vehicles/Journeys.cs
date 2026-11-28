@@ -55,6 +55,8 @@ namespace SmartParkingSim.Vehicles
         /// <summary>Let out by an operator's OPEN with no session id: its session is still open.</summary>
         public bool ReleasedManually;
         public Outcome Outcome = Outcome.None;
+        /// <summary>When the simulated guard asks for a release; drawn on entering ExitWait, null once asked.</summary>
+        public double? ReleaseDue;
     }
 
     public abstract class SimAction
@@ -100,6 +102,17 @@ namespace SmartParkingSim.Vehicles
             Direction = direction;
             CardUid = cardUid;
             SessionId = sessionId;
+        }
+    }
+
+    /// <summary>The simulated guard asks the backend to release the vehicle held at this gate (plan 4d, R11).</summary>
+    public sealed class ReleaseRequestAction : SimAction
+    {
+        public readonly string CardUid;
+
+        public ReleaseRequestAction(string gateId, string cardUid) : base(gateId)
+        {
+            CardUid = cardUid;
         }
     }
 

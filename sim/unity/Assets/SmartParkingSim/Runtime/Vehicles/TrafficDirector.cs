@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using SmartParkingSim.Bridge;
 using SmartParkingSim.Core;
 using SmartParkingSim.Gates;
@@ -25,6 +26,8 @@ namespace SmartParkingSim.Vehicles
         private readonly SimConfig _config;
         private readonly SimRandom _rng;
         private readonly ISimBridge _bridge;
+        private readonly PlatformApi _api;
+        private readonly string _simControlToken;
         private readonly Dictionary<Journey, Vehicle> _vehicles = new Dictionary<Journey, Vehicle>();
         private readonly Dictionary<string, FollowLane> _lanes = new Dictionary<string, FollowLane>();
         private readonly Dictionary<string, Queue<(Journey journey, VehicleSpec spec)>> _waiting =
@@ -33,13 +36,16 @@ namespace SmartParkingSim.Vehicles
         private double _nextCar = double.MaxValue;
         private int _spawned;
 
-        public TrafficDirector(Traffic traffic, Barriers barriers, SimConfig config, SimRandom rng, ISimBridge bridge)
+        public TrafficDirector(Traffic traffic, Barriers barriers, SimConfig config, SimRandom rng, ISimBridge bridge,
+                               PlatformApi api = null, string simControlToken = null)
         {
             Traffic = traffic;
             Barriers = barriers;
             _config = config;
             _rng = rng;
             _bridge = bridge;
+            _api = api;
+            _simControlToken = simControlToken;
             foreach (GateData gate in LotData.Gates)
             {
                 _lanes[gate.NodeId] = new FollowLane();
@@ -240,8 +246,21 @@ namespace SmartParkingSim.Vehicles
                     case BarrierAction barrier:
                         Barriers.Apply(barrier);
                         break;
+                    case ReleaseRequestAction release:
+                        RequestRelease(release);
+                        break;
                 }
             }
+        }
+
+        /// <summary>
+        /// The guard's request goes out without blocking the frame; the API call logs the outcome and the
+        /// OPEN it causes arrives as an ordinary command. Without an API there is no guard.
+        /// </summary>
+        private void RequestRelease(ReleaseRequestAction release)
+        {
+            if (_api == null) return;
+            _ = _api.RequestReleaseAsync(_simControlToken, release.GateId, release.CardUid, CancellationToken.None);
         }
 
         /// <summary>The lane camera's capture: plate, type and colour from the vehicle's record (doc 05 section 7).</summary>
