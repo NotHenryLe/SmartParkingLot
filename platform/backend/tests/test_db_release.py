@@ -325,6 +325,23 @@ async def test_db_patch_cannot_clear_flags_on_held(fresh_db, events, commands):
     assert closed.json()["status"] == "force_closed" and closed.json()["held"] is False
 
 
+async def test_db_force_close_with_a_flag_clear_on_held_is_allowed(fresh_db, events, commands):
+    """M7: a force-close leaves the held state, so it may clear the flags in the same call."""
+    await add_lanes()
+    sid = await hold("GUEST-1")
+    headers = await auth_headers()
+    async with api() as client:
+        closed = await client.patch(
+            f"/api/v1/sessions/{sid}",
+            json={"force_close": True, "needs_review": False, "mismatch_flag": False},
+            headers=headers,
+        )
+    assert closed.status_code == 200, closed.text
+    body = closed.json()
+    assert body["status"] == "force_closed" and body["held"] is False
+    assert (body["needs_review"], body["mismatch_flag"]) == (False, False)
+
+
 async def test_db_typed_plate_makes_entry_readable(fresh_db, events, commands):
     """R5 end to end: an unreadable entry, a plate typed in the review queue, and a matching exit
     that opens the barrier instead of holding it."""
@@ -350,6 +367,10 @@ async def test_db_typed_plate_makes_entry_readable(fresh_db, events, commands):
     assert (body["plate_in_source"], body["plate_in_readable"]) == ("manual", True)
     row = await session_row(sid)
     assert (row.plate_in, row.plate_in_original) == (PLATE, PLATE)
+    # The audit row records the source and readability flip next to the plate (M12).
+    patches = await audits("session.patch")
+    assert patches[-1].detail["changes"]["plate_in_source"] == ["ocr", "manual"]
+    assert patches[-1].detail["changes"]["plate_in_readable"] == [False, True]
 
     await capture(OUT, Direction.EXIT, PLATE)
     await tap(OUT, Direction.EXIT, "GUEST-1")

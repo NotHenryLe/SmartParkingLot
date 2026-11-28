@@ -274,7 +274,11 @@ async def patch_session(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
 
     held = session_engine.is_held(ps)
-    if held and (body.needs_review is False or body.mismatch_flag is False):
+    if (
+        held
+        and not body.force_close
+        and (body.needs_review is False or body.mismatch_flag is False)
+    ):
         # Only a release or a force-close leaves the held state (spec 6.6).
         raise HTTPException(status.HTTP_409_CONFLICT, "Release the vehicle first")
 
@@ -289,10 +293,18 @@ async def patch_session(
         if not held:
             # A plate typed by staff makes the entry readable (R5); a typed plate on a held
             # session is only stored, it opens and clears nothing.
+            before = [ps.plate_in_source, ps.plate_in_readable]
             if corrected:
                 ps.plate_in_source, ps.plate_in_readable = PlateSource.MANUAL, True
             else:
                 ps.plate_in_readable = False
+            after = [ps.plate_in_source, ps.plate_in_readable]
+            if after != before:
+                changes["plate_in_source"] = [
+                    str(before[0]) if before[0] else None,
+                    str(after[0]) if after[0] else None,
+                ]
+                changes["plate_in_readable"] = [before[1], after[1]]
         # The tag check follows the corrected plate (spec 2026-10-01 section
         # 5.2): a corrected OCR misread stops claiming the tag was on another
         # vehicle. mismatch_flag, the review flag, is the operator's to clear.

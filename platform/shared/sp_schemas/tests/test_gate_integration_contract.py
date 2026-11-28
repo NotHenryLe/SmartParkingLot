@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from sp_schemas import AlertKind, GateEvent, PlateIssue
 from sp_schemas.api import SessionOut
-from sp_schemas.recognition import ReleaseIn, SendToGateIn
+from sp_schemas.recognition import ReleaseIn, SendToGateIn, SimReleaseIn
 
 
 def _gate_event(**over):
@@ -94,3 +94,19 @@ def test_send_to_gate_in_card_length():
         SendToGateIn(gate_id="g", card_uid="")
     with pytest.raises(ValidationError):
         SendToGateIn(gate_id="g", card_uid="x" * 33)
+
+
+def test_input_lengths_are_bounded():
+    assert ReleaseIn(note="n" * 256).note == "n" * 256
+    with pytest.raises(ValidationError):
+        ReleaseIn(note="n" * 257)
+    assert SendToGateIn(gate_id="g" * 64).gate_id == "g" * 64
+    with pytest.raises(ValidationError):
+        SendToGateIn(gate_id="g" * 65)
+    assert SimReleaseIn(gate_id="g" * 64, card_uid="u" * 32).card_uid == "u" * 32
+    with pytest.raises(ValidationError):
+        SimReleaseIn(gate_id="g" * 65, card_uid="u")
+    with pytest.raises(ValidationError):
+        SimReleaseIn(gate_id="g", card_uid="u" * 33)
+    with pytest.raises(ValidationError):
+        SimReleaseIn(gate_id="g", card_uid="")

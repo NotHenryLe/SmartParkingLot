@@ -40,7 +40,8 @@ def _downgrade(env: dict[str, str], revision: str) -> None:
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
 
 
-def test_migration_0006_round_trip():
+async def test_migration_0006_round_trip(fresh_db):
+    # fresh_db: the downgrade passes through 0007, which refuses while a session is held.
     env = _env()
     assert TABLES <= _tables(env)
     try:

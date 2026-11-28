@@ -138,6 +138,11 @@ async def test_db_send_entry_with_card_opens(fresh_db, commands, monkeypatch):
     assert det.sim is True
     sid = body["session_id"]
     assert commands == [(IN, GateAction.OPEN, "session_opened", sid)]
+    # The session API links the upload (I1): the review queue and the sheet fetch its image.
+    async with api() as client:
+        detail = await client.get(f"/api/v1/sessions/{sid}", headers=headers)
+    assert detail.status_code == 200, detail.text
+    assert (detail.json()["recognition_in_id"], detail.json()["recognition_out_id"]) == (rid, None)
     [entry] = await audits()
     assert entry.detail == {
         "gate_id": IN,
@@ -169,6 +174,9 @@ async def test_db_send_exit_with_card_closes_and_compares_appearance(
         (IN, GateAction.OPEN, "session_opened", sid),
         (OUT, GateAction.OPEN, "session_closed", sid),
     ]
+    async with api() as client:
+        detail = await client.get(f"/api/v1/sessions/{sid}", headers=headers)
+    assert (detail.json()["recognition_in_id"], detail.json()["recognition_out_id"]) == (rid, rid)
 
 
 async def test_db_send_unreadable_entry_then_exit_holds(fresh_db, commands, monkeypatch):

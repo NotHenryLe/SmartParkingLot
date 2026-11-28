@@ -64,7 +64,79 @@ def _downgrade(env: dict[str, str], revision: str) -> None:
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
 
 
-def test_migration_0007_round_trip():
+def _run(env: dict[str, str], sql: str, params=()) -> list:
+    with _connect(env) as connection:
+        cursor = connection.execute(sql, params)
+        return cursor.fetchall() if cursor.description else []
+
+
+def _insert_session(env, status, plate_in, original, exit_gate) -> int:
+    [(sid,)] = _run(
+        env,
+        "INSERT INTO sessions (status, plate_in, plate_in_original, exit_gate, created_at) "
+        "VALUES (%s, %s, %s, %s, now()) RETURNING id",
+        (status, plate_in, original, exit_gate),
+    )
+    return sid
+
+
+async def test_migration_0007_backfills_sessions_from_before_4d(fresh_db):
+    """I3: an OPEN session with an exit gate was held at the arm by the pre-4d engine, and a
+    plate staff corrected was typed by a person; 0007 gives both what 4d reads."""
+    env = _env()
+    try:
+        _downgrade(env, "0006")
+        held = _insert_session(env, "open", "59X112345", "59X112345", "gate-car-out")
+        fixed = _insert_session(env, "open", "59X199999", "59X112345", None)
+        plain = _insert_session(env, "open", "59X155555", "59X155555", None)
+        done = _insert_session(env, "closed", "59X177777", "59X111111", "gate-car-out")
+    finally:
+        migrate(env)
+
+    rows = {
+        row[0]: row[1:]
+        for row in _run(
+            env,
+            "SELECT id, exit_hold_reason, plate_in_source, plate_in_readable FROM sessions",
+        )
+    }
+    assert rows[held] == ("plate_mismatch", None, None)
+    assert rows[fixed] == (None, "manual", True)
+    assert rows[plain] == (None, None, None)
+    assert rows[done] == (None, None, None), "a closed session is history, left alone"
+
+    from .db_helpers import api, auth_headers
+
+    headers = await auth_headers()
+    async with api() as client:
+        listed = await client.get("/api/v1/sessions/held", headers=headers)
+    assert [item["id"] for item in listed.json()] == [held]
+    assert listed.json()[0]["held"] is True
+    _run(env, "DELETE FROM sessions")  # nothing held is left for a later migration test
+
+
+async def test_migration_0007_refuses_a_downgrade_while_a_vehicle_is_held(fresh_db):
+    """M10: 0006 cannot remember a hold, so the downgrade stops until the vehicles are released."""
+    env = _env()
+    sid = _insert_session(env, "open", "59X112345", "59X112345", "gate-car-out")
+    _run(env, "UPDATE sessions SET exit_hold_reason = 'plate_unreadable' WHERE id = %s", (sid,))
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "downgrade", "0006"],
+        cwd=BACKEND, env=env, capture_output=True, text=True, encoding="utf-8",
+        errors="replace", timeout=300,
+    )
+    assert result.returncode != 0
+    assert "Release the held sessions first" in result.stderr + result.stdout
+    assert "exit_hold_reason" in _columns(env, "sessions"), "nothing was dropped"
+    _run(env, "UPDATE sessions SET exit_hold_reason = NULL WHERE id = %s", (sid,))
+    try:
+        _downgrade(env, "0006")
+    finally:
+        migrate(env)
+
+
+async def test_migration_0007_round_trip(fresh_db):
+    # fresh_db: an earlier test's held session would make the downgrade refuse (M10).
     env = _env()
     for table, columns in COLUMNS.items():
         assert columns <= _columns(env, table)

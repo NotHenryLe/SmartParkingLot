@@ -84,6 +84,20 @@ def upgrade() -> None:
     )
     op.create_index("ix_sessions_held", "sessions", ["status", "exit_hold_reason"])
 
+    # Sessions from before 4d. exit_gate was only ever written by the exit that left a session
+    # OPEN on a plate mismatch, so an OPEN session with an exit gate is a vehicle held at the
+    # arm: without a reason it would vanish from the held list and /release would refuse it.
+    op.execute(
+        "UPDATE sessions SET exit_hold_reason = 'plate_mismatch' "
+        "WHERE status = 'open' AND exit_gate IS NOT NULL"
+    )
+    # A plate staff corrected before 4d was typed by a person: R7 must not hold it.
+    op.execute(
+        "UPDATE sessions SET plate_in_source = 'manual', plate_in_readable = true "
+        "WHERE status = 'open' AND plate_in IS NOT NULL "
+        "AND plate_in IS DISTINCT FROM plate_in_original"
+    )
+
     op.add_column(
         "detections",
         sa.Column(
@@ -101,6 +115,18 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    held = op.get_bind().execute(
+        sa.text(
+            "SELECT count(*) FROM sessions "
+            "WHERE status = 'open' AND exit_hold_reason IS NOT NULL"
+        )
+    ).scalar_one()
+    if held:
+        raise RuntimeError(
+            f"{held} vehicle(s) are held at an exit barrier. Release the held sessions first "
+            "(or force-close them); 0006 has no way to remember a hold."
+        )
+
     op.drop_column("recognitions", "sent_session_id")
     op.drop_column("recognitions", "sent_event_id")
     op.drop_column("recognitions", "sent_direction")

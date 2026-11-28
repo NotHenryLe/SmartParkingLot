@@ -265,7 +265,7 @@ class CompareOut(APIModel):
 
 
 class SendToGateIn(APIModel):
-    gate_id: str
+    gate_id: str = Field(max_length=64)
     card_uid: str | None = Field(default=None, min_length=1, max_length=32)
 
 
@@ -280,7 +280,7 @@ class SendToGateOut(APIModel):
 
 
 class ReleaseIn(APIModel):
-    note: str | None = None
+    note: str | None = Field(default=None, max_length=256)
     plate_out: str | None = None
 
     @field_validator("plate_out")
@@ -290,8 +290,8 @@ class ReleaseIn(APIModel):
 
 
 class SimReleaseIn(APIModel):
-    gate_id: str
-    card_uid: str
+    gate_id: str = Field(max_length=64)
+    card_uid: str = Field(min_length=1, max_length=32)
 
 
 # --- Statistics -------------------------------------------------------------
