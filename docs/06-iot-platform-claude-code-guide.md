@@ -230,7 +230,8 @@ recognitions(id, created_at, uploaded_by FK NULL, image_ref, original_name,
 --   the main vehicle's fields are copied out for filtering
 -- embeddings: each vehicle's SigLIP 2 embedding, never sent to the browser
 -- label_*: the confirmed truth, the data of measured confidence (FR-3.12)
--- sent_*: where it went when sent to a gate (FR-4.10) (migration 0006)
+-- sent_*: where it went when sent to a gate (FR-4.10)
+-- the table comes from migration 0006, the sent_* columns from 0007
 
 recognition_settings(id = 1, values JSONB, updated_at, updated_by FK NULL)
 -- one row: the read and high thresholds, the quality and appearance
@@ -477,7 +478,7 @@ Filters: date range, status, plate contains, card, type, colour, flags-only. Ser
 ### 7.3 `/admin/review` — Review queue
 Only `needs_review` or `mismatch_flag` sessions, plus held ones. Large plate crop, an editable text field pre-filled with the OCR guess, keyboard-first (`Enter` = confirm, `↓` = next). A session whose registered tag belongs to another plate shows a "tag on another vehicle" badge; it reads the stored verdict (`sessions.tag_mismatch`), and correcting `plate_in` recomputes it. Every correction writes to `audit_log` and **keeps the original OCR value** so you can measure how often the model was wrong.
 
-Since plan 4: the "Held at exit" panel of §7.1 sits at the top, and held sessions lead the queue, where Confirm is disabled because only a release opens a held barrier. An unreadable entry plate shows an "entry plate unreadable" badge with its reasons, and a plate typed here makes the entry readable (FR-4.12). The current session is tracked by id, so a hold or a release elsewhere never changes the session on screen; after an operator clicks a queue item, Skip or Confirm, focus returns to the plate field, so the next `Enter` confirms the session on screen.
+Since plan 4: the "Held at exit" panel of §7.1 sits at the top, and held sessions lead the queue, where Confirm is disabled because only a release opens a held barrier. An unreadable entry plate shows an "entry plate unreadable" badge with its reasons, and a plate typed here makes the entry readable (FR-4.12). The current session is tracked by id, so a hold or a release elsewhere never changes the session on screen; after an operator clicks a queue item, Skip or Confirm, focus returns to the plate field, unless the operator has moved it elsewhere meanwhile, so the next `Enter` confirms the session on screen. The queue's `Enter` and `↓` act only on the plate field and the page itself: on a button, a link or another field the key is that element's own.
 
 ### 7.4 `/admin/vehicles`
 Searchable registry by plate. Per-vehicle: visit count, first/last seen, type, colour, full visit history, and a flag if the type/colour has ever been inconsistent across visits (a useful data-quality signal).
@@ -512,17 +513,17 @@ Node table: id, kind, state, last seen, firmware, IP, CPU, memory, temperature, 
 - Cost/scalability calculator: inputs (number of slots, cost per sensor, cost per camera, slots per camera, labour hours per unit) → the two cost curves plotted together. Hard-code nothing; let the report author change assumptions live.
 
 ### 7.9 `/admin/settings`
-Fee policy editor, retention settings, thresholds (`T_occupied`, `T_free`, tick interval, sonar mount height per slot) pushed to nodes as config, users and roles, audit log viewer. A **Recognition** section holds the recognition thresholds (`GET`/`PUT /api/v1/settings/recognition`): read and high levels per field, the image-quality thresholds, the appearance thresholds and the streak alert's numbers; editable by admins, read-only for others.
+Fee policy editor, retention settings, thresholds (`T_occupied`, `T_free`, tick interval, sonar mount height per slot) pushed to nodes as config, users and roles, audit log viewer. A **Recognition** section holds the recognition thresholds (`GET`/`PUT /api/v1/settings/recognition`): read and high levels per field, the image-quality thresholds, the appearance thresholds and the streak alert's numbers; editable by admins, read-only for operators, and not shown to viewers.
 
 ### 7.10 `/admin/cards`
 Card inventory: UID, kind, status, the vehicle a registered tag belongs to. Operators block a card or mark it lost (FR-2.3), and register a tag to a vehicle by plate or unregister it (FR-2.6). A change that would disturb a session in progress is refused (409), and the page shows the API's reason.
 
 ### 7.11 `/admin/recognition`
-"Recognition" in the navigation (FR-3.11 to FR-3.13, FR-4.10). Four tabs:
+"Recognition" in the navigation (FR-3.11 to FR-3.13, FR-4.10). Three tabs, with the history inside the first:
 - **Analyze.** Upload a photo by drag and drop, paste or the file picker. The image is drawn with its vehicle and plate boxes; the main vehicle's panel shows the plate laid out on one or two lines like the real plate, car or motorbike, a car's body type with its top three, and the colour with a swatch, each with its confidence, level badge, reasons and measured-confidence line. A checklist gives every quality check with its value, threshold and a plain sentence. Other vehicles are tabs. Actions: confirm or correct (Enter confirms; "unusable image" is an option), send as gate camera (a gate picker showing each gate's direction, and an optional card UID, then a link to the session or the reason it is held), and compare with another image.
 - **Compare.** Two images side by side: the plate comparison, the class, type and colour agreement, the similarity and verdict, and the sentence the exit decision would give, image A as the entry and B as the exit.
 - **Evaluate.** The measured confidence of FR-3.12, with a model-version filter; a note above it says these figures are not FR-3.1's.
-- **History.** Recent uploads with filters, labelled and unlabelled marked.
+- **History** (in Analyze). Recent uploads with filters, labelled and unlabelled marked.
 
 ---
 
@@ -689,7 +690,7 @@ Build: the training workspace `ml/` (datasets, the YOLO11n character detector, t
 
 **DoD**
 - [x] Uploads analyse within the budget: p95 950 ms at 1080p and 1116 ms at 12 MP in the container (plan 4c's acceptance, 2026-11-26)
-- [x] Send-to-gate drives the exit decision's rows for an unreadable entry, an unreadable exit and a different-looking vehicle end to end (plan 4d's acceptance, 2026-11-28)
+- [x] Send-to-gate drives the exit decision end to end for an unreadable entry left unfixed (held, R4), an entry plate typed by staff (R5) and a different-looking vehicle (P4) (plan 4d's acceptance, 2026-11-28); the unreadable-exit row is covered by the `db` tests
 - [x] A held vehicle is released from the panel, and the approver is recorded (plan 4d's acceptance, 2026-11-28)
 - [x] The simulated guard releases held vehicles in 60–120 s: in a 20-minute soak, 3 holds were released after 67, 98 and 116 s (2026-11-28)
 - [ ] At least 30 of the user's own phone photos confirmed, with their measured confidence marked as phone photos
@@ -702,7 +703,7 @@ Build: the training workspace `ml/` (datasets, the YOLO11n character detector, t
 1. **Contract first.** Before writing any handler, define its payload in `shared/sp_schemas`. If a field is not there, add it there — never inline a dict.
 2. **Do not merge the two sources.** `slot_events` keeps both. Only `slot_state` collapses them, and only according to `slots.primary_source`. If you find yourself writing an `UPSERT` that lets one source overwrite the other in `slot_events`, stop — that breaks requirement #5.
 3. **Fail safe, not silent.** Any uncertainty becomes `UNKNOWN` and is surfaced. Never hold a stale value and present it as current.
-4. **Never let a model gate the barrier.** Inference failure must still allow entry.
+4. **Never let a model failure strand a driver.** Inference failure must still allow entry, and an exit with no capture opens on the card. Only a plate that was captured but cannot be read holds the exit barrier, for a person to check (FR-4.5).
 5. **Idempotency everywhere.** Every MQTT handler deduplicates on `event_id`. QoS 1 is at-least-once.
 6. **UTC in the database, `Asia/Ho_Chi_Minh` in the UI.** Store `timestamptz`, format at the edge of the system only.
 7. **Vietnamese text is UTF-8 end to end.** Set the DB encoding, the CSV BOM, and the HTTP charset. Test with `Đỗ xe · Bãi đầy`.
@@ -802,4 +803,4 @@ section and what you assumed rather than guessing silently.
 | 2026-09-19 | 2c-2 (`docs/superpowers/specs/2026-09-19-lot-plan-redesign-2c2-design.md` §4, §8) | §8.1, §8.2 | The plan's labels on the board drawn at 2.4× their `/admin` size; bilingual gate captions with a class pictogram; the FULL red and the stale grey changed for contrast, since `#EF4444` gave only 3.8:1 and `#94A3B8` only 6.8:1 on a panel. |
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §7) | §4.1, §4.3, §5, §5.1, §6.1, §7.1, §7.3, §7.5, §7.6, §7.10, §8, §9 | The data model, topics, routes and pages that plans 1 to 2c-4 added: vehicle classes, registered tags, per-class fee policies, the lot plan, the session's card facts and the node lifecycle. The health rules for retained heartbeats and LWTs. The volume check measured on the simulated lot. §8's dated notes moved to this table. §7.1 and §7.5 describe the pages as built: gate thumbnails, vertex dragging and the inference test button were never built and are no longer described. |
 | 2026-10-05 | 3 (`docs/superpowers/specs/2026-10-05-unity-lot-simulation-3-design.md` §10) | §9 | Phase 6 describes the delivered Unity simulation of the 60-bay lot, and its DoD records what plan 3's acceptance run showed. |
-| 2026-11-29 | 4e (`docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md` §11) | §2, §4.1, §4.2, §6, §6.1, §7.1, §7.3, §7.9, §7.11, §9, §11 | What plan 4 added: the `recognizer` service and the `ml/` workspace, the `recognitions` and `recognition_settings` tables and the session and detection columns of migrations `0006` and `0007`, the recognition, held-session and release routes and the internal simulator routes, the held-vehicle panel, the review queue's held sessions and focus rule, the Recognition settings and page, and Phase 8 with what plans 4c and 4d's acceptance runs showed. |
+| 2026-11-29 | 4e (`docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md` §11) | §2, §4.1, §4.2, §6, §6.1, §7.1, §7.3, §7.9, §7.11, §9, §10, §11 | What plan 4 added: the `recognizer` service and the `ml/` workspace, the `recognitions` and `recognition_settings` tables of migration `0006` and the session, detection and `recognitions.sent_*` columns of `0007`, the recognition, held-session and release routes and the internal simulator routes, the held-vehicle panel, the review queue's held sessions and focus rule, the Recognition settings and page, Phase 8 with what plans 4c and 4d's acceptance runs showed, and §10's rule 4, since an unreadable plate now holds the exit barrier. |

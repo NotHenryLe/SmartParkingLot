@@ -59,7 +59,19 @@ Still open from 4b and 4c:
 - display names for the quality checks;
 - drag and drop, paste and the file picker, never exercised in a browser.
 
-From the 4d acceptance: 98 `link_ambiguous` alerts in 20 minutes from the simulator's slot linking.
+From 4d, never checked in a browser: an upload session's captures in the review queue (send-to-gate
+answers 409 while the mock drives the gates, so the mock must be stopped for more than 300 s), and
+the send-to-gate panel itself (its API was exercised). From the 4d acceptance: 98 `link_ambiguous`
+alerts in 20 minutes from the simulator's slot linking.
+
+From the final review of 4e, deferred:
+- **The failed-release notice timer.** It is keyed on the notice text, so two identical failures
+  within 20 s leave the second notice up for less than 20 s.
+- **`test_doc_crossrefs.py` and ranges.** It checks only the first ID of a range such as
+  FR-3.11–3.13.
+- **Tie-breaks for held sessions.** Ties break by `created_at` in `/review` but by id in `/held`, and
+  `/review` has no unique last sort key.
+- **The held-PATCH test** checks the `plate_in_source` audit pair but not `plate_in_readable`.
 
 ## 5. Rulings made during execution
 
@@ -81,3 +93,36 @@ Every `Ruling:` line of the run's ledger, in order, each with what it costs if w
 8. **Doc `06` §4.2 was amended as well**, for the detections columns. Cost: none.
 9. **`test_doc_crossrefs.py` does not import `section`.** Cost: none.
 10. **The README's "A model never gates the barrier" note gained the exit's two cases.** Cost: none.
+
+**From the final whole-branch review (opus):** "with fixes", with no Critical findings. The fix pass:
+- **Code, test first.** In the review queue, Enter on a focused link or other control no longer
+  confirms the session on screen (`shortcutApplies`). A slow Confirm no longer pulls focus out of a
+  release note the operator has moved to (`mayRefocus`).
+- **Docs.** The wording below was corrected:
+  - doc `03`'s colour caps: every motorbike, and any close-up over 85 %;
+  - doc `06` Phase 8's ticked item, which named an unreadable-exit acceptance run that never ran;
+  - the migration that adds the `sent_*` columns;
+  - the recognition page's three tabs;
+  - who sees the Recognition settings;
+  - FR-3.13's pseudo-labels;
+  - NFR-9's retention of uploads labelled unusable;
+  - "a model failure never strands a driver" in the README and in doc `06` §10.
+
+Rulings from the review:
+
+11. **Two Minors were graded up to fixes:** Enter on a link confirming a session, and focus pulled
+    after a slow Confirm. Either can make an operator confirm the wrong session.
+12. **The other doc Minors were graded up:** they are wrong facts in docs a report author repeats.
+13. **The reviewer's declined-to-judge list stays out of 4e's scope.** It covers:
+    - PATCH `plate_in` bounds;
+    - PATCH `plate_out` readability;
+    - an empty queue plate sending null;
+    - the 409 notice clearing with its session;
+    - no refetch of the review list after a release from its panel;
+    - clock skew between exit nodes;
+    - Enter during IME composition;
+    - the series grammar;
+    - the README's "Six ONNX files";
+    - scroll on focus;
+    - decision 4 widening spec §6.9, which spec §16 records.
+14. **The plan's Task 6 text keeps the colour wording it was executed with.** Only the doc is fixed.

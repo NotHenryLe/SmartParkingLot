@@ -176,7 +176,7 @@ what it saw, the platform decides which source is shown.
   `NODE_OFFLINE_AFTER_S` becomes UNKNOWN and is subtracted from the free count —
   never counted as free. The board greys out rather than presenting a stale
   number as current.
-- **A model never gates the barrier.** With ANPR down, a card tap still opens a
+- **A model failure never strands a driver.** With ANPR down, a card tap still opens a
   session with `plate = UNKNOWN` and `needs_review = true` (FR-1.5). At the exit
   the same holds for an outage, no capture or a node's `inference_failed`: the card
   opens the barrier and an `exit_camera_outage` alert is raised. A capture whose
