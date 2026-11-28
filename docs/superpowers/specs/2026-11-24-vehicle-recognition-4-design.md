@@ -821,3 +821,18 @@ while planning".
   the exit.
 - **Unity's guard (R11)** is mirrored in C# under EditMode tests. The `unity` gate needs the user's
   Unity licence.
+
+Recorded while writing and running plan 4e (2026-11-28 and 2026-11-29). Details are in
+`docs/superpowers/plans/2026-11-28-vehicle-recognition-4e-docs-and-fixes.md`, "Decisions recorded
+while planning".
+
+- **Scope of 4e (§13).** The docs of §11, plus the 4d follow-ups that a guard or an operator would
+  hit (the user's choice). The rollout of §12 had already happened: 4c went live on 2026-11-26 at
+  `0006`, and 4d on 2026-11-28 at `0007`.
+- **A typed plate (§6.6, §6.9).** A plate typed by staff counts as read whenever it is not empty,
+  whatever its grammar, in the review queue and at release alike.
+- **A plate typed on a held session** is recorded as typed by staff and changes nothing else: the
+  session stays held, the decision is not re-run, and nothing opens.
+- **Held order (§7.3).** The longest held first, by the time of the exit capture that held it, in the
+  held panel and at the top of the review queue.
+- **The `unity` gate** ran on 2026-11-28 with the user's licence: 96 EditMode tests, 97 after 4e.
