@@ -116,3 +116,15 @@ def test_gate_event_plate_issues_says_what_a_node_without_inference_sends():
     """4d final review M11: FR-1.5 at the exit depends on a node sending inference_failed."""
     text = GateEvent.model_fields["plate_issues"].description
     assert "inference_failed" in text and "FR-1.5" in text
+
+
+def test_release_in_plate_out_bounds():
+    """4d deferred minor: the release's typed plate shares the label normaliser and its limit."""
+    assert ReleaseIn(plate_out="51K123456789").plate_out == "51K123456789"
+    with pytest.raises(ValidationError):
+        ReleaseIn(plate_out="51K1234567890")
+    assert ReleaseIn(plate_out="").plate_out is None
+    assert ReleaseIn(plate_out=None).plate_out is None
+    with pytest.raises(ValidationError):
+        ReleaseIn(plate_out="!!!")
+    assert ReleaseIn(plate_out=" 59f1-234.56 ").plate_out == "59F123456"

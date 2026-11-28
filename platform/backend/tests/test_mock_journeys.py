@@ -236,6 +236,20 @@ def test_released_exit_leaves_with_card_freed():
     assert t.guest_cards.take(now=journey.release_due + 5.0) == "SIMG0001"
 
 
+def test_a_normal_exit_emits_no_release_request():
+    """The simulated guard (R11) acts only on a held vehicle: one let out at once never asks."""
+    t = traffic()
+    journey = t.arrive(MOTO, 0.0)
+    actions = to_exit_wait(t, journey, session_id=7)
+    # A few seconds at the arm, as for any exit, before the backend's OPEN.
+    actions += run(t, journey.waiting_since + 1.0, journey.waiting_since + 3.0)
+    opened_at = journey.waiting_since + 3.5
+    t.on_command("gate-moto-out", GateAction.OPEN, 7, 15, "session_closed", now=opened_at)
+    actions += run(t, opened_at + 0.5, opened_at + journeys.GUARD_RELEASE_S[1] + 1.0)
+    assert journey.phase is Phase.DONE
+    assert not [a for a in actions if isinstance(a, RequestRelease)]
+
+
 def test_unreleased_hold_still_times_out_at_180_s():
     assert journeys.GUARD_RELEASE_S[1] < journeys.EXIT_HOLD_TIMEOUT_S
     t = traffic()

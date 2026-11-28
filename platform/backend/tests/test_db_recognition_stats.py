@@ -178,6 +178,24 @@ async def test_db_compare_no_vehicle_and_unreadable_plate(fresh_db, monkeypatch)
     assert body["reasons"] == ["A plate could not be read on one side."]
 
 
+async def test_db_compare_a_vehicle_without_a_plate(fresh_db, monkeypatch):
+    """A car is found on side B but no plate on it: the plates cannot be compared, and taken as
+    an exit the capture would hold the barrier for an unreadable exit plate (R4)."""
+    headers = await auth_headers()
+    plateless = analysis(vehicles=[vehicle_analysis(plates=[])], standalone_plates=[])
+    async with api() as client:
+        a = await uploaded(client, headers, monkeypatch)
+        b = await uploaded(client, headers, monkeypatch, plateless)
+        response = await client.post(
+            "/api/v1/recognitions/compare", json={"a": a, "b": b}, headers=headers
+        )
+    body = response.json()
+    assert response.status_code == 200, response.text
+    assert body["plates_match"] is None
+    assert body["class_agree"] is True
+    assert body["exit_outcome"] == "Barrier would hold: exit plate unreadable."
+
+
 async def test_db_compare_unknown_id(fresh_db, monkeypatch):
     headers = await auth_headers()
     async with api() as client:

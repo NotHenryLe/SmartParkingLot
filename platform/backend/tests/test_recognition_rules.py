@@ -530,3 +530,40 @@ def test_plate_issues_from_rows():
 )
 def test_event_readable_rows(norm, conf, issues, expected):
     assert event_readable(norm, conf, issues, S) is expected
+
+
+def test_readability_agrees_between_a_recognition_and_its_gate_event():
+    """4d deferred minor: an upload judged on the recognition page and the same upload sent to a
+    gate agree on readability, for every check at pass, warn, fail and its exact fail threshold."""
+    widths = (200.0, 80.0, S.plate_width_fail_px, 40.0)
+    sharpness = (1500.0, 500.0, S.sharpness_fail, 100.0)
+    darkness = (0.6, 0.3, S.dark_fail, 0.1)
+    glare = (0.0, 0.4, S.overexposed_fail, 0.7)
+    tilts = (0.0, 12.0, S.tilt_fail_deg_double, S.tilt_fail_deg, 25.0)
+    lines = (PlateLineType.SINGLE, PlateLineType.DOUBLE)
+    confs = (S.plate_read - 0.01, S.plate_read, 0.99)
+    norms = (("59F123456", True), ("59F1234S6", False))
+    disagreements = []
+    for width in widths:
+        for sharp in sharpness:
+            for mean_v in darkness:
+                for clipped in glare:
+                    for tilt in tilts:
+                        for line in lines:
+                            for conf in confs:
+                                for norm, valid in norms:
+                                    p = plate(
+                                        norm=norm, raw=norm, valid=valid, conf=conf,
+                                        line_type=line, width_px=width, sharpness=sharp,
+                                        mean_v=mean_v, clipped_frac=clipped, tilt_deg=tilt,
+                                    )
+                                    checks = check_plate(p, S)
+                                    page = plate_readable(p, checks, S)
+                                    issues = plate_issues_from(p, checks, S)
+                                    gate = event_readable(p.norm, p.conf, issues, S)
+                                    if page != gate:
+                                        disagreements.append((p, page, gate, issues))
+    assert disagreements == []
+    assert plate_readable(None, [], S) == event_readable(
+        None, None, plate_issues_from(None, [], S), S
+    )

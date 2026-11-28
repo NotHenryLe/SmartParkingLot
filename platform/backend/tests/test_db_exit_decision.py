@@ -20,6 +20,7 @@ from sp_schemas import (
     GateAction,
     PlateIssue,
     SessionStatus,
+    VehicleClass,
     VehicleType,
 )
 from sp_schemas.plate import format_plate
@@ -388,6 +389,56 @@ async def test_db_matching_appearance_opens_with_nothing_new(fresh_db, events, c
     assert row.needs_review is False
     assert at_exits(commands) == [opened(CAR_OUT, sid)]
     assert await alerts_of(AlertKind.APPEARANCE_MISMATCH) == []
+
+
+def tilted(cosine: float) -> list[float]:
+    """A unit vector whose cosine with unit(0) is `cosine`."""
+    vector = [0.0] * recognition_store.EMBEDDING_DIM
+    vector[0], vector[1] = cosine, (1.0 - cosine**2) ** 0.5
+    return vector
+
+
+async def test_db_tag_holder_with_a_different_look_opens_and_is_flagged(
+    fresh_db, events, commands
+):
+    """Row 5 through a registered tag (ruling R4): the entry read was weak, the tag supplies the
+    expected plate, the exit read matches it, and the vehicles look different."""
+    await add_lanes()
+    await add_tag("REG0001", CAR_PLATE, VehicleClass.CAR)
+    white_sedan = await add_recognition(
+        unit(0), color=ColorName.WHITE, vehicle_type=VehicleType.SEDAN
+    )
+    black_suv = await add_recognition(
+        unit(1), color=ColorName.BLACK, vehicle_type=VehicleType.SUV_CROSSOVER
+    )
+    sid = await enter("REG0001", CAR_PLATE, gate=CAR_IN, conf=0.5, recognition_id=white_sedan)
+    assert (await session_row(sid)).plate_in_readable is False
+    await leave("REG0001", CAR_PLATE, gate=CAR_OUT, recognition_id=black_suv)
+
+    row = await session_row(sid)
+    assert row.status is SessionStatus.CLOSED and row.exit_hold_reason is None, row
+    assert row.appearance_verdict is AppearanceVerdict.MISMATCH and row.needs_review is True
+    assert at_exits(commands) == [opened(CAR_OUT, sid)]
+    [alert] = await alerts_of(AlertKind.APPEARANCE_MISMATCH)
+    assert alert.severity is AlertSeverity.WARNING
+
+
+async def test_db_uncertain_appearance_opens_and_is_flagged(fresh_db, events, commands):
+    """Row 5's other verdict: a similarity between the low and high thresholds is uncertain,
+    which flags the session and opens the barrier like a mismatch."""
+    await add_lanes()
+    entry_view = await add_recognition(unit(0))
+    exit_view = await add_recognition(tilted(0.8))
+    sid = await car_trip("GUEST-1", entry_view, exit_view)
+
+    row = await session_row(sid)
+    assert row.status is SessionStatus.CLOSED and row.exit_hold_reason is None, row
+    assert row.appearance_verdict is AppearanceVerdict.UNCERTAIN
+    assert row.appearance_score == pytest.approx(0.8)
+    assert row.needs_review is True
+    assert at_exits(commands) == [opened(CAR_OUT, sid)]
+    [alert] = await alerts_of(AlertKind.APPEARANCE_MISMATCH)
+    assert alert.severity is AlertSeverity.WARNING
 
 
 @pytest.mark.parametrize("entry_side", ["expired", "unreadable"])

@@ -118,6 +118,20 @@ async def test_a_tag_read_with_one_confusable_character_is_its_own_vehicle(
     assert await alert_count() == 0 and not data(events, "alert")
 
 
+async def test_a_tag_read_with_a_valid_confusable_is_the_tag_and_unflagged(fresh_db, events):
+    """59FI23456 is 59F123456 with the series digit read as I. Both are valid plates and
+    plates_match takes the pair as one vehicle, so the entry is readable and nothing is flagged
+    or alerted (the proof 4d's readability rule took from the test above)."""
+    await add_lanes()
+    await add_tag("REG0001", "59F123456", MOTO)
+    await capture("gate-moto-in", Direction.ENTRY, "59FI23456")
+    await tap("gate-moto-in", Direction.ENTRY, "REG0001")
+    session = await open_session("REG0001")
+    assert not session.mismatch_flag and not session.tag_mismatch
+    assert session.plate_in_readable is True and not session.needs_review
+    assert await alert_count() == 0 and not data(events, "alert")
+
+
 async def test_the_sim_sweep_raises_no_alert_and_leaves_real_cards_alone(
     fresh_db, events
 ):
