@@ -7,13 +7,17 @@ route here authenticates its caller with a service token, never a user's JWT.
 
 import hmac
 import logging
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
+from sp_schemas.recognition import SimReleaseIn
+from sqlalchemy import select
 
 from ..config import settings
+from ..models import ParkingSession
 from ..services import session_engine
 from .deps import DbSession, audit, bearer
 
@@ -70,3 +74,41 @@ async def reset_sim_sessions(session: DbSession, request: Request) -> SimResetOu
     detail = counts._asdict()
     log.info("simulated sessions retired", extra=detail)
     return SimResetOut(**detail)
+
+
+class SimReleaseOut(BaseModel):
+    session_id: int
+
+
+@router.post(
+    "/sim/release", response_model=SimReleaseOut, dependencies=[Depends(require_sim_token)]
+)
+async def release_sim_session(body: SimReleaseIn, session: DbSession) -> SimReleaseOut:
+    """A simulator releases its own held vehicle (R11): the simulated session this card has at
+    this exit gate. The newest one is locked whatever its status, so a release that lost a race
+    with an operator's finds it closed and answers 409, not 404."""
+    ps = (
+        await session.execute(
+            select(ParkingSession)
+            .where(
+                ParkingSession.card_uid == body.card_uid,
+                ParkingSession.sim.is_(True),
+                ParkingSession.exit_gate == body.gate_id,
+            )
+            .order_by(ParkingSession.id.desc())
+            .limit(1)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalars().first()
+    if ps is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No simulated session at that gate")
+    try:
+        await session_engine.release(
+            session, ps, user=None, by_sim=True, note=None, plate_out=None,
+            at=datetime.now(UTC),
+        )
+    except session_engine.NotHeld:
+        await session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Session is not held") from None
+    return SimReleaseOut(session_id=ps.id)

@@ -26,7 +26,7 @@ from sp_schemas.plate import format_plate
 from sqlalchemy import select
 
 from app.db import WorkerSessionLocal
-from app.models import Alert, Card, ParkingSession, Recognition
+from app.models import Alert, Card, Detection, ParkingSession, Recognition
 from app.services import recognition_store, session_engine
 
 from .db_helpers import MOTO, add_lanes, add_tag, capture, data, open_session, tap
@@ -98,10 +98,11 @@ def held_message(session_id: int, side: str, gate: str = MOTO_OUT) -> str:
 async def test_db_exit_plate_mismatch_holds(fresh_db, events, commands):
     await add_lanes()
     sid = await enter("GUEST-1", PLATE)
-    await leave("GUEST-1", OTHER)
+    await leave("GUEST-1", OTHER, image_ref="exit/held.jpg")
 
     row = await session_row(sid)
     assert row.status is SessionStatus.OPEN
+    assert row.image_out_ref == "exit/held.jpg", "the held session keeps its exit image"
     assert row.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
     assert (row.mismatch_flag, row.needs_review, row.exit_capture_missing) == (True, True, False)
     assert (row.plate_out, row.plate_out_readable, row.exit_gate) == (OTHER, True, MOTO_OUT)
@@ -166,6 +167,30 @@ async def test_db_exit_no_capture_opens_with_one_outage_alert(fresh_db, events, 
     moto, car_alert = await alerts_of(OUTAGE)
     assert moto.acknowledged_at is not None and moto.acknowledged_by is None
     assert car_alert.acknowledged_at is None
+
+
+async def test_db_a_car_with_no_capture_is_not_judged_on_the_previous_cars(
+    fresh_db, events, commands
+):
+    """Car A's capture is still inside the 120 s window after A has left. B taps with none of its
+    own: an outage that opens (R9), not a hold on A's plate. A's detection stays A's."""
+    await add_lanes()
+    first = await enter("GUEST-1", PLATE)
+    second = await enter("GUEST-2", OTHER)
+    await leave("GUEST-1", PLATE)
+    await tap(MOTO_OUT, Direction.EXIT, "GUEST-2")
+
+    a, b = await session_row(first), await session_row(second)
+    assert (a.status, a.exit_capture_missing) == (SessionStatus.CLOSED, False)
+    assert (b.status, b.exit_capture_missing, b.exit_hold_reason) == (
+        SessionStatus.CLOSED, True, None,
+    )
+    assert b.plate_out is None
+    assert at_exits(commands) == [opened(MOTO_OUT, first), opened(MOTO_OUT, second)]
+    async with WorkerSessionLocal() as db:
+        query = select(Detection).where(Detection.gate_id == MOTO_OUT)
+        [detection] = (await db.execute(query)).scalars().all()
+    assert detection.session_id == first
 
 
 async def test_db_exit_inference_failed_counts_as_no_capture(fresh_db, events, commands):

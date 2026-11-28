@@ -83,6 +83,7 @@ async def capture(
     sim: bool = True,
     origin: DetectionOrigin = DetectionOrigin.CAMERA,
     recognition_id: int | None = None,
+    image_ref: str | None = None,
 ) -> int | None:
     """A gate capture; `conf` defaults to 0.95 with a plate. Returns the new session id at an
     entry, else None."""
@@ -91,7 +92,7 @@ async def capture(
     event = GateEvent(
         event_id=uuid7(), node_id=gate, ts=datetime.now(UTC), sim=sim,
         direction=direction, plate_norm=plate, plate_text=plate,
-        plate_conf=conf, vehicle_class=reported, plate_issues=issues,
+        plate_conf=conf, vehicle_class=reported, plate_issues=issues, image_ref=image_ref,
     )
     async with WorkerSessionLocal() as db:
         return await session_engine.on_gate_event(

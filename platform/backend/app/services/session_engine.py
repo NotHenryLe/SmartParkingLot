@@ -45,7 +45,7 @@ from sp_schemas.enums import (
 )
 from sp_schemas.ids import uuid7
 from sp_schemas.mqtt import CardEvent, GateCommand, GateEvent
-from sp_schemas.plate import format_plate, normalise_plate
+from sp_schemas.plate import format_plate, is_valid_plate, normalise_plate
 from sp_schemas.recognition import AnalyzeResult, RecognitionSettings
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -62,6 +62,7 @@ from ..models import (
     Node,
     ParkingSession,
     Recognition,
+    User,
     Vehicle,
 )
 from . import linker, recognition_settings
@@ -623,6 +624,9 @@ async def _latest_exit_detection(
             .where(
                 Detection.gate_id == gate_id,
                 Detection.direction == Direction.EXIT.value,
+                # A capture already linked belongs to an earlier car: a car with no capture of
+                # its own is an outage (R9), not judged on the previous car's.
+                Detection.session_id.is_(None),
                 Detection.ts >= window,
                 Detection.ts <= at + timedelta(seconds=30),
             )
@@ -695,6 +699,7 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
         await _outage(session, ps, decision)
     elif decision.alert is not None:
         kind, severity = decision.alert
+        assert kind is AlertKind.APPEARANCE_MISMATCH, kind  # the only other alert on an open
         await raise_alert(
             session, kind, severity,
             f"Exit opened on session {ps.id} at {ps.exit_gate}: the vehicles look different "
@@ -864,6 +869,41 @@ async def _end_outage(session: AsyncSession, gate_id: str) -> None:
         .values(acknowledged_at=datetime.now(UTC), acknowledged_by=None)
         .execution_options(synchronize_session=False)
     )
+
+
+class NotHeld(Exception):
+    """A release was asked for a session that is not held."""
+
+
+def is_held(ps: ParkingSession) -> bool:
+    return ps.status is SessionStatus.OPEN and ps.exit_hold_reason is not None
+
+
+async def release(
+    session: AsyncSession,
+    ps: ParkingSession,
+    *,
+    user: User | None,
+    by_sim: bool,
+    note: str | None,
+    plate_out: str | None,
+    at: datetime,
+) -> None:
+    """Open a held barrier (spec 6.6): the session closes with its fee and the gate opens. The
+    caller holds the row lock FOR UPDATE; a session that is not held raises NotHeld, untouched.
+    `note` is for the caller's audit row. Like a normal exit, the slot link is left alone."""
+    if not is_held(ps):
+        raise NotHeld(ps.id)
+    if plate_out:
+        # Typed by the person at the barrier; readable when it is a valid plate.
+        ps.plate_out = plate_out
+        if is_valid_plate(plate_out):
+            ps.plate_out_readable = True
+    ps.released_by = user.id if user is not None else None
+    ps.released_by_sim = by_sim
+    ps.released_at = at
+    await finalise(session, ps, at, SessionStatus.CLOSED)
+    await send_gate_command(ps.exit_gate, GateAction.OPEN, "released", ps.id)
 
 
 async def finalise(

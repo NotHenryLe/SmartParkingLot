@@ -722,6 +722,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sessions/held": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Held Sessions
+         * @description Vehicles waiting at an exit barrier for a release, oldest first (spec 6.6).
+         */
+        get: operations["held_sessions_api_v1_sessions_held_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sessions/review": {
         parameters: {
             query?: never;
@@ -765,6 +785,27 @@ export interface paths {
          *     tidied up (doc 06 section 7.3).
          */
         patch: operations["patch_session_api_v1_sessions__session_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Session
+         * @description Open a held exit barrier and close the session (spec 6.6, R4). The operator may type the
+         *     plate the vehicle is leaving with.
+         */
+        post: operations["release_session_api_v1_sessions__session_id__release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/settings/fee_policy": {
@@ -2824,6 +2865,13 @@ export interface components {
             /** Refresh Token */
             refresh_token: string;
         };
+        /** ReleaseIn */
+        ReleaseIn: {
+            /** Note */
+            note?: string | null;
+            /** Plate Out */
+            plate_out?: string | null;
+        };
         /** RetentionSettings */
         RetentionSettings: {
             /**
@@ -4754,6 +4802,26 @@ export interface operations {
             };
         };
     };
+    held_sessions_api_v1_sessions_held_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"][];
+                };
+            };
+        };
+    };
     review_queue_api_v1_sessions_review_get: {
         parameters: {
             query?: {
@@ -4829,6 +4897,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SessionPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_session_api_v1_sessions__session_id__release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseIn"];
             };
         };
         responses: {
