@@ -9,14 +9,17 @@
  * Node's own test runner.
  */
 
+import type { ExitHoldReason } from "@/lib/recognition-types";
 import type { ParkingSession } from "@/lib/types";
 
-type Facts = Pick<ParkingSession, "mismatch_flag" | "status" | "plate_out" | "tag_mismatch"> &
-  Partial<Pick<ParkingSession, "plate_in_readable">>;
+type Facts = Pick<ParkingSession, "mismatch_flag" | "tag_mismatch"> &
+  Partial<Pick<ParkingSession, "held" | "exit_hold_reason" | "plate_in_readable">>;
 
 export interface ReviewBadges {
-  /** An exit plate mismatched: the barrier is held until a manual release. */
+  /** A vehicle is held at the exit barrier until a release (either hold reason). */
   barrierHeld: boolean;
+  /** Why it is held; null when it is not. */
+  holdReason: ExitHoldReason | null;
   /** The registered tag entered on a vehicle that is not its own. */
   tagOnAnotherVehicle: boolean;
   /** Any other mismatch_flag, e.g. one left after a manual release. */
@@ -26,12 +29,20 @@ export interface ReviewBadges {
 }
 
 export function reviewBadges(session: Facts | undefined): ReviewBadges {
-  if (!session) return { barrierHeld: false, tagOnAnotherVehicle: false, plainMismatch: false, entryUnreadable: false };
-  const barrierHeld =
-    session.mismatch_flag && session.status === "open" && Boolean(session.plate_out);
+  if (!session) {
+    return {
+      barrierHeld: false,
+      holdReason: null,
+      tagOnAnotherVehicle: false,
+      plainMismatch: false,
+      entryUnreadable: false,
+    };
+  }
+  const barrierHeld = session.held === true;
   const tagOnAnotherVehicle = session.tag_mismatch;
   return {
     barrierHeld,
+    holdReason: barrierHeld ? (session.exit_hold_reason ?? null) : null,
     tagOnAnotherVehicle,
     plainMismatch: session.mismatch_flag && !barrierHeld && !tagOnAnotherVehicle,
     entryUnreadable: session.plate_in_readable === false,

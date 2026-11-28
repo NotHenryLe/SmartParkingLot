@@ -186,6 +186,7 @@ export function HeldVehicles() {
     refetchInterval: 15_000,
   });
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeSession, setNoticeSession] = useState<number | null>(null);
   const canRelease = can(tokens.user()?.role, "operator");
   // The "held for" durations tick without a refetch.
   const [now, setNow] = useState(() => new Date());
@@ -194,8 +195,17 @@ export function HeldVehicles() {
     return () => clearInterval(timer);
   }, []);
   const items = held.data ?? [];
+  // A notice names a session; once that session has left the held list the notice is stale.
+  const noticeId = noticeSession !== null && items.some((s) => s.id === noticeSession) ? noticeSession : null;
+  useEffect(() => {
+    if (noticeSession !== null && held.data && noticeId === null) {
+      setNotice(null);
+      setNoticeSession(null);
+    }
+  }, [noticeSession, noticeId, held.data]);
 
-  if (held.error) return <ErrorNote error={held.error} />;
+  // TanStack keeps the last data when a refresh fails: show the error above it, never instead.
+  if (held.error && !held.data) return <ErrorNote error={held.error} />;
   if (items.length === 0 && !notice) return null;
 
   return (
@@ -204,6 +214,7 @@ export function HeldVehicles() {
       action={<Badge tone="red">{items.length} held</Badge>}
       className="border-rose-300 dark:border-rose-800"
     >
+      {held.error && <ErrorNote error={held.error} />}
       {notice && (
         <p
           role="alert"
@@ -221,6 +232,7 @@ export function HeldVehicles() {
             now={now}
             onDone={(failure) => {
               setNotice(failure ? `Session ${session.id}: ${failure}` : null);
+              setNoticeSession(failure ? session.id : null);
               void held.refetch();
             }}
           />

@@ -10,9 +10,10 @@ import { test } from "node:test";
 
 import { reviewBadges } from "../src/lib/review-badges.ts";
 
-const quiet = { mismatch_flag: false, status: "open", plate_out: null, tag_mismatch: false } as const;
+const quiet = { mismatch_flag: false, tag_mismatch: false } as const;
 const none = {
   barrierHeld: false,
+  holdReason: null,
   tagOnAnotherVehicle: false,
   plainMismatch: false,
   entryUnreadable: false,
@@ -31,15 +32,18 @@ test("a misread the engine accepted shows no badge", () => {
   assert.deepEqual(reviewBadges(quiet), none);
 });
 
-test("an exit plate that mismatched holds the barrier, and is no plain mismatch too", () => {
-  assert.deepEqual(reviewBadges({ ...quiet, mismatch_flag: true, plate_out: "59F1-999.99" }), {
-    ...none,
-    barrierHeld: true,
-  });
+test("a held vehicle shows the barrier badge with its reason, and is no plain mismatch too", () => {
+  const mismatch = { ...quiet, mismatch_flag: true, held: true, exit_hold_reason: "plate_mismatch" } as const;
+  assert.deepEqual(reviewBadges(mismatch), { ...none, barrierHeld: true, holdReason: "plate_mismatch" });
+});
+
+test("an unreadable-exit hold is a barrier hold too", () => {
+  const unreadable = { ...quiet, held: true, exit_hold_reason: "plate_unreadable" } as const;
+  assert.deepEqual(reviewBadges(unreadable), { ...none, barrierHeld: true, holdReason: "plate_unreadable" });
 });
 
 test("a mismatch left after a manual release is a plain mismatch", () => {
-  const released = { ...quiet, mismatch_flag: true, status: "closed", plate_out: "59F1-999.99" } as const;
+  const released = { ...quiet, mismatch_flag: true, held: false, exit_hold_reason: null } as const;
   assert.deepEqual(reviewBadges(released), { ...none, plainMismatch: true });
 });
 

@@ -1,0 +1,43 @@
+/**
+ * Which review-queue session stays current while the list refetches.
+ *
+ * Run from platform/frontend:
+ *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "tests/*.test.ts"
+ */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { nextId, selectCurrent } from "../src/lib/review-selection.ts";
+
+test("a session inserted before the current one leaves it current", () => {
+  assert.equal(selectCurrent([1, 2, 3], [9, 1, 2, 3], 2), 2);
+});
+
+test("a session released from the top, or one removed after the current, leaves it current", () => {
+  assert.equal(selectCurrent([9, 1, 2, 3], [1, 2, 3], 2), 2);
+  assert.equal(selectCurrent([1, 2, 3], [1, 2], 2), 2);
+});
+
+test("the current session removed lands on the one that followed it", () => {
+  assert.equal(selectCurrent([1, 2, 3, 4], [1, 3, 4], 2), 3);
+  assert.equal(selectCurrent([1, 2, 3, 4], [1, 4], 2), 4, "its successor is gone too");
+});
+
+test("the last session removed lands on the new last one", () => {
+  assert.equal(selectCurrent([1, 2, 3], [1, 2], 3), 2);
+  assert.equal(selectCurrent([1, 2, 3], [5], 3), 5, "nothing it knew is left: the first");
+});
+
+test("an empty list has no current session, and a first list selects its first", () => {
+  assert.equal(selectCurrent([1, 2], [], 1), null);
+  assert.equal(selectCurrent([], [7, 8], null), 7);
+  assert.equal(selectCurrent([], [7, 8], 99), 7, "an id the previous list never had");
+});
+
+test("nextId steps down the list and stays on the last", () => {
+  assert.equal(nextId([1, 2, 3], 1), 2);
+  assert.equal(nextId([1, 2, 3], 3), 3);
+  assert.equal(nextId([1, 2, 3], null), 1);
+  assert.equal(nextId([], 1), null);
+});

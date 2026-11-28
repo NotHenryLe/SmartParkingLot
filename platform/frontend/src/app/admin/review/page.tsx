@@ -16,19 +16,27 @@ import { api } from "@/lib/api";
 import { useAdminEvents } from "@/lib/live";
 import { HELD_QUERY_KEY, HeldVehicles, isHeldEvent } from "@/components/held-vehicles";
 import { fmtDateTime, labelise } from "@/lib/format";
-import { plateIssueLabel } from "@/lib/recognition";
+import { CaptureImage } from "@/components/capture-image";
+import { holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
 import { reviewBadges } from "@/lib/review-badges";
+import { nextId, selectCurrent } from "@/lib/review-selection";
 import { Badge, Button, Card, ErrorNote, Spinner, inputClass } from "@/components/ui";
 import type { Page, ParkingSession } from "@/lib/types";
 
+const PLATE_INPUT_ID = "review-plate";
+
 export default function ReviewPage() {
   const queryClient = useQueryClient();
-  // A hold or a close changes the held panel; a release also changes the queue below it.
+  // A hold or a close changes the held panel. Only a hold changes the queue under the
+  // operator's cursor (a held session is pinned to the top); a close does not, and this
+  // page's own actions refetch it themselves.
   useAdminEvents(
     useCallback(
       (event) => {
         if (isHeldEvent(event.type)) {
           void queryClient.invalidateQueries({ queryKey: HELD_QUERY_KEY });
+        }
+        if (event.type === "session_held") {
           void queryClient.invalidateQueries({ queryKey: ["review"] });
         }
       },
@@ -40,29 +48,50 @@ export default function ReviewPage() {
     queryFn: () => api.get<Page<ParkingSession>>("/api/v1/sessions/review?page_size=100"),
   });
 
-  const [index, setIndex] = useState(0);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
   const items = queue.data?.items ?? [];
-  const current = items[index];
+  const ids = items.map((item) => item.id);
+
+  // The current session is tracked by id (see lib/review-selection.ts): a refetch that adds or
+  // drops other sessions must not turn it into a different one. Derived during render, from
+  // the list the selection last saw.
+  const [selection, setSelection] = useState<{ ids: number[]; id: number | null }>({
+    ids: [],
+    id: null,
+  });
+  if (ids.join(",") !== selection.ids.join(",")) {
+    setSelection({ ids, id: selectCurrent(selection.ids, ids, selection.id) });
+  }
+  const currentId = selection.id;
+  const current = items.find((item) => item.id === currentId);
+  const index = current ? ids.indexOf(current.id) : 0;
+  const isHeld = current?.held === true;
 
   // Which mismatch badges to show (spec 2026-10-01 section 5.3). The tag badge
   // is the engine's stored verdict, not a compare of two display plates.
-  const { barrierHeld, tagOnAnotherVehicle, plainMismatch, entryUnreadable } = reviewBadges(current);
+  const { barrierHeld, holdReason, tagOnAnotherVehicle, plainMismatch, entryUnreadable } =
+    reviewBadges(current);
 
-  useEffect(() => {
+  // The plate box starts from the OCR guess when the current session changes, and only then:
+  // a refetch must not wipe what the operator is typing.
+  const [valueFor, setValueFor] = useState<number | null>(null);
+  if ((current?.id ?? null) !== valueFor) {
+    setValueFor(current?.id ?? null);
     setValue(current?.plate_in ?? "");
-  }, [current]);
+    setNote(null);
+  }
 
   const advance = useCallback(() => {
-    setIndex((i) => Math.min(i + 1, Math.max(0, items.length - 1)));
+    setSelection((s) => ({ ...s, id: nextId(s.ids, s.id) }));
     setNote(null);
-  }, [items.length]);
+  }, []);
 
   const confirm = useCallback(async () => {
-    if (!current || busy) return;
+    // A held vehicle leaves through its release, not through a confirm (spec 6.6).
+    if (!current || busy || current.held) return;
     setBusy(true);
     try {
       await api.patch(`/api/v1/sessions/${current.id}`, {
@@ -73,18 +102,27 @@ export default function ReviewPage() {
         mismatch_flag: current.mismatch_flag ? false : undefined,
         note: "resolved from review queue",
       });
-      setNote(`Session ${current.id} resolved.`);
+      // The refetch drops this session, and the selection moves to the one after it.
       await queue.refetch();
-      advance();
+      setNote(`Session ${current.id} resolved.`);
     } catch (exc) {
       setNote(exc instanceof Error ? exc.message : "Update failed");
     } finally {
       setBusy(false);
     }
-  }, [current, value, busy, queue, advance]);
+  }, [current, value, busy, queue]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Enter in another field (a release note, say) or on a button is that control's own.
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.id !== PLATE_INPUT_ID &&
+        (target.matches("input, textarea, select, button") || target.isContentEditable)
+      ) {
+        return;
+      }
       if (event.key === "Enter") {
         event.preventDefault();
         void confirm();
@@ -125,13 +163,25 @@ export default function ReviewPage() {
             {current && (
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Crop label="Entry plate crop" src={current.plate_crop_in_ref ?? current.image_in_ref} />
-                  <Crop label="Exit plate crop" src={current.plate_crop_out_ref ?? current.image_out_ref} />
+                  <CaptureImage
+                    label="Entry capture"
+                    recognitionId={current.recognition_in_id}
+                    imageRef={current.plate_crop_in_ref ?? current.image_in_ref}
+                  />
+                  <CaptureImage
+                    label="Exit capture"
+                    recognitionId={current.recognition_out_id}
+                    imageRef={current.plate_crop_out_ref ?? current.image_out_ref}
+                  />
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   {current.needs_review && <Badge tone="amber">needs review</Badge>}
-                  {barrierHeld && <Badge tone="red">plate mismatch — barrier held</Badge>}
+                  {barrierHeld && (
+                    <Badge tone="red">
+                      {holdReason ? `${holdReasonLabel(holdReason)} — barrier held` : "barrier held"}
+                    </Badge>
+                  )}
                   {entryUnreadable && (
                     <Badge
                       tone="amber"
@@ -153,6 +203,7 @@ export default function ReviewPage() {
                     Plate (entry) — the OCR guess is pre-filled
                   </label>
                   <input
+                    id={PLATE_INPUT_ID}
                     className={`${inputClass} font-mono text-2xl tracking-widest`}
                     value={value}
                     onChange={(e) => setValue(e.target.value.toUpperCase())}
@@ -175,10 +226,15 @@ export default function ReviewPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <Button variant="primary" onClick={confirm} disabled={busy}>
+                  <Button variant="primary" onClick={confirm} disabled={busy || isHeld}>
                     Confirm and next
                   </Button>
                   <Button onClick={advance}>Skip</Button>
+                  {isHeld && (
+                    <span className="text-xs text-rose-700 dark:text-rose-300">
+                      The vehicle is held at the barrier: release it from the Held at exit panel above.
+                    </span>
+                  )}
                   {note && <span className="text-xs text-slate-500 dark:text-slate-400">{note}</span>}
                 </div>
               </div>
@@ -187,13 +243,16 @@ export default function ReviewPage() {
 
           <Card title="Queue">
             <ul className="max-h-[36rem] space-y-1 overflow-y-auto">
-              {items.map((item, position) => (
+              {items.map((item) => (
                 <li key={item.id}>
                   <button
-                    onClick={() => setIndex(position)}
+                    onClick={() => {
+                      setSelection((s) => ({ ...s, id: item.id }));
+                      setNote(null);
+                    }}
                     className={[
                       "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-sm",
-                      position === index
+                      item.id === currentId
                         ? "bg-sky-50 text-sky-800 dark:bg-sky-950/50 dark:text-sky-200"
                         : "hover:bg-slate-100 dark:hover:bg-slate-800",
                     ].join(" ")}
@@ -208,21 +267,5 @@ export default function ReviewPage() {
         </div>
       )}
     </div>
-  );
-}
-
-function Crop({ label, src }: { label: string; src: string | null }) {
-  return (
-    <figure className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-      <figcaption className="mb-1 text-xs uppercase text-slate-500 dark:text-slate-400">{label}</figcaption>
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={label} className="max-h-40 w-full rounded object-contain" />
-      ) : (
-        <div className="flex h-32 items-center justify-center rounded bg-slate-100 text-xs text-slate-400 dark:bg-slate-800">
-          No crop stored for this capture
-        </div>
-      )}
-    </figure>
   );
 }
