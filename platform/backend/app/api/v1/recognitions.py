@@ -39,6 +39,7 @@ from ...services import (
 from ...services.recognition_images import MAX_UPLOAD_BYTES, UploadRejected
 from ...services.recognition_rules import compare_results
 from ..deps import CurrentUser, DbSession, RequireAdmin, RequireOperator, audit
+from ..errors import UNPROCESSABLE
 
 log = logging.getLogger(__name__)
 
@@ -289,7 +290,11 @@ async def get_recognition(
 
 @router.post("/recognitions/{recognition_id}/send-to-gate", response_model=SendToGateOut)
 async def send_recognition_to_gate(
-    recognition_id: int, body: SendToGateIn, session: DbSession, user: RequireOperator
+    recognition_id: int,
+    body: SendToGateIn,
+    request: Request,
+    session: DbSession,
+    user: RequireOperator,
 ) -> SendToGateOut:
     row = await _row_or_404(session, recognition_id)
     node = await session.get(Node, body.gate_id)
@@ -298,23 +303,38 @@ async def send_recognition_to_gate(
     try:
         direction = Direction((node.config or {}).get("direction"))
     except ValueError:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "The gate has no direction configured"
-        ) from None
+        raise HTTPException(UNPROCESSABLE, "The gate has no direction configured") from None
     now = utcnow()
     if await send_to_gate.simulator_driving(session, body.gate_id, now):
         raise HTTPException(status.HTTP_409_CONFLICT, send_to_gate.SIM_REFUSAL)
-    return await send_to_gate.send(
+    out = await send_to_gate.send(
         session,
-        row,
-        AnalyzeResult.model_validate(row.analysis),
-        await recognition_settings.load(session),
-        body.gate_id,
-        direction,
-        body.card_uid,
-        await ingestor._availability(session),
-        now,
+        row=row,
+        analysis=AnalyzeResult.model_validate(row.analysis),
+        s=await recognition_settings.load(session),
+        gate_id=body.gate_id,
+        direction=direction,
+        card_uid=body.card_uid,
+        snapshot=await ingestor.availability_snapshot(session),
+        now=now,
     )
+    await audit(
+        session,
+        user,
+        "recognition.send_to_gate",
+        "recognition",
+        recognition_id,
+        detail={
+            "gate_id": body.gate_id,
+            "direction": direction.value,
+            "card_uid": body.card_uid,
+            "event_id": str(out.event_id),
+            "session_id": out.session_id,
+        },
+        request=request,
+    )
+    await session.commit()
+    return out
 
 
 @router.get("/recognitions/{recognition_id}/image")

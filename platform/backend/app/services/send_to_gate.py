@@ -102,7 +102,16 @@ def _reason_text(reason: ExitHoldReason) -> str:
     return reason.value.replace("_", " ")
 
 
-def _after_tap(ps: ParkingSession | None, card_uid: str) -> str:
+def _message(ps: ParkingSession | None, direction: Direction, card_uid: str | None) -> str:
+    if card_uid is None and ps is not None and ps.status is SessionStatus.ABANDONED:
+        lane = ps.vehicle_class.value if ps.vehicle_class else "this"
+        return f"Entry refused: the {lane} lane is full; session {ps.id} is abandoned."
+    if card_uid is None:
+        return (
+            "Entry recorded; the session waits for a card."
+            if direction is Direction.ENTRY
+            else "Exit recorded; waiting for a card tap."
+        )
     if ps is None:
         return f"No open session for card {card_uid}."
     if session_engine.is_held(ps):
@@ -116,6 +125,7 @@ def _after_tap(ps: ParkingSession | None, card_uid: str) -> str:
 
 async def send(
     session: AsyncSession,
+    *,
     row: Recognition,
     analysis: AnalyzeResult,
     s: RecognitionSettings,
@@ -125,19 +135,19 @@ async def send(
     snapshot: dict,
     now: datetime,
 ) -> SendToGateOut:
-    """Record the capture (and the card tap, when a UID is given) and describe the outcome."""
+    """Record the capture (and the card tap, when a UID is given) and describe the outcome.
+
+    The caller audits and makes the final commit. The recognition's `sent_*` marks are set before
+    the engine runs, so they commit with the detection."""
     event = gate_event_from(row, analysis, s, gate_id, direction, now)
+    row.sent_gate_id = gate_id
+    row.sent_direction = direction.value
+    row.sent_event_id = event.event_id
     session_id = await session_engine.on_gate_event(
         session, event, snapshot, origin=DetectionOrigin.UPLOAD, recognition_id=row.id
     )
 
-    if card_uid is None:
-        message = (
-            "Entry recorded; the session waits for a card."
-            if direction is Direction.ENTRY
-            else "Exit recorded; waiting for a card tap."
-        )
-    else:
+    if card_uid is not None:
         if direction is Direction.EXIT:
             session_id = await _open_session_id(session, card_uid)
         tap = CardEvent(
@@ -150,18 +160,12 @@ async def send(
             session_id=session_id if direction is Direction.ENTRY else None,
         )
         await session_engine.on_card_event(session, tap, snapshot)
-        message = ""
 
     ps = await _fresh(session, session_id) if session_id is not None else None
-    if card_uid is not None:
-        message = _after_tap(ps, card_uid)
+    message = _message(ps, direction, card_uid)
     held = ps is not None and session_engine.is_held(ps)
-
-    row.sent_gate_id = gate_id
-    row.sent_direction = direction.value
-    row.sent_event_id = event.event_id
     row.sent_session_id = ps.id if ps else None
-    await session.commit()
+    await session.flush()
     return SendToGateOut(
         event_id=event.event_id,
         direction=direction,

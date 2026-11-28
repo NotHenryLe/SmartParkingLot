@@ -46,7 +46,7 @@ async def _slots_by_code(session: AsyncSession, codes: list[str]) -> dict[str, S
     return {slot.code: slot for slot in rows}
 
 
-async def _availability(session: AsyncSession) -> dict:
+async def availability_snapshot(session: AsyncSession) -> dict:
     """The availability snapshot the entry capacity check reads. Per class since
     plan 2b (spec 2026-09-17 section 3.2), so the whole snapshot is passed, not
     one count."""
@@ -94,7 +94,7 @@ async def _on_gate_event(session: AsyncSession, payload: bytes) -> None:
     ev = GateEvent.model_validate_json(payload)
     if await bus.seen_before(str(ev.event_id)):
         return
-    snapshot = await _availability(session)
+    snapshot = await availability_snapshot(session)
     await session_engine.on_gate_event(session, ev, snapshot)
 
 
@@ -102,7 +102,7 @@ async def _on_card_event(session: AsyncSession, payload: bytes) -> None:
     ev = CardEvent.model_validate_json(payload)
     if await bus.seen_before(str(ev.event_id)):
         return
-    snapshot = await _availability(session)
+    snapshot = await availability_snapshot(session)
     await session_engine.on_card_event(session, ev, snapshot)
 
 
