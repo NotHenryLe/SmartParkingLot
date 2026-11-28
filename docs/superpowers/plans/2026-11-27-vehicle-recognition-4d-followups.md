@@ -87,4 +87,7 @@ errors. Send-to-gate answered the R10 409 on all four gates, at the start and th
 2. Rebuild and restart the backend, the frontend and the mock (the mock carries the simulated guard). Unity
    needs its own build; its gate is blocked by licensing.
 3. Rollback: first release every held session (`POST /release`, or force-close), then `alembic downgrade 0006`
-   (ask first), then redeploy the previous images. A session held at downgrade has no way to be released.
+   (ask first), then redeploy the previous images. The downgrade now refuses (with a message naming the
+   problem) while any session is held, so the rollback releases them first; force-close still works under `0006`
+   for a session that slipped through. Upgrading backfills sessions held before 4d: an OPEN session with an
+   exit gate becomes `plate_mismatch`, and a plate staff corrected becomes a manual, readable entry.
