@@ -8,6 +8,8 @@
  * has been generated.
  */
 
+import type { AppearanceVerdict, ExitHoldReason, PlateIssue } from "@/lib/recognition-types";
+
 export type SlotState = "free" | "occupied" | "unknown";
 export type Source = "camera" | "ultrasonic" | "manual" | "ground_truth";
 export type PrimarySource = "camera" | "ultrasonic";
@@ -136,6 +138,22 @@ export interface ParkingSession {
   tag_plate: string | null;
   /** The engine's verdict at entry: the tag's plate failed plates_match against plate_in. */
   tag_mismatch: boolean;
+  // Plan 4d: what the gate captures showed. Optional so older fixtures still type-check.
+  plate_in_readable?: boolean | null;
+  plate_in_issues?: PlateIssue[];
+  plate_in_source?: "ocr" | "manual" | null;
+  plate_out_readable?: boolean | null;
+  plate_out_issues?: PlateIssue[];
+  exit_hold_reason?: ExitHoldReason | null;
+  held?: boolean;
+  held_at?: string | null;
+  appearance_verdict?: AppearanceVerdict | null;
+  appearance_score?: number | null;
+  /** A username, or "simulator". */
+  released_by?: string | null;
+  released_at?: string | null;
+  recognition_in_id?: number | null;
+  recognition_out_id?: number | null;
 }
 
 export interface Vehicle {

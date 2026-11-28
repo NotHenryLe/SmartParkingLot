@@ -11,7 +11,12 @@ import { test } from "node:test";
 import { reviewBadges } from "../src/lib/review-badges.ts";
 
 const quiet = { mismatch_flag: false, status: "open", plate_out: null, tag_mismatch: false } as const;
-const none = { barrierHeld: false, tagOnAnotherVehicle: false, plainMismatch: false };
+const none = {
+  barrierHeld: false,
+  tagOnAnotherVehicle: false,
+  plainMismatch: false,
+  entryUnreadable: false,
+};
 
 test("the tag badge is the engine's stored verdict", () => {
   assert.deepEqual(reviewBadges({ ...quiet, mismatch_flag: true, tag_mismatch: true }), {
@@ -40,4 +45,13 @@ test("a mismatch left after a manual release is a plain mismatch", () => {
 
 test("no session, no badge", () => {
   assert.deepEqual(reviewBadges(undefined), none);
+});
+
+test("an entry plate the model could not read gets its own badge", () => {
+  assert.deepEqual(reviewBadges({ ...quiet, plate_in_readable: false }), { ...none, entryUnreadable: true });
+});
+
+test("a readable, typed or not yet judged entry plate gets none", () => {
+  assert.deepEqual(reviewBadges({ ...quiet, plate_in_readable: true }), none);
+  assert.deepEqual(reviewBadges({ ...quiet, plate_in_readable: null }), none);
 });

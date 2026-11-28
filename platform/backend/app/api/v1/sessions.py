@@ -32,6 +32,7 @@ def _to_out(
     released_by: str | None = None,
     recognition_in_id: int | None = None,
     recognition_out_id: int | None = None,
+    held_at: datetime | None = None,
 ) -> SessionOut:
     # released_by is a user id on the row and a username in the contract, so the row's
     # attributes are read by name, not validated whole.
@@ -40,6 +41,7 @@ def _to_out(
     fields["held"] = session_engine.is_held(ps)
     fields["recognition_in_id"] = recognition_in_id
     fields["recognition_out_id"] = recognition_out_id
+    fields["held_at"] = held_at if fields["held"] else None
     fields["slot_code"] = slot_code
     out = SessionOut.model_validate(fields)
     # The stored form is normalised; the display form is reconstructed, because
@@ -72,6 +74,23 @@ def _recognition_of(direction: Direction):
     )
 
 
+def _held_at():
+    """When the session's newest exit capture arrived: the moment a held vehicle was stopped.
+
+    _to_out keeps it only for a held session, so a released one shows none.
+    """
+    return (
+        select(Detection.ts)
+        .where(
+            Detection.session_id == ParkingSession.id,
+            Detection.direction == Direction.EXIT.value,
+        )
+        .order_by(Detection.ts.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+
+
 def session_rows() -> Select:
     """Sessions with their slot code, the releasing user's name, and their recognitions.
 
@@ -87,6 +106,7 @@ def session_rows() -> Select:
             User.username,
             _recognition_of(Direction.ENTRY),
             _recognition_of(Direction.EXIT),
+            _held_at(),
         )
         .join(slot, slot.id == ParkingSession.slot_id, isouter=True)
         .join(User, User.id == ParkingSession.released_by, isouter=True)

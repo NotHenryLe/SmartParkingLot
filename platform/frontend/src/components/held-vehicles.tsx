@@ -7,10 +7,10 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { api, can, tokens } from "@/lib/api";
-import { holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
+import { heldFor, holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
 import type { AppearanceVerdict, PlateIssue, SessionOut } from "@/lib/recognition-types";
 import { CaptureImage } from "@/components/capture-image";
 import { Badge, Button, Card, ErrorNote, inputClass } from "@/components/ui";
@@ -123,10 +123,12 @@ function ReleaseForm({
 function HeldCard({
   session,
   canRelease,
+  now,
   onDone,
 }: {
   session: SessionOut;
   canRelease: boolean;
+  now: Date;
   onDone: (failure: string | null) => void;
 }) {
   const verdict = VERDICT[session.appearance_verdict ?? "unknown"];
@@ -137,8 +139,7 @@ function HeldCard({
         {session.exit_hold_reason && <Badge tone="red">{holdReasonLabel(session.exit_hold_reason)}</Badge>}
         <Badge tone={verdict.tone}>{verdict.label}</Badge>
         {session.exit_gate && <Badge>{session.exit_gate}</Badge>}
-        {/* SessionOut carries no held-since time (exit_ts is set only when a session closes),
-            so no duration is shown here; the live feed shows it from the event's ts. */}
+        {session.held_at && <Badge tone="amber">Held for {heldFor(session.held_at, now)}</Badge>}
         {session.sim && <Badge tone="violet">simulated</Badge>}
       </div>
 
@@ -186,6 +187,12 @@ export function HeldVehicles() {
   });
   const [notice, setNotice] = useState<string | null>(null);
   const canRelease = can(tokens.user()?.role, "operator");
+  // The "held for" durations tick without a refetch.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const items = held.data ?? [];
 
   if (held.error) return <ErrorNote error={held.error} />;
@@ -211,6 +218,7 @@ export function HeldVehicles() {
             key={session.id}
             session={session}
             canRelease={canRelease}
+            now={now}
             onDone={(failure) => {
               setNotice(failure ? `Session ${session.id}: ${failure}` : null);
               void held.refetch();

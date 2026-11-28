@@ -215,6 +215,11 @@ function Verdict({ result }: { result: CompareOut }) {
           </p>
         </div>
       </div>
+      {result.exit_outcome && (
+        <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 dark:bg-slate-800/60 dark:text-slate-100">
+          {result.exit_outcome}
+        </p>
+      )}
       {result.reasons.length > 0 && (
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-300">
           {result.reasons.map((reason, i) => (

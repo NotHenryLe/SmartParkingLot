@@ -23,7 +23,7 @@ from sqlalchemy import select, update
 
 from app.config import settings
 from app.db import WorkerSessionLocal
-from app.models import AuditLog, FeePolicy, ParkingSession
+from app.models import AuditLog, Detection, FeePolicy, ParkingSession
 from app.services import session_engine
 
 from .db_helpers import (
@@ -506,3 +506,33 @@ async def test_db_released_by_shows_simulator(fresh_db, events, commands):
     assert sim_out.json()["released_by"] == "simulator"
     assert user_out.json()["released_by"] == "operator"
     assert sim_out.json()["released_at"] is not None
+
+
+# --- held_at ----------------------------------------------------------------------------------
+
+
+async def test_db_held_at_is_the_exit_capture_time_and_clears_on_release(
+    fresh_db, events, commands
+):
+    await add_lanes()
+    sid = await hold("GUEST-1")
+    headers = await auth_headers(UserRole.VIEWER)
+    async with WorkerSessionLocal() as db:
+        exit_ts = (
+            await db.execute(
+                select(Detection.ts).where(
+                    Detection.session_id == sid, Detection.direction == Direction.EXIT.value
+                )
+            )
+        ).scalar_one()
+    async with api() as client:
+        held = await client.get(f"/api/v1/sessions/{sid}", headers=headers)
+        listed = await client.get("/api/v1/sessions/held", headers=headers)
+    assert datetime.fromisoformat(held.json()["held_at"]) == exit_ts
+    assert datetime.fromisoformat(listed.json()[0]["held_at"]) == exit_ts
+
+    assert (await operator_release(sid)).status_code == 200
+    async with api() as client:
+        released = await client.get(f"/api/v1/sessions/{sid}", headers=headers)
+    assert released.json()["held"] is False
+    assert released.json()["held_at"] is None

@@ -44,3 +44,4 @@ export type ColorName = S["ColorName"];
 export type PlateIssue = S["PlateIssue"];
 export type ExitHoldReason = S["ExitHoldReason"];
 export type SessionOut = S["SessionOut"];
+export type SendToGateOut = S["SendToGateOut"];

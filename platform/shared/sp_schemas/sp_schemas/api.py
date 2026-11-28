@@ -220,6 +220,8 @@ class SessionOut(APIModel):
     released_at: datetime | None = None
     recognition_in_id: int | None = None
     recognition_out_id: int | None = None
+    #: When the exit capture that holds the vehicle arrived; null unless held.
+    held_at: datetime | None = None
 
     @field_validator("plate_in_issues", "plate_out_issues", mode="before")
     @classmethod

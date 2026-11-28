@@ -9,8 +9,18 @@
  */
 
 import { fmtDateTime, fmtDuration, fmtFee, labelise } from "@/lib/format";
-import { Sheet } from "@/components/ui";
+import { CaptureImage } from "@/components/capture-image";
+import { Badge, Sheet } from "@/components/ui";
+import { holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
+import type { AppearanceVerdict, PlateIssue } from "@/lib/recognition-types";
 import type { ParkingSession } from "@/lib/types";
+
+const APPEARANCE: Record<AppearanceVerdict, { label: string; tone: "green" | "amber" | "red" | "slate" }> = {
+  match: { label: "Vehicles look alike", tone: "green" },
+  uncertain: { label: "Vehicles uncertain", tone: "amber" },
+  mismatch: { label: "Vehicles look different", tone: "red" },
+  unknown: { label: "Appearance unknown", tone: "slate" },
+};
 
 export function SessionSheet({
   session,
@@ -26,17 +36,26 @@ export function SessionSheet({
           <div className="grid grid-cols-2 gap-3">
             <ImagePanel
               label="Entry"
+              recognitionId={session.recognition_in_id}
               imageRef={session.image_in_ref}
               cropRef={session.plate_crop_in_ref}
               plate={session.plate_in}
+              readable={session.plate_in_readable}
+              issues={session.plate_in_issues}
+              typed={session.plate_in_source === "manual"}
             />
             <ImagePanel
               label="Exit"
+              recognitionId={session.recognition_out_id}
               imageRef={session.image_out_ref}
               cropRef={session.plate_crop_out_ref}
               plate={session.plate_out}
+              readable={session.plate_out_readable}
+              issues={session.plate_out_issues}
             />
           </div>
+
+          <Outcome session={session} />
 
           {session.tag_plate && (
             <p className="text-center text-xs text-slate-500 dark:text-slate-400">
@@ -88,30 +107,63 @@ function Detail({ term, value }: { term: string; value: React.ReactNode }) {
   );
 }
 
+/** What the exit decided: the hold, the release, and how the two vehicles compared. */
+function Outcome({ session }: { session: ParkingSession }) {
+  const appearance = session.appearance_verdict ? APPEARANCE[session.appearance_verdict] : null;
+  const released =
+    session.released_by && session.released_at
+      ? `Released by ${session.released_by} at ${fmtDateTime(session.released_at)}`
+      : null;
+  if (!appearance && !released && !session.held) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {session.held && session.exit_hold_reason && (
+        <Badge tone="red">Held: {holdReasonLabel(session.exit_hold_reason)}</Badge>
+      )}
+      {appearance && (
+        <Badge tone={appearance.tone}>
+          {appearance.label}
+          {session.appearance_score != null && ` (${session.appearance_score.toFixed(2)})`}
+        </Badge>
+      )}
+      {released && <span className="text-xs text-slate-600 dark:text-slate-300">{released}</span>}
+    </div>
+  );
+}
+
 function ImagePanel({
   label,
+  recognitionId,
   imageRef,
   cropRef,
   plate,
+  readable,
+  issues,
+  typed = false,
 }: {
   label: string;
+  recognitionId?: number | null;
   imageRef: string | null;
   cropRef: string | null;
   plate: string | null;
+  readable?: boolean | null;
+  issues?: PlateIssue[];
+  typed?: boolean;
 }) {
-  const src = cropRef ?? imageRef;
   return (
-    <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-      <p className="mb-1 text-xs uppercase text-slate-500 dark:text-slate-400">{label}</p>
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={`${label} capture`} className="w-full rounded" />
-      ) : (
-        <div className="flex h-24 items-center justify-center rounded bg-slate-100 text-xs text-slate-400 dark:bg-slate-800">
-          No image stored
-        </div>
+    <div className="space-y-1 rounded-lg border border-slate-200 p-2 dark:border-slate-800">
+      <CaptureImage label={label} recognitionId={recognitionId} imageRef={cropRef ?? imageRef} />
+      <p className="text-center font-mono text-sm">{plate ?? "—"}</p>
+      <div className="flex flex-wrap justify-center gap-1">
+        {readable === false && <Badge tone="red">unreadable</Badge>}
+        {readable === true && <Badge tone="green">readable</Badge>}
+        {typed && <Badge tone="sky">Typed by staff</Badge>}
+      </div>
+      {issues && issues.length > 0 && (
+        <p className="text-center text-xs text-slate-500 dark:text-slate-400">
+          {issues.map(plateIssueLabel).join(" · ")}
+        </p>
       )}
-      <p className="mt-1 text-center font-mono text-sm">{plate ?? "—"}</p>
     </div>
   );
 }

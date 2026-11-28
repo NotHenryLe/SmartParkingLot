@@ -18,6 +18,7 @@ import { FieldRow } from "./field-row";
 import { LabelForm } from "./label-form";
 import { PlateDisplay } from "./plate-display";
 import { QualityList } from "./quality-list";
+import { SendToGate } from "./send-to-gate";
 
 /** The uploaded image as an object URL, revoked when the result changes or goes away. */
 export function useImageUrl(path: string): { url: string | null; error: unknown } {
@@ -203,6 +204,8 @@ export function ResultView({
           </Card>
         </div>
       </div>
+
+      {editable && <SendToGate recognitionId={out.id} />}
 
       <Card title="Confirm or correct">
         <LabelForm

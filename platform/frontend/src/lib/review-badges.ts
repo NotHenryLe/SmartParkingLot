@@ -11,7 +11,8 @@
 
 import type { ParkingSession } from "@/lib/types";
 
-type Facts = Pick<ParkingSession, "mismatch_flag" | "status" | "plate_out" | "tag_mismatch">;
+type Facts = Pick<ParkingSession, "mismatch_flag" | "status" | "plate_out" | "tag_mismatch"> &
+  Partial<Pick<ParkingSession, "plate_in_readable">>;
 
 export interface ReviewBadges {
   /** An exit plate mismatched: the barrier is held until a manual release. */
@@ -20,10 +21,12 @@ export interface ReviewBadges {
   tagOnAnotherVehicle: boolean;
   /** Any other mismatch_flag, e.g. one left after a manual release. */
   plainMismatch: boolean;
+  /** The entry plate could not be read (plan 4d): an operator types it. */
+  entryUnreadable: boolean;
 }
 
 export function reviewBadges(session: Facts | undefined): ReviewBadges {
-  if (!session) return { barrierHeld: false, tagOnAnotherVehicle: false, plainMismatch: false };
+  if (!session) return { barrierHeld: false, tagOnAnotherVehicle: false, plainMismatch: false, entryUnreadable: false };
   const barrierHeld =
     session.mismatch_flag && session.status === "open" && Boolean(session.plate_out);
   const tagOnAnotherVehicle = session.tag_mismatch;
@@ -31,5 +34,6 @@ export function reviewBadges(session: Facts | undefined): ReviewBadges {
     barrierHeld,
     tagOnAnotherVehicle,
     plainMismatch: session.mismatch_flag && !barrierHeld && !tagOnAnotherVehicle,
+    entryUnreadable: session.plate_in_readable === false,
   };
 }

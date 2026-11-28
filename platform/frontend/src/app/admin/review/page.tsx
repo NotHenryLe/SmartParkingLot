@@ -16,6 +16,7 @@ import { api } from "@/lib/api";
 import { useAdminEvents } from "@/lib/live";
 import { HELD_QUERY_KEY, HeldVehicles, isHeldEvent } from "@/components/held-vehicles";
 import { fmtDateTime, labelise } from "@/lib/format";
+import { plateIssueLabel } from "@/lib/recognition";
 import { reviewBadges } from "@/lib/review-badges";
 import { Badge, Button, Card, ErrorNote, Spinner, inputClass } from "@/components/ui";
 import type { Page, ParkingSession } from "@/lib/types";
@@ -49,7 +50,7 @@ export default function ReviewPage() {
 
   // Which mismatch badges to show (spec 2026-10-01 section 5.3). The tag badge
   // is the engine's stored verdict, not a compare of two display plates.
-  const { barrierHeld, tagOnAnotherVehicle, plainMismatch } = reviewBadges(current);
+  const { barrierHeld, tagOnAnotherVehicle, plainMismatch, entryUnreadable } = reviewBadges(current);
 
   useEffect(() => {
     setValue(current?.plate_in ?? "");
@@ -131,6 +132,14 @@ export default function ReviewPage() {
                 <div className="flex flex-wrap gap-2">
                   {current.needs_review && <Badge tone="amber">needs review</Badge>}
                   {barrierHeld && <Badge tone="red">plate mismatch — barrier held</Badge>}
+                  {entryUnreadable && (
+                    <Badge
+                      tone="amber"
+                      title={(current.plate_in_issues ?? []).map(plateIssueLabel).join(" · ") || undefined}
+                    >
+                      Entry plate unreadable
+                    </Badge>
+                  )}
                   {tagOnAnotherVehicle && <Badge tone="amber">tag on another vehicle</Badge>}
                   {plainMismatch && <Badge tone="red">plate mismatch</Badge>}
                   {current.sim && <Badge tone="violet">simulated</Badge>}

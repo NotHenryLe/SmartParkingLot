@@ -49,6 +49,11 @@ export default function SessionsPage() {
   useEffect(() => {
     const card = new URLSearchParams(window.location.search).get("card");
     if (card) setFilters((current) => ({ ...current, card }));
+    // Send-to-gate links a session here as /admin/sessions?session=<id>, and the sheet opens on it.
+    const id = Number(new URLSearchParams(window.location.search).get("session"));
+    if (Number.isInteger(id) && id > 0) {
+      api.get<ParkingSession>(`/api/v1/sessions/${id}`).then(setSelected, () => undefined);
+    }
   }, []);
 
   const query = useMemo(

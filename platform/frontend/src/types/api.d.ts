@@ -2997,6 +2997,8 @@ export interface components {
              * @default false
              */
             held: boolean;
+            /** Held At */
+            held_at?: string | null;
             /** Id */
             id: number;
             /** Image In Ref */
