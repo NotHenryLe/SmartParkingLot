@@ -699,13 +699,14 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
         await _outage(session, ps, decision)
     elif decision.alert is not None:
         kind, severity = decision.alert
-        assert kind is AlertKind.APPEARANCE_MISMATCH, kind  # the only other alert on an open
-        await raise_alert(
-            session, kind, severity,
-            f"Exit opened on session {ps.id} at {ps.exit_gate}: the vehicles look different "
-            f"({verdict.value})",
-            "session", str(ps.id),
-        )
+        if kind is AlertKind.APPEARANCE_MISMATCH:
+            message = (
+                f"Exit opened on session {ps.id} at {ps.exit_gate}: the vehicles look different "
+                f"({verdict.value})"
+            )
+        else:
+            message = f"Exit opened on session {ps.id} at {ps.exit_gate} ({kind.value})"
+        await raise_alert(session, kind, severity, message, "session", str(ps.id))
     await finalise(session, ps, now, SessionStatus.CLOSED)
     await send_gate_command(ev.node_id, GateAction.OPEN, "session_closed", ps.id)
 
@@ -897,8 +898,7 @@ async def release(
     if plate_out:
         # Typed by the person at the barrier; readable when it is a valid plate.
         ps.plate_out = plate_out
-        if is_valid_plate(plate_out):
-            ps.plate_out_readable = True
+        ps.plate_out_readable = is_valid_plate(plate_out)
     ps.released_by = user.id if user is not None else None
     ps.released_by_sim = by_sim
     ps.released_at = at

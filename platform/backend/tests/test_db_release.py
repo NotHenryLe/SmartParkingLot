@@ -26,7 +26,17 @@ from app.db import WorkerSessionLocal
 from app.models import AuditLog, FeePolicy, ParkingSession
 from app.services import session_engine
 
-from .db_helpers import add_lanes, api, auth_headers, capture, card_status, open_session, tap
+from .db_helpers import (
+    add_lanes,
+    api,
+    auth_headers,
+    capture,
+    card_status,
+    data,
+    open_session,
+    tap,
+)
+from .test_db_races import backend_pid, locked, wait_until_blocked_by
 
 pytestmark = pytest.mark.db
 
@@ -136,6 +146,7 @@ async def test_db_release_closes_charges_opens_and_audits(fresh_db, events, comm
     assert row.exit_ts is not None and row.exit_gate == OUT
     assert await card_status("GUEST-1") is CardStatus.AVAILABLE
     assert commands == [(OUT, GateAction.OPEN, "released", sid)]
+    assert len(data(events, "session_closed")) == 1
     [entry] = await audits("session.release")
     assert entry.entity_id == str(sid)
     assert entry.detail == {"note": "owner showed the papers", "plate_out": "59X112345"}
@@ -182,25 +193,75 @@ async def test_db_release_unknown_session_and_viewer(fresh_db, events, commands)
     assert (await session_row(sid)).exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
 
 
-async def test_db_release_race_one_wins(fresh_db, events, commands):
-    """An operator and a simulator release the same vehicle at once: one opens the barrier."""
+async def close_uncommitted(holder, session_id: int) -> int:
+    """The holder locks the held row and closes it, without committing; its backend pid."""
+    row = await locked(holder, session_id)
+    row.status, row.exit_ts = SessionStatus.CLOSED, datetime.now(UTC)
+    await holder.flush()
+    return await backend_pid(holder)
+
+
+async def test_db_a_sim_release_behind_an_uncommitted_close_is_409_not_404(
+    fresh_db, events, commands
+):
+    """The close commits first; the sim release, which waited for the row, finds it closed. An
+    OPEN-only lookup would re-run its WHERE after the wait and answer 404."""
+    await add_lanes()
+    sid = await hold("SIMG0001")
+    async with WorkerSessionLocal() as holder:
+        holder_pid = await close_uncommitted(holder, sid)
+        attempt = asyncio.create_task(sim_release(OUT, "SIMG0001"))
+        await wait_until_blocked_by(holder_pid)
+        await holder.commit()
+    response = await attempt
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == "Session is not held"
+    assert (await session_row(sid)).released_by_sim is False
+    assert commands == []
+    assert await audits("sim.release") == []
+    assert data(events, "session_closed") == []
+
+
+async def test_db_an_operator_release_behind_an_uncommitted_close_is_409(
+    fresh_db, events, commands
+):
+    await add_lanes()
+    sid = await hold("GUEST-1")
+    headers = await auth_headers()
+    async with WorkerSessionLocal() as holder:
+        holder_pid = await close_uncommitted(holder, sid)
+        attempt = asyncio.create_task(operator_release(sid, headers=headers))
+        await wait_until_blocked_by(holder_pid)
+        await holder.commit()
+    response = await attempt
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == "Session is not held"
+    assert (await session_row(sid)).released_by is None
+    assert commands == []
+    assert await audits("session.release") == []
+    assert data(events, "session_closed") == []
+
+
+async def test_db_concurrent_release_smoke(fresh_db, events, commands):
+    """An operator and a simulator release at once: one opens the barrier, one fee, one event.
+    (The lock contention itself is proved by the two tests above.)"""
     await add_lanes()
     await add_policy()
     sid = await hold("SIMG0001")
     headers = await auth_headers()
-
-    async def operator():
-        async with api() as client:
-            return await client.post(release_url(sid), json={}, headers=headers)
-
-    first, second = await asyncio.gather(operator(), sim_release(OUT, "SIMG0001"))
+    first, second = await asyncio.gather(
+        operator_release(sid, headers=headers), sim_release(OUT, "SIMG0001")
+    )
     assert sorted([first.status_code, second.status_code]) == [200, 409], (
         first.text, second.text,
     )
     row = await session_row(sid)
     assert row.status is SessionStatus.CLOSED and row.fee is not None
     assert commands == [(OUT, GateAction.OPEN, "released", sid)], "one barrier command"
-    assert len(await audits("session.release")) == (1 if first.status_code == 200 else 0)
+    assert len(data(events, "session_closed")) == 1
+    assert len(await audits("session.release")) + len(await audits("sim.release")) == 1
     assert row.released_by_sim is (second.status_code == 200)
 
 
@@ -311,6 +372,10 @@ async def test_db_sim_release_ok(fresh_db, events, commands):
     assert row.status is SessionStatus.CLOSED
     assert (row.released_by, row.released_by_sim, row.released_at is not None) == (None, True, True)
     assert commands == [(OUT, GateAction.OPEN, "released", sid)]
+    assert len(data(events, "session_closed")) == 1
+    [entry] = await audits("sim.release")
+    assert (entry.user_id, entry.entity, entry.entity_id) == (None, "session", str(sid))
+    assert entry.detail == {"gate_id": OUT, "card_uid": "SIMG0001"}
     assert await card_status("SIMG0001") is CardStatus.AVAILABLE
 
 
@@ -360,9 +425,68 @@ async def test_db_sim_release_bad_token_is_401(fresh_db, events, commands, heade
 async def test_db_sim_release_without_a_configured_token_is_404(
     fresh_db, events, commands, monkeypatch
 ):
+    await add_lanes()
+    sid = await hold("SIMG0001")
     monkeypatch.setattr(settings, "sim_control_token", None)
     response = await sim_release(OUT, "SIMG0001")
     assert response.status_code == 404, response.text
+    assert response.json()["detail"] == "Not Found"
+    assert (await session_row(sid)).exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
+    assert commands == []
+
+
+# --- the plate readability on release -------------------------------------------------------
+
+
+async def hold_unreadable_exit(uid: str) -> int:
+    """Entered as PLATE, leaving with a low-confidence read: held for an unreadable exit plate."""
+    await capture(IN, Direction.ENTRY, PLATE)
+    await tap(IN, Direction.ENTRY, uid)
+    sid = (await open_session(uid)).id
+    await capture(OUT, Direction.EXIT, PLATE, conf=0.5)
+    await tap(OUT, Direction.EXIT, uid)
+    row = await session_row(sid)
+    assert row.exit_hold_reason is ExitHoldReason.PLATE_UNREADABLE
+    assert row.plate_out_readable is False
+    return sid
+
+
+async def test_db_release_of_an_unreadable_exit_without_a_plate_leaves_it_unreadable(
+    fresh_db, events, commands
+):
+    await add_lanes()
+    sid = await hold_unreadable_exit("GUEST-1")
+    response = await operator_release(sid)
+    assert response.status_code == 200, response.text
+    row = await session_row(sid)
+    assert row.status is SessionStatus.CLOSED
+    assert row.plate_out_readable is False
+    assert commands == [(OUT, GateAction.OPEN, "released", sid)]
+
+
+async def test_db_release_with_a_typed_plate_makes_the_exit_readable(
+    fresh_db, events, commands
+):
+    await add_lanes()
+    sid = await hold_unreadable_exit("GUEST-1")
+    response = await operator_release(sid, {"plate_out": PLATE})
+    assert response.status_code == 200, response.text
+    row = await session_row(sid)
+    assert (row.status, row.plate_out, row.plate_out_readable) == (
+        SessionStatus.CLOSED, PLATE, True,
+    )
+    assert response.json()["plate_out_readable"] is True
+
+
+async def test_db_release_with_an_invalid_typed_plate_is_not_readable(
+    fresh_db, events, commands
+):
+    await add_lanes()
+    sid = await hold_unreadable_exit("GUEST-1")
+    response = await operator_release(sid, {"plate_out": "ZZ"})
+    assert response.status_code == 200, response.text
+    row = await session_row(sid)
+    assert (row.plate_out, row.plate_out_readable) == ("ZZ", False)
 
 
 # --- the released_by field ----------------------------------------------------------------

@@ -103,12 +103,15 @@ async def release_sim_session(body: SimReleaseIn, session: DbSession) -> SimRele
     ).scalars().first()
     if ps is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No simulated session at that gate")
-    try:
-        await session_engine.release(
-            session, ps, user=None, by_sim=True, note=None, plate_out=None,
-            at=datetime.now(UTC),
-        )
-    except session_engine.NotHeld:
+    if not session_engine.is_held(ps):
         await session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "Session is not held") from None
+        raise HTTPException(status.HTTP_409_CONFLICT, "Session is not held")
+    # Added first so it commits with the release, as sim/reset's audit row does.
+    await audit(
+        session, None, "sim.release", "session", ps.id,
+        {"gate_id": body.gate_id, "card_uid": body.card_uid},
+    )
+    await session_engine.release(
+        session, ps, user=None, by_sim=True, note=None, plate_out=None, at=datetime.now(UTC)
+    )
     return SimReleaseOut(session_id=ps.id)
