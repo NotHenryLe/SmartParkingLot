@@ -8,6 +8,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
 
 import { api } from "@/lib/api";
@@ -22,6 +23,8 @@ export function SendToGate({ recognitionId }: { recognitionId: number }) {
     queryKey: ["gates"],
     queryFn: ({ signal }) => api.get<GateStatus[]>("/api/v1/gates", signal),
   });
+  // A gate with no direction is refused by the backend (422), so it is not offered.
+  const choices = (gates.data ?? []).filter((gate) => gate.direction !== null);
   const [gateId, setGateId] = useState("");
   const [cardUid, setCardUid] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,9 +60,9 @@ export function SendToGate({ recognitionId }: { recognitionId: number }) {
             onChange={(e) => setGateId(e.target.value)}
           >
             <option value="">Choose a gate</option>
-            {(gates.data ?? []).map((gate) => (
+            {choices.map((gate) => (
               <option key={gate.gate_id} value={gate.gate_id}>
-                {gate.gate_id}
+                {gate.gate_id} · {gate.direction}
                 {gate.online ? "" : " (offline)"}
               </option>
             ))}
@@ -81,6 +84,9 @@ export function SendToGate({ recognitionId }: { recognitionId: number }) {
           </span>
         </div>
         {gates.error && <ErrorNote error={gates.error} />}
+        {gates.data && choices.length === 0 && (
+          <p className="text-sm text-slate-500 dark:text-slate-400">No gates registered</p>
+        )}
         {failure && (
           <p
             role="alert"
@@ -97,12 +103,12 @@ export function SendToGate({ recognitionId }: { recognitionId: number }) {
             )}
             {sent.session_id !== null && (
               <p>
-                <a
+                <Link
                   className="font-medium text-sky-700 underline dark:text-sky-400"
                   href={`/admin/sessions?session=${sent.session_id}`}
                 >
                   Open session {sent.session_id}
-                </a>
+                </Link>
               </p>
             )}
           </div>

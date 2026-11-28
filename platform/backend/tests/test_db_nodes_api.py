@@ -176,5 +176,7 @@ async def test_retired_gates_leave_the_gate_strip_and_both_plans(fresh_db, event
 
     # gate-c has no node row at all, so nothing retired it.
     assert [gate["gate_id"] for gate in gates.json()] == ["gate-a", "gate-c"]
+    # The direction is the node's configured one; a gate with no node has none.
+    assert [gate["direction"] for gate in gates.json()] == ["entry", None]
     assert [gate["node_id"] for gate in admin_plan.json()["gates"]] == ["gate-a"]
     assert len(public_plan.json()["gates"]) == 1

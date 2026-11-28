@@ -219,6 +219,8 @@ export interface Node {
 
 export interface GateStatus {
   gate_id: string;
+  /** From the gate node's config; null when none is configured. */
+  direction: "entry" | "exit" | null;
   online: boolean;
   barrier: string | null;
   last_action: string | null;

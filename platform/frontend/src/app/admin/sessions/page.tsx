@@ -44,6 +44,7 @@ export default function SessionsPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<ParkingSession | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [lookupNote, setLookupNote] = useState<string | null>(null);
 
   // The Cards page links an open session here as /admin/sessions?card=<uid>.
   useEffect(() => {
@@ -52,7 +53,12 @@ export default function SessionsPage() {
     // Send-to-gate links a session here as /admin/sessions?session=<id>, and the sheet opens on it.
     const id = Number(new URLSearchParams(window.location.search).get("session"));
     if (Number.isInteger(id) && id > 0) {
-      api.get<ParkingSession>(`/api/v1/sessions/${id}`).then(setSelected, () => undefined);
+      api.get<ParkingSession>(`/api/v1/sessions/${id}`).then(setSelected, () => {
+        setLookupNote(`Session ${id} not found`);
+        const url = new URL(window.location.href);
+        url.searchParams.delete("session");
+        window.history.replaceState(null, "", url);
+      });
     }
   }, []);
 
@@ -105,6 +111,11 @@ export default function SessionsPage() {
       </header>
 
       {exportError && <ErrorNote error={exportError} />}
+      {lookupNote && (
+        <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
+          {lookupNote}
+        </p>
+      )}
 
       <Card title="Filters">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
