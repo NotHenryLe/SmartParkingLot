@@ -190,6 +190,8 @@ The question you asked was whether to build your own models or use what exists. 
 | **Colour** | **Build rule-based, then compare against a CNN** | VCoR / UFPR-VCR for the CNN variant | HSV/Lab ROI method (§5), then a small CNN; report both | 4 h + 6 h |
 | **Slot occupancy** | **Reuse detector + build the logic** | YOLO11n-seg COCO weights | Polygon fill-ratio + hysteresis state machine (doc `04`) | 8 h |
 
+What plan 4 built differs from this recommendation in places; see §9.
+
 **Reasoning behind "spend your effort on OCR".**
 
 1. It is the component where off-the-shelf models are genuinely weakest for your domain. Global plate-OCR models assume a single line of text with a fixed maximum length; the Vietnamese square plate breaks that assumption structurally, not marginally.
@@ -213,6 +215,8 @@ colour        : HSV/Lab ROI + k-means, 11 classes  (v1)
                 MobileNetV3-Small on UFPR-VCR       (v2, for comparison)
 export        : ONNX for everything; TensorRT only if you go Jetson
 ```
+
+The stack plan 4 actually built is in §9.1.
 
 ---
 
@@ -345,6 +349,46 @@ Doc `08` compares the gate camera options for the lot's four lanes, prices them,
 
 ---
 
+## 9. What plan 4 built
+
+Plan 4 (`docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md`, built in plans 4b to 4d, November 2026) built the recognition module before any gate camera exists: an admin uploads a photo and the platform reads it, and an upload can be sent to a gate as if its camera had captured it. Sections 1 to 8 above are the recommendation it started from. This section records where the build differs, what it measured, and what it has not measured yet.
+
+### 9.1 Built against §4
+
+| Component | §4 recommended | Built | Why |
+|---|---|---|---|
+| Vehicle detection | YOLO11n COCO | YOLO11s COCO; `car`, `bus` and `truck` are class car, `motorcycle` is class motorbike; the five largest vehicles are kept | Plan 4b's choice; the whole pipeline stays within the latency budget (§9.2) |
+| Plate detection | `fast-alpr` detector, fine-tuned on own gate images | The `fast-alpr` YOLOv9-t plate detector from open-image-models, as published | There are no gate images to fine-tune on yet |
+| Plate OCR | A fine-tuned OCR for 1-line and 2-line plates | A YOLO11n character detector, the `trungdinh22` approach: each character is an object, characters are grouped into one or two rows by their vertical centres, then the corrector of §2.1 runs | It reads 2-line plates structurally, which is where off-the-shelf OCR is weakest |
+| Body type | A fine-tuned MobileNetV3 head, 7 classes | A frozen SigLIP 2 base encoder and a logistic-regression head over five car types (`sedan`, `suv_crossover`, `hatchback`, `pickup`, `van_minibus`); `other` below a calibrated probability; `truck` from the vehicle detector unless the head says `pickup` or `van_minibus` with p ≥ 0.85 | The same embedding serves appearance matching at the exit; no public source labels trucks |
+| Colour | The rules of §5, then a CNN to compare | The rules of §5 only. The level is capped at medium when the vehicle fills more than 85 % of the image, which is the motorbike case, where the rider's clothing is the usual wrong answer | The CNN waits for labelled data; so does the grid search of §5 step 5 |
+
+A motorbike is classified only as a motorbike (the user's decision R2): `scooter`, `underbone`, `manual_moto`, `big_bike` and `electric_moto` stay in the taxonomy of doc `02` §4.1, unused.
+
+### 9.2 Results on public test splits
+
+Every figure here was measured on a public test split, not on gate images. FR-3.1's 92 % is about real gate images, daytime, and has not been measured; nothing here meets it or claims to. The reports are in `ml/reports/`.
+
+- **Plate OCR** (`2026-11-24-plate-ocr.md`): the character detector reads 172 of 183 test plates exactly (94.0 %, 95 % interval 89.6–96.6 %), against the `fast-plate-ocr` global model's 169 (92.3 %). On 2-line plates it reads 157 of 165 against 151; on 1-line plates 15 of 18 against 18 of 18, on only 18 plates. The intervals overlap.
+- **Body type** (`2026-11-24-body-type.md`): 98.2 % top-1 over the five types (2394 of 2438), against the zero-shot baseline's 90.2 %. The figure is optimistic: 92 % of the test split is Stanford Cars, web photos rather than phone or gate images.
+- **Latency** (`2026-11-25-export.md`, re-measured in the container on 2026-11-26): p95 950 ms for a 1080p image and 1116 ms for a 12 MP photo, on the host CPU, against budgets of 1.5 s and 3 s.
+
+### 9.3 Quality checks and levels
+
+The recognizer measures and the backend judges, so a threshold changes in Settings without a restart and old results can be judged again. Seven measurements: plate width, sharpness (the variance of the Laplacian), brightness (mean V and the blown-out fraction), the tilt of the character rows, whether the vehicle box touches the image edge, the vehicle's share of the image, and the image's short side. The starting thresholds, set from the 1,882 real plate regions of the training and validation data: plate width warns below 100 px and fails below 60 px; sharpness warns below 750 and fails below 300; mean brightness warns below 0.40 and fails below 0.25; glare warns above 0.35 and fails above 0.60; tilt warns above 10° and fails above 15° on a 2-line plate and 20° on a 1-line plate.
+
+A field is **high** when its score is at or above the high threshold (0.85 for the plate) and no relevant check failed; **low** when the score is below the read threshold (0.70), the plate grammar is invalid, or a relevant check failed; **medium** otherwise. A plate is **readable**, the term the exit decision uses, when it was found, is valid after correction, has a confidence at or above the read threshold, and no plate check failed.
+
+### 9.4 Measured confidence
+
+Every confirmed upload is labelled data. From them the platform reports, per field, n, the accuracy and its Wilson 95 % interval; a reliability table over the confidence buckets 0–0.5, 0.5–0.7, 0.7–0.85, 0.85–0.95 and 0.95–1; the accuracy by quality status; and the confusion matrices. Each single result shows its bucket ("of N confirmed results at a similar confidence, K were right"), or "not enough data yet" below 20. The first real figure waits for the user's step of spec §10.5: at least 30 of their own phone photos, labelled and marked as phone photos. That figure still is not FR-3.1's, which needs gate images.
+
+### 9.5 Licences
+
+The vehicle and character detectors are trained with Ultralytics, which is AGPL-3.0. The `fast-plate-ocr` global model, used only as the baseline, was trained on CC-BY-NC-ND data. SigLIP 2 is Apache-2.0, and the plate detector is MIT. Both restrictions are acceptable for an academic pilot that redistributes nothing; each model's source and licence is recorded in `platform/recognizer/models/manifest.json`.
+
+---
+
 ## Sources
 
 - [ankandrew/fast-alpr — ALPR framework, ONNX, MIT](https://github.com/ankandrew/fast-alpr)
@@ -368,3 +412,4 @@ Doc `08` compares the gate camera options for the lot's four lanes, prices them,
 | Date | Plan | Sections | Change |
 |---|---|---|---|
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §5) | §2, §2.1, §6.2, §7 | Motorbike plates (the series digit of `59-F1 234.56`), the plate grammar and its five forms. The corrector fixes only the positions every legal reading agrees on, after the old rule was found mangling valid car and motorbike plates (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §4.2–§4.4). The binding protocol gains lost cards, capacity per class and the registered-tag check. §7 points at doc `08`. |
+| 2026-11-29 | 4e (`docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md` §11) | §4, §4.1, §9 | What plan 4 built against §4's recommendation: a YOLO11n character detector for the plate, SigLIP 2 with a small head for the car body type, and the colour rules capped at medium for motorbikes, with no motorbike subtypes (the user's decision R2). §9 also gives the public-split results, which do not measure FR-3.1, the quality checks and their thresholds, how confidence is measured from confirmed uploads, and the licences. |
