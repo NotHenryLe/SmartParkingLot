@@ -99,6 +99,8 @@ RECONNECT_S = 5.0
 SEED_CHECK_S = 10.0
 #: The reset commits about 70 sessions one by one: well under this.
 RESET_TIMEOUT_S = 30.0
+#: Short, because the journey loop awaits it.
+RELEASE_TIMEOUT_S = 5.0
 JOURNEY_TICK_S = 1.0
 DISAGREE_P = 0.04
 DROPOUT_EVERY_S = (240.0, 420.0)
@@ -359,6 +361,9 @@ class Mock:
                 ),
                 retain=True,
             )
+        elif isinstance(action, journeys.RequestRelease):
+            # The backend answers with an OPEN command, which on_command handles.
+            await request_release(action.gate_id, action.card_uid)
 
     async def journey_loop(self) -> None:
         """Advance every journey once a second (spec section 6.1)."""
@@ -579,6 +584,43 @@ async def retire_previous_run(
             log.info(
                 "retired the previous run's sessions: %d closed, %d abandoned", closed, abandoned
             )
+
+
+async def request_release(
+    gate_id: str,
+    card_uid: str,
+    *,
+    token: str | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> str:
+    """The simulated guard asks the backend to release the vehicle held at an exit
+    (plan 4d, R11). Returns "released", "already" (someone released it first) or
+    "failed"; never raises, because the journey's own hold timeout is the fallback.
+    """
+    token = SIM_CONTROL_TOKEN if token is None else token
+    if not token:
+        log.warning("no SIM_CONTROL_TOKEN: cannot release card %s at %s", card_uid, gate_id)
+        return "failed"
+    try:
+        async with httpx.AsyncClient(timeout=RELEASE_TIMEOUT_S, transport=transport) as client:
+            response = await client.post(
+                f"{API_URL}/api/internal/sim/release",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"gate_id": gate_id, "card_uid": card_uid},
+            )
+    except Exception as exc:  # the vehicle leaves on its hold timeout instead
+        log.warning("release of card %s at %s failed (%r)", card_uid, gate_id, exc)
+        return "failed"
+    if response.status_code == 200:
+        log.info("released card %s at %s", card_uid, gate_id)
+        return "released"
+    if response.status_code == 409:
+        log.info("card %s at %s was already released", card_uid, gate_id)
+        return "already"
+    log.warning(
+        "release of card %s at %s failed with HTTP %d", card_uid, gate_id, response.status_code
+    )
+    return "failed"
 
 
 async def wait_for_other_simulators(topology: Topology, stop: asyncio.Event) -> bool:

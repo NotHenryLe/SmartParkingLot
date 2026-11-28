@@ -19,7 +19,13 @@ if not SIM_DIR.exists():
 sys.path.insert(0, str(SIM_DIR))
 
 import journeys  # noqa: E402
-from journeys import Phase, PublishBarrier, PublishCardTap, PublishGateEvent  # noqa: E402
+from journeys import (  # noqa: E402
+    Phase,
+    PublishBarrier,
+    PublishCardTap,
+    PublishGateEvent,
+    RequestRelease,
+)
 
 MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
 LANES = journeys.Lanes(
@@ -202,6 +208,44 @@ def test_a_held_vehicle_leaves_after_three_minutes_and_rests_its_card(caplog):
     assert journey.phase is Phase.DONE and not t.queues["gate-moto-out"]
     assert "leaving anyway" in caplog.text
     assert "SIMG0001" in t.guest_cards.resting_until
+
+
+def test_held_exit_requests_release_between_60_and_120_s():
+    t = traffic()
+    journey = t.arrive(MOTO, 0.0)
+    to_exit_wait(t, journey)
+    waited_from = journey.waiting_since
+    assert 60.0 <= journey.release_due - waited_from <= 120.0
+    due = journey.release_due
+    before = run(t, waited_from + 1.0, due - 1.0)
+    assert not [a for a in before if isinstance(a, RequestRelease)]
+    after = run(t, due, due + 30.0)
+    assert [a for a in after if isinstance(a, RequestRelease)] == [
+        RequestRelease("gate-moto-out", journey.card_uid)
+    ]
+
+
+def test_released_exit_leaves_with_card_freed():
+    t = traffic()
+    journey = t.arrive(MOTO, 0.0)
+    to_exit_wait(t, journey, session_id=7)
+    run(t, 101.0, journey.release_due)
+    t.on_command("gate-moto-out", GateAction.OPEN, 7, 15, "session_closed", now=journey.release_due)
+    run(t, journey.release_due + 1.0, journey.release_due + 4.0)
+    assert journey.phase is Phase.DONE
+    assert t.guest_cards.take(now=journey.release_due + 5.0) == "SIMG0001"
+
+
+def test_unreleased_hold_still_times_out_at_180_s():
+    assert journeys.GUARD_RELEASE_S[1] < journeys.EXIT_HOLD_TIMEOUT_S
+    t = traffic()
+    journey = t.arrive(MOTO, 0.0)
+    to_exit_wait(t, journey)
+    start = journey.waiting_since
+    run(t, start + 1.0, start + journeys.EXIT_HOLD_TIMEOUT_S - 1.0)
+    assert journey.phase is Phase.EXIT_WAIT
+    run(t, start + journeys.EXIT_HOLD_TIMEOUT_S, start + journeys.EXIT_HOLD_TIMEOUT_S + 2.0)
+    assert journey.phase is Phase.DONE
 
 
 def test_guest_cards_are_the_lowest_free_uid_and_rest_for_three_hours():

@@ -39,6 +39,9 @@ DRIVE_IN_S = (20.0, 25.0)
 DRIVE_OUT_S = (15.0, 25.0)
 ENTRY_OPEN_TIMEOUT_S = 10.0
 EXIT_HOLD_TIMEOUT_S = 180.0
+#: A held vehicle's simulated guard asks for a release after this long (plan 4d,
+#: R11), well inside EXIT_HOLD_TIMEOUT_S. Unity mirrors it (LotData.Mix).
+GUARD_RELEASE_S = (60.0, 120.0)
 DEFAULT_AUTO_CLOSE_S = 15.0
 #: Longer than the backend's sim_open_session_max_h (2 h) plus its hourly sweep,
 #: so a resting card's session is closed before the card is used again.
@@ -114,7 +117,15 @@ class PublishBarrier:
     reason: str
 
 
-Action = PublishGateEvent | PublishCardTap | PublishBarrier
+@dataclass(frozen=True)
+class RequestRelease:
+    """The simulated guard asks the backend to release the vehicle held at this gate."""
+
+    gate_id: str
+    card_uid: str
+
+
+Action = PublishGateEvent | PublishCardTap | PublishBarrier | RequestRelease
 
 
 @dataclass(frozen=True)
@@ -146,6 +157,8 @@ class Journey:
     session_id: int | None = None
     #: Let out by an operator's OPEN with no session id: its session is still open.
     released_manually: bool = False
+    #: When the guard asks for a release; drawn on entering EXIT_WAIT, None once asked.
+    release_due: float | None = None
 
 
 class GuestCards:
@@ -323,12 +336,20 @@ class Traffic:
                 PublishCardTap(exit_gate, Direction.EXIT, journey.card_uid, journey.session_id)
             )
             journey.phase, journey.waiting_since = Phase.EXIT_WAIT, now
+            journey.release_due = now + self.rng.uniform(*GUARD_RELEASE_S)
         elif phase is Phase.EXIT_WAIT and now - journey.waiting_since >= EXIT_HOLD_TIMEOUT_S:
             log.warning(
                 "held at %s for %.0f s with no release; leaving anyway (card %s)",
                 exit_gate, EXIT_HOLD_TIMEOUT_S, journey.card_uid,
             )
             self._leave(journey, exit_gate, now, closed=False)
+        elif (
+            phase is Phase.EXIT_WAIT
+            and journey.release_due is not None
+            and now >= journey.release_due
+        ):
+            journey.release_due = None
+            actions.append(RequestRelease(exit_gate, journey.card_uid))
         elif phase is Phase.EXIT_PASSING and now >= journey.due:
             self._leave(journey, exit_gate, now, closed=not journey.released_manually)
 

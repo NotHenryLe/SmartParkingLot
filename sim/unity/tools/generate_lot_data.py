@@ -168,6 +168,8 @@ def render() -> str:
         ("float", "ExitTapMaxS", f(journeys.EXIT_TAP_AFTER_S[1])),
         ("float", "EntryOpenTimeoutS", f(journeys.ENTRY_OPEN_TIMEOUT_S)),
         ("float", "ExitHoldTimeoutS", f(journeys.EXIT_HOLD_TIMEOUT_S)),
+        ("float", "GuardReleaseMinS", f(journeys.GUARD_RELEASE_S[0])),
+        ("float", "GuardReleaseMaxS", f(journeys.GUARD_RELEASE_S[1])),
         ("float", "DefaultAutoCloseS", f(journeys.DEFAULT_AUTO_CLOSE_S)),
         ("float", "CardRestS", f(journeys.CARD_REST_S)),
         ("int", "GuestCardCount", str(journeys.GUEST_CARD_COUNT)),

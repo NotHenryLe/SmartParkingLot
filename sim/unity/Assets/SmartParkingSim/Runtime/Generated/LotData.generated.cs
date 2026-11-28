@@ -330,6 +330,8 @@ namespace SmartParkingSim.Generated
             public const float ExitTapMaxS = 5.0f;
             public const float EntryOpenTimeoutS = 10.0f;
             public const float ExitHoldTimeoutS = 180.0f;
+            public const float GuardReleaseMinS = 60.0f;
+            public const float GuardReleaseMaxS = 120.0f;
             public const float DefaultAutoCloseS = 15.0f;
             public const float CardRestS = 10800.0f;
             public const int GuestCardCount = 300;
