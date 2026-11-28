@@ -70,6 +70,14 @@ namespace SmartParkingSim.Bridge
             }
         }
 
+        /// <summary>What an HTTP status from /api/internal/sim/release means to the simulated guard.</summary>
+        public static string ReleaseOutcome(int status) => status switch
+        {
+            200 => "released",
+            409 => "already",
+            _ => "failed",
+        };
+
         /// <summary>
         /// POST /api/internal/sim/release: the simulated guard asks the backend to release the vehicle
         /// held at an exit (plan 4d, R11). Returns "released", "already" (someone released it first) or
@@ -95,18 +103,11 @@ namespace SmartParkingSim.Bridge
                 timeout.CancelAfter(TimeSpan.FromSeconds(ReleaseTimeoutS));
                 using HttpResponseMessage response = await _http.SendAsync(request, timeout.Token);
                 int status = (int)response.StatusCode;
-                if (status == 200)
-                {
-                    Debug.Log($"[sim] released card {cardUid} at {gateId}");
-                    return "released";
-                }
-                if (status == 409)
-                {
-                    Debug.Log($"[sim] card {cardUid} at {gateId} was already released");
-                    return "already";
-                }
-                Debug.LogWarning($"[sim] release of card {cardUid} at {gateId} failed with HTTP {status}");
-                return "failed";
+                string outcome = ReleaseOutcome(status);
+                if (outcome == "released") Debug.Log($"[sim] released card {cardUid} at {gateId}");
+                else if (outcome == "already") Debug.Log($"[sim] card {cardUid} at {gateId} was already released");
+                else Debug.LogWarning($"[sim] release of card {cardUid} at {gateId} failed with HTTP {status}");
+                return outcome;
             }
             catch (Exception exc)
             {

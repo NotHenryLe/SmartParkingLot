@@ -203,13 +203,15 @@ namespace SmartParkingSim.Tests
         {
             Traffic traffic = NewTraffic();
             Journey journey = Admit(traffic, "motorbike");
-            double tapped = ToExitWait(traffic, journey);
-            traffic.Tick(journey.ReleaseDue.Value);
-            // The backend's release arrives as an OPEN naming the session.
-            traffic.OnCommand("gate-moto-out", GateAction.Open, 42, 15, "exit", tapped + 100.0);
+            ToExitWait(traffic, journey);
+            double due = journey.ReleaseDue.Value;
+            traffic.Tick(due);
+            // The backend's release arrives as an OPEN naming the session, after the request.
+            traffic.OnCommand("gate-moto-out", GateAction.Open, 42, 15, "exit", due + 1.0);
             Assert.AreEqual(Phase.ExitPassing, journey.Phase);
-            traffic.ClearedBarrier(journey, tapped + 102.0);
+            traffic.ClearedBarrier(journey, due + 3.0);
             Assert.AreEqual(Outcome.Left, journey.Outcome);
+            Assert.AreEqual("SIMU0001", traffic.GuestCards.Take(due + 4.0), "freed at once");
         }
 
         [Test]

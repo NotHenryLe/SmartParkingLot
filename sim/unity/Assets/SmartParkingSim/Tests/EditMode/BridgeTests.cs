@@ -19,6 +19,16 @@ namespace SmartParkingSim.Tests
         private const string Online = "{\"node_id\": \"zone-m-1\", \"online\": true}";
 
         [Test]
+        public void ReleaseOutcomeMapsTheBackendsAnswers()
+        {
+            // Spec 6.9 (R11): 200 released, 409 someone released it first, anything else failed.
+            Assert.AreEqual("released", PlatformApi.ReleaseOutcome(200));
+            Assert.AreEqual("already", PlatformApi.ReleaseOutcome(409));
+            Assert.AreEqual("failed", PlatformApi.ReleaseOutcome(401));
+            Assert.AreEqual("failed", PlatformApi.ReleaseOutcome(503));
+        }
+
+        [Test]
         public void A_live_heartbeat_from_one_of_its_own_nodes_is_another_simulator()
         {
             var heard = new[] { new HeardHealth("spl/v1/node/zone-m-1/health", false, Online) };
