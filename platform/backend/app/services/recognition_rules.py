@@ -19,6 +19,7 @@ from sp_schemas import (
     VehicleType,
     VehicleView,
 )
+from sp_schemas.enums import CardKind, PlateSource
 from sp_schemas.plate import format_plate, is_valid_plate, plates_match
 from sp_schemas.recognition import (
     AnalyzeResult,
@@ -32,6 +33,8 @@ from sp_schemas.recognition import (
     VehicleAnalysis,
     VehicleJudgement,
 )
+
+from app.services.session_rules import EntryFacts, ExitFacts, exit_decision, outcome_sentence
 
 _PASS, _WARN, _FAIL = CheckStatus.PASS, CheckStatus.WARN, CheckStatus.FAIL
 _SEVERITY = {_PASS: 0, _WARN: 1, _FAIL: 2}
@@ -582,6 +585,26 @@ def compare_results(
                 else f"Similarity {similarity:.2f}."
             )
 
+    appearance = appearance_verdict(
+        similarity,
+        view_a or VehicleView.UNKNOWN,
+        view_b or VehicleView.UNKNOWN,
+        bool(colour_ok),
+        type_agree,
+        s,
+    )
+    entry = EntryFacts(
+        plate=norm_a,
+        readable=plate_readable(plate_a, check_plate(plate_a, s) if plate_a else [], s),
+        source=PlateSource.OCR if norm_a else None,
+        card_kind=CardKind.GUEST,
+        tag_plate=None,
+    )
+    exit_facts = ExitFacts(
+        captured=True,
+        plate=norm_b,
+        readable=plate_readable(plate_b, check_plate(plate_b, s) if plate_b else [], s),
+    )
     return CompareOut(
         a=id_a,
         b=id_b,
@@ -594,13 +617,7 @@ def compare_results(
         similarity=similarity,
         view_a=view_a,
         view_b=view_b,
-        appearance=appearance_verdict(
-            similarity,
-            view_a or VehicleView.UNKNOWN,
-            view_b or VehicleView.UNKNOWN,
-            bool(colour_ok),
-            type_agree,
-            s,
-        ),
+        appearance=appearance,
+        exit_outcome=outcome_sentence(exit_decision(entry, exit_facts, appearance)),
         reasons=reasons,
     )

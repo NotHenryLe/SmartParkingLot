@@ -13,7 +13,7 @@ from sp_schemas import (
 )
 from sp_schemas.recognition import RecognitionLabel, RecognitionSettings
 
-from app.services.recognition_rules import BUCKETS
+from app.services.recognition_rules import BUCKETS, compare_results
 from app.services.recognition_stats import Outcome, aggregate, measured_for, outcomes
 
 from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
@@ -235,6 +235,41 @@ def test_compare_car_against_motorbike_is_not_a_match():
     )
     got = compare_results(1, car, [1.0, 0.0], 2, same_colour, [0.0, 1.0], S)
     assert got.appearance == AppearanceVerdict.UNCERTAIN
+
+
+def _with_plate(**plate_overrides):
+    return analysis(vehicles=[vehicle_analysis(plates=[plate_analysis(**plate_overrides)])])
+
+
+def _outcome(a, b):
+    return compare_results(1, a, [1.0, 0.0], 2, b, [1.0, 0.0], S).exit_outcome
+
+
+def test_compare_outcome_open():
+    assert _outcome(analysis(), analysis()) == "Barrier would open."
+
+
+def test_compare_outcome_entry_plate_unreadable():
+    got = _outcome(_with_plate(conf=0.1), analysis())
+    assert got == "Barrier would hold: entry plate unreadable."
+
+
+def test_compare_outcome_exit_plate_unreadable():
+    got = _outcome(analysis(), _with_plate(conf=0.1))
+    assert got == "Barrier would hold: exit plate unreadable."
+
+
+def test_compare_outcome_plates_differ():
+    got = _outcome(analysis(), _with_plate(raw="51K99999", norm="51K99999"))
+    assert got == "Barrier would hold: plates differ."
+
+
+def test_compare_outcome_vehicles_look_different():
+    other = analysis(
+        vehicles=[vehicle_analysis(color=ColorName.RED, vehicle_type=VehicleType.PICKUP)]
+    )
+    got = _outcome(analysis(), other)
+    assert got == "Barrier would open; flagged for review: the vehicles look different."
 
 
 def test_aggregate_plate_without_line_type():
