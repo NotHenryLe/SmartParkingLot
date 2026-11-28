@@ -59,11 +59,10 @@ errors. Send-to-gate answered the R10 409 on all four gates, at the start and th
 - "Held at exit", top of the review queue: session 4506 shows the badges, gate-car-out, "Held for under 1
   min", "simulated", both captures, an unreadable entry plate and a readable exit plate. Release with a
   note worked; the card and the panel disappeared.
-- **Open bug** (found here, left to the final fix wave; record whether it is fixed at merge): the review
-  queue's lower detail card ("Entry plate crop" / "Exit plate crop") shows broken images for upload
-  sessions. It still uses a plain `<img src={plate_crop_*_ref ?? image_*_ref}>`, and upload refs are
-  `recognitions/...`, which `/media` refuses by design. It should use `capture-image` with the recognition
-  ids.
+- **Bug found here, fixed in the final fix wave (dbc7571):** the review queue's lower detail card showed
+  broken images for upload sessions, because it used a plain `<img>` and `/media` refuses `recognitions/...`
+  refs by design. It now uses `capture-image` with the recognition ids. The browser re-check (an upload
+  session, and a hold or release while the queue is open) is part of the 4e rollout below.
 - Not checked in the browser: the send-to-gate panel UI (its API was exercised above).
 
 ## 3. Notes from the acceptance run
@@ -91,3 +90,49 @@ errors. Send-to-gate answered the R10 409 on all four gates, at the start and th
    problem) while any session is held, so the rollback releases them first; force-close still works under `0006`
    for a session that slipped through. Upgrading backfills sessions held before 4d: an OPEN session with an
    exit gate becomes `plate_mismatch`, and a plate staff corrected becomes a manual, readable entry.
+4. After the deploy, check the review queue in the browser:
+   - an upload session shows both captures;
+   - a hold or a release while the queue is open leaves the cursor and the typed plate where they were.
+5. Run the `unity` gate once Unity Hub is signed in.
+   - Fold into it `ReleasedExitFinishesAsLeft`: send the OPEN after the release tick and assert that the card is freed.
+   - Add a C# test of PlatformApi's status mapping.
+
+## 5. Left for 4e from the reviews
+
+The final whole-branch review found no Critical issues. Its Important findings are all fixed (9e65f05,
+dbc7571). Still open:
+
+**Rules and contract**
+- PATCH treats any typed plate as readable. Release uses `is_valid_plate`. Pick one rule. Both fail closed:
+  a bad typed plate holds as a mismatch.
+- On a held session, a PATCH of `plate_in` stores the plate without making it manual.
+- `GateEvent.plate_issues` should say that a node whose ANPR did not run sends `["inference_failed"]`.
+  Without it, a plate-less capture holds every exit (FR-1.5).
+
+**Surfaces**
+- Order the held list by `held_at`, not by entry time.
+- In the review queue, Enter after clicking a queue item or Skip activates that button instead of
+  confirming.
+- A stale 409 notice can outlive a held list that never loads.
+- The hand-written `ParkingSession` type duplicates `api.d.ts`.
+
+**Engine**
+- `session_engine.py` is about 1200 lines. Move the exit helpers into their own module.
+- The appearance lookup takes 3 queries for an upload.
+- An engine exception after the engine's internal commit leaves the send without an audit row.
+- Streak dedupe is check-then-insert. A partial unique index would close it.
+- Out-of-order captures across two cars in one lane are both misjudged. Both fail closed.
+- The SessionOut recognition-id subqueries probe every detections chunk. Add a time bound if it gets slow.
+
+**Tests to add**
+- A property test that `plate_readable == event_readable(plate_issues_from(...))`.
+- End-to-end tests of a tag with a differing appearance, and of UNCERTAIN.
+- A compare test with no plate or no vehicle on a side.
+- Restore the "valid confusable is unflagged" proof.
+- ReleaseIn plate boundary tests.
+- A test that a normal exit emits no `RequestRelease`.
+- A test of the release payload.
+
+**Simulators**
+- A hung release request can stall the mock's journey loop for up to 5 s.
+- Unity does not cancel an in-flight release when Play stops.
