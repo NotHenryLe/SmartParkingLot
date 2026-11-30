@@ -36,6 +36,8 @@
 | 06 | [`06-iot-platform-claude-code-guide.md`](06-iot-platform-claude-code-guide.md) | **Ready-to-hand-to-Claude-Code build guide** for the platform, Admin view and public User/LED-board view |
 | 07 | [`07-hardware-bom.md`](07-hardware-bom.md) | Devices, sensors, compute, wiring notes, budget tiers (no vehicles included) |
 
+To run the whole project on another computer from the GitHub repository, follow [`setup-new-machine.md`](setup-new-machine.md).
+
 Documents 01–05 are the **design/report** material. Document 06 is the **implementation prompt** — it is written to be pasted into Claude Code as-is. Document 07 is the **procurement list**.
 
 ---

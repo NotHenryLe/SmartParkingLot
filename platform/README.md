@@ -12,6 +12,9 @@ in the code (FR-x, NFR-x, AD-x) come from `docs/02-requirements.md` and
 
 ## Quick start
 
+On a new computer, start with `../docs/setup-new-machine.md`: what to install, every `.env` value,
+the model files that are not in Git, and the usual problems. In short:
+
 ```bash
 cp .env.example .env      # then replace every CHANGEME
 docker compose up -d
