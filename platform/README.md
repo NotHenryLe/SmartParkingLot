@@ -12,7 +12,7 @@ in the code (FR-x, NFR-x, AD-x) come from `docs/02-requirements.md` and
 
 ## Quick start
 
-On a new computer, start with `../docs/setup-new-machine.md`: what to install, every `.env` value,
+On a new computer, start with the repository's front page, [`README.md`](../README.md): what to install, every `.env` value,
 the model files that are not in Git, and the usual problems. In short:
 
 ```bash

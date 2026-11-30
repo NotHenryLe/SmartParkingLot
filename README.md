@@ -1,4 +1,21 @@
-# Running the project on a new machine
+# Smart Parking Lot
+
+A smart parking-lot management system for an HCMUT pilot: entry and exit gates with camera-based
+vehicle recognition, RFID cards and barriers; parking-bay monitoring by camera and by ultrasonic
+sensor; and a self-hosted IoT platform with an admin dashboard and a public availability board.
+When no hardware is connected, a simulated lot drives it: the platform's mock nodes or the Unity
+scene.
+
+| Folder | What it holds |
+|---|---|
+| [`docs/`](docs/README.md) | The design documents: architecture, requirements, vehicle recognition, slot monitoring, simulation, the platform build guide and the hardware list |
+| [`platform/`](platform/README.md) | The running system: the Docker Compose stack with the backend, frontend, MQTT broker, database, recognizer and mock nodes, and its tests |
+| [`ml/`](ml/README.md) | Training the recognition models |
+| [`sim/unity/`](sim/unity/README.md) | The Unity simulation of the lot |
+
+---
+
+## Running the project on a new machine
 
 How to get the whole platform running from the GitHub repository on another computer: the
 dashboard, the public board, the API, the MQTT broker, the database, the recognizer and the
@@ -10,7 +27,7 @@ the `.env` file with its passwords (step 3), and the recognizer's model files (s
 
 ---
 
-## 1. What the machine needs
+### 1. What the machine needs
 
 | Need | Notes |
 |---|---|
@@ -22,7 +39,7 @@ the `.env` file with its passwords (step 3), and the recognizer's model files (s
 Running the platform needs nothing else. Python, Node, a GPU and Unity are only for development,
 for retraining the models, or for the 3D simulation (section 9).
 
-## 2. Get the code
+### 2. Get the code
 
 ```powershell
 git clone https://github.com/NotHenryLe/SmartParkingLot.git
@@ -34,7 +51,7 @@ Every later command runs from the `platform` folder of the clone:
 cd SmartParkingLot\platform
 ```
 
-## 3. Create `.env`
+### 3. Create `.env`
 
 ```powershell
 Copy-Item .env.example .env
@@ -62,7 +79,7 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 Never commit `.env`; Git already ignores it. Keep a copy somewhere safe, because the database and
 the broker are created with these passwords.
 
-## 4. The recognizer's models (optional)
+### 4. The recognizer's models (optional)
 
 The recognition page (`/admin/recognition`) needs six model files in `platform\recognizer\models\`,
 about 409 MB in all. They are not in Git:
@@ -81,9 +98,9 @@ differs and says which one.
 Without them everything else still works. The `recognizer` container keeps restarting, and uploads
 on the recognition page answer 503. Rebuilding the models from scratch with `ml/` is possible but
 needs an NVIDIA RTX 50-series GPU with CUDA 12.8, several GB of datasets and hours of training (see
-`ml/README.md`).
+[`ml/README.md`](ml/README.md)).
 
-## 5. Start everything
+### 5. Start everything
 
 The first build takes a while: it builds the backend, the recognizer, the mock and the Next.js
 frontend.
@@ -112,7 +129,7 @@ Start the simulated traffic, vehicles entering, parking and leaving:
 docker compose -p smartparkinglot --profile sim up -d mock
 ```
 
-## 6. Check that it works
+### 6. Check that it works
 
 | What | Where |
 |---|---|
@@ -138,7 +155,7 @@ More accounts: run this, and the password is asked for interactively. The role i
 docker compose -p smartparkinglot exec backend python -m scripts.create_user alice operator
 ```
 
-## 7. Everyday use
+### 7. Everyday use
 
 Stop everything, keeping the data:
 
@@ -171,7 +188,7 @@ docker compose -p smartparkinglot logs -f backend
 `docker compose down -v` **deletes the database and the uploaded images**; do not use `-v` unless
 that is the point.
 
-## 8. Using it from other devices on the network
+### 8. Using it from other devices on the network
 
 By default the dashboard talks to the API at `localhost`, which works only on the machine itself.
 To open the dashboard from a phone or another laptop on the same network:
@@ -188,7 +205,7 @@ To open the dashboard from a phone or another laptop on the same network:
 
 3. Allow ports 3000 and 8000 through the Windows firewall.
 
-## 9. Optional extras
+### 9. Optional extras
 
 **Moving the data of another machine.** A fresh start has only the seed data. The sessions,
 recognitions and history of an existing installation live in its database and its `media` volume
@@ -213,7 +230,7 @@ recognitions and history of an existing installation live in its database and it
 This procedure has not been tried end to end on this project; follow TimescaleDB's
 backup-and-restore guide for the details.
 
-**The Unity simulation.** It is an alternative to the mock (doc `05`).
+**The Unity simulation.** It is an alternative to the mock ([doc 05](docs/05-simulation.md)).
 - It needs Unity Hub, signed in for a licence, and the editor version in
   `sim/unity/ProjectSettings/ProjectVersion.txt`.
 - Open `sim/unity` as a normal user, never as administrator.
@@ -227,14 +244,14 @@ backup-and-restore guide for the details.
 - `SPL_*` environment variables override the file.
 - Run only one simulator at a time: stop the mock before pressing Play.
 
-**Development and tests.** `platform/README.md` ("Tests") lists what the checks need:
+**Development and tests.** [`platform/README.md`](platform/README.md#tests) ("Tests") lists what the checks need:
 - a Python 3.12+ virtual environment in `platform/.venv`;
 - `npm ci` in `platform/frontend`;
 - Docker, for the database tests.
 
 Then run `python platform/check.py` from the repository root.
 
-## 10. Common problems
+### 10. Common problems
 
 | Symptom | Cause and fix |
 |---|---|
