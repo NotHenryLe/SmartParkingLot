@@ -1,0 +1,343 @@
+% =====================================================================
+%  Proof of Concept -- Smart Parking Lot
+%  A section for main.tex: \input{proof-of-concept} inside a chapter
+%  (its headings are \section and \subsection). main.tex already loads
+%  the packages it needs: graphicx, booktabs, tabularx, array.
+%
+%  Cross-references. Point these labels at the report's chapters and
+%  sections, or replace each \ref with plain text:
+%    sec:architecture     doc 01  System overview and architecture
+%    sec:recognition      doc 03  Vehicle recognition
+%    sec:slot-monitoring  doc 04  Parking-slot monitoring
+%    sec:hardware         doc 07  Hardware bill of materials
+%    sec:gate-camera      doc 08  Gate camera and inference placement
+%  Requirement IDs (FR-, NFR-, CON-) are the stable IDs of doc 02.
+%
+%  The figure is figures/iot-bench.jpg, taken from Fig. 3.1 of the IoT
+%  report.
+%
+%  BibTeX entry for the IoT report, for references.bib. main.tex is
+%  pdfLaTeX with T1 by default, so the Vietnamese names go in \vn{}, and
+%  in an extra pair of braces so IEEEtran does not abbreviate them:
+%  @misc{iot-report,
+%    author       = {{\vn{Đoàn Quang Đăng}} and {\vn{Lương Đức Hiếu}} and
+%                    {\vn{Chu Lê Hoàng}}},
+%    title        = {Smart Car Parking System with Hybrid Slot Guidance,
+%                    {ANPR}, and {CoreIOT} Integration},
+%    howpublished = {Internet of Things course project report, class CC01,
+%                    Ho Chi Minh City University of Technology},
+%    month        = dec,
+%    year         = {2026}
+%  }
+% =====================================================================
+
+\section{Proof of Concept}
+\label{sec:poc}
+
+The platform, the recognition module and the simulation of this project
+are built and run against a simulated lot, but none of its edge hardware
+exists yet. Before the pilot of Section~\ref{sec:hardware} is bought (about
+USD~1\,080 on its reduced-budget path), the project needs evidence that its
+physical half can work: that microcontrollers, ultrasonic sensors, cameras,
+an RFID reader and a barrier can be wired into the loop the design
+describes, and that they fail the way the design predicts. That evidence
+comes from a bench prototype built for the Internet of Things course
+project~\cite{iot-report} (Figure~\ref{fig:poc-bench}). Every figure in
+this section is taken from its report; none was re-measured.
+
+\subsection{Questions for the proof of concept}
+\label{sec:poc-questions}
+
+Each question is a risk that would change the design or the purchase list
+if the answer were no.
+
+\begin{description}
+  \item[Q1 -- Division of labour.] Can microcontrollers keep the real-time
+    I/O while the models run on a separate host and only results travel
+    upstream (Section~\ref{sec:gate-camera}, AD-1)?
+  \item[Q2 -- Gate loop.] Can a card, a plate read and a barrier command be
+    closed within NFR-2's 1.5\,s, and can a differing exit plate hold the
+    barrier until an operator releases it (FR-4.5, FR-4.13)?
+  \item[Q3 -- Ultrasonic sensing.] Do round-robin ranging, a median filter
+    and hysteresis give a stable state per bay, and what are the failure
+    modes FR-6.7 asks for?
+  \item[Q4 -- Camera sensing.] Can one camera with a polygon per bay watch
+    several bays within NFR-1's budget?
+  \item[Q5 -- Comparison.] Can the two solutions run in one lot under the
+    same conditions and be compared on the same scenarios (FR-10)?
+  \item[Q6 -- Platform loop and failures.] Do telemetry, remote commands,
+    alerts and node liveness work end to end, and does the gate keep working
+    when its host goes away (FR-1.5, FR-7.6)?
+\end{description}
+
+\subsection{The prototype and its mapping to the project}
+\label{sec:poc-prototype}
+
+The bench is a 1:64 model of eight car bays with die-cast toy cars carrying
+printed Vietnamese plates. Bays A1--A4 are watched by four ultrasonic
+sensors and bays B1--B4 by one webcam, so both monitoring solutions sit in
+one model. Three ESP32-S3 boards (slot, gate and display nodes) talk over
+ESP-NOW, and the gate node bridges them over USB serial to a PC. The PC
+runs a FastAPI gateway, the plate reader and the B-row occupancy model on
+three 480p webcams, all on the CPU with ONNX Runtime, and publishes to
+CoreIOT, a hosted ThingsBoard platform.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.34\linewidth]{figures/iot-bench.jpg}
+  \caption{The IoT course bench prototype~\cite{iot-report}. Bays A1--A4
+    (left half of the row) have front-facing ultrasonic sensors on the head
+    wall; bays B1--B4 are watched by the webcam on the wall above. The gate
+    node, with its relay board, servo and presence sensor, is in the
+    foreground between the entry and exit cameras; the display node and its
+    OLED are on the right.}
+  \label{fig:poc-bench}
+\end{figure}
+
+Table~\ref{tab:poc-mapping} sets each bench component against its
+counterpart in the project. The roles line up one to one; what differs is
+scale, mounting, image quality and the platform.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Bench prototype components and their project counterparts}
+  \label{tab:poc-mapping}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X
+                                  >{\raggedright\arraybackslash}X
+                                  >{\raggedright\arraybackslash}p{0.24\linewidth}@{}}
+    \toprule
+    \textbf{Bench prototype} & \textbf{Project counterpart} & \textbf{Main difference} \\
+    \midrule
+    Gate node, ESP32-S3: RC522 RFID, two SG90 servos, two ultrasonic
+      presence sensors, relay, buzzer
+      & Gate I/O node, ESP32-S3 (item G9): MFRC522, barrier servo, presence
+        sensor, traffic light and buzzer
+      & One node per lane; a full-scale servo \\
+    Slot node, ESP32-S3: four HC-SR04-class sensors, front-facing,
+      6.5\,cm threshold
+      & Sonar node, ESP32: ten HC-SR04 overhead at 2.4\,m, one per bay
+        (FR-6.1)
+      & Mounting geometry; 1:64 scale \\
+    One 480p webcam over four bays; \texttt{yolo11n-seg} and an
+      empty-floor baseline
+      & One 2\,MP IR zone camera at nadir over a ten-bay finger;
+        YOLO11n-seg fill ratio (FR-5.3)
+      & Resolution, IR, ten bays per camera \\
+    Two 480p gate webcams; two-stage YOLOv5 plate reader
+      & IR gate camera; the project's recognizer (YOLOv9-t plates,
+        YOLO11n characters)
+      & Other models, same detect--read--correct pipeline \\
+    Display node, $128\times64$ OLED
+      & Public board \texttt{/board} on a screen
+      & Free counts and lot plan readable from 15\,m (FR-9.2) \\
+    PC gateway: FastAPI, SQLite, serial bridge
+      & Edge nodes on a Raspberry Pi~5; self-hosted platform (FastAPI,
+        PostgreSQL with TimescaleDB)
+      & Inference on edge nodes, not on the platform host \\
+    ESP-NOW between nodes; USB serial to the PC
+      & MQTT from every node, per-device credentials and ACLs (FR-7.2)
+      & Link layer \\
+    CoreIOT: gateway API, dashboard, rule-chain alarms
+      & Mosquitto, the backend's alerts, the Next.js dashboard
+      & Hosted against self-hosted (CON-2) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Results}
+\label{sec:poc-results}
+
+Table~\ref{tab:poc-results} gives the evidence for each question, the
+sample behind it, and a verdict. \emph{Supported} means the bench showed
+the concept working. \emph{Partly} means it worked, but on too small a
+sample or under conditions too far from the pilot's to carry a number into
+the project.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Evidence from the bench prototype, by question~\cite{iot-report}}
+  \label{tab:poc-results}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X
+                                  >{\raggedright\arraybackslash}p{0.19\linewidth}l@{}}
+    \toprule
+    & \textbf{Bench evidence} & \textbf{Project target} & \textbf{Verdict} \\
+    \midrule
+    Q1 & The ESP32-S3 nodes ran the barrier state machine, the RFID poll and
+         the ranging loop on non-blocking timers, while 160\,MB of plate
+         models ran on the PC and only results went to the cloud. ESP-NOW
+         lost 0.02\,\% of more than 33\,450 packets under full AI and cloud
+         load.
+       & AD-1; Section~\ref{sec:gate-camera}
+       & Supported \\
+    Q2 & Entry check-in, plate read and barrier command included: 1\,051\,ms,
+         from one steady-state sample. Exact plate reads: 88.6\,\% (62 of 70;
+         entry 45 of 50, exit 17 of 20). A swapped-plate exit held the
+         barrier and went to a review queue showing both captures, from
+         which an operator opens the gate. Covered plates and mismatched
+         cards were rejected in every negative test.
+       & NFR-2 p95 $<$ 1.5\,s; FR-3.1 $\geq$ 92\,\% on $\geq$ 300 real gate
+         images; FR-4.5, FR-4.13
+       & Partly \\
+    Q3 & Correct in 10 of 10 centred placements and in every left/right
+         offset, whatever the light. Angled cars: 3 of 20 detected. Cars
+         parked half into the bay: none detected.
+       & FR-6.3, FR-6.7
+       & Partly \\
+    Q4 & Correct in 10 of 10 centred placements, in every angled, offset
+         and half-bay placement, and under mild shadow or glare; 0\,\% in
+         near darkness without IR. Inference 75.9\,ms on average; physical
+         change to dashboard 2.96\,s on average and 3.68\,s at most
+         (20 transitions).
+       & NFR-1 p95 $<$ 5\,s; FR-5.9
+       & Supported \\
+    Q5 & Both solutions ran in one model, under the same light, with the
+         same cars and through the same scenarios, 40 timed transitions in
+         all, but on different bays: A1--A4 for one, B1--B4 for the other.
+       & FR-10; CON-7 (both on the same bays)
+       & Partly \\
+    Q6 & Telemetry every 3\,s; remote barrier and counter commands from the
+         dashboard; the lot-full alarm raised or cleared in 0.77\,s on
+         average (10 events), and the security alarm raised on a
+         swapped-plate exit. With the PC stopped, the gate node fell back to
+         local card checking in 7.59\,s (3 trials) and reconnected by itself
+         when the PC returned.
+       & FR-1.5; FR-7.6
+       & Supported \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Section~\ref{sec:slot-monitoring} states a hypothesis for the comparison
+study before any measurement, and the bench is the first data to set
+against it (Table~\ref{tab:poc-hypothesis}). Where the two disagree, the
+bench was built in a way the design already warns against, so the
+disagreement confirms the design rather than calling for a change.
+
+\begin{table}[htbp]
+  \centering
+  \caption{The comparison hypothesis against the bench observations}
+  \label{tab:poc-hypothesis}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}
+                                  >{\raggedright\arraybackslash}p{0.16\linewidth}
+                                  >{\raggedright\arraybackslash}p{0.2\linewidth}
+                                  >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Criterion} & \textbf{Hypothesis} & \textbf{Bench} & \textbf{Reading} \\
+    \midrule
+    Ultrasonic, false negatives on curved surfaces
+      & Moderate
+      & 3 of 20 angled cars detected; no half-bay car detected
+      & Worse than predicted, with sensors front-facing at 1:64. The design
+        keeps front-facing mounting only as a fallback because a curved
+        surface scatters the echo, and rules out models below 1:10, where
+        readings sit near the fixed 2\,cm blind zone. \\
+    Ultrasonic at night
+      & 97--99\,\%, unaffected
+      & Unaffected by light
+      & Consistent. \\
+    Camera at night
+      & 88--95\,\% with IR
+      & 0\,\% in near darkness, no IR
+      & Confirms that IR is needed (FR-5.9). \\
+    Camera on off-centre or partial parking
+      & Gives position and orientation
+      & Every angled, offset and half-bay case correct
+      & Consistent: the camera sees the bay as an area. \\
+    Latency
+      & p95 3--5\,s (camera), 3--6\,s (ultrasonic)
+      & Mean 2.96\,s and 2.43\,s; max 3.68\,s and 2.67\,s
+      & Consistent, over 20 transitions each and a shorter tick than the
+        pilot's. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+One finding has no row in the hypothesis. The pretrained COCO segmentation
+model scored 0.00 on the 1:64 toy cars, so the B row was in practice
+watched by the empty-floor baseline alone: a calibrated difference in
+colour histogram, edge density and brightness against the empty bay. The
+bench never tested the deep-learning half of the camera solution, and a
+scale model cannot.
+
+\subsection{Lessons carried into the design}
+\label{sec:poc-lessons}
+
+\begin{enumerate}
+  \item \textbf{Separate power at the gate.} Two servos and a relay on USB
+    power caused brownout resets until the gate node got its own 5\,V
+    supply. The bill of materials already powers the gate electronics and
+    the servos apart from logic (items N3 and N4,
+    Section~\ref{sec:hardware}); the bench shows those items are not
+    optional.
+  \item \textbf{Overhead sensors, at full scale, with full-scale timing.}
+    The bench's ultrasonic failures come from the very mounting and scale
+    the design rules out, so they strengthen the overhead decision (FR-6.1)
+    and a full-scale pilot (OD-2). Its 32\,ms gap between sensors and median
+    of three suit centimetre ranges only; at 2.4\,m the pilot keeps 60\,ms
+    and a median of five (FR-6.2, FR-6.3).
+  \item \textbf{Image quality decides the plate read.} The fixed-focus 480p
+    webcams read plates only when the car stopped on a marked line;
+    elsewhere confidence fell below 30\,\%. This is the pixels-per-character
+    argument of Section~\ref{sec:gate-camera}, and why the pilot measures a
+    camera head against a varifocal IR camera before choosing one.
+  \item \textbf{Hold only at the exit, and never on appearance.} The bench
+    refused entry on an unreadable plate; the project opens and flags
+    instead (FR-4.12), because the barrier must not depend on inference
+    (FR-1.5), and keeps the bench's exit hold (FR-4.5, FR-4.13). The
+    webcams' auto-exposure washed colours out enough that the bench turned
+    its exit colour check off to stop false holds; in the project an
+    appearance verdict only flags (FR-4.11).
+  \item \textbf{A gate that outlives its host.} The bench gate fell back to
+    local card checking within 7.6\,s of losing the PC. The project's
+    failure table (Section~\ref{sec:architecture}) covers broker and backend
+    outages for data, not for the barrier; this fallback is a candidate for
+    the pilot's gate I/O node.
+  \item \textbf{Self-hosting keeps the platform still.} The bench's rule
+    chain would not start on the hosted platform's version (4.3.1.9) until a
+    deprecated property was removed. A self-hosted platform (CON-2) changes
+    only when the project upgrades it.
+\end{enumerate}
+
+\subsection{What the proof of concept does not prove}
+\label{sec:poc-limits}
+
+\begin{itemize}
+  \item \textbf{Scale and conditions.} Toy cars at 1:64 on an indoor bench
+    stand in for a motorbike-first lot at full scale, outdoors. Rain, sun,
+    night with IR, radio range beyond one metre and the 72\,h soak of NFR-4
+    were out of reach; every slot-monitoring accuracy figure waits for the
+    pilot finger M1 (FR-5.6).
+  \item \textbf{Plate accuracy.} Seventy reads of plates printed in one font
+    say nothing about FR-3.1's 92\,\% on 300 real gate images. The project's
+    recognizer has been measured only on public test splits
+    (Section~\ref{sec:recognition}); the pilot's gate images come first.
+  \item \textbf{Sample sizes.} Ten to twenty trials per case, one gate
+    latency sample and three failover trials show that a mechanism works,
+    not how well. FR-10.2 asks for 1\,000 observations per source, NFR-2
+    for a 95th percentile.
+  \item \textbf{The same bays.} Each solution watched its own bays, so no
+    disagreement between them could be seen. The pilot puts both on the
+    same ten bays (CON-7), as FR-10.7 requires.
+  \item \textbf{The project's own platform.} The bench used CoreIOT, SQLite
+    and ESP-NOW, none of which the project uses; the project's platform has
+    so far taken live traffic only from the simulation.
+\end{itemize}
+
+\subsection{Conclusion}
+\label{sec:poc-conclusion}
+
+The bench answers the integration questions: the split between
+microcontrollers and an inference host works (Q1), the gate loop closes
+with an operator hold at the exit (Q2), the platform loop and the failure
+behaviour work end to end (Q6), and a camera with a calibrated baseline
+handles the placements that defeat a front-facing sensor (Q4). It gives the
+ultrasonic failure modes FR-6.7 asks for (Q3) and a small first comparison
+that agrees with the hypothesis wherever the bench followed the design
+(Q5). It does not answer the accuracy questions; only full-scale hardware
+can. The proof of concept therefore supports buying the pilot on its
+reduced-budget path. It confirms the design's overhead sensors, full scale,
+IR cameras and separate gate power, and adds one item: a standalone
+fallback in the gate I/O node for when the platform cannot be reached.
