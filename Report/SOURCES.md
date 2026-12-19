@@ -87,6 +87,13 @@ Every number added from the SmartParkingLot repository (commit 03e4603) has a ro
 
 | Claim or number | Source (file, section or line, commit) |
 |---|---|
+| Acceptance run: 20 minutes, a car every 20 s, one exit in ten with the wrong plate, ten of ten three times, merged 8 October 2026; last run 14 nodes and 6 375 messages | branch ch5-evaluation.tex `sec:eval-simulation`; docs/superpowers/plans/2026-10-05-unity-lot-simulation-3-followups.md (6 375), commit 03e4603 |
+| `tab:sim-results`: the ten checks and their requirement IDs | branch ch5-evaluation.tex `tab:sim-results`; docs/02-requirements.md FR/AD IDs, commit 03e4603 |
+| Live drive on 9 October: 34 minutes, 14 nodes, no backend error, the mock waited when it saw another simulator | branch ch5-evaluation.tex `sec:eval-simulation` |
+| NFR-7: 30 727 slot events in one simulated day, 3 456 000 rows if every tick were stored, under 1 % | docs/02-requirements.md NFR-7 line 207; docs/06 section 4.3 line 294, commit 03e4603 |
+| Platform dashboard: eleven pages, three roles; board returns only counts, states and geometry (AD-6, FR-9.7), greys out after 30 s; `fig:ui-lot-plan`, `fig:ui-board`, `fig:ui-recognition` and their data from mock or simulated nodes | branch ch4-implementation.tex `sec:impl-ui`, `fig:ui-*` captions; Report/figures/ui-*.png |
+| Compose stack: seven services, recognizer on the internal network with no published port | Report/chapters/ch4-platform.tex `tab:services` (source docs/, commit 03e4603) |
+| Benchtop lessons: 32 ms gap and median of three against 60 ms and median of five at 2.4 m (FR-6.2, FR-6.3); gate fell back to local card checking within 7.6 s; open and flag on an unreadable plate (FR-4.12, FR-1.5) | branch ch5-evaluation.tex `sec:eval-lessons` items 2, 4, 5 |
 
 ## Chapter 7: Evaluation, Conclusions and Future Work
 

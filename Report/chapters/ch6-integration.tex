@@ -1,12 +1,14 @@
-\chapter{End-to-End Integration, RFID Bench, and Deployment}
+\chapter{End-to-End Integration, Simulation, and Deployment}
 \label{ch:integration}
 
-This chapter puts the components together. It describes the two integrated setups of Phase~1, the ways a gate event can enter the system, the end-to-end results of the gate workflows including the anti-spoofing cases, the operator dashboard, the deployment options, and the problems met during development with their fixes.
+This chapter puts the components together. It describes the integrated setups of Phase~1, for both subsystems, the ways a gate event can enter the system, the end-to-end results of the gate workflows including the anti-spoofing cases, the operator dashboard, the platform's run against the simulation and its dashboards, the deployment options, and the problems met during development with their fixes. Phase~1 developed the two subsystems in parallel, one repository each, so the setups of the gate subsystem and those of the platform are described side by side and not as one integrated system; Phase~2 connects them through the platform's MQTT contract.
 
 \section{Overall integration setup}
 \label{sec:int_setup}
 
 Two integrated setups were used (Table~\ref{tab:int_setups}). The \emph{test stack} is the main repository deployed with Docker Compose on the PC described in Section~\ref{sec:arch_eval_method}, as a separate project with an empty database. It has no camera and no reader attached: swipes come from the API and the simulator, and camera frames are replaced by demonstration images uploaded to the ANPR gate endpoint, which runs exactly the code path of a camera-triggered gate except for the frame grab. The \emph{benchtop} is the IoT course model~\cite{iot_report}: the same back end running directly on a Windows laptop with SQLite, real USB webcams at the entry and exit and over Zone~B, three ESP32-S3 nodes, real RFID cards and barrier servos, and the CoreIOT cloud. Between them the two setups cover the software end to end and the hardware end to end; what neither covers yet is a full-size gate with IP cameras, which is the Phase~2 pilot.
+
+The platform subsystem~\cite{spl_repo} adds two further setups, which run only software. The \emph{throwaway stack} is a copy of the platform's Compose stack (Table~\ref{tab:services}) started for a check on its own database, with nothing kept afterwards; the automated gates and the simulation's acceptance run use it (Section~\ref{sec:arch_testing}). The \emph{live stack} is the same Compose project left running on the development PC, fed either by the mock or by the Unity simulation, which is what the dashboards of Section~\ref{sec:int_platform_ui} were captured from. Neither has a reader, a barrier or a real sensor attached: the nodes are the mock's or the simulation's (Section~\ref{sec:impl-simulation}), so the evidence they give is simulation, and the full-size hardware is the Phase~2 pilot.
 
 \begin{table}[htbp]
   \centering
@@ -97,6 +99,38 @@ The blurred-exit case is also informative. Its request is the fastest (0.59~s) b
 
 On the benchtop, with real readers and servos, the steady-state entry from swipe to barrier opening took 1,051~ms, and covered plates and mismatched cards were rejected in every negative test~\cite{iot_report}.
 
+\section{The platform against the simulation}
+\label{sec:eval-simulation}
+
+The simulation of Section~\ref{sec:impl-simulation} was run against the platform in two ways. The acceptance run lasts 20 minutes against a throwaway copy of the platform, with cars arriving every 20\,s so that the car class fills and one exit in ten carrying the wrong plate, and then checks ten properties on the database and the API. It passed ten of ten three times before the simulation was merged on 8 October 2026; the last run, on a fresh stack, had all 14 nodes connected and 6\,375 messages. Table~\ref{tab:sim-results} lists what it showed.
+
+\begin{table}[htbp]
+  \centering
+  \caption{What the platform's acceptance run checked; ten of ten passed, three times. Evidence: simulation.}
+  \label{tab:sim-results}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{0.5cm}YL{3.1cm}@{}}
+    \toprule
+    \# & Check & Requirements \\
+    \midrule
+    1 & Every message the simulation published conforms to the shared schemas & AD-5, FR-7.8 \\
+    2 & All 14 nodes came online; each dropout sent its node's bays to UNKNOWN and back & FR-5.7, FR-6.5, FR-7.6 \\
+    3 & Sessions opened and closed on all four lanes; a car was refused as the lot was full; a tag on the wrong vehicle raised its alert; an exit was held and released through the API & FR-1.9, FR-2.7, FR-4.5, FR-4.13 \\
+    4 & All 60 bays reported from both sources, at least 40 seen occupied by both & FR-7.3, FR-7.4 \\
+    5 & An obstacle produced a disagreement: the sonar occupied, the camera free & FR-10.7 \\
+    6 & No two readings of one sonar node share a timestamp; consecutive readings at least 60\,ms apart & FR-6.2 \\
+    7 & Every zone's camera frame is served for calibration & FR-5.2 \\
+    8 & The evaluation endpoints return confusion matrices built on the simulation's ground truth & FR-10.1, FR-10.2 \\
+    9 & The mock and the simulation never publish as the same nodes at once & --- \\
+    10 & The simulation held at least 30 frames per second throughout & --- \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+On 9 October the simulation then drove the live platform for 34 minutes. All 14 nodes reported and the backend logged no error. Sessions opened, closed and were linked to bays, and the dashboard, the public board and the Unity scene stayed in step. The mock, started during the run, recognised that another simulator was publishing and waited, which is check~9 happening unprompted. A recording of the simulation driving the platform is at \SimVideoURL.
+
+The run is evidence that the pieces fit: every message matches the contract, the failure behaviour of Section~\ref{sec:design-failures} happens, and the comparison pipeline, from two sources on one bay to a confusion matrix, works end to end. It is not evidence of accuracy. The simulated sensors behave as the project modelled them, so their agreement with the simulated ground truth measures the model, not the world. Storage, in contrast, is measured on the simulated lot: one simulated day of the full lot stored 30\,727 slot events, under 1\,\% of the 3\,456\,000 a design storing every tick would write (NFR-7).
+
 \section{Web dashboard demonstration and operator workflows}
 \label{sec:int_demo}
 
@@ -129,6 +163,38 @@ The \emph{AI Lab} of \emph{Setup \& System} (Figure~\ref{fig:ui_ai}) is the work
 
 The remaining modules support the back office. \emph{Sessions \& Vehicles} lists every session with filters by lot, vehicle type, colour, decision and date, and shows for each one its photographs, its AI comparison and its gate log. \emph{Passes \& Cards} manages the registered cards. \emph{Analytics \& Logs} gives revenue and traffic statistics and the audit trail of operator actions. Navigation through every module, and the workflows of lots, cameras, cards, sessions and the review queue, are covered by the Playwright UI tests (Table~\ref{tab:test_groups}).
 
+\section{Platform dashboards and public board}
+\label{sec:int_platform_ui}
+
+The platform has its own operator dashboard and a public board, both served by the \texttt{frontend} service (Table~\ref{tab:services}). The three screenshots below were taken from the live stack while the mock and the simulated nodes were publishing, so the data on screen is simulated, or comes from demonstration images, and none of it is field data.
+
+The dashboard has eleven pages behind a login with three roles: the live overview, the session history, the review queue, the vehicle registry, the zone calibration editor, the devices, analytics, the comparison page of FR-10, the card inventory, the recognition page, and the settings. Figure~\ref{fig:ui-lot-plan} shows the overview: KPI tiles, the live lot plan drawn from each bay's position in metres, and the gates and nodes. A click on a bay opens its history from both sources.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/ui-admin-overview.png}
+  \caption{The platform's operator dashboard overview, driven by the mock nodes: free counts per class, the live lot plan of the 60 bays, gates and nodes. Evidence: simulated nodes.}
+  \label{fig:ui-lot-plan}
+\end{figure}
+
+The public board (Figure~\ref{fig:ui-board}) is a separate route with no login and its own endpoint, which returns only counts, bay states and geometry (AD-6, FR-9.7). The free count of each class dominates, beside the same lot plan; a stamp gives the time of the data, and the board greys out when it is more than 30\,s old.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/ui-board.png}
+  \caption{The public board \texttt{/board}, in Vietnamese and English, with the free count of each class beside the lot plan. Evidence: simulated nodes.}
+  \label{fig:ui-board}
+\end{figure}
+
+The recognition page (Figure~\ref{fig:ui-recognition}) lets an operator upload an image and see what the recognizer of Section~\ref{sec:eval-recognizer} reads from it: the plate, class and colour, each with its confidence level, and the image-quality checks behind the levels. The page shows one read, not a measurement; the recognizer's accuracy is the subject of Chapter~\ref{ch:ai_streaming} and is not read from this figure.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/ui-recognition.png}
+  \caption{The platform's recognition page: an uploaded motorbike photograph from a public dataset, its plate, class and colour with their levels, and the image-quality checks. Evidence: demonstration data, not a field image.}
+  \label{fig:ui-recognition}
+\end{figure}
+
 \section{Deployment comparison: Docker Compose vs.\ bare-metal}
 \label{sec:int_deploy}
 
@@ -158,6 +224,8 @@ Table~\ref{tab:deploy_comp} compares the two ways of running the system. The Doc
 
 The main practical difference is the serial port. Docker Desktop on Windows cannot pass a USB serial device directly into a container, so a Windows gate PC with RFID readers must run the back end on bare metal, as the benchtop did; on a Linux host the readers are mapped into the back-end container. The back end alone accounts for 368~MiB of the 429~MiB at idle, mostly the six ONNX sessions and OpenCV, so the whole stack fits comfortably in the memory of a small gate PC.
 
+The platform subsystem is deployed differently: one Docker Compose file~\cite{docker_compose_docs} of seven services (Table~\ref{tab:services}), \texttt{mosquitto}, \texttt{db}, \texttt{redis}, \texttt{backend}, \texttt{recognizer}, \texttt{frontend} and the \texttt{mock} under the profile \texttt{sim}. Only the broker, the backend and the frontend are reachable from outside, and the \texttt{recognizer} sits on the internal network with no published port. The platform has no serial device, since its gates are MQTT nodes, so the Windows limitation above does not arise; its start-up time, image sizes and memory were not recorded and belong to the Phase~2 pilot, where the two stacks can be compared on the same host.
+
 \section{Problems met during integration and deployment, and their fixes}
 \label{sec:int_problems}
 
@@ -174,6 +242,13 @@ The problems below are those that cost the most time or that changed the design.
   \item \textbf{Stream resource contention.} Camera workers kept decoding for hidden views and after logout. Workers now run only while a JPEG viewer or the AI needs them, the dashboard streams only the cards in view (\texttt{IntersectionObserver}), and logout closes every stream.
   \item \textbf{SQLite under concurrent writers.} The serial readers, the request handlers and the background completions write concurrently; the SQLite engine enables WAL and a 5~s busy timeout, and the WAL side files are kept out of Git.
   \item \textbf{Large model files in Git.} The PyTorch originals and the \texttt{.onnx.data} files (about 250~MB) are not used at run time and are excluded by a deny-list in \texttt{.gitignore}; only the six \texttt{.onnx} files are tracked.
+\end{itemize}
+
+\paragraph{Lessons from the benchtop for the platform.} Three of the benchtop's findings change what the platform's design asks of the pilot, beyond the fixes below, which the benchtop already applied.
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Overhead sensors at full scale.} The benchtop's ultrasonic misses come from front-facing sensors at 1:64 scale, which the platform keeps only as a fallback; this supports its overhead sensors (FR-6.1) and a full-scale pilot. The benchtop's 32\,ms gap between sensors and median of three suit centimetre ranges only, so at 2.4\,m the pilot keeps 60\,ms and a median of five (FR-6.2, FR-6.3).
+  \item \textbf{Hold only at the exit.} The benchtop refused entry on an unreadable plate; the platform opens and flags instead (FR-4.12), because the barrier must not depend on inference (FR-1.5), and keeps the exit hold (FR-4.5, FR-4.13).
+  \item \textbf{A gate that outlives its host.} The benchtop's gate fell back to local card checking within 7.6\,s of losing the PC. The platform's failure table covers broker and backend outages for data, not for the barrier, so this fallback becomes a task for the pilot's gate I/O node.
 \end{itemize}
 
 \paragraph{Benchtop.}
