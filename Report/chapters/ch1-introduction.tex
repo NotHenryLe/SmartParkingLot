@@ -156,11 +156,11 @@ The slot-monitoring and field-network aspects were also prototyped on a laborato
     \draw[arr] (be) -- (bar);
     % lot and platform subsystem
     \node[box, simu] (sim) at (0,-5.6) {Unity simulation\\60 bays, virtual camera\\and ultrasonic sensors};
-    \node[box, meas] (bro) at (5.6,-5.6) {MQTT broker and\\platform back end\\sessions, bay states};
-    \node[box, meas] (ui2) at (11.2,-5.6) {Operator dashboard\\and public board};
+    \node[box, simu] (bro) at (5.6,-5.6) {MQTT broker and\\platform back end\\sessions, bay states};
+    \node[box, simu] (ui2) at (11.2,-5.6) {Operator dashboard\\and public board};
     \node[box, benc] (bench) at (0,-7.5) {1:64 IoT bench\\4 ultrasonic, 4 camera bays};
     \node[box, meas] (rec) at (5.6,-7.5) {Recognizer service\\plate, type, colour};
-    \node[box, meas] (db) at (11.2,-7.5) {Time-series\\database};
+    \node[box, simu] (db) at (11.2,-7.5) {Time-series\\database};
     \draw[arr] (sim) -- (bro);
     \draw[arr] (bro) -- (ui2);
     \draw[Stealth-Stealth, thick] (bro) -- (rec);
@@ -176,11 +176,11 @@ The slot-monitoring and field-network aspects were also prototyped on a laborato
     \draw[Stealth-Stealth, very thick, dashed, hcmutblue] (be.south) -- (bro.north)
       node[midway, right, text=black, fill=white, inner sep=2pt] {Phase 2: MQTT gate contract};
     % legend
-    \node[box, meas, minimum height=0.5cm, text width=3.8cm, anchor=north west] (l1) at ($(g2.south west)+(0,-0.35)$) {Measured};
-    \node[box, simu, minimum height=0.5cm, text width=3.8cm, right=0.4cm of l1] (l2) {Simulated};
-    \node[box, benc, minimum height=0.5cm, text width=3.8cm, right=0.4cm of l2] (l3) {Benchtop only};
+    \node[box, meas, minimum height=0.9cm, text width=7.0cm, anchor=north west] (l1) at ($(g2.south west)+(0,-0.35)$) {Measured: gate demo images and test stack; recognizer on public splits};
+    \node[box, simu, minimum height=0.9cm, text width=3.2cm, right=0.3cm of l1] (l2) {Verified in simulation};
+    \node[box, benc, minimum height=0.9cm, text width=3.2cm, right=0.3cm of l2] (l3) {Benchtop only};
   \end{tikzpicture}
-  \caption{Concept of the two-subsystem system. Each block's fill marks its Phase~1 evidence: measured (demo images, test stack or public test split), simulated (Unity), or benchtop only (the IoT course bench; RFID and barrier hardware exist only there). The dashed link is the Phase~2 connection; the two subsystems are not integrated in Phase~1.}
+  \caption{Concept of the two-subsystem system. Each block's fill marks its Phase~1 evidence: measured (gate demo images and test stack; the platform's recognizer on public test splits), verified in simulation (the platform's broker, back end, dashboards and database, and the Unity simulation itself, with no physical nodes), or benchtop only (the IoT course bench; RFID and barrier hardware exist only there). The dashed link is the Phase~2 connection; the two subsystems are not integrated in Phase~1.}
   \label{fig:system_concept}
 \end{figure}
 
