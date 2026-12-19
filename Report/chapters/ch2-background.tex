@@ -1,0 +1,214 @@
+\chapter{Theoretical Background and Technology Choices}
+\label{ch:background}
+
+This chapter summarises the theoretical foundations behind each subsystem of SmartParking: plate recognition and fuzzy matching, vehicle segmentation and colour recognition, appearance re-identification, low-latency streaming, RFID and microcontroller interfacing, the back-end architecture, and the evaluation metrics. Each section ends with its strengths, its weaknesses and its application in this project. The last section justifies the choice of hardware platforms, software tools and cost.
+
+\section{Two-stage ANPR and fuzzy plate matching}
+\label{sec:bg_anpr}
+
+\paragraph{Plate localisation and character detection.}
+Automatic Number Plate Recognition (ANPR) is usually decomposed into plate localisation and character recognition. In a two-stage YOLO pipeline~\cite{yolov5,marsmallotr_lpr}, the first detector predicts plate bounding boxes on the whole frame; the second detector runs on each plate crop and treats every character as an object of one of a fixed set of classes (the digits and the letters used on Vietnamese plates). Detecting characters as objects, instead of reading the crop as a text line, suits a closed alphabet and naturally handles two-line plates: the character centres are sorted horizontally, a line is fitted through the left-most and right-most centres, and the plate is declared two-line when some centre deviates from that line by more than a fraction of the mean character height; the characters are then split into an upper and a lower row and concatenated.
+
+Both detectors output raw YOLOv5 tensors of shape $(1, N, 5 + n_c)$. A candidate $i$ is kept when its score $s_i = o_i \cdot \max_c p_{i,c}$ (objectness times best class probability) exceeds a confidence threshold, and overlapping candidates of the same class are removed by non-maximum suppression (NMS) with an intersection-over-union threshold. Before the network, the image is \emph{letterboxed}: resized to fit $640\times640$ while preserving its aspect ratio and padded with a constant colour, so that box coordinates can be mapped back exactly.
+
+\paragraph{Crop enhancement.}
+Two classical operations improve character detection on difficult crops. A skew angle is estimated with the probabilistic Hough transform~\cite{duda1972hough} on the Canny edges of the plate border, and the crop is rotated when the mean angle of the near-horizontal lines exceeds half a degree. For low-contrast crops, Contrast Limited Adaptive Histogram Equalisation (CLAHE)~\cite{zuiderveld1994clahe} is applied to the lightness channel of the CIE $L^*a^*b^*$ image: the histogram of each tile is equalised with a clipped slope, which raises local contrast without amplifying noise in flat regions.
+
+\paragraph{Fuzzy plate matching.}
+Comparing an entry plate with an exit plate character by character is brittle, because OCR confuses visually similar glyphs and occasionally drops or swaps a character. Let $a$ and $b$ be two normalised plate strings. The Damerau--Levenshtein distance~\cite{damerau1964,levenshtein1966} counts the minimum number of insertions, deletions, substitutions and transpositions of adjacent characters that turn $a$ into $b$; in the optimal string alignment form it is computed by dynamic programming:
+\begin{equation}
+d(i,j) = \min
+\begin{cases}
+d(i-1,j) + 1, \\
+d(i,j-1) + 1, \\
+d(i-1,j-1) + [a_i \neq b_j], \\
+d(i-2,j-2) + 1 & \text{if } a_i = b_{j-1} \text{ and } a_{i-1} = b_j,
+\end{cases}
+\label{eq:dl}
+\end{equation}
+with $d(i,0)=i$ and $d(0,j)=j$. A normalised similarity is $1 - d(|a|,|b|) / \max(|a|,|b|)$.
+
+\paragraph{Strengths, weaknesses and application in this project.}
+\textit{Strengths:} the two-stage design is accurate on a closed alphabet and needs no language model; the distance in~\eqref{eq:dl} tolerates exactly the errors OCR makes.
+\textit{Weaknesses:} two full-resolution detector passes per frame are costly on a CPU, and a fuzzy threshold that is too loose would accept a genuinely different plate.
+\textit{Application in this project:} \texttt{yolo\_onnx\_plate\_recognizer.py} runs \texttt{LP\_detector.onnx} (confidence 0.50) and \texttt{LP\_ocr.onnx} (confidence 0.60) through ONNX Runtime with NumPy decoding and NMS (IoU 0.45), keeps only the two most confident plate boxes, tries the raw and the deskewed crop, and falls back to a CLAHE-enhanced crop only when fewer than seven characters were read. Reads shorter than seven or longer than twelve characters, or whose first two characters contain no digit, are rejected. \texttt{gate\_decision.py} compares plates in three levels: \emph{exact}; \emph{OCR-equivalent} after mapping the confusion pairs \texttt{O}/\texttt{D}/\texttt{Q}$\rightarrow$\texttt{0}, \texttt{I}/\texttt{L}$\rightarrow$\texttt{1}, \texttt{Z}$\rightarrow$\texttt{2}, \texttt{S}$\rightarrow$\texttt{5}, \texttt{G}$\rightarrow$\texttt{6}, \texttt{B}$\rightarrow$\texttt{8}; and \emph{fuzzy}, when both plates have at least six characters and their distance is at most one.
+
+\section{Vehicle segmentation and illumination-compensated color recognition}
+\label{sec:bg_color}
+
+\paragraph{Instance segmentation.}
+An instance-segmentation network predicts, for every detected object, a class, a box and a per-pixel mask. YOLO11 segmentation models~\cite{ultralytics_yolo} produce the mask as a linear combination of shared prototype masks weighted by per-instance coefficients, followed by a sigmoid and a threshold. Masks matter for colour recognition because the bounding box of a motorbike contains the rider, the road and often cargo, whose colours have nothing to do with the vehicle.
+
+\paragraph{Colour classification and colour constancy.}
+A CNN colour classifier, such as an EfficientNet-B0~\cite{tan2019efficientnet} trained on the 15 classes of VCoR~\cite{panetta2021vcor}, recognises the dominant body colour from a vehicle crop, but it inherits the illumination of the scene: shadows under a blue sky shift white paint towards blue, and rain or night lighting desaturates everything. Converting pixels to CIE $L^*a^*b^*$ separates lightness $L^*$ from the chromatic axes $a^*$ (green--red) and $b^*$ (blue--yellow), so a global colour cast can be estimated and subtracted on the $b^*$ axis, for instance from a surface known to be white, before each pixel is assigned to the nearest colour group.
+
+\paragraph{Strengths, weaknesses and application in this project.}
+\textit{Strengths:} masks remove the rider and the background; the $L^*a^*b^*$ correction makes neutral colours stable across daylight conditions.
+\textit{Weaknesses:} three networks per frame cost CPU time; heavy blur or darkness can make the segmentation miss the vehicle entirely, and the CNN was trained on cars only.
+\textit{Application in this project:} \texttt{vehicle\_color\_recognizer.py} runs \texttt{yolo11n-seg.onnx} to find the target vehicle and a person mask; for motorbikes, \texttt{moto\_paint\_seg.onnx} separates the \texttt{painted\_shell}, \texttt{rider} and \texttt{cargo} classes and reports a shell coverage and an occlusion ratio. Pixel colours are classified in $L^*a^*b^*$ into 12 groups (red, pink, orange, yellow, beige, brown, green, blue, purple, white, grey/silver, black) after a white-balance shift estimated from the plate (a white reference) or from the cool cast of the scene. For cars, the 15 VCoR classes of \texttt{vehicle\_color\_vcor.onnx} are merged into the same 12 groups and fused with the $L^*a^*b^*$ distribution, with a CNN weight between 0.08 and 0.86 chosen by rules on the view (close-up or full vehicle), the detection confidence and the agreement between the two estimators. Motorbikes use the $L^*a^*b^*$ estimate on the shell mask only.
+
+\section{Vehicle Re-Identification}
+\label{sec:bg_reid}
+
+\paragraph{Deep appearance embeddings.}
+Re-identification maps an image $x$ to an embedding $f(x) \in \mathbb{R}^{512}$ trained so that images of the same vehicle are close and images of different vehicles are far apart. OSNet~\cite{zhou2019osnet} builds its blocks from several convolutional streams with different receptive fields, combined by a learned channel gate, which captures both small details (stickers, lamps) and the overall shape at a low parameter count; OSNet-AIN~\cite{zhou2021osnetain} adds instance normalisation to generalise across cameras. After $\ell_2$ normalisation, two images are compared by the cosine similarity $\cos(\mathbf{u},\mathbf{v}) = \mathbf{u}^\top \mathbf{v}$.
+
+\paragraph{Spatial colour histograms.}
+A complementary, model-free descriptor divides the vehicle crop into a $2\times2$ grid and computes, in each quadrant, a joint hue--saturation histogram and a value histogram. Taking the element-wise square root of the normalised histograms (the Hellinger embedding) makes their dot product equal to the Bhattacharyya coefficient, a bounded similarity in $[0,1]$ that keeps where on the vehicle each colour appears.
+
+\paragraph{Strengths, weaknesses and application in this project.}
+\textit{Strengths:} embeddings capture shape and details that a colour label cannot; histograms are cheap and interpretable.
+\textit{Weaknesses:} the Re-ID model was trained on traffic viewpoints, so close-range gate images are out of its training distribution; histograms confuse different vehicles of the same colour.
+\textit{Application in this project:} \texttt{vehicle\_reid.py} crops the vehicle box found by the segmentation model, resizes it to $208\times208$ for \texttt{vehicle\_reid\_0001.onnx}, and takes the best cosine over light augmentations (sharpening, and a blurred copy weighted by 0.94) to tolerate motion blur. The appearance score is
+\begin{equation}
+S = 0.65 \cdot \operatorname{clip}\!\left(\cos(\mathbf{u},\mathbf{v}),\,0,\,1\right) + 0.35 \cdot h(\mathbf{p},\mathbf{q}),
+\label{eq:reid}
+\end{equation}
+where $h$ is the Hellinger histogram similarity. \texttt{four\_cam\_service.py} computes $S$ for the front pair and the rear pair of a 4-camera entry/exit set and combines it with plate and colour evidence: for example, an exact plate match with an overall $S$ below 48\% is reported as a possible plate swap, and an unreadable plate is accepted on appearance alone only when $S \geq 70\%$ and the colours agree.
+
+\section{Low-latency video streaming architectures}
+\label{sec:bg_streaming}
+
+\paragraph{Transports.}
+RTSP~\cite{rfc7826} controls the RTP media sessions of IP cameras but is not playable in a browser. HLS~\cite{rfc8216} cuts the stream into segments listed in a playlist; the player buffers several segments, so latency is several seconds. MJPEG sends independent JPEG frames over HTTP, or over a WebSocket, which any browser can display without a codec, at the price of bandwidth and server-side JPEG encoding. WebRTC~\cite{rfc8825} carries RTP over UDP with ICE connectivity checks and a small jitter buffer, achieving sub-second latency; WHEP is the HTTP signalling used by a viewer to request a WebRTC stream from a media server such as MediaMTX~\cite{mediamtx_docs}, which ingests RTSP and repackages the H.264 stream without re-encoding.
+
+\paragraph{Latest-wins buffering.}
+A FIFO frame queue whose consumer is momentarily slower than the producer grows, and every queued frame adds one frame period of delay that is never recovered. A \emph{latest-wins} buffer of capacity one overwrites the waiting frame instead: the consumer may skip frames, but the frame it shows is never older than one producer period plus its own processing time. The same principle applies to inference queues and to the browser's rendering of incoming frames.
+
+\paragraph{Strengths, weaknesses and application in this project.}
+\textit{Strengths:} WebRTC offloads decoding to the browser and fans out one camera pull to many viewers; latest-wins buffering bounds delay.
+\textit{Weaknesses:} WebRTC needs ICE/UDP reachability and correct host candidates; MediaMTX cannot ingest MJPEG, so HTTP cameras still cost back-end CPU.
+\textit{Application in this project:} RTSP cameras are viewed through MediaMTX WHEP on port 8889 with ICE/UDP on 8189, with \texttt{playoutDelayHint} and the jitter-buffer target set to zero and audio disabled (\texttt{webrtc.js}); HTTP cameras go through the latest-wins \texttt{CameraWorker} of \texttt{camera\_stream.py} and \texttt{jpeg-stream.js} over \texttt{/ws/cameras/\{id\}}. Paths are created in MediaMTX on demand by \texttt{mediamtx.py}, the dashboard streams only the cards visible in the viewport, and capture sessions are reopened every 30 minutes to flush any backlog accumulated by the decoder.
+
+\section{RFID communication and microcontroller interfacing}
+\label{sec:bg_rfid}
+
+\paragraph{RFID.}
+The parking cards are 13.56\,MHz MIFARE cards read by an NXP MFRC522 front end~\cite{nxp_mfrc522}; the reader returns the card UID, which the system uses as an opaque identifier. Each read takes a few milliseconds, so the effective response time is dominated by the polling interval and by the debounce window that suppresses repeated reads of a card held in front of the antenna.
+
+\paragraph{Two I2C buses and USB CDC framing.}
+The ESP32-S3 has two independent I2C controllers. Placing the entry reader and the exit reader on separate buses avoids address conflicts between two identical modules and isolates a faulty bus. Card events travel to the host over the native USB CDC serial port as short ASCII frames. At 115\,200\,baud with 8N1 framing the link carries $115\,200/10 = 11\,520$ bytes per second, so a 20-byte frame such as \texttt{\{in:04A1B2C3D4\}} occupies about 1.7\,ms, which is negligible compared with a 60\,ms polling period. Braced frames are easy to recover from a noisy stream: the parser simply searches for the next \texttt{\{}\ldots\texttt{\}} pair.
+
+\paragraph{Strengths, weaknesses and application in this project.}
+\textit{Strengths:} USB provides power and data on one cable and appears as a standard serial port on Windows and Linux; the protocol is human-readable for debugging.
+\textit{Weaknesses:} a USB cable limits the distance between reader and host, and serial port names change when devices are re-plugged.
+\textit{Application in this project:} the YoloUNO MicroPython firmware polls the entry reader on I2C1 and the exit reader on I2C2 (pins D3/D4) every 60\,ms with a 1\,000\,ms debounce and emits \texttt{\{in:<uid>\}} or \texttt{\{out:<uid>\}}. On the host, \texttt{rfid\_usb\_reader.py} parses frames with the regular expression \verb!\{(in|out):\s*([0-9A-Fa-f:]*)\}!, queues them in a bounded queue that drops the oldest event when full, reconnects automatically, and runs one reader per lot (\texttt{ParkingLot.rfid\_usb\_port}) plus a default reader; a second 1-second debounce in the back end guards against firmware faults. Gate commands \texttt{\{open:in\}} and \texttt{\{open:out\}} travel in the opposite direction.
+
+\section{Backend architecture, persistence, and security}
+\label{sec:bg_backend}
+
+\paragraph{ASGI and FastAPI.}
+FastAPI~\cite{fastapi_docs} is an ASGI framework: \texttt{async} endpoints run on the event loop, while ordinary functions are executed in a thread pool so that blocking work (database access, OpenCV, ONNX inference) does not stall other requests. Request and response bodies are validated by Pydantic schemas, which also generate the OpenAPI documentation.
+
+\paragraph{Persistence.}
+SQLAlchemy~2.0~\cite{sqlalchemy_docs} maps the tables to Python classes and issues an \texttt{UPDATE} only for the columns that actually changed on an object, a property this project relies on when a background task and a request update different columns of the same session row. PostgreSQL~\cite{postgresql_docs} uses multi-version concurrency control, so readers never block writers. SQLite in write-ahead-logging mode~\cite{sqlite_wal} allows many concurrent readers and one writer, which is sufficient for a single-lane benchtop.
+
+\paragraph{Authentication.}
+A JSON Web Token (JWT)~\cite{rfc7519} is a signed set of claims; with HS256 the server verifies the signature using a shared secret and needs no session store. Passwords are stored as PBKDF2-SHA256 hashes~\cite{rfc8018}, whose iteration count makes brute force expensive. Because an HTML \texttt{<img>} tag cannot send an \texttt{Authorization} header, putting the login token in image URLs would leak it into browser history and server logs; short-lived tokens bound to a single path avoid that.
+
+\paragraph{Strengths, weaknesses and application in this project.}
+\textit{Strengths:} one Python process hosts the API, the hardware readers, the camera workers and the AI models, which keeps the deployment simple.
+\textit{Weaknesses:} without a migration tool, schema changes must be applied by hand-written code; a single process is also a single point of failure.
+\textit{Application in this project:} every route under \texttt{/api/v1} depends on \texttt{get\_current\_user} (JWT HS256, 7-day expiry, a \texttt{token\_version} column to revoke tokens after a password change); snapshot images are served with path-locked tokens valid for 600\,s; MediaMTX authenticates viewers through the server-to-server callback \texttt{/api/v1/streaming/mediamtx-auth}; and \texttt{init\_db} creates missing tables and adds missing columns at start-up (\texttt{\_ensure\_runtime\_schema}) instead of using a migration tool.
+
+\section{Statistical metrics and automated E2E testing}
+\label{sec:bg_testing}
+
+\paragraph{Classification metrics.}
+For a binary decision such as ``same vehicle'' versus ``different vehicle'', let $TP$, $FP$, $TN$, $FN$ be the counts of true and false positives and negatives. Precision is $P = TP/(TP+FP)$, recall is $R = TP/(TP+FN)$, and $F_1 = 2PR/(P+R)$. When a detector outputs a continuous score, the area under the ROC curve (AUC) is threshold-free: it equals the probability that a randomly chosen genuine pair scores higher than a randomly chosen impostor pair, which is how it is computed in Chapter~\ref{ch:ai_streaming}. For plate reading, the exact-match rate counts plates read without any error, and the character error rate (CER) is the Damerau--Levenshtein distance between the read and the ground truth divided by the length of the ground truth.
+
+\paragraph{Latency statistics.}
+Latency distributions are skewed by occasional slow runs, so the mean alone is misleading. This report gives the mean, the median (p50), the 95th percentile (p95) and the maximum of each series; the p95 is the value below which 95\% of the samples fall and is the relevant figure for a gate that must answer within a deadline almost every time.
+
+\paragraph{End-to-end testing.}
+Playwright~\cite{playwright_docs} drives a real Chromium browser and also issues HTTP requests, so the same suite can exercise the REST API and the user interface against a running deployment rather than against mocks.
+
+\section{Choice of hardware platforms, tools, and cost}
+\label{sec:bg_choices}
+
+Table~\ref{tab:tech_summary} summarises the main technologies; the subsections below justify the choices.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Main technologies of the SmartParking system.}
+  \label{tab:tech_summary}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.3cm}L{5.0cm}Y@{}}
+    \toprule
+    Component & Technology & Role \\
+    \midrule
+    Backend server & FastAPI 0.116, SQLAlchemy 2.0, Python 3.12 & REST API, WebSocket JPEG, business logic \\
+    Database & PostgreSQL 16 / SQLite (WAL) & Persistent sessions, lots, cameras, logs \\
+    AI inference & ONNX Runtime 1.27 (CPU)~\cite{onnxruntime_docs}, OpenCV 4.12~\cite{opencv_library} & ANPR, segmentation, colour, Re-ID \\
+    Media server & MediaMTX v1.19.2 & RTSP ingest and WHEP/WebRTC egress \\
+    RFID edge node & YoloUNO (ESP32-S3), MicroPython~\cite{micropython_docs} & Dual-bus I2C RFID scan and USB serial \\
+    Benchtop field nodes & YoloUNO (ESP32-S3), Arduino/PlatformIO C++, ESP-NOW & Gate controller, ultrasonic bays, OLED guidance \\
+    Web frontend & HTML5, CSS3, Vanilla JS (ES modules) & 5-module operator dashboard \\
+    Deployment & Docker Compose~\cite{docker_compose_docs}, Nginx & 4 services: \texttt{db}, \texttt{mediamtx}, \texttt{backend}, \texttt{frontend} \\
+    Testing & Playwright (Node.js) & Automated API and UI E2E suite \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Compute and edge hardware platforms}
+\label{sec:bg_hw_platforms}
+
+\paragraph{Host.}
+The target host is a small CPU-only machine (an office PC or an Intel NUC, the deployment target mentioned throughout the project's development log), not a GPU server. Exporting every model to ONNX and running it on ONNX Runtime's CPU execution provider removes PyTorch and CUDA from the runtime, keeps the container small, and gives reproducible latency on commodity hardware. The Phase~1 measurements were made on a desktop with an Intel Core i5-13400F (10 cores, 16 threads) and on a Windows laptop for the benchtop.
+
+\paragraph{Edge controller.}
+Table~\ref{tab:hw_comparison} compares the platforms considered for the RFID and sensor nodes. The YoloUNO, an ESP32-S3 development board from OhStem~\cite{espressif_esp32s3}, was selected because it provides two hardware I2C controllers for the entry and exit readers, native USB CDC (no USB--UART bridge), Wi-Fi with ESP-NOW for the benchtop's wireless nodes, and Grove connectors that make wiring quick and reliable for a laboratory prototype.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Platforms considered for the edge RFID controller and host inference.}
+  \label{tab:hw_comparison}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.0cm}L{4.4cm}L{1.6cm}Y@{}}
+    \toprule
+    Platform & Specs / Interface & Cost & Remarks \\
+    \midrule
+    YoloUNO (ESP32-S3) & Dual-core 240\,MHz, 2$\times$I2C, native USB CDC, Wi-Fi + ESP-NOW, BLE & Low & Selected for the dual-bus RFID reader and the benchtop nodes \\
+    Arduino Uno R3 (ATmega328P) & 16\,MHz, 2\,KB RAM, one I2C (TWI), USB through a bridge chip, no radio & Low & Too little RAM for two readers plus framing; no wireless \\
+    Raspberry Pi Pico W (RP2040) & Dual-core 133\,MHz, 2$\times$I2C, Wi-Fi & Low & Viable, but no ESP-NOW and a smaller ecosystem of Grove modules \\
+    Raspberry Pi 5 & Quad-core ARM, Linux, USB 3, GPIO & Medium & Could host readers and the back end, but ARM CPU inference is slower than an x86 PC \\
+    Office PC / Intel NUC (x86) & Multi-core x86 CPU, USB ports, Ethernet & Medium--High & Selected as the host for the back end and ONNX inference \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Software stack and development environment}
+\label{sec:bg_sw_env}
+
+Docker Compose~\cite{docker_compose_docs} runs four services: \texttt{db} (PostgreSQL 16), \texttt{mediamtx} (pinned to v1.19.2), \texttt{backend} (Python 3.12-slim with the pinned requirements and the ONNX models mounted from \texttt{backend/data/models\_store}) and \texttt{frontend} (Nginx serving the static dashboard). The same back end also runs bare-metal on Windows with SQLite through \texttt{run\_backend.ps1}, which is how the benchtop was operated, because USB serial pass-through into containers works only on Linux hosts. The dashboard is written in Vanilla JavaScript ES modules with no build step, so any static server can host it and changes are visible on reload. Firmware for the benchtop nodes is built with PlatformIO; the RFID reader firmware is MicroPython.
+
+\subsection{Hardware and deployment cost}
+\label{sec:bg_cost}
+
+Table~\ref{tab:bom_cost} lists the hardware of the Phase~1 benchtop, with quantities taken from the assembled prototype~\cite{iot_report}. Unit prices and totals are not reported in this Phase~1 report and are shown as a dash; the host PC is the students' own laptop and is not purchased for the project.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hardware cost (BOM) of the SmartParking Phase~1 benchtop.}
+  \label{tab:bom_cost}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{4.6cm}C{1.0cm}R{2.0cm}R{2.0cm}Y@{}}
+    \toprule
+    Item & Qty & Unit price & Total & Notes \\
+    \midrule
+    OhStem YoloUNO (ESP32-S3) board & 3 & -- & -- & Gate, slot and display nodes \\
+    Ultrasonic sensor (OhStem V3 / HC-SR04) & 6 & -- & -- & 4 bays (A1--A4) + 2 gate transit sensors \\
+    RFID 13.56\,MHz RC522 I2C module + MIFARE cards & 1 set & -- & -- & Entry and exit card reading \\
+    OhStem 4-channel I2C relay module & 1 & -- & -- & Barrier lane indicators \\
+    SG90 micro servo & 2 & -- & -- & Entry and exit barrier arms \\
+    OLED 1.3'' $128\times64$ SH1106 (I2C) & 1 & -- & -- & Roadside guidance screen \\
+    USB 480p webcam (UVC) & 3 & -- & -- & Entry ANPR, exit ANPR, overhead Zone B \\
+    External 5\,V supply, buzzer, Grove cables, base board & 1 set & -- & -- & Stabilises the gate node \\
+    Host PC (laptop) & 1 & -- & -- & Students' own; runs the back end \\
+    \midrule
+    \textbf{Prototype total} & & & -- & \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+

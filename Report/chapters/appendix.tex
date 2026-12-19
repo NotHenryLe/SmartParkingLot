@@ -1,0 +1,132 @@
+\chapter{System Configuration, API Summary, and Supplementary Artifacts}
+\label{app:supplementary}
+
+This appendix collects reference material: the main configuration variables, the REST and WebSocket endpoints, the measurement scripts behind Chapters~\ref{ch:baseline}--\ref{ch:integration}, and the declaration of AI tool use.
+
+\section{Environment Configuration Summary}
+\label{app:env}
+
+The back end reads its configuration from environment variables (\texttt{backend/app/core/config.py}); with Docker Compose they come from the \texttt{.env} file created from \texttt{.env.example}. Table~\ref{tab:env_config} lists the variables that matter for operation, with their defaults in \texttt{.env.example}.
+
+\begin{longtable}{@{}L{6.75cm}L{3.75cm}L{4.55cm}@{}}
+  \caption{Main configuration variables and their defaults.}
+  \label{tab:env_config} \\
+  \toprule
+  Variable & Default & Meaning \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Variable & Default & Meaning \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{3}{r}{\textit{continued on next page}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \multicolumn{3}{@{}l}{\textbf{Deployment}} \\
+  \texttt{BACKEND\_PORT} / \texttt{FRONTEND\_PORT} / \texttt{POSTGRES\_PORT} & 8010 / 5173 / 5432 & Host ports of the Compose services \\
+  \texttt{POSTGRES\_USER}, \texttt{\_PASSWORD}, \texttt{\_DB} & admin / admin / smartparking & Database credentials (change in production) \\
+  \texttt{POSTGRES\_DATA\_DIR}, \texttt{SNAPSHOTS\_DIR}, \texttt{MODELS\_DIR}, \texttt{LOGS\_DIR} & \texttt{./backend/data/...} & Host folders for persistent data \\
+  \multicolumn{3}{@{}l}{\textbf{Security}} \\
+  \texttt{ADMIN\_USERNAME} / \texttt{ADMIN\_PASSWORD} & admin / admin & First administrator, seeded once \\
+  \texttt{JWT\_SECRET} & placeholder & Must be replaced by a long random value \\
+  \texttt{JWT\_EXPIRE\_MINUTES} & 10080 & Login lifetime (7 days; 0 = never expires) \\
+  \texttt{SNAPSHOT\_TOKEN\_TTL\_SECONDS} & 600 & Lifetime of a snapshot URL token \\
+  \texttt{STREAM\_INTERNAL\_TOKEN} & placeholder & Token of the back end's own RTSP reads through MediaMTX \\
+  \texttt{CORS\_ORIGINS} & \texttt{*} & Allowed browser origins \\
+  \multicolumn{3}{@{}l}{\textbf{Gate and billing}} \\
+  \texttt{RFID\_LINK\_WINDOW\_SECONDS} & 30 & Window for linking a swipe to a plate read \\
+  \texttt{RFID\_TEST\_MODE\_ENABLED} & false & Shows the simulator drawer \\
+  \texttt{PARKING\_DEFAULT\_CAPACITY} / \texttt{\_LOT\_FEE} & 50 / 3000 & Defaults for new lots (fee per visit) \\
+  \texttt{PARKING\_FEE\_PER\_BLOCK}, \texttt{\_BLOCK\_MINUTES}, \texttt{PARKING\_FREE\_MINUTES} & 5000, 60, 15 & Hourly fallback tariff for sessions without a lot \\
+  \multicolumn{3}{@{}l}{\textbf{ANPR}} \\
+  \texttt{PLATE\_DETECTOR\_MODEL} / \texttt{PLATE\_OCR\_MODEL} & \texttt{LP\_detector.onnx} / \texttt{LP\_ocr.onnx} & Plate models in \texttt{AI\_MODELS\_DIR} \\
+  \texttt{PLATE\_DETECTOR\_IMGSZ} & 640 & Detector input size \\
+  \texttt{PLATE\_DETECTOR\_CONF} / \texttt{PLATE\_OCR\_CONF} & 0.5 / 0.6 & Confidence thresholds \\
+  \texttt{PLATE\_DETECTOR\_MAX\_BOXES} & 2 & Plate boxes passed to OCR \\
+  \texttt{PLATE\_DETECT\_RETRY\_ATTEMPTS} / \texttt{\_INTERVAL\_SECONDS} & 3 / 0.3 & Retries on fresh frames when no plate is found \\
+  \multicolumn{3}{@{}l}{\textbf{Streaming}} \\
+  \texttt{STREAM\_TARGET\_FPS} / \texttt{STREAM\_WS\_TARGET\_FPS} & 25 / 25 & Capture and WebSocket frame rates \\
+  \texttt{STREAM\_JPEG\_QUALITY} / \texttt{STREAM\_MAX\_WIDTH} & 82 / 1280 & JPEG encoding of the fallback stream \\
+  \texttt{STREAM\_RTSP\_TRANSPORT} & tcp & RTSP transport of the capture \\
+  \texttt{STREAM\_ENABLE\_INFERENCE} & false & Continuous ANPR on live streams \\
+  \texttt{STREAM\_PERIODIC\_RECONNECT\_SECONDS} & 1800 & Forced reconnection to drop backlog \\
+  \texttt{STREAM\_WEBRTC\_ENABLED} & true & WebRTC through MediaMTX \\
+  \texttt{MEDIAMTX\_WEBRTC\_HOST} & 127.0.0.1 & Address(es) announced in ICE candidates; set to the LAN IP \\
+  \multicolumn{3}{@{}l}{\textbf{RFID reader}} \\
+  \texttt{RFID\_USB\_ENABLED} & false & Default serial reader on or off \\
+  \texttt{RFID\_USB\_PORT} / \texttt{RFID\_USB\_BAUDRATE} & \texttt{/dev/ttyACM0} / 115200 & Default port; lots may set their own \\
+  \texttt{RFID\_USB\_QUEUE\_MAX\_SIZE} & 500 & Bounded event queue (oldest dropped) \\
+\end{longtable}
+
+\section{REST API and WebSocket Endpoints}
+\label{app:api}
+
+All REST paths below are prefixed with \texttt{/api/v1}. Except where noted, they require a JWT in the \texttt{Authorization: Bearer} header.
+
+\begin{longtable}{@{}L{1.8cm}L{6.8cm}L{5.9cm}@{}}
+  \caption{REST API and WebSocket endpoints.}
+  \label{tab:api_endpoints} \\
+  \toprule
+  Method & Path & Purpose \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Method & Path & Purpose \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{3}{r}{\textit{continued on next page}} \\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \multicolumn{3}{@{}l}{\textbf{Authentication}} \\
+  POST & \texttt{/auth/login} & Obtain a JWT (public) \\
+  GET & \texttt{/auth/me} & Current user \\
+  POST & \texttt{/auth/stream-token} & Short-lived token for a video stream \\
+  POST & \texttt{/auth/change-password}, \texttt{/auth/reset-password} & Password management \\
+  \multicolumn{3}{@{}l}{\textbf{Cameras and streaming}} \\
+  GET, POST & \texttt{/cameras} & List and create cameras \\
+  PUT, PATCH, DELETE & \texttt{/cameras/\{id\}} & Update, enable or disable, delete \\
+  GET & \texttt{/cameras/\{id\}/webrtc} & Whether WebRTC is available, and the MediaMTX path for WHEP \\
+  WS & \texttt{/ws/cameras/\{id\}} (no prefix) & JPEG-over-WebSocket stream \\
+  POST & \texttt{/streaming/mediamtx-auth} & Viewer authorisation callback for MediaMTX (server to server) \\
+  \multicolumn{3}{@{}l}{\textbf{Parking lots and gate}} \\
+  GET, POST & \texttt{/parking-lots} & List and create lots \\
+  PUT, DELETE & \texttt{/parking-lots/\{id\}} & Update; delete (409 while sessions exist, unless \texttt{force=true}, which keeps the history) \\
+  GET & \texttt{/parking-lots/\{id\}/overview} & Lot, sessions, snapshots, rejected swipes \\
+  GET & \texttt{/parking-lots/\{id\}/capture-status} & Latest entry and exit, for the live lanes \\
+  POST & \texttt{/parking-lots/\{id\}/remote-gate} & Operator opens a barrier \\
+  POST & \texttt{/parking-lots/\{id\}/anpr-gate}, \texttt{/anpr-gate-image} & Plate-only entry or exit from a live frame or an uploaded image \\
+  GET & \texttt{/snapshots} & Snapshot list \\
+  GET & \texttt{/snapshots/files/\{folder\}/\{file\}} & Snapshot image; path-locked token in the query \\
+  \multicolumn{3}{@{}l}{\textbf{RFID and sessions}} \\
+  POST & \texttt{/rfid-events} & Swipe ingest (card, direction, lot, optional plate) \\
+  GET, POST & \texttt{/rfid/cards} & List and register cards \\
+  PUT, DELETE & \texttt{/rfid/cards/\{card\_id\}} & Update or delete a card \\
+  GET & \texttt{/sessions} & Session history with filters \\
+  GET & \texttt{/sessions/exceptions} & Review queue (held exits) \\
+  POST & \texttt{/sessions/\{id\}/soc-action} & Approve and open, or hold; optional corrected plate \\
+  GET & \texttt{/plates} & Plate reads \\
+  \multicolumn{3}{@{}l}{\textbf{AI}} \\
+  GET & \texttt{/ai/status} & Recogniser and model files \\
+  POST & \texttt{/ai/reload}, \texttt{/ai/models} & Reload models; upload a model file \\
+  POST & \texttt{/ai/test-camera}, \texttt{/ai/test-image} & Recognition on a camera frame or an image \\
+  POST & \texttt{/ai/compare-dual-cam}, \texttt{/ai/compare-four-cam} & Two- and four-camera verification \\
+  \multicolumn{3}{@{}l}{\textbf{Reporting}} \\
+  GET & \texttt{/dashboard/summary}, \texttt{/stats}, \texttt{/diagnostics} & KPIs, statistics, system diagnostics \\
+  GET & \texttt{/logs} & Combined RFID, plate, session and audit log \\
+  GET & \texttt{/health} (no prefix) & Liveness and public settings (public) \\
+\end{longtable}
+
+\section{Measurement scripts}
+\label{app:scripts}
+
+The scripts that produced the image-bench results, the end-to-end gate timings, the figures and the dashboard screenshots are kept in \texttt{report/measurements/}, with a README giving the commands. They import the repository's own services, so a change to the code is measured by re-running them. The results in this report were produced at commit \texttt{2c9ed17}, which still contains the Docker Compose files and all six models used by the scripts.
+
+\section{Declaration of AI tool use}
+\label{app:ai_use}
+
+An AI assistant, Claude (Anthropic), was used in preparing this Phase~1 report. It drafted and edited the English text from the project's source code, its development log and the IoT course report; wrote and ran the measurement and figure scripts of Appendix~\ref{app:scripts}; and produced the TikZ diagrams. Every number in the report comes from those measurements or from the cited sources, and none was estimated by the assistant. The students reviewed the content and take full responsibility for it, as stated in the Declaration.
+

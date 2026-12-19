@@ -1,0 +1,322 @@
+\chapter{System Architecture and Methodology}
+\label{ch:architecture}
+
+This chapter describes how SmartParking is built and how it was measured. It presents the deployed services and their interfaces, the main design decisions in the form of Architecture Decision Records, the RFID hardware and firmware of the main repository and of the benchtop, the back-end and dashboard modules, the database, the measurement methodology behind Chapters~\ref{ch:baseline}, \ref{ch:ai_streaming} and~\ref{ch:integration}, and the automated test suite.
+
+\section{Overall architecture and component roles}
+\label{sec:arch_overall}
+
+SmartParking is deployed as four Docker Compose services (Figure~\ref{fig:arch_diagram}). The \textbf{back end} (FastAPI on port 8010) owns all business logic and all AI inference: it manages lots, cameras, cards and sessions, reads the RFID readers over USB serial, decides at the gate, keeps the snapshot store and serves the REST API under \texttt{/api/v1} together with a JPEG-over-WebSocket stream for each camera. \textbf{MediaMTX}~\cite{mediamtx_docs} pulls the RTSP cameras and serves them to browsers over WebRTC (WHEP on port 8889, media on UDP 8189); the back end registers and removes one path per camera through MediaMTX's internal Control API, and MediaMTX asks the back end to authorise every viewer through an HTTP callback. \textbf{PostgreSQL~16} stores the relational data; for bare-metal development the same code runs on SQLite in WAL mode. \textbf{Nginx} serves the dashboard, a set of static HTML and JavaScript files with no build step, on port 5173.
+
+The cameras are of two kinds. RTSP cameras go through MediaMTX for live viewing, and the back end reads MediaMTX's internal re-publication of the same stream for AI and for the JPEG fallback, so a camera is opened only once. HTTP and MJPEG cameras have no RTSP stream and are read by the back end directly. The RFID readers are YoloUNO (ESP32-S3) boards connected by USB; each lot can own a serial port.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      font=\scriptsize,
+      svc/.style={draw, rounded corners=2pt, align=center, fill=white, minimum height=0.9cm, text width=3.0cm},
+      dev/.style={draw, rounded corners=2pt, align=center, fill=boxbg, minimum height=0.85cm, text width=2.3cm},
+      arr/.style={-Stealth, thick},
+      darr/.style={-Stealth, dashed},
+      lbl/.style={font=\tiny, fill=white, inner sep=1pt, align=center}]
+    % devices (left)
+    \node[dev] (rtsp) at (-0.6,3.6) {IP cameras\\(RTSP, H.264)};
+    \node[dev] (http) at (-0.6,1.9) {HTTP / MJPEG\\cameras};
+    \node[dev] (rfid) at (-0.6,0.0) {YoloUNO ESP32-S3\\2 $\times$ RFID (I2C)};
+    % services
+    \node[svc, text width=3.4cm] (mtx) at (4.6,3.6) {\textbf{mediamtx}\\RTSP :8554 $\cdot$ WHEP :8889\\ICE UDP :8189 $\cdot$ API :9997};
+    \node[svc, text width=3.7cm, minimum height=2.6cm] (be) at (4.6,0.6) {\textbf{backend} (FastAPI :8010)\\[2pt]MVC modules $\cdot$ JWT\\gate decision $\cdot$ sessions\\CameraStreamManager\\RfidReaderManager\\ONNX Runtime CPU (6 models)};
+    \node[svc, text width=2.4cm] (db) at (8.6,-0.45) {\textbf{db}\\PostgreSQL 16};
+    \node[svc, text width=2.4cm] (snap) at (8.6,0.75) {snapshot store\\\texttt{YYYYMMDD/*.jpg}};
+    \node[svc, text width=2.4cm] (fe) at (8.6,3.6) {\textbf{frontend}\\Nginx :5173};
+    % browser (right)
+    \node[dev, text width=2.0cm, minimum height=1.6cm] (br) at (12.0,2.2) {Browser\\dashboard\\(operator)};
+    % arrows
+    \draw[arr] (rtsp) -- node[lbl, above]{RTSP pull} (mtx);
+    \draw[arr] (mtx.south west) ++(0.3,0) -- node[lbl, left]{internal RTSP} ($(be.north west)+(0.3,0)$);
+    \draw[darr] ($(be.north)+(0.5,0)$) -- node[lbl, right]{paths API,\\auth callback} ($(mtx.south)+(0.5,0)$);
+    \draw[arr] (http) -- node[lbl, above, sloped]{HTTP} (be.west |- http);
+    \draw[arr, <->] (rfid) -- node[lbl, above, pos=0.42]{USB CDC 115\,200}node[lbl, below, pos=0.42]{\texttt{\{in:UID\}} / \texttt{\{open:in\}}} (be.west |- rfid);
+    \draw[arr, <->] (be.east |- db) -- node[lbl, above]{SQL} (db);
+    \draw[arr] (be.east |- snap) -- (snap);
+    \draw[arr] (fe) -- node[lbl, above, sloped]{HTML / JS} (br);
+    \draw[arr] (mtx.north east) .. controls (8.6,4.9) and (11.2,4.4) .. node[lbl, above]{WebRTC (WHEP)} (br.north);
+    \draw[arr, <->] (be.east) ++(0,1.0) -- node[lbl, above, pos=0.45]{REST \texttt{/api/v1} (JWT)\\WS \texttt{/ws/cameras/\{id\}}} (br.west |- {$(be.east)+(0,1.0)$});
+    \begin{scope}[on background layer]
+      \node[draw, dashed, rounded corners=4pt, inner sep=7pt, fit=(mtx)(be)(db)(fe)(snap), label={[font=\scriptsize\bfseries]above:Docker Compose host (PC / NUC)}] {};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{Deployed architecture of SmartParking: the four Compose services, the devices and the data flows between them. Solid arrows carry data; dashed arrows carry control (MediaMTX path management and viewer authorisation).}
+  \label{fig:arch_diagram}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.44\textwidth}
+    \centering
+    \includegraphics[height=7.6cm]{figures/iot_bench_overview.jpeg}
+    \caption{8-bay benchtop model}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.44\textwidth}
+    \centering
+    \includegraphics[height=7.6cm]{figures/iot_gate_node.jpeg}
+    \caption{Gate controller node, relay board and 5~V rail}
+  \end{subfigure}
+  \caption{The Phase~1 hardware testbed: the 1:64 benchtop with three YoloUNO ESP32-S3 nodes, ultrasonic bays A1--A4, the overhead camera over bays B1--B4, two barrier servos, the RFID reader and the guidance OLED~\cite{iot_report}.}
+  \label{fig:hw_photo}
+\end{figure}
+
+Table~\ref{tab:arch_interfaces} lists every interface. The last two rows exist only on the benchtop, which adds a field network between the microcontrollers and a cloud platform; they are kept here because Phase~2 will bring them into the main code base.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Interfaces and connections between system components.}
+  \label{tab:arch_interfaces}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.6cm}L{2.5cm}L{2.5cm}Y@{}}
+    \toprule
+    Link & Source & Target & Protocol / notes \\
+    \midrule
+    RTSP ingest & IP camera & MediaMTX & RTSP over TCP; one path \texttt{cam<id>} registered by the back end \\
+    Path control & Back end & MediaMTX & HTTP Control API on :9997, internal network only \\
+    Viewer authorisation & MediaMTX & Back end & HTTP callback \texttt{/api/v1/streaming/mediamtx-auth} \\
+    WebRTC egress & MediaMTX & Browser & WHEP signalling over HTTP :8889, media over ICE/UDP :8189 \\
+    Internal re-publish & MediaMTX & Back end & RTSP :8554 for AI frames and the JPEG fallback \\
+    HTTP camera & Camera & Back end & HTTP / MJPEG read by OpenCV with FFmpeg \\
+    JPEG stream & Back end & Browser & WebSocket \texttt{/ws/cameras/\{id\}}, latest frame wins \\
+    RFID serial & YoloUNO & Back end & USB CDC 115\,200 baud; \texttt{\{in:UID\}}, \texttt{\{out:UID\}} \\
+    Barrier command & Back end & Gate controller & Same port; \texttt{\{open:in\}}, \texttt{\{open:out\}} when the lot's auto gate is on \\
+    REST API & Browser & Back end & HTTP/JSON under \texttt{/api/v1}, JWT Bearer \\
+    Snapshot files & Browser & Back end & \texttt{/snapshots/files/...} with a path-locked token in the query string \\
+    ESP-NOW (benchtop) & ESP32-S3 nodes & ESP32-S3 nodes & Broadcast on channel 1, protocol v3, XOR checksum \\
+    MQTT (benchtop) & PC gateway & CoreIOT & Gateway API, 4 sub-devices, RPC and alarms \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Design decisions (Architecture Decision Records -- ADR)}
+\label{sec:arch_adr}
+
+The decisions with the longest-lasting consequences are recorded below in the ADR format: the context that forced a choice, the options considered, the decision, and its consequences, including the costs. ADR-0005 was added in Phase~1; it concerns the RFID path and is backed by a measurement.
+
+\begin{table}[htbp]
+  \centering
+  \caption{ADR-0001: CPU-only ONNX Runtime instead of GPU-dependent PyTorch inference.}
+  \label{tab:adr_0001}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.4cm}Y@{}}
+    \toprule
+    Context & The target is a small office PC or Intel NUC at the gate, without a discrete GPU. Several models were trained in PyTorch (\texttt{.pt}), and a PyTorch runtime would add gigabytes to the image. \\
+    Options & (1) PyTorch on CPU or GPU; (2) export every model to ONNX and run ONNX Runtime~\cite{onnxruntime_docs} on the CPU with NumPy pre- and post-processing. \\
+    Decision & Option (2): six ONNX models (about 217~MB) in \texttt{backend/data/models\_store/}; the \texttt{.pt} and \texttt{.onnx.data} files are kept out of Git. \\
+    Consequences & No PyTorch dependency: the back-end image is 692~MB with OpenCV and ONNX Runtime. Latency is CPU-bound and dominated by the two plate models (about 115--120~ms each, Section~\ref{sec:eval_anpr}). INT8 quantisation and OpenVINO remain open options. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{ADR-0002: Hybrid WebRTC (MediaMTX) and JPEG-over-WebSocket streaming.}
+  \label{tab:adr_0002}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.4cm}Y@{}}
+    \toprule
+    Context & The lot mixes RTSP cameras with HTTP/MJPEG cameras, and operators need low-latency live views while the back end also needs frames for AI. \\
+    Options & (1) The back end decodes every stream and re-encodes JPEG for the browser; (2) MediaMTX serves RTSP cameras over WebRTC without re-encoding, and the back end streams JPEG over WebSocket only for HTTP cameras or as a fallback. \\
+    Decision & Option (2), with a latest-wins capture worker per camera and on-demand viewing: a stream runs only while a view of it is visible (\texttt{IntersectionObserver}). \\
+    Consequences & Live viewing of RTSP cameras costs the back end no decoding when live AI is off, and a failed WebRTC session falls back to JPEG. MediaMTX becomes a further service to configure (ICE host addresses for LAN clients) and to secure (authorisation callback). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{ADR-0003: Immutable check-out fee and \texttt{\_\_NONE\_\_} sentinel for unlinked plates.}
+  \label{tab:adr_0003}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.4cm}Y@{}}
+    \toprule
+    Context & Tariffs change over time, yet a printed receipt must never change; and a card may be swiped while no plate could be read. \\
+    Options & (1) Recompute fees from the current tariff when displayed, and store \texttt{NULL} for a missing plate; (2) freeze the fee and the duration at check-out, and store an explicit sentinel. \\
+    Decision & Option (2): \texttt{fee} and \texttt{duration\_minutes} are written once at check-out; a session without a plate stores \texttt{\_\_NONE\_\_}. \\
+    Consequences & Billing is audit-safe and history survives tariff changes. Every reader of \texttt{plate} must know the sentinel; the API maps it to \texttt{null} and the dashboard shows ``unrecognised''. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{ADR-0004: Scoped snapshot tokens and MediaMTX server-to-server authentication.}
+  \label{tab:adr_0004}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.4cm}Y@{}}
+    \toprule
+    Context & An HTML \texttt{<img>} cannot send an \texttt{Authorization} header, and the login JWT lives for seven days; MediaMTX must also not serve a camera to an anonymous browser. \\
+    Options & (1) Put the login JWT in image and stream URLs; (2) issue short-lived tokens locked to one file, and let MediaMTX ask the back end about each viewer. \\
+    Decision & Option (2): snapshot URLs carry a token valid for \texttt{SNAPSHOT\_TOKEN\_TTL\_SECONDS} (600~s) for one path only; MediaMTX uses \texttt{authMethod: http} against the back end, which accepts a stream token or the internal service token. \\
+    Consequences & A leaked image URL exposes one picture for ten minutes, not the account. Logins can be revoked through a per-user \texttt{token\_version}. The snapshot rules have no automated test yet (criterion C6). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{ADR-0005: Fast commit of RFID events with background AI and snapshot capture.}
+  \label{tab:adr_0005}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.4cm}Y@{}}
+    \toprule
+    Context & Until August 2026 a swipe waited for the camera frame (up to 5~s), the plate recognition and the snapshot (up to 3~s) before the session was committed; with a cold or unreachable camera the dashboard showed the swipe many seconds late although the reader had sent it at once. \\
+    Options & (1) Keep the synchronous path and shorten the time-outs; (2) commit the event, the session and the frozen fee at once, and complete the plate and photograph in a background thread. \\
+    Decision & Option (2): \texttt{\_handle\_check\_in}/\texttt{\_handle\_check\_out} commit and respond; \texttt{\_finalize\_check\_in}/\texttt{\_finalize\_check\_out} open their own database session and update only their own columns. \\
+    Consequences & A swipe is committed in 14~ms at the median (Section~\ref{sec:int_e2e}). A check-out may now race the background completion of its check-in; it is safe because the two sides write disjoint columns, which a dedicated test verifies. The plate may appear on the dashboard a few seconds after the swipe. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Hardware setup and RFID firmware}
+\label{sec:arch_hardware}
+
+\paragraph{Main repository reader.} The firmware in \texttt{yolouno\_extension\_rfid\_i2c-main/} is MicroPython for a YoloUNO board~\cite{micropython_docs,espressif_esp32s3}. One board serves both lanes of a lot through two 13.56~MHz RFID modules on separate I2C buses: the entry module on I2C1, the board's default bus, and the exit module on I2C2, a software bus on pins D3 (SCL) and D4 (SDA) at 100~kHz. Each module is addressed at 0x2C--0x2F through its DIP switch. The main loop polls both modules every 60~ms, reading a card with a single \texttt{readTagID()} call instead of the library's two, and suppresses a repeat of the same card for 1,000~ms measured from the last transmission. This time-based debounce replaced a presence-based one that re-sent a card after a single empty read. Each event is printed as \texttt{\{in: 8E:68:B9:06\}} or \texttt{\{out: ...\}} and flashes an RGB LED on D13 for 150~ms.
+
+On the back end, \texttt{RfidReaderManager} opens one reader per lot that has a port (column \texttt{rfid\_usb\_port} of \texttt{parking\_lots}) plus an optional default port, and follows lot changes without a restart. Each reader runs a serial thread and a consumer thread joined by a bounded queue that drops the oldest event when full, parses lines with the pattern \verb!\{(in|out):\s*([0-9A-Fa-f:]*)\}!, reconnects automatically, and applies a second, in-memory debounce of 1~s per lot, direction and card. In Docker the serial device must be passed through, which works only on a Linux host. When the lot's auto gate is on, the back end writes \texttt{\{open:in\}} or \texttt{\{open:out\}} back to the same port; the MicroPython reader of the main repository only reads cards and ignores these commands, so barrier actuation exists so far only on the benchtop.
+
+\paragraph{Benchtop nodes.} The benchtop replaces the single reader with three YoloUNO nodes running C++ firmware built with PlatformIO on the Arduino framework~\cite{iot_report}. The \texttt{gate\_node} is a state machine with the states \texttt{GATE\_IDLE}, \texttt{ENTRY\_OPEN}, \texttt{ENTRY\_CAR\_PASSING}, \texttt{EXIT\_OPEN}, \texttt{EXIT\_CAR\_PASSING} and a set of \texttt{DENIED\_*} states: a barrier servo opens from 90° to 20°, an ultrasonic sensor at the barrier confirms passage within 5~cm, and the barrier closes 250~ms after the vehicle clears or after a time-out. The PC sends a heartbeat every 2.5~s; while it is fresh (7.5~s) every swipe is forwarded to the PC for plate verification, and when it expires the node falls back to standalone card matching. The relay board is written over I2C with three retries, and the node is powered from an external 5~V rail. The \texttt{slots\_node} scans the four ultrasonic bays in turn and broadcasts a snapshot on change or every 750~ms; the \texttt{display\_node} renders guidance on a 128$\times$64 OLED every 200~ms. All three exchange binary ESP-NOW packets with the header \texttt{magic=0x504B}, protocol version~3 and an XOR checksum.
+
+\section{Modular software architecture}
+\label{sec:arch_software}
+
+The back end follows an MVC layout: each module under \texttt{backend/app/modules/} has a \texttt{model.py} (SQLAlchemy 2.0~\cite{sqlalchemy_docs}), a \texttt{schema.py} (Pydantic), a \texttt{service.py} (logic) and a \texttt{controller.py} (routes), and shared machinery lives in \texttt{backend/app/services/} (Table~\ref{tab:software_modules}). The business routers (cameras, lots, RFID, sessions, plates, AI, dashboard, logs) are mounted under \texttt{/api/v1} with one shared JWT dependency, so a route added to them cannot be left public by mistake; the authentication, snapshot-file and MediaMTX-callback routes carry their own checks.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Back-end and front-end modules and their responsibilities.}
+  \label{tab:software_modules}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.0cm}L{5.5cm}Y@{}}
+    \toprule
+    Module / service & Key files & Responsibility \\
+    \midrule
+    Auth \& security & \texttt{modules/auth/*} & JWT (HS256, 7 days), \texttt{token\_version} revocation, PBKDF2-SHA256 passwords, stream tokens \\
+    Cameras \& streaming & \texttt{camera\_stream.py}, \texttt{mediamtx.py}, \texttt{modules/streaming/*} & Latest-wins capture, MediaMTX path sync and viewer authorisation, WS JPEG \\
+    Parking lots \& gate & \texttt{modules/parking\_lots/*}, \texttt{gate\_decision.py} & Lot CRUD, overview, ANPR and remote gate, plate and exit rules \\
+    RFID \& sessions & \texttt{modules/rfid/*}, \texttt{modules/sessions/*}, \texttt{rfid\_usb\_reader.py} & Swipes, cards, sessions, fees, review queue (SOC actions) \\
+    AI vision & \texttt{yolo\_onnx\_plate\_recognizer.py}, \texttt{vehicle\_color\_recognizer.py}, \texttt{vehicle\_reid.py}, \texttt{modules/ai/*} & Six-model CPU pipeline, image and camera tests, 2- and 4-camera comparison \\
+    Reporting & \texttt{modules/dashboard/*}, \texttt{modules/logs/*}, \texttt{modules/plates/*} & KPIs, statistics, diagnostics, audit log, plate reads \\
+    Web dashboard & \texttt{frontend/renderer/js/views/*} & Five modules, live gate views, review queue, simulator drawer \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Figure~\ref{fig:seq_checkin} traces a swipe through the system. The fast path ends with the commit; the slow work (frame capture, plate recognition, colour and the snapshot) runs afterwards and updates the same session, which the dashboard picks up when it next polls the lot's capture status.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      font=\scriptsize,
+      head/.style={draw, rounded corners=2pt, fill=boxbg, align=center, minimum width=2.0cm, minimum height=0.7cm},
+      msg/.style={-Stealth, thick},
+      ret/.style={-Stealth, dashed},
+      note/.style={font=\tiny, align=center, fill=white, inner sep=1pt}]
+    \foreach \x/\n/\t in {0/rd/YoloUNO\\reader, 2.6/fast/Back end\\fast path, 5.2/db/Database, 7.8/bg/Background\\thread, 10.4/cam/Camera +\\ONNX AI, 13.0/ui/Dashboard} {
+      \node[head] (\n) at (\x,0) {\t};
+      \draw[gray] (\x,-0.4) -- (\x,-8.9);
+    }
+    % check-in
+    \draw[msg] (0,-0.9) -- node[note, above]{\texttt{\{in:UID\}} (USB)} (2.6,-0.9);
+    \node[note, right] at (2.65,-1.3) {parse, debounce 1~s};
+    \draw[msg] (2.6,-1.8) -- node[note, above]{event + session} (5.2,-1.8);
+    \node[note, right] at (5.25,-2.15) {plate: linked read or \texttt{\_\_NONE\_\_}};
+    \draw[ret] (5.2,-2.6) -- node[note, above]{commit} (2.6,-2.6);
+    \draw[msg] (2.6,-3.0) -- node[note, above, pos=0.3]{spawn} (7.8,-3.0);
+    \draw[ret] (5.2,-3.4) -- node[note, above]{\texttt{latest\_in} (poll)} (13.0,-3.4);
+    \draw[msg] (7.8,-3.9) -- node[note, above]{grab frame} (10.4,-3.9);
+    \draw[ret] (10.4,-4.4) -- node[note, above]{plate, colour, type} (7.8,-4.4);
+    \draw[msg] (7.8,-4.9) -- node[note, above]{plate, snapshot} (5.2,-4.9);
+    \draw[ret] (5.2,-5.3) -- node[note, above]{photo + plate} (13.0,-5.3);
+    % check-out
+    \draw[msg] (0,-6.1) -- node[note, above]{\texttt{\{out:UID\}}} (2.6,-6.1);
+    \draw[msg] (2.6,-6.6) -- node[note, above]{close, fee frozen} (5.2,-6.6);
+    \draw[ret] (5.2,-7.0) -- node[note, above]{commit} (2.6,-7.0);
+    \draw[ret] (2.6,-7.4) -- node[note, above]{\texttt{\{open:out\}} (auto gate)} (0,-7.4);
+    \draw[msg] (2.6,-7.8) -- node[note, above, pos=0.3]{spawn} (7.8,-7.8);
+    \draw[msg] (7.8,-8.2) -- node[note, above]{exit frame + ANPR} (10.4,-8.2);
+    \draw[msg] (7.8,-8.6) -- node[note, above]{\texttt{ai\_plate\_match}, snapshot} (5.2,-8.6);
+    % phase labels
+    \node[note, rotate=90, font=\scriptsize\bfseries] at (-0.6,-3.0) {check-in};
+    \node[note, rotate=90, font=\scriptsize\bfseries] at (-0.6,-7.4) {check-out};
+  \end{tikzpicture}
+  \caption{Sequence of an RFID check-in and check-out with fast commit and background completion (ADR-0005). An AI plate mismatch found after an RFID check-out is only flagged (\texttt{ai\_plate\_match = false}); an explicit plate given with the swipe that does not match blocks the check-out (\texttt{plate\_mismatch}).}
+  \label{fig:seq_checkin}
+\end{figure}
+
+The dashboard is a single page written in plain JavaScript modules and served as static files. It has five modules: \emph{Live Operations} (KPIs, the active lot's entry and exit lanes with live video and the latest photographs, the review queue, remote gate buttons), \emph{Sessions \& Vehicles} (searchable history with photographs, AI comparison and gate log per session), \emph{Passes \& Cards} (RFID card management), \emph{Analytics \& Logs} (revenue and traffic statistics, the audit log), and \emph{Setup \& System} (lots, cameras, the AI Lab with the four-camera workbench, system diagnostics, account). A simulator drawer can emit entry and exit swipes for any lot when \texttt{RFID\_TEST\_MODE\_ENABLED} is set, which makes every gate workflow testable without hardware.
+
+\section{Database schema and snapshot storage}
+\label{sec:arch_database}
+
+Table~\ref{tab:db_entities} summarises the eight tables. The schema is created by SQLAlchemy at start-up, and \texttt{\_ensure\_runtime\_schema()} adds columns that later versions introduced (for example the colour, type and decision columns of \texttt{parking\_sessions}) with \texttt{ALTER TABLE ... ADD COLUMN}. This keeps old databases working without a migration tool, but it can only add columns; renaming, type changes and data migrations are not supported (Section~\ref{sec:conc_limitations}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Core database tables and storage artifacts.}
+  \label{tab:db_entities}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.1cm}L{6.0cm}Y@{}}
+    \toprule
+    Table / store & Key fields & Purpose \\
+    \midrule
+    \texttt{admin\_users} & \texttt{username}, password hash, \texttt{token\_version} & Operator accounts \\
+    \texttt{cameras} & \texttt{name}, \texttt{source\_url}, \texttt{enabled} & Camera registry \\
+    \texttt{parking\_lots} & \texttt{capacity}, \texttt{fee}, \texttt{entry/exit\_camera\_id}, \texttt{ai\_enabled}, \texttt{auto\_gate\_enabled}, \texttt{rfid\_usb\_port} & Lot configuration and device mapping \\
+    \texttt{rfid\_cards} & \texttt{card\_id}, \texttt{plate}, \texttt{owner\_name}, \texttt{is\_active} & Registered passes \\
+    \texttt{rfid\_events} & \texttt{card\_id}, \texttt{direction}, \texttt{source}, \texttt{result\_status}, \texttt{lot\_id} & Raw swipe log \\
+    \texttt{plate\_reads} & \texttt{camera\_id}, \texttt{plate}, \texttt{confidence}, \texttt{seen\_at}, \texttt{linked}, colour, type & ANPR detections, linked or not \\
+    \texttt{parking\_sessions} & \texttt{plate}, \texttt{rfid\_card}, entry/exit time, camera and snapshot, \texttt{fee}, \texttt{duration\_minutes}, \texttt{ai\_plate\_match}, colours, types, \texttt{gate\_decision}, \texttt{decision\_reason}, \texttt{auth\_method}, SOC fields & Sessions, billing and decisions \\
+    \texttt{audit\_logs} & \texttt{event\_type}, \texttt{actor}, \texttt{message}, \texttt{details\_json} & Operator actions (SOC decisions, remote gate commands) \\
+    \texttt{snapshots\_store/} & \texttt{YYYYMMDD/}\allowbreak\texttt{<dir>\_<cam>\_<card>\_}\allowbreak\texttt{<plate>\_<time>.jpg} & Entry and exit evidence on disk \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Evaluation and measurement methodology}
+\label{sec:arch_eval_method}
+
+\paragraph{Code version.} The measurements and the descriptions of the main repository in this report refer to commit \texttt{2c9ed17} of 17~December~2026. On 19~December~2026, pull request~\#4 merged the IoT course benchtop code into the repository (the PlatformIO firmware of the three nodes, a CoreIOT gateway and parking-slot modules) and removed the Docker Compose deployment files, the MicroPython reader firmware and three of the six ONNX models (\texttt{moto\_paint\_seg}, \texttt{vehicle\_color\_vcor} and \texttt{vehicle\_reid\_0001}). These later changes are not covered by the Phase~1 measurements.
+
+\paragraph{Image bench.} The AI measurements of Chapters~\ref{ch:baseline} and~\ref{ch:ai_streaming} were run with a script that imports the repository's own services, in a container built from \texttt{python:3.12-slim} with exactly the pinned requirements of the back end (Python 3.12.16, ONNX Runtime 1.27.0, OpenCV 4.12.0, NumPy 2.2.6). The host was a desktop PC with an Intel Core i5-13400F (10 cores, 16 threads) and 15.7~GB of RAM, running Docker Desktop on WSL2 with all 16 logical CPUs visible to the container. Two unrelated Docker stacks were running on the same host during the measurements, so the tails of the latency distributions include interference; the median (p50) is therefore the primary latency figure, and p95 and the maximum are reported for completeness. Every model and every service was warmed up before timing.
+\begin{itemize}[leftmargin=1.5em]
+  \item \emph{Model latency:} 50 timed \texttt{session.run} calls per model on a random input of the model's shape, with ONNX Runtime's default thread pool and again with one intra-op thread.
+  \item \emph{ANPR:} the 17 demonstration images with a readable plate, labelled by hand; five runs per image and configuration; exact match after removing separators, and the character error rate (CER).
+  \item \emph{Colour:} the 18 images labelled by hand with one of the 12 colour groups; four variants of the pipeline, on clean images and on images degraded with the workbench's own simulation (Gaussian blur, $15\times15$ kernel, $\sigma = 3.5$, then contrast $\times 0.82$ and brightness $-12$).
+  \item \emph{Re-ID:} all 46 pairs of images of the same view and the same vehicle class: 6 genuine pairs (the same vehicle) and 40 impostor pairs. For each score, the area under the ROC curve (AUC), the best verification accuracy over all thresholds, and the outcome at the service's fixed thresholds of 0.70 and 0.55.
+  \item \emph{Four-camera presets:} three runs of each dashboard preset, with clean and blurred exit images.
+\end{itemize}
+
+\paragraph{Test stack.} The Compose stack of the repository was brought up as a separate project with its own database volume and ports, from a configuration derived from \texttt{.env.example} with a fresh JWT secret and the RFID simulator enabled. The Playwright suite was run twice in full. End-to-end gate timings were taken by an HTTP client on the Compose network: each scenario uploads demonstration images to the ANPR gate endpoint five times and records the wall-clock time of each request, which includes the upload, the recognition, the colour and type classification, the snapshot write and the commit. RFID timings use 30 swipe pairs on a lot without camera. Start-up time is the time from \texttt{docker compose up} to the first successful \texttt{/health} response on an empty database; memory is the steady-state \texttt{docker stats} reading 20~s later.
+
+\paragraph{Benchtop.} The benchtop measurements were taken by the IoT course group on the hardware~\cite{iot_report}: repeated placement trials for each sensing condition, stopwatch timing of 40 dashboard transitions, the CoreIOT time series for slot inference, the gateway's own counters for ESP-NOW loss and check-in latency, and stopwatch timing of failover and alarms.
+
+The metric definitions follow Section~\ref{sec:bg_testing}.
+
+\section{Automated software testing}
+\label{sec:arch_testing}
+
+The repository's Playwright suite~\cite{playwright_docs} (Table~\ref{tab:test_groups}) tests the real back end and database without mocks: the API project calls the REST endpoints directly, and the UI project drives the dashboard in headless Chromium after one shared login. The suite runs with a single worker, because tests create and delete the same kinds of records (lots, cameras, cards) and change the administrator's password, and every test removes what it created. Two specs deserve mention. \texttt{rfid-async-pipeline} points a camera at an unroutable address (TEST-NET-3) to reproduce a cold camera deterministically, and checks that a swipe still commits in under 2~s, that the server survives the failed background work, and that a check-out racing its own check-in loses no data. \texttt{rfid-simulate-flow-ui} plays a complete mismatch through the simulator, the review queue and an operator's plate correction.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Automated Playwright test groups in \texttt{tests/}.}
+  \label{tab:test_groups}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.4cm}C{1.3cm}C{1.1cm}Y@{}}
+    \toprule
+    Group & Spec files & Tests & Coverage (tests per spec) \\
+    \midrule
+    Backend API & 8 & 57 & \texttt{auth} (11), \texttt{health} (1), \texttt{cameras} (8), \texttt{dashboard} (4), \texttt{parking-lots} (7), \texttt{plates-logs-ai} (5), \texttt{rfid-async-pipeline} (7), \texttt{sessions-rfid} (14) \\
+    Frontend UI & 8 & 31 & \texttt{login} (5), \texttt{navigation} (7), \texttt{cameras-ui} (4), \texttt{parking-lots-ui} (4), \texttt{rfid-ui} (2), \texttt{rfid-simulate-flow-ui} (2), \texttt{sessions-side-tabs-ui} (3), \texttt{responsive} (4) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+

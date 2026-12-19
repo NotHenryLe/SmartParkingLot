@@ -1,0 +1,188 @@
+\chapter{End-to-End Integration, RFID Bench, and Deployment}
+\label{ch:integration}
+
+This chapter puts the components together. It describes the two integrated setups of Phase~1, the ways a gate event can enter the system, the end-to-end results of the gate workflows including the anti-spoofing cases, the operator dashboard, the deployment options, and the problems met during development with their fixes.
+
+\section{Overall integration setup}
+\label{sec:int_setup}
+
+Two integrated setups were used (Table~\ref{tab:int_setups}). The \emph{test stack} is the main repository deployed with Docker Compose on the PC described in Section~\ref{sec:arch_eval_method}, as a separate project with an empty database. It has no camera and no reader attached: swipes come from the API and the simulator, and camera frames are replaced by demonstration images uploaded to the ANPR gate endpoint, which runs exactly the code path of a camera-triggered gate except for the frame grab. The \emph{benchtop} is the IoT course model~\cite{iot_report}: the same back end running directly on a Windows laptop with SQLite, real USB webcams at the entry and exit and over Zone~B, three ESP32-S3 nodes, real RFID cards and barrier servos, and the CoreIOT cloud. Between them the two setups cover the software end to end and the hardware end to end; what neither covers yet is a full-size gate with IP cameras, which is the Phase~2 pilot.
+
+\begin{table}[htbp]
+  \centering
+  \caption{The two integrated setups of Phase~1.}
+  \label{tab:int_setups}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.0cm}YY@{}}
+    \toprule
+    Aspect & Test stack (main repository) & Benchtop (IoT course) \\
+    \midrule
+    Host & Desktop PC, Docker Compose (4 services) & Windows 11 laptop, bare metal \\
+    Database & PostgreSQL 16 & SQLite (WAL) \\
+    Cameras & None; demonstration images uploaded to the gate & 480p USB webcams: entry, exit, overhead Zone~B \\
+    Gate events & API, simulator drawer, ANPR gate endpoint & RFID cards on \texttt{gate\_node}, ultrasonic presence \\
+    Barrier & None (no reader attached, automatic gate off) & Two SG90 servos and a relay board \\
+    Slot sensing & -- & 4 ultrasonic bays + 4 camera bays \\
+    Cloud & -- & CoreIOT (MQTT gateway, dashboard, RuleChain) \\
+    Vehicles & Full-size photographs (18 images) & 1:64 die-cast cars with printed plates \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{ESP32-S3 YoloUNO RFID hardware and protocol}
+\label{sec:int_rfid}
+
+The reader hardware and firmware are described in Section~\ref{sec:arch_hardware}. At the protocol level, a swipe is a text line of about 20 bytes such as \texttt{\{in: 8E:68:B9:06\}}; at 115\,200 baud this takes about 1.7~ms on the wire (Section~\ref{sec:bg_rfid}), negligible next to the 60~ms poll interval of the firmware. Two independent debounces protect against duplicate events: 1,000~ms in the firmware, measured from the last transmission, and 1~s in the back end per lot, direction and card.
+
+A gate event can reach the back end in five ways (Table~\ref{tab:rfid_modes}). All the card paths end in the same service function, \texttt{ingest\_rfid\_event}, so the simulator and the API exercise exactly the logic that a physical swipe does; this is what allows the automated tests and the measurements of the next section to run without hardware.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Ways a gate event enters the system.}
+  \label{tab:rfid_modes}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.0cm}L{4.7cm}Y@{}}
+    \toprule
+    Mode & Trigger path & Use case \\
+    \midrule
+    USB hardware RFID & YoloUNO $\to$ USB serial $\to$ \texttt{RfidReaderManager} & Physical swipes, one reader per lot \\
+    HTTP ingest & \texttt{POST /api/v1/rfid-events} (card, direction, lot, optional plate) & External readers, automated tests \\
+    Simulator drawer & Dashboard button $\to$ HTTP ingest (\texttt{RFID\_TEST\_MODE\_ENABLED}) & Demonstrations and UI tests without hardware \\
+    ANPR gate & \texttt{POST /api/v1/parking-lots/}\allowbreak\texttt{\{id\}/anpr-gate[-image]} & Plate-only entry and exit with a virtual card; uploaded image or live camera frame \\
+    Remote gate & \texttt{POST /api/v1/parking-lots/}\allowbreak\texttt{\{id\}/remote-gate} & Operator opens a barrier manually; recorded in the audit log \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+On the benchtop the \texttt{gate\_node} reads cards itself through an RC522 module on I2C (address 0x2C, 90~ms poll, 1,200~ms debounce) and, while the PC heartbeat is fresh, forwards each swipe to the PC as \texttt{\{in:UID\}} or \texttt{\{out:UID\}} and waits for \texttt{\{open:in\}}, \texttt{\{deny:*\}} or \texttt{\{hold:*\}}. When the PC stops, it matches cards to bays A1--A4 on its own: the 7.59~s failover of Table~\ref{tab:iot_metrics} is consistent with the 7.5~s heartbeat freshness window plus the switch-over.
+
+\section{End-to-end check-in/check-out and anti-spoofing results}
+\label{sec:int_e2e}
+
+Table~\ref{tab:e2e_results} reports the gate workflows on the test stack, each repeated five times with the same images (RFID: 30 times), and the functional results of the Playwright tests that cover the same rules. Times are the median and the maximum of the HTTP request as seen by the client.
+
+\begin{table}[htbp]
+  \centering
+  \caption{End-to-end gate workflow and exception handling results on the test stack.}
+  \label{tab:e2e_results}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.6cm}L{2.6cm}C{1.9cm}Y@{}}
+    \toprule
+    Test case & Expected outcome & Time p50 / max (ms) & Observed behaviour \\
+    \midrule
+    RFID check-in, fast commit (30) & Session created & 14 / 53 & \texttt{checked\_in}; plate \texttt{\_\_NONE\_\_} (no camera) \\
+    RFID check-out (30) & Session closed, fee fixed & 13 / 41 & \texttt{checked\_out}; fee and duration returned at once \\
+    ANPR entry, car (5) & Session created, gate opens & 1,372 / 1,567 & \texttt{auto\_open}; 29D09566, car, white; snapshot saved \\
+    ANPR exit, same car (5) & Gate opens & 1,452 / 1,802 & \texttt{auto\_open}, exact plate match \\
+    ANPR entry / exit, motorbike (5) & Gate opens & 1,562 / 1,685 & \texttt{auto\_open}; 59M103519, motorbike, red; first entry 3,179~ms \\
+    Exit of a different car on the selected session (5) & Held for review & 1,407 / 1,685 & \texttt{soc\_pending}: plate mismatch 30A69919 / 14A09290 \\
+    Car in, motorbike out with the same plate (5) & Held for review & 1,637 / 1,929 & \texttt{soc\_pending}: vehicle class mismatch (car $\to$ motorbike) \\
+    Exit plate unreadable (blurred, 5) & Held for review & 594 / 699 & \texttt{soc\_pending}: no exit plate; colour read as grey \\
+    Unknown vehicle at exit (1) & Not found, held & 1,243 & \texttt{not\_found}, \texttt{soc\_pending} \\
+    Second entry of an active plate (1) & Rejected & 1,074 & \texttt{already\_in}, \texttt{soc\_rejected} \\
+    \midrule
+    RFID exit with an explicit wrong plate & Blocked & -- & \texttt{plate\_mismatch}, session stays open (Playwright) \\
+    AI plate mismatch after RFID exit & Flagged, not blocking & -- & \texttt{ai\_plate\_match = false} (design; Figure~\ref{fig:seq_checkin}) \\
+    Swipe with an unreachable camera & Fast commit, no crash & $< 2{,}000$ & Background work fails gracefully; check-out racing check-in loses no data (Playwright) \\
+    Mismatch resolved by an operator & Corrected plate, gate opens & -- & Review card, plate correction, approve and open (Playwright UI) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Every case produced the expected decision in every repetition. The gate never opened for a different vehicle, a class swap, an unreadable exit plate or an unknown vehicle, and these cases reached the review queue with a reason the operator can read. The fast-commit design (ADR-0005) is confirmed: a swipe is committed in 14~ms at the median, two orders of magnitude below the plate recognition it no longer waits for.
+
+The ANPR gate requests take 1.1--1.7~s at the median, against 0.57~s for the plate recogniser alone (Table~\ref{tab:anpr_perf}). The difference is the colour and type classification (about 0.23~s), the image upload and decoding, the snapshot encoding and write, and the database commit. The car case meets the 1.5~s target of the benchtop for entry plus barrier; the motorbike case, at 1.56~s, slightly exceeds it, and a cold first request took 3.2~s. One reordering would remove most of the excess: at entry the colour and type are only stored, and at exit they are needed only for a fuzzy plate match, so they could be computed after the barrier decision instead of before it. A live camera adds the frame grab and, when the first frame shows no plate, up to three retries 0.3~s apart.
+
+The blurred-exit case is also informative. Its request is the fastest (0.59~s) because no plate is detected and the character stage never runs; the colour of the red motorbike is then reported as grey, consistent with Section~\ref{sec:eval_color}. The rule that holds an exit without a readable plate is what keeps this failure safe.
+
+On the benchtop, with real readers and servos, the steady-state entry from swipe to barrier opening took 1,051~ms, and covered plates and mismatched cards were rejected in every negative test~\cite{iot_report}.
+
+\section{Web dashboard demonstration and operator workflows}
+\label{sec:int_demo}
+
+Figures~\ref{fig:ui_overview}--\ref{fig:ui_slots} show the dashboard. The first two screenshots were taken from the test stack after the measurements of Section~\ref{sec:int_e2e}, so the data on screen is the benchmark's own; the third comes from the benchtop.
+
+\emph{Live Operations} (Figure~\ref{fig:ui_overview}) is the operator's main screen. Four indicators give the occupancy, today's revenue, the number of cases awaiting review and the hardware status. Below them, the active lot shows the entry and exit lanes with the live video (here ``no camera assigned'', since the test stack has none), the latest entry photograph, and at the exit the entry reference next to the exit capture. The review queue on the right lists the held cases with their reason; \emph{Compare \& Decide} opens the review dialog of Figure~\ref{fig:base_exception_review}, where the operator can correct the plate and approve or hold. The toggles for AI and the automatic gate, and the manual \emph{Open Entry} and \emph{Open Exit} buttons, act on the selected lot.
+
+The \emph{AI Lab} of \emph{Setup \& System} (Figure~\ref{fig:ui_ai}) is the workbench used for the four-camera presets of Table~\ref{tab:fourcam_presets}: entry and exit images, front and rear, are dropped or pasted, and the verdict, the plates, the Re-ID score and the colours are shown with the detections drawn on each image. The same tab offers single-image and live-camera tests and the management of the model files.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/ui_live.png}
+  \caption{Live Operations on the test stack: KPIs, the active lot's entry and exit lanes with the latest photographs, and the review queue holding the exits of the end-to-end benchmark.}
+  \label{fig:ui_overview}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/ui_ai_car_diff.png}
+  \caption{The AI Lab four-camera workbench on the \emph{car mismatch} preset: MISMATCH (hold vehicle), plates 30A69919 $\to$ 14A09290, Re-ID score 24.4\,\%, and the plate, vehicle and colour detections drawn on the entry and exit images.}
+  \label{fig:ui_ai}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/iot_slot_guidance.png}
+  \caption{The benchtop extension of Live Operations: 8-slot hybrid guidance with the ultrasonic distances of bays A1--A4, the overhead-camera detections of bays B1--B4, the gate sensors, the ESP-NOW counters and the slot AI latency~\cite{iot_report}.}
+  \label{fig:ui_slots}
+\end{figure}
+
+The remaining modules support the back office. \emph{Sessions \& Vehicles} lists every session with filters by lot, vehicle type, colour, decision and date, and shows for each one its photographs, its AI comparison and its gate log. \emph{Passes \& Cards} manages the registered cards. \emph{Analytics \& Logs} gives revenue and traffic statistics and the audit trail of operator actions. Navigation through every module, and the workflows of lots, cameras, cards, sessions and the review queue, are covered by the Playwright UI tests (Table~\ref{tab:test_groups}).
+
+\section{Deployment comparison: Docker Compose vs.\ bare-metal}
+\label{sec:int_deploy}
+
+Table~\ref{tab:deploy_comp} compares the two ways of running the system. The Docker figures were measured on the test stack; the bare-metal column describes the benchtop, whose start-up time and memory were not recorded and will be measured in Phase~2.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Comparison between Docker Compose and bare-metal deployment.}
+  \label{tab:deploy_comp}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.9cm}YY@{}}
+    \toprule
+    Aspect & Docker Compose (test stack) & Bare metal (benchtop) \\
+    \midrule
+    Database & PostgreSQL 16 in a container, data on a volume & SQLite file in WAL mode \\
+    Streaming & MediaMTX (WebRTC) + WS JPEG & WS JPEG; MediaMTX optional \\
+    RFID serial ports & Device passthrough on a Linux host only & Direct COM ports (COM7, COM8, COM16) \\
+    Images & Back end 692~MB, front end 76~MB & Python virtual environment \\
+    Build & 48~s (base layers already cached) & -- \\
+    Cold start & 12.7~s from \texttt{up} to \texttt{/health} on an empty database & Not measured \\
+    Idle memory & 429~MiB: back end 368, PostgreSQL 35, MediaMTX 14, Nginx 12 & Not measured \\
+    Playwright suite & 88/88 passed, twice (1.8 and 1.9~min) & Not reported \\
+    Typical use & Production at a gate PC or NUC with Linux & Development on Windows; benchtop demonstrations \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The main practical difference is the serial port. Docker Desktop on Windows cannot pass a USB serial device directly into a container, so a Windows gate PC with RFID readers must run the back end on bare metal, as the benchtop did; on a Linux host the readers are mapped into the back-end container. The back end alone accounts for 368~MiB of the 429~MiB at idle, mostly the six ONNX sessions and OpenCV, so the whole stack fits comfortably in the memory of a small gate PC.
+
+\section{Problems met during integration and deployment, and their fixes}
+\label{sec:int_problems}
+
+The problems below are those that cost the most time or that changed the design. The first group comes from the development of the main repository, recorded in its development log; the second from the integration of the benchtop~\cite{iot_report}.
+
+\paragraph{Main repository.}
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Garbage plate readings.} A real frame produced six plate boxes, some only 16$\times$11 pixels, and two garbage readings almost won over the real plate, while the frame took 2.7--3.6~s. OCR is now limited to the two most confident boxes, boxes under 20$\times$8 pixels are discarded, and the better deskew candidate is tried first: the same frame takes 1.2--1.8~s and returns only the real plate.
+  \item \textbf{Swipes shown late on the dashboard.} The reader sent a swipe at once, but the dashboard showed it only after the camera, the recognition and the snapshot had finished, many seconds with a cold camera. The fix is the fast commit of ADR-0005, now 14~ms at the median.
+  \item \textbf{Duplicate swipes.} The first firmware debounced on card presence, and a single empty I2C read re-armed it, so one swipe could be sent twice. The debounce is now based on time (1,000~ms), with a second 1~s debounce in the back end; the poll interval went from 200 to 60~ms and each poll reads the card once instead of twice.
+  \item \textbf{The second lot's reader was ignored.} Swipes from the USB reader carried no lot, so every event went to the first active lot. Each lot now owns a serial port, managed by \texttt{RfidReaderManager} without restart, with a guard against two readers on one port.
+  \item \textbf{Windows console encoding.} Printing the Vietnamese currency sign ``\vn{đ}'' raised \texttt{UnicodeEncodeError} on a \texttt{cp1252} console. The back end is started with \texttt{PYTHONIOENCODING=utf-8}, the sign was removed from console logs, and the firmware prints only ASCII.
+  \item \textbf{Snapshot authentication without leaking JWTs.} An \texttt{<img>} cannot attach an \texttt{Authorization} header; the fix is the path-locked, 600-second snapshot token of ADR-0004.
+  \item \textbf{Stream resource contention.} Camera workers kept decoding for hidden views and after logout. Workers now run only while a JPEG viewer or the AI needs them, the dashboard streams only the cards in view (\texttt{IntersectionObserver}), and logout closes every stream.
+  \item \textbf{SQLite under concurrent writers.} The serial readers, the request handlers and the background completions write concurrently; the SQLite engine enables WAL and a 5~s busy timeout, and the WAL side files are kept out of Git.
+  \item \textbf{Large model files in Git.} The PyTorch originals and the \texttt{.onnx.data} files (about 250~MB) are not used at run time and are excluded by a deny-list in \texttt{.gitignore}; only the six \texttt{.onnx} files are tracked.
+\end{itemize}
+
+\paragraph{Benchtop.}
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Brownouts.} Two servos and the relay switching together reset the \texttt{gate\_node} on USB power; an external 5~V rail with a common ground removed the resets.
+  \item \textbf{OCR on miniature plates.} Plates reprinted in Arial Narrow Bold, with character-anchor rescue and Vietnamese plate grammar, lifted exact accuracy above 88\,\%.
+  \item \textbf{False holds from exposure.} Auto-exposure of the 480p webcams shifted colours between entry and exit, holding genuine exits; the appearance comparison was switched off on the benchtop (\texttt{anpr\_use\_appearance\_compare=false}).
+  \item \textbf{Fixed focus.} Outside a narrow depth the plate confidence fell below 30\,\%; a 5.0~cm stop line keeps plates in focus.
+  \item \textbf{RuleChain start-up.} The CoreIOT RuleChain failed to start on version 4.3.1.9 until the deprecated \texttt{propagateToOwnerHierarchy} property was removed from the alarm nodes.
+\end{itemize}
+
+

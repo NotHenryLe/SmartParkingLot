@@ -1,0 +1,212 @@
+\chapter{Baseline System and Acceptance Criteria}
+\label{ch:baseline}
+
+This chapter fixes what the rest of the report measures against. It defines the operational scenarios and the acceptance criteria of the system, then reports the Phase~1 baseline from three sources, each named wherever a number appears:
+\begin{enumerate}[leftmargin=1.8em]
+  \item \textbf{Benchtop:} the 8-bay laboratory model built for the IoT course~\cite{iot_report}, which runs the same back-end code base on real ESP32-S3 nodes, ultrasonic sensors, USB cameras, RFID readers and barrier servos, and was measured on hardware in December 2026.
+  \item \textbf{Image bench:} a CPU benchmark of the six ONNX models and of the recognition services of the main repository~\cite{spk_repo}, run on the 18 demonstration images shipped in \texttt{frontend/renderer/assets/demo/} (Chapter~\ref{ch:ai_streaming}).
+  \item \textbf{Test stack:} the full Docker Compose deployment of the main repository, brought up as an isolated project for the automated tests and the end-to-end gate measurements (Chapter~\ref{ch:integration}).
+\end{enumerate}
+
+\section{Test scenarios and acceptance criteria}
+\label{sec:base_criteria}
+
+Table~\ref{tab:scenarios} lists the scenarios used in this report. S01--S05 concern the gate and the vision pipeline of the main code base; S06 and S07 concern slot sensing and the field network, which exist so far only on the benchtop. The last column states honestly how far Phase~1 covers each scenario: two of them, real low light and real camera dropouts, need a field installation and are carried over to Phase~2.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Benchmark and operational scenarios used in this report, and their coverage in Phase~1.}
+  \label{tab:scenarios}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{1.35cm}L{2.9cm}YL{3.7cm}@{}}
+    \toprule
+    Scenario & Conditions & Main events & Phase~1 coverage \\
+    \midrule
+    S01 & Daylight entry and exit, readable plate & RFID or ANPR check-in, plate read, snapshot, check-out with fee frozen & Image bench, test stack, benchtop (N = 70 reads) \\
+    S02 & Degraded imaging (blur, darkening) & Colour and Re-ID under a synthetic blur and exposure drop as a proxy for low light and rain & Image bench (synthetic only); real night and rain in Phase~2 \\
+    S03 & Plate swap and spoofing & Different vehicle at exit, car $\to$ motorbike swap with the same plate, operator selecting the wrong session, unknown vehicle at exit & Image bench (4-camera presets), test stack (E2E) \\
+    S04 & Multi-lot operation & Two lots with their own readers, cameras and sessions & Test stack (per-lot API tests); concurrent physical readers in Phase~2 \\
+    S05 & Camera unreachable or reconnecting & RFID swipe while the lane camera cannot deliver a frame; RTSP dropout and periodic reconnection & Test stack (unreachable camera); real RTSP dropout in Phase~2 \\
+    S06 & Slot occupancy sensing & Centred, angled, offset and half-bay parking; shadow and near-dark lighting & Benchtop (Zone A vs.\ Zone B) \\
+    S07 & Field network and cloud & ESP-NOW traffic under load, CoreIOT alarms, gateway failover & Benchtop \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Table~\ref{tab:acceptance_criteria} states the acceptance criteria. C1 and C8--C9 inherit the targets of the benchtop objectives (an exact plate accuracy of at least 85\,\%, a check-in under 1.5~s, an ESP-NOW loss below 2\,\%, an alarm within 5~s and a failover within 8~s)~\cite{iot_report}. C3 and C4 are tied to thresholds that already exist in the code: the four-camera service accepts a vehicle on appearance alone at an overall similarity of 70\,\% and declares a mismatch below 55\,\%. The other criteria are defined for the thesis. A criterion is marked \emph{Pass} only when the measurement exists; \emph{Partial} means that the clean-condition part passes and another part fails or is unmeasured; \emph{Pending} means that it is scheduled for Phase~2.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Acceptance criteria of the SmartParking system and their status at the end of Phase~1.}
+  \label{tab:acceptance_criteria}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{0.7cm}L{1.7cm}YL{4.6cm}@{}}
+    \toprule
+    ID & Area & Criterion and threshold & Result \\
+    \midrule
+    C1 & ANPR & Exact plate match $\geq 85\,\%$ and one ANPR pass $\leq 1.5$~s on CPU & \textbf{Pass.} Image bench 16/17 (94.1\,\%), p95 925~ms; benchtop 62/70 (88.6\,\%), check-in 1,051~ms \\
+    C2 & Colour & Correct colour group on $\geq 90\,\%$ of clean images; report degraded images & \textbf{Partial.} Clean 17/18 (94.4\,\%); degraded 10/18 (55.6\,\%) \\
+    C3 & Re-ID & No impostor pair accepted at 70\,\% and no genuine pair below 55\,\% & \textbf{Partial.} Clean: 0/40 impostors accepted, 0/6 genuine below 55\,\%; degraded exit: 2/6 genuine below 55\,\% \\
+    C4 & Gate logic & Correct decision for match, OCR-equivalent and fuzzy match, mismatch, type swap, unreadable and unknown exit, duplicate entry & \textbf{Pass.} 5 scenarios $\times$ 5 runs and 2 single checks on the test stack, all as expected (Table~\ref{tab:e2e_results}) \\
+    C5 & Streaming & $\geq 20$ FPS per RTSP view without grab errors; latency and reconnection measured & \textbf{Pending.} Development log: 2 RTSP cameras at $\approx$24.5 FPS, 0 grab errors in 45~s; formal test in Phase~2 \\
+    C6 & Security & \texttt{/api/v1} rejects missing or invalid JWTs; snapshot files need a path-locked short-lived token & \textbf{Partial.} JWT rules covered by the API tests; snapshot tokens implemented but not covered by an automated test \\
+    C7 & Testing & All Playwright backend and frontend specs pass & \textbf{Pass.} 88/88 (57 API + 31 UI) in two consecutive runs \\
+    C8 & Slot sensing & Correct occupancy on centred parking; slot AI $\leq 250$~ms & \textbf{Pass} (benchtop). 100\,\% in both zones; 75.9~ms \\
+    C9 & Field network & ESP-NOW loss $< 2\,\%$; alarm $< 5$~s; failover $\leq 8$~s & \textbf{Pass} (benchtop). 0.02\,\%; 0.77~s; 7.59~s \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Baseline ANPR and plate-matching accuracy}
+\label{sec:base_anpr}
+
+Table~\ref{tab:baseline_anpr} gives the ANPR baseline on the image bench and on the benchtop. The image bench contains 18 photographs: 13 of cars and 5 of motorbikes, at entry and exit, front and rear. One motorbike plate is cut by the frame and has no ground truth, leaving 17 scored images. Each image was run five times and the latency is the wall-clock time of one recogniser call on a warm session, including pre- and post-processing. Three recogniser configurations were compared: the detector and character model on the raw plate crop only; the same with the Hough deskew candidate; and the full recogniser, which adds the CLAHE contrast fallback when fewer than seven characters are read (Section~\ref{sec:bg_anpr}).
+
+The last row applies the plate-matching rule of the gate (Section~\ref{sec:base_gate}) to every pair of reads of the full recogniser. The 14 pairs of the same plate were all accepted, and none of the 139 pairs of different vehicles was accepted, not even through the OCR-equivalence or one-character fuzzy levels. The retry over several fresh camera frames (\texttt{PLATE\_DETECT\_RETRY\_ATTEMPTS}) cannot be evaluated on still images and is left to the Phase~2 field data.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Baseline ANPR accuracy and CPU latency.}
+  \label{tab:baseline_anpr}
+  \small
+  \begin{tabularx}{\textwidth}{@{}YC{2.0cm}C{2.2cm}C{2.6cm}@{}}
+    \toprule
+    Configuration & Detection rate & Exact plate match & Latency mean / p95 (ms) \\
+    \midrule
+    Image bench, raw crop only & 18/18 & 16/17 (94.1\,\%) & 362 / 496 \\
+    Image bench, + Hough deskew candidate & 18/18 & 16/17 (94.1\,\%) & 532 / 755 \\
+    Image bench, + CLAHE fallback (full recogniser) & 18/18 & 16/17 (94.1\,\%) & 615 / 925 \\
+    Image bench, + Damerau--Levenshtein plate gate & \multicolumn{3}{c}{genuine pairs accepted 14/14; impostor pairs accepted 0/139} \\
+    \midrule
+    Benchtop, 1:64 plates, 480p webcams (N = 70) & -- & 62/70 (88.6\,\%) & 1,051 (entry + barrier) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+On this small set the fallbacks bring no accuracy gain and cost 47\,\% and 70\,\% more time than the raw crop. The images are mostly frontal and well lit, so the cases the fallbacks are designed for (tilted and dark plates) hardly occur; their value can only be judged on a field dataset. The single error is instructive (Figure~\ref{fig:baseline_anpr}): on the motorbike plate \texttt{51R56273}, read with a confidence of 0.82, the series letter \texttt{R} is dropped. The result, \texttt{5156273}, is one deletion away from the truth, so the plate gate would treat it as a fuzzy match and require the vehicle colour to agree before opening. A confident but incomplete read is therefore not fatal, but it moves the decision onto the colour evidence.
+
+On the benchtop, the plates are printed at 1:64 scale and the webcams are fixed-focus 480p devices. Exact accuracy reached 88.6\,\% over all 70 stored reads (90.0\,\% at entry, 85.0\,\% at exit) and 93.3\,\% (14/15) in the final calibrated batch. The OCR confidence spanned 33.4--74.0\,\% with a mean of 60.8\,\%, well below the 0.68--0.86 seen on the full-size plates of Figure~\ref{fig:baseline_anpr}~\cite{iot_report}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/anpr_examples.jpg}
+  \caption{Outputs of the full recogniser on six demonstration images, with the plate box, the read and its confidence, and the ground truth. Green: exact read; red: error. The only error of the image bench drops the series letter of a motorbike plate.}
+  \label{fig:baseline_anpr}
+\end{figure}
+
+\section{Gate decision and exception handling baseline}
+\label{sec:base_gate}
+
+The baseline gate rules are implemented in \texttt{gate\_decision.py} and in the RFID and parking-lot services. They are summarised here because every later experiment is judged against them.
+
+\paragraph{Linking a swipe to a plate.} When a card is swiped, the back end commits the event at once and looks for an unlinked plate read of the lane camera in the preceding 30~seconds (\texttt{RFID\_LINK\_WINDOW\_SECONDS}). When the lot has AI enabled and no read exists, the camera frame is analysed in the background and the session is completed afterwards. If no plate is ever found, the session stores the sentinel \texttt{\_\_NONE\_\_} rather than \texttt{NULL}, so that the absence of a plate is a recorded fact and not a missing value; the dashboard shows it as ``unrecognised''.
+
+\paragraph{Freezing the fee.} The fee and the duration are computed once, at check-out, and stored in the session. Since August 2026 the fee is a fixed price per visit set for each lot; the hourly block tariff remains only as a fallback for sessions without a lot. Changing a lot's price later never alters past receipts.
+
+\paragraph{Matching plates.} \texttt{plate\_similarity} compares the entry and exit plates at five levels. \emph{Exact} means identical after removing separators. \emph{OCR-equivalent} means identical after mapping the characters that OCR often confuses on Vietnamese plates (O, D, Q $\to$ 0; I, L $\to$ 1; Z $\to$ 2; S $\to$ 5; G $\to$ 6; B $\to$ 8). \emph{Fuzzy} means a Damerau--Levenshtein distance of at most one (Equation~\ref{eq:dl}), or a substring relation with a length difference of at most two, for plates of at least six characters. Any other pair is a \emph{mismatch}.
+
+\paragraph{Exit decision.} \texttt{evaluate\_exit\_comparison} applies the rules in this order:
+\begin{enumerate}[leftmargin=1.8em]
+  \item a car-class vehicle at entry and a two-wheeler at exit, or the reverse, is held for review (\texttt{soc\_pending}) as a possible plate swap;
+  \item an exit plate that cannot be read is held for review;
+  \item a session without an entry plate opens automatically with the exit plate, unless the colours disagree;
+  \item an exact or OCR-equivalent match opens the barrier (\texttt{auto\_open}); a colour difference is only noted, because colour depends on lighting;
+  \item a fuzzy match opens only if the colours do not disagree, otherwise it is held for review;
+  \item a mismatch is held for review.
+\end{enumerate}
+Held cases appear in the operator's review queue (the Cloud SOC queue of the dashboard), where the entry and exit photographs are compared side by side and the operator approves or rejects. A second entry with a plate that already has an active session in the same lot is rejected outright (\texttt{soc\_rejected}).
+
+Rule~4 is a deliberate trade-off: on an exact plate match, appearance evidence never blocks the barrier. A cloned plate on a vehicle of the same class and a different colour therefore passes the gate; it is only flagged. The benchtop shows why the rule was relaxed. With 480p webcams under LED light, auto-exposure shifted the measured colours enough to hold genuine exits, and the appearance comparison had to be switched off there (\texttt{anpr\_use\_appearance\_compare=false})~\cite{iot_report}. Whether the colour evidence can be trusted again with better cameras is one of the questions for Phase~2 (Section~\ref{sec:conc_limitations}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/iot_exception_review.png}
+  \caption{The review queue on the benchtop: a held exit with the entry and exit photographs side by side, awaiting the operator's decision~\cite{iot_report}.}
+  \label{fig:base_exception_review}
+\end{figure}
+
+\section{Vision appearance and streaming baseline}
+\label{sec:base_vision_stream}
+
+The four-camera workbench of the dashboard ships four presets built from the demonstration images: the same car at entry and exit (\emph{car match}), two different cars (\emph{car mismatch}), the same motorbike (\emph{moto match}) and two different motorbikes (\emph{moto mismatch}). Each preset was run three times through the same service that the dashboard calls, once with clean images and once with the exit images blurred by the workbench's own option. Table~\ref{tab:fourcam_presets} shows the outcome.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Four-camera verification on the dashboard presets (3 runs each; identical verdicts in every run).}
+  \label{tab:fourcam_presets}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.2cm}L{1.3cm}L{2.6cm}YC{1.6cm}C{1.6cm}@{}}
+    \toprule
+    Preset & Exit image & Verdict (plate mode) & Entry $\to$ exit plate & Overall similarity & Mean time (s) \\
+    \midrule
+    Car match & clean & MATCHED (exact) & 29D09566 $\to$ 29D09566 & 76.8\,\% & 5.34 \\
+    Car match & blurred & MATCHED (fuzzy) & 29D09566 $\to$ 29009566 & 74.3\,\% & 4.57 \\
+    Car mismatch & clean & MISMATCH & 30A69919 $\to$ 14A09290 & 24.4\,\% & 4.96 \\
+    Car mismatch & blurred & MISMATCH & 30A69919 $\to$ 14A09290 & 23.1\,\% & 4.70 \\
+    Moto match & clean & MATCHED (exact) & 59M103519 $\to$ 59M103519 & 63.5\,\% & 3.26 \\
+    Moto match & blurred & \textbf{MISMATCH} & 59M103519 $\to$ (unread) & 51.7\,\% & 3.24 \\
+    Moto mismatch & clean & MISMATCH & 59L106458 $\to$ 5156273 & 41.5\,\% & 3.19 \\
+    Moto mismatch & blurred & MISMATCH & 59L106458 $\to$ (unread) & 35.8\,\% & 3.22 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+With clean images, all four presets reach the expected verdict. Blurring the exit image exposes the weak point: the motorbike plate can no longer be read, and the appearance similarity of the same motorbike (51.7\,\%) then falls below the 55\,\% mismatch threshold, so a genuine exit is reported as a mismatch. In the gate this would be a held case for the operator, not a wrong opening, so the failure is safe but costly in operator time. The car with a blurred exit image is still accepted, because the read \texttt{29009566} differs from \texttt{29D09566} only by a D/0 confusion and the appearance agrees; the workbench labels this a fuzzy match, and the gate rules of Section~\ref{sec:base_gate} would classify it as OCR-equivalent. A four-camera verification takes 3.2--5.3~s on the CPU, which is acceptable for a review tool but too slow to run on every exit; Chapter~\ref{ch:ai_streaming} breaks this time down by stage and evaluates colour and Re-ID on all image pairs.
+
+For streaming, the only measurement available at the start of Phase~1 is the development log of the repository: on 16~July~2026, two Hikvision Full HD RTSP cameras ran side by side for 45~seconds with no grab error at about 24.5~frames per second, and the same day the cameras were switched from H.265 to H.264 and the default FFmpeg \texttt{max\_delay} in the code was lowered from 100 to 10~ms. The \texttt{.env.example} template still sets 100~ms, and because Docker Compose loads the whole \texttt{.env} file into the back end, a deployment created from the template runs with the old value. A controlled comparison of WebRTC and JPEG-over-WebSocket is planned for Phase~2 (Section~\ref{sec:eval_streaming}).
+
+\section{Benchtop baseline: slot sensing and field network}
+\label{sec:base_benchtop}
+
+The benchtop (Figure~\ref{fig:hw_photo}) has eight bays: four (A1--A4) sensed by ultrasonic transducers wired to a \texttt{slots\_node}, and four (B1--B4) watched by one overhead USB camera analysed on the PC by \texttt{yolo11n-seg.onnx} fused with a calibrated empty-bay baseline. A \texttt{gate\_node} drives the two barrier servos, the relay board and an RFID reader, and a \texttt{display\_node} shows guidance on an OLED; the three nodes talk over ESP-NOW, and the PC gateway publishes to the CoreIOT platform. Table~\ref{tab:iot_metrics} and Table~\ref{tab:zone_ab} reproduce its measurements~\cite{iot_report}, and Figure~\ref{fig:iot_results} plots them.
+
+\begin{table}[htbp]
+  \centering
+  \caption{End-to-end measurements on the benchtop~\cite{iot_report}.}
+  \label{tab:iot_metrics}
+  \small
+  \begin{tabularx}{\textwidth}{@{}YL{3.2cm}C{1.8cm}C{2.2cm}C{1.7cm}@{}}
+    \toprule
+    Metric & Sample & Mean & Min / max & Target \\
+    \midrule
+    ESP-NOW packet loss & 3 load phases, $>$33,450 packets & 0.02\,\% & 0.00 / 0.02\,\% & $< 2\,\%$ \\
+    Zone B slot AI inference & CoreIOT time series & 75.9~ms & 70 / 110~ms & $< 250$~ms \\
+    Entry ANPR + barrier opening & 1 steady-state sample & 1,051~ms & -- & $< 1,500$~ms \\
+    Exact plate accuracy & 70 reads (50 in, 20 out) & 88.6\,\% & 85.0\,\% out / 90.0\,\% in & $\geq 85\,\%$ \\
+    RuleChain alarm raise / clear & 10 events & 0.77~s & 0.64 / 0.95~s & $< 5$~s \\
+    Standalone failover after PC stop & 3 trials & 7.59~s & 7.54 / 7.65~s & $\leq 8$~s \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Zone A (ultrasonic) versus Zone B (overhead camera) on identical bays~\cite{iot_report}.}
+  \label{tab:zone_ab}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.6cm}YY@{}}
+    \toprule
+    Criterion & Zone A: 4 ultrasonic sensors & Zone B: 1 overhead camera \\
+    \midrule
+    Principle & 40~kHz time of flight, $\leq 6.5$~cm, 2-cycle debounce & \texttt{yolo11n-seg} + calibrated HSV/Canny baseline \\
+    Centred parking & 100\,\% (10/10) & 100\,\% (10/10) \\
+    Angled parking & 15\,\% (3/20) & 100\,\% \\
+    Lateral offset / half-bay depth & 100\,\% / 0\,\% & 100\,\% / 100\,\% \\
+    Mild shadow / near-dark & 100\,\% / 100\,\% & 100\,\% / 0\,\% (no infrared) \\
+    Dashboard transition time & 2.43~s (enter 2.52, leave 2.35) & 2.96~s (enter 2.44, leave 3.48) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/iot_benchmark_summary.png}
+  \caption{Benchtop measurements: (a) latencies against their targets, (b) Zone A versus Zone B occupancy accuracy under placement and lighting stress, (c) dashboard transition times over 40 timed trials~\cite{iot_report}.}
+  \label{fig:iot_results}
+\end{figure}
+
+The two sensing zones fail in complementary ways. Ultrasonic beams are blind to light but deflect off angled glossy car bodies and miss vehicles parked short of the sensor; the camera is indifferent to geometry but fails in the dark without infrared light. This directly shapes the Phase~2 design for the full-size lot: cameras for coverage, with infrared illumination, and a per-bay range sensor only where night operation without infrared is required. The 1.0~s gap between entering (2.44~s) and leaving (3.48~s) in Zone B reflects the timing of the manual removal relative to the 2.0~s scan interval and its two-cycle hysteresis, not the inference, which takes under 0.1~s.
+
+\paragraph{Summary.} At the end of Phase~1, the criteria for plate recognition, gate logic, automated tests, slot sensing and the field network pass (C1, C4, C7--C9). Colour and Re-ID pass on clean images but not under degradation (C2, C3), the snapshot tokens lack a test (C6), and streaming has not yet been measured formally (C5). These open points define most of the Phase~2 work in Chapter~\ref{ch:conclusion}.
+
+

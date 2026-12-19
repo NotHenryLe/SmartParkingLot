@@ -1,0 +1,147 @@
+\chapter{Evaluation, Conclusions and Future Work}
+\label{ch:conclusion}
+
+This chapter takes stock at the end of Phase~1. It answers the research questions as far as the Phase~1 evidence allows, compares the planned scope with the results, lists what was achieved and learned, sets out the limitations that qualify these conclusions, and schedules the Phase~2 work.
+
+\section{Answers to the research questions}
+\label{sec:conc_rqs}
+
+\begin{rqbox}
+  \textbf{RQ1 (CPU AI accuracy and latency).} \emph{Yes, for one lane on a desktop CPU; not yet shown on the target hardware.} The full plate recogniser needs 571~ms at the median, colour and type 227~ms and a Re-ID comparison 68~ms, and a complete ANPR gate request 1.1--1.7~s including the snapshot and the commit. The two $640\times640$ plate models account for most of the time and are four times slower on one thread, so a four-core NUC or two simultaneous lanes will be slower than these figures. Accuracy was 16/17 exact plates on the demonstration images and 88.6\,\% on the 1:64 benchtop.
+
+  \vspace{0.5em}
+  \textbf{RQ2 (Anti-spoofing robustness).} \emph{Effective on clean images, fragile under degraded imaging, and measured on a small set.} The plate gate accepted none of 139 impostor pairs and all 14 genuine ones. The fused Re-ID score separated 6 genuine from 40 impostor pairs with an AUC of 0.996; at the service's thresholds no impostor was accepted on appearance and no genuine pair was declared a mismatch, so suspicious exits are escalated without flooding the queue. With a degraded exit image, however, colour accuracy fell to 10/18 and two of six genuine pairs dropped below the mismatch threshold. All end-to-end swap cases (different vehicle, class swap, unreadable plate) were held. By design, a cloned plate on a vehicle of the same class and a different colour is only flagged.
+
+  \vspace{0.5em}
+  \textbf{RQ3 (Hybrid streaming performance).} \emph{Not answered in Phase~1.} The design keeps viewing off the back end's CPU for RTSP cameras, and the development log reports about 24.5~FPS without grab errors on two Full HD cameras; latency, CPU and scaling to four views will be measured with real cameras in Phase~2.
+
+  \vspace{0.5em}
+  \textbf{RQ4 (End-to-end reliability and multi-lot synchronisation).} \emph{Consistent in every tested case on PostgreSQL; concurrency under load remains to be tested.} All 88 Playwright tests passed in two consecutive runs, every end-to-end gate case produced the expected decision in all repetitions, swipes are committed in 14~ms, and the tests confirm that an unreachable camera or a check-out racing its own check-in loses no data. Simultaneous swipes on several lots and the SQLite configuration under load were not tested.
+
+  \vspace{0.5em}
+  \textbf{RQ5 (Slot status sensing).} \emph{The two methods are complementary.} On the benchtop both were 100\,\% correct for centred parking. Ultrasonic sensing failed on angled (15\,\%) and half-bay (0\,\%) parking but was immune to darkness; the overhead camera handled every placement but failed in near-darkness without infrared, and its inference took 75.9~ms per frame. Cameras with infrared illumination are therefore the default for coverage, with per-bay range sensors where that is not possible.
+\end{rqbox}
+
+\section{Plan versus results}
+\label{sec:conc_plan}
+
+Table~\ref{tab:plan_vs_results} compares the Phase~1 scope stated in Section~\ref{sec:intro_goals} with what was delivered.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Phase~1 scope compared with the results.}
+  \label{tab:plan_vs_results}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.2cm}YL{2.4cm}@{}}
+    \toprule
+    Stage & Result & Status \\
+    \midrule
+    Back end and security & FastAPI MVC modules, SQLAlchemy, JWT with revocation, scoped snapshot and stream tokens, review queue & Done \\
+    CPU ONNX AI pipeline & Plate detector and OCR, \texttt{yolo11n-seg}, motorbike paint segmentation, VCoR colour, OSNet Re-ID; benchmarked on the image bench & Done, measured \\
+    Hybrid streaming & MediaMTX WebRTC/WHEP, latest-wins WS JPEG, on-demand viewing & Done, not measured \\
+    RFID hardware & Dual-bus MicroPython reader and per-lot serial routing; barrier actuation on the benchtop only & Partial \\
+    Five-module dashboard & Live operations, sessions, cards, analytics, setup with the AI Lab and simulator & Done \\
+    Testing and deployment & Compose stack re-deployed, 88/88 Playwright tests twice, end-to-end gate measurements & Done \\
+    Slot sensing and field network & Ultrasonic and camera bays, ESP-NOW, CoreIOT; measured on the benchtop & Prototype (benchtop) \\
+    Phase~1 report & This document & Done \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Results achieved}
+\label{sec:conc_results}
+
+\begin{enumerate}[leftmargin=1.8em]
+  \item A CPU-only six-model ONNX vision pipeline with no PyTorch dependency: plate recognition at 571~ms (p50) and 16/17 exact plates on the demonstration images, colour at 17/18 on clean images, and Re-ID at 68~ms per comparison.
+  \item Layered anti-spoofing at the exit: a five-level plate comparison that accepted 0/139 impostor pairs, a fused Re-ID score with an AUC of 0.996, a class-swap rule, and a review queue that received every suspicious exit of the end-to-end tests.
+  \item A hybrid streaming design with WebRTC through MediaMTX, a latest-wins JPEG fallback and on-demand viewing, in daily use and secured by a server-to-server authorisation callback.
+  \item An RFID path from a dual-bus ESP32-S3 reader to per-lot sessions, committed in 14~ms (p50) thanks to background completion, and extended on the benchtop with a barrier controller that fails over to standalone operation in 7.59~s.
+  \item A five-module operator dashboard and a reproducible Docker deployment (12.7~s cold start, 429~MiB at idle), verified by 88 automated end-to-end tests.
+  \item A hardware benchmark of slot sensing showing the complementary failure modes of ultrasonic and camera sensing, with an ESP-NOW loss of 0.02\,\% and cloud alarms within 0.77~s.
+\end{enumerate}
+
+\section{Lessons learned}
+\label{sec:conc_lessons}
+
+\paragraph{Measure before optimising.} The largest latency gain of the project, from 2.7--3.6~s to 1.2--1.8~s on frames with several plate candidates, came from profiling a real frame and finding that most of the time was spent reading boxes that were not plates. The same profile revealed a correctness risk, two garbage readings that nearly won over the real plate. Guessing would have optimised the wrong stage.
+
+\paragraph{Decouple what the user waits for from what the system computes.} The fast commit turned a swipe that could take seconds into one that takes milliseconds without removing any work, and moving the colour classification after the barrier decision is the next instance of the same idea. Writing disjoint columns from the two paths, and proving it with a race test, made the change safe.
+
+\paragraph{Make the hardware optional for testing.} Because the simulator, the HTTP ingest and the image-based gate reach the same service functions as a physical reader and camera, the whole gate logic could be tested and measured on a server with nothing attached. The benchtop remains essential for what only hardware reveals: brownouts, focus, exposure.
+
+\paragraph{Treat appearance as evidence, not as a verdict.} The benchtop's false holds and the collapse of colour under synthetic degradation point the same way: colour and type are reliable only when the vehicle is cleanly segmented in good light. The gate rules that never block an exact plate match on colour, and that hold an unreadable exit rather than guess, turned these weaknesses into operator work instead of wrong openings.
+
+\paragraph{A demonstration set is not a dataset.} Eighteen images were enough to expose the mechanisms and the failure modes, but not to estimate field accuracy: one more error changes a percentage by several points. Collecting a field dataset is therefore the first task of Phase~2, not a finishing touch.
+
+\section{Limitations}
+\label{sec:conc_limitations}
+
+Table~\ref{tab:limitations} groups the limitations that qualify the conclusions above.
+
+\begin{longtable}{@{}L{4.6cm}L{4.8cm}L{5.2cm}@{}}
+  \caption{Project limitations, their effect on conclusions, and how to address them.}
+  \label{tab:limitations} \\
+  \toprule
+  Limitation & Effect on conclusions & How to address it \\
+  \midrule
+  \endfirsthead
+
+  \toprule
+  Limitation & Effect on conclusions & How to address it \\
+  \midrule
+  \endhead
+
+  \midrule
+  \multicolumn{3}{r}{\textit{continued on next page}} \\
+  \endfoot
+
+  \bottomrule
+  \endlastfoot
+
+  \multicolumn{3}{@{}l}{\textbf{AI vision and compute}} \\
+  Evaluation on 18 demonstration images (6 genuine Re-ID pairs) & Accuracy figures show mechanisms, not field performance; wide uncertainty & Field dataset at a real gate: day, night, rain, several hundred vehicles \\
+  Synthetic degradation instead of real low light and rain & Robustness conclusions are indicative only & Include real night and rain captures in the dataset \\
+  Latency measured on a desktop CPU with background load & Medians reliable, tails noisy; NUC performance unknown & Repeat on the target NUC with nothing else running \\
+  Colour and type on the critical path of the gate & ANPR gate requests at 1.1--1.7~s; motorbike slightly above 1.5~s & Decide on the plate first, compute appearance after; smaller OCR input; INT8 or OpenVINO \\
+  Exact plate match never blocked on colour & A cloned plate on a same-class vehicle of another colour is only flagged & Re-evaluate the rule with better cameras and the field dataset \\
+
+  \multicolumn{3}{@{}l}{\textbf{Streaming and networking}} \\
+  No formal streaming measurement & RQ3 unanswered; C5 pending & Glass-to-glass latency, FPS, CPU and reconnection with 1--4 real cameras \\
+  \texttt{.env.example} still sets FFmpeg \texttt{max\_delay} to 100~ms & Compose deployments do not get the 10~ms capture setting & Align the template with the code default \\
+
+  \multicolumn{3}{@{}l}{\textbf{Hardware and operations}} \\
+  Barrier actuation only on the benchtop; the main reader ignores gate commands & Main repository's gate automation untested on hardware & Add command handling to the reader firmware, or adopt the benchtop gate controller \\
+  No endurance run & Long-term stability of readers, relays and streams unknown & 24--72~h run with a physical barrier controller \\
+  USB serial passthrough only on Linux hosts & Windows gate PCs must run the back end on bare metal & Document both modes; prefer a Linux NUC \\
+  Runtime schema changes without a migration tool & Only column additions are possible & Adopt Alembic versioned migrations \\
+  Snapshot tokens without automated tests & C6 only partial & Add API tests for expiry and path locking \\
+
+  \multicolumn{3}{@{}l}{\textbf{Slot sensing and cloud}} \\
+  Slot sensing, ESP-NOW and CoreIOT only on the 1:64 benchtop & RQ5 answered at model scale only & Merge into the main repository; validate on full-size bays \\
+\end{longtable}
+
+\section{Future work}
+\label{sec:conc_future}
+
+Phase~2 turns the open points of this report into the work plan of Table~\ref{tab:future_schedule}. The schedule is given in weeks from the start of Phase~2 and will be fixed with the supervisor. The first two items come first because every later conclusion depends on them: the field dataset gives the accuracy figures meaning, and the target hardware gives the latency figures meaning. Payment integration and a mobile application remain outside the scope of the thesis.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Planned schedule for Phase~2.}
+  \label{tab:future_schedule}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.0cm}L{6.4cm}Y@{}}
+    \toprule
+    Period & Work & Expected outcome \\
+    \midrule
+    Weeks 1--3 & Field dataset at a real gate with IP cameras (day, night, rain); labelling & Re-evaluation of C1--C3 with meaningful sample sizes \\
+    Weeks 2--4 & Target NUC: latency on dedicated hardware; colour after the gate decision; OCR input size, INT8 or OpenVINO trials & Gate request well under 1.5~s on the NUC \\
+    Weeks 4--6 & Streaming measurement with 1--4 RTSP cameras & RQ3 answered; criterion C5 \\
+    Weeks 5--8 & Slot sensing, ESP-NOW and cloud integration merged into the main repository; barrier commands in the reader firmware & One code base for gate and slots \\
+    Weeks 8--10 & 24--72~h endurance run with a physical barrier; Alembic migrations; snapshot-token tests & Operational readiness; criterion C6 \\
+    Weeks 10--12 & Pilot on a lot section; final evaluation and thesis & Final report and defence \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+

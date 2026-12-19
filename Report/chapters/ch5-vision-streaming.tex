@@ -1,0 +1,140 @@
+\chapter{Core Pipeline Evaluation: AI Vision and Hybrid Streaming}
+\label{ch:ai_streaming}
+
+This chapter evaluates the CPU-only vision pipeline of the main repository on the image bench described in Section~\ref{sec:arch_eval_method}: the latency of each of the six ONNX models, the plate reader, the colour and type classifier, and the appearance-based re-identification. It ends with the streaming subsystem, whose formal measurement is planned for Phase~2. All results come from the 18 demonstration images of the repository; they show how the pipeline behaves and where it breaks, but such a small set cannot establish field accuracy, which is the purpose of the Phase~2 dataset.
+
+\section{Two-stage ANPR accuracy and CPU latency}
+\label{sec:eval_anpr}
+
+Table~\ref{tab:anpr_perf} lists the inference time of each model for one input, and of the services that combine them. Both plate models are YOLOv5 networks with a $640\times640$ input: \texttt{LP\_detector.onnx} finds plates in the frame, and \texttt{LP\_ocr.onnx} detects the individual characters (30 classes) in the plate crop. They cost about 115--120~ms each at the median, three to four times more than any other model, and together they explain most of the 571~ms median of the full plate recogniser. Running with one thread instead of ONNX Runtime's default pool makes them about four times slower (around 500~ms each), which matters for the deployment target: a NUC with four cores, or two lanes recognising at the same moment, sits between the two columns.
+
+\begin{table}[htbp]
+  \centering
+  \caption{CPU execution time of the AI vision models and stages (ms; default thread pool unless stated).}
+  \label{tab:anpr_perf}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{4.35cm}C{1.1cm}C{1.1cm}C{1.1cm}C{1.1cm}C{1.3cm}Y@{}}
+    \toprule
+    Model / stage & Mean & p50 & p95 & Max & 1 thread (mean) & Notes \\
+    \midrule
+    \texttt{LP\_detector.onnx} & 138.2 & 114.6 & 258.6 & 753.5 & 503.4 & Plate localisation, $640^2$, 83.9~MB \\
+    \texttt{LP\_ocr.onnx} & 175.0 & 120.9 & 613.8 & 959.1 & 503.0 & Character detection, $640^2$, 84.3~MB \\
+    \texttt{yolo11n-seg.onnx} & 49.5 & 46.3 & 67.1 & 78.9 & 113.5 & Vehicle and person masks, 11.8~MB \\
+    \texttt{moto\_paint\_seg.onnx} & 39.5 & 39.8 & 43.8 & 48.0 & 117.1 & Shell / rider / cargo, 11.7~MB \\
+    \texttt{vehicle\_color\_vcor.onnx} & 5.6 & 5.3 & 8.3 & 9.8 & 15.4 & 15-class colour CNN, $224^2$, 16.1~MB \\
+    \texttt{vehicle\_reid\_0001.onnx} & 13.3 & 13.0 & 17.5 & 23.4 & 30.8 & 512-D embedding, $208^2$, 8.8~MB \\
+    \midrule
+    Plate recogniser (full) & 615.1 & 570.6 & 925.0 & 1,378.8 & -- & Per image, 90 calls \\
+    Colour + type (full hybrid) & 267.0 & 226.5 & 466.4 & 491.6 & -- & Per image, clean set \\
+    Re-ID pair comparison & 74.6 & 67.7 & 77.0 & 318.9 & -- & Two crops, 46 pairs \\
+    Four-camera verification & \multicolumn{4}{c}{3,187--5,336 (preset means)} & -- & 4 images, 24 runs \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/anpr_latency.pdf}
+  \caption{Per-stage latency of the CPU ONNX pipeline: (a) each model alone, median and p95 with the default thread pool, and the single-thread mean as a tick; (b) the services that combine the models.}
+  \label{fig:anpr_latency}
+\end{figure}
+
+The p95 values of the plate models are two to five times their medians, whereas the small models have tight distributions. The plate models hold the CPU long enough to be interrupted by the other workloads that were running on the host (Section~\ref{sec:arch_eval_method}); the medians are the reliable figures, and a clean tail measurement belongs to the Phase~2 run on the target hardware.
+
+Three settings of the recogniser were tuned during development, and their effect is recorded in the development log rather than measured again here. Limiting OCR to the two most confident plate boxes (\texttt{PLATE\_DETECTOR\_MAX\_BOXES}) reduced a real frame with six candidate boxes from 2.7--3.6~s to 1.2--1.8~s, and removed two garbage readings that had almost won over the real plate; frames with zero or one plate stayed at about 200--270~ms. The retry over up to three fresh frames (\texttt{PLATE\_DETECT\_RETRY\_ATTEMPTS}, 0.3~s apart) only runs when a frame yields no plate, so it costs nothing when the first frame succeeds. The deskew and CLAHE candidates were evaluated in Table~\ref{tab:baseline_anpr}: on this image set they add 47\,\% and 70\,\% latency without changing the 16/17 exact reads.
+
+Sensitivity to the plate angle and resolution could only be observed on the benchtop, where 1:64 plates are read by fixed-focus 480p webcams. There the OCR confidence fell below 30\,\%, or the read failed, as soon as a vehicle stopped outside a narrow band around the 5.0~cm stop line, and the mean confidence was 60.8\,\% against 0.68--0.86 on the full-size plates of the image bench~\cite{iot_report}. The obvious next optimisation is the character stage: it receives a plate crop of a few dozen pixels but runs at $640\times640$, so a smaller input size, which requires re-exporting and re-validating the model, could cut most of its cost.
+
+\section{Vehicle segmentation, color classification, and lighting compensation}
+\label{sec:eval_color}
+
+The colour classifier was evaluated in four variants, from the simplest to the one the system uses (Table~\ref{tab:color_eval}). \emph{Raw VCoR crop} classifies the image region of the vehicle with \texttt{vehicle\_color\_vcor.onnx} alone. \emph{Segmentation masking} restricts the colour statistics to the pixels of the vehicle mask from \texttt{yolo11n-seg.onnx} and, for motorbikes, to the painted shell from \texttt{moto\_paint\_seg.onnx}, and classifies them in CIE $L^*a^*b^*$ space. \emph{Lighting compensation} adds the white-balance shift estimated from the plate or the scene. The \emph{full hybrid} fuses the colorimetric result with the CNN, whose weight varies between 0.08 and 0.86 with the quality of the mask; the CNN is not used for motorbikes. Each image was labelled with one of the 12 colour groups; a prediction is correct if it names that group.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Vehicle colour recognition accuracy on the 18 demonstration images (13 cars, 5 motorbikes), clean and with synthetic degradation.}
+  \label{tab:color_eval}
+  \small
+  \begin{tabularx}{\textwidth}{@{}YC{1.6cm}C{1.1cm}C{1.7cm}C{2.2cm}C{1.6cm}@{}}
+    \toprule
+    Variant & Clean, all & Cars & Motorbikes & Degraded, all (cars / motorbikes) & p50 (ms, clean) \\
+    \midrule
+    Raw VCoR crop & 10/18 (56\,\%) & 9/13 & 1/5 & 9/18 (9/13 / 0/5) & 238 \\
+    + Segmentation masking ($L^*a^*b^*$) & 16/18 (89\,\%) & 12/13 & 4/5 & 5/18 (5/13 / 0/5) & 250 \\
+    + Lighting compensation (white balance) & 16/18 (89\,\%) & 12/13 & 4/5 & 5/18 (5/13 / 0/5) & 217 \\
+    Full hybrid (CNN fusion, used by the system) & 17/18 (94\,\%) & 13/13 & 4/5 & 10/18 (10/13 / 0/5) & 227 \\
+    \midrule
+    Vehicle type (full hybrid) & 18/18 & 13/13 & 5/5 & 5/18 & -- \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+On clean images, segmentation is the decisive step: classifying only the vehicle's own pixels raises accuracy from 10/18 to 16/18, and from 1/5 to 4/5 on motorbikes, whose rider, seat and road otherwise dominate the crop. The CNN fusion then corrects the remaining car error, a red Mazda that the colorimetric variants read as black, reaching 17/18. The one failure of the final system is a dark motorbike, labelled black, that is classified as blue. White balance has no measurable effect on this set: the photographs were taken in daylight, so the tinted illumination it is designed for (sodium lamps, overcast and rain) is simply absent. Its benefit is unproven, not disproven.
+
+Degradation reveals a different weakness (Figure~\ref{fig:color_examples}). With the blur and the exposure drop, the vehicle type is lost on 13 of the 18 images (5/18 correct), and in the examples of the figure no vehicle is segmented at all; the masked variants collapse to 5/18 because they no longer have a mask to work on. The full hybrid recovers to 10/18 by falling back on the CNN over the whole crop, which keeps most cars right but turns every motorbike grey. The failure is therefore upstream of the colour logic: under poor imaging the system loses the vehicle before it loses the colour. Two practical consequences follow. A colour or type computed without a vehicle mask should be treated as weak evidence, and the gate rules already do so by never blocking an exact plate match on colour (Section~\ref{sec:base_gate}). And the Phase~2 dataset must include real night and rain images, since a synthetic blur is a crude stand-in for them.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/color_examples.jpg}
+  \caption{Colour and type recognition on two cars and two motorbikes, clean (top, with the vehicle box) and degraded (bottom). Green labels are correct, red labels wrong. Under degradation no vehicle is segmented; the cars keep the right colour through the CNN fallback, while both motorbikes are read as grey.}
+  \label{fig:color_examples}
+\end{figure}
+
+\section{Dual-camera and four-camera Vehicle Re-Identification}
+\label{sec:eval_reid}
+
+Re-identification compares the appearance of a vehicle at entry and at exit. Each image is cropped to the vehicle, embedded by \texttt{vehicle\_reid\_0001.onnx} (OSNet-AIN~\cite{zhou2021osnetain}, a 512-D L2-normalised vector) and described by a $2\times2$ grid of HSV histograms. The combined score of Equation~\ref{eq:reid} weights the clipped cosine similarity by 0.65 and the histogram similarity by 0.35. Table~\ref{tab:reid_eval} reports each component and the combination over the 46 pairs of the image bench: 6 genuine pairs and 40 impostors, always of the same view (front with front, rear with rear) and the same class of vehicle, which are the hardest impostors the set contains.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Vehicle Re-ID matching performance on 46 same-view pairs (6 genuine, 40 impostor).}
+  \label{tab:reid_eval}
+  \small
+  \begin{tabularx}{\textwidth}{@{}YC{2.3cm}C{2.3cm}C{1.1cm}C{2.5cm}@{}}
+    \toprule
+    Feature combination & Genuine score: mean (min) & Impostor score: mean (max) & AUC & Best accuracy (threshold) \\
+    \midrule
+    OSNet embedding only & 0.754 (0.478) & 0.148 (0.493) & 0.996 & 45/46 (0.478) \\
+    Spatial HSV only & 0.887 (0.776) & 0.627 (0.859) & 0.929 & 43/46 (0.952) \\
+    OSNet + spatial HSV ($S$) & 0.800 (0.602) & 0.316 (0.611) & 0.996 & 45/46 (0.602) \\
+    $S$, exit image degraded & 0.698 (0.502) & 0.303 (0.552) & 0.983 & 44/46 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The OSNet embedding alone already separates the two groups almost perfectly (AUC 0.996), with one impostor scoring just above the weakest genuine pair. The colour histogram is much weaker: two different white or silver cars produce similar histograms, and the impostor mean of 0.627 is high. The value of the fusion lies not in the ranking, which stays at an AUC of 0.996, but in the scale: adding the histogram lifts the genuine scores enough that the fixed thresholds of the service work. Figure~\ref{fig:reid_scores} shows the scores against those thresholds.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/reid_scores.pdf}
+  \caption{Similarity of the 6 genuine and 40 impostor pairs for each feature and for the combined score, with the service's thresholds for acceptance on appearance alone (0.70) and for mismatch (0.55).}
+  \label{fig:reid_scores}
+\end{figure}
+
+At the fixed thresholds, with clean images, no impostor is accepted on appearance (0/40 above 0.70) and no genuine pair is called a mismatch (0/6 below 0.55). Four genuine pairs are accepted on appearance alone; the other two, a rear view of the white Chevrolet (0.602) and the red motorbike (0.635), fall in the band between the thresholds, where the plate decides. Three impostors fall in the same band (0.555--0.611), all of them rear views of two different motorbikes, two of which pair two red motorbikes: vehicles of similar shape and the same colour seen from behind are the hard case for appearance, as expected. With a degraded exit image the genuine scores drop by about 0.10. No impostor is accepted yet, but two genuine pairs now fall below 0.55, which reproduces the \emph{moto match} failure of Table~\ref{tab:fourcam_presets}: when the plate is unreadable as well, a genuine exit is reported as a mismatch and goes to the operator.
+
+These figures rest on six genuine pairs, and a single additional failure would change the accuracy by several points; they demonstrate the mechanism, not its field performance. The repository also offers a two-camera comparison (front and rear of the same lane), which uses the same components and was not measured separately. A Re-ID comparison costs about 68~ms at the median, so the four-camera verification time of 3.2--5.3~s comes mainly from running plate recognition and colour on four images in sequence, not from Re-ID.
+
+\section{Hybrid streaming latency and scalability}
+\label{sec:eval_streaming}
+
+The streaming subsystem was not measured formally in Phase~1. A meaningful measurement needs real cameras: glass-to-glass latency is the time from an event in front of the lens to its display, which a synthetic test source inside the server cannot reproduce, and the RTSP behaviour that matters (encoder buffering, GOP length, network jitter) belongs to the camera. Table~\ref{tab:stream_eval} therefore records what is known and what will be measured.
+
+\begin{table}[htbp]
+  \centering
+  \caption{WebRTC (MediaMTX) and JPEG-over-WebSocket streaming: Phase~1 evidence and Phase~2 measurements.}
+  \label{tab:stream_eval}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.2cm}YY@{}}
+    \toprule
+    Transport mode & Phase~1 evidence & Phase~2 measurement \\
+    \midrule
+    WebRTC (WHEP via MediaMTX) & Implemented and in daily use; no back-end decoding for viewing; no timing measured & Glass-to-glass latency (mean, p95) with a clock in view, 1 and 4 cameras; FPS from WebRTC statistics; MediaMTX and back-end CPU \\
+    JPEG-over-WS (latest wins) & Development log: 2 Full HD RTSP cameras, 45~s, $\approx$24.5 FPS, 0 grab errors; target 25 FPS, quality 82, width $\leq 1280$ & Same protocol, 1 and 4 cameras; back-end CPU per view; reconnection time after a camera is unplugged \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The design already limits the load. A view streams only while it is visible on screen, the capture worker keeps only the newest frame (``latest wins'') so that a slow consumer drops frames instead of accumulating delay, and each capture reconnects every 30~minutes to discard any backlog built up in the FFmpeg and operating-system buffers. Inference on the live stream (\texttt{STREAM\_ENABLE\_INFERENCE}) is off by default: plate recognition runs on demand when a card is swiped or an operator presses a gate button, so the CPU cost of Table~\ref{tab:anpr_perf} is paid per vehicle, not per frame. The Phase~2 test will check whether these choices keep the latency low when four cameras are viewed at once.
+
+

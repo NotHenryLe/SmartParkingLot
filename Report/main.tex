@@ -1,0 +1,508 @@
+% !TEX program = pdflatex
+\documentclass[11pt,a4paper,oneside]{book}
+
+% ============================================================
+% 1. PACKAGES, PAGE LAYOUT, TYPOGRAPHY & CUSTOM MACROS
+% ============================================================
+
+% Encoding & Fonts (T5 supports Vietnamese diacritics inside \vn{...})
+\usepackage[utf8]{inputenc}
+\usepackage[T5,T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{newtxtext,newtxmath}
+% newtx has no T5 (Vietnamese) fonts: take them from the matching txfonts family of vntex
+\DeclareFontFamilySubstitution{T5}{ntxtlf}{txr}
+\usepackage{microtype}
+
+% Helper for Vietnamese names & references in pdflatex
+\newcommand{\vn}[1]{{\fontencoding{T5}\selectfont #1}}
+
+% Page Geometry (A4)
+\usepackage[
+  a4paper,
+  top=2.5cm,
+  bottom=2.5cm,
+  left=2.5cm,
+  right=2.5cm,
+  headheight=30pt,
+  headsep=16pt,
+  footskip=28pt
+]{geometry}
+
+% Line spacing & paragraph layout
+\usepackage{setspace}
+\onehalfspacing
+\setlength{\parindent}{1.2em}
+\setlength{\parskip}{0.35em}
+
+% Colors
+\usepackage{xcolor}
+\definecolor{hcmutblue}{RGB}{10, 62, 130}
+\definecolor{hcmutcyan}{RGB}{0, 142, 214}
+\definecolor{boxbg}{RGB}{248, 249, 250}
+\definecolor{boxborder}{RGB}{190, 195, 200}
+\definecolor{todocolor}{RGB}{18, 86, 160}
+
+% Graphics, TikZ & Floats
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{calc, positioning, arrows.meta, fit, backgrounds}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\captionsetup{
+  font=small,
+  labelfont=bf,
+  labelsep=colon
+}
+
+% Tables
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Lists & Listings
+\usepackage{enumitem}
+\usepackage{listings}
+
+% Boxes
+\usepackage[most]{tcolorbox}
+\newtcolorbox{rqbox}{
+  colback=boxbg,
+  colframe=boxborder,
+  boxrule=0.6pt,
+  arc=3pt,
+  left=10pt,
+  right=10pt,
+  top=8pt,
+  bottom=8pt,
+  breakable
+}
+
+% Chapter & Section Formatting (matching the sample HCMUT report)
+\usepackage{titlesec}
+\titleformat{\chapter}[hang]
+  {\huge\bfseries}
+  {\thechapter\hspace{0.6em}}
+  {0pt}
+  {}
+\titleformat{name=\chapter,numberless}[hang]
+  {\huge\bfseries}
+  {}
+  {0pt}
+  {}
+\titlespacing*{\chapter}{0pt}{0pt}{18pt}
+
+\titleformat{\section}
+  {\Large\bfseries}
+  {\thesection}
+  {0.7em}
+  {}
+\titleformat{\subsection}
+  {\large\bfseries}
+  {\thesubsection}
+  {0.7em}
+  {}
+\titleformat{\subsubsection}
+  {\normalsize\bfseries}
+  {\thesubsubsection}
+  {0.7em}
+  {}
+
+% BK Logo helper (uses figures/bk_logo.png if present, else vector emblem)
+\newcommand{\bklogo}[1][1.8cm]{%
+  \IfFileExists{\LogoPath}{%
+    \includegraphics[height=#1]{\LogoPath}%
+  }{%
+    \begin{tikzpicture}[scale=0.35, baseline=-0.5ex]
+      \fill[hcmutblue] (0,0.8) -- (0.7,1.2) -- (0.7,0.4) -- (0,0) -- cycle;
+      \fill[hcmutcyan] (0,0.8) -- (-0.7,1.2) -- (-0.7,0.4) -- (0,0) -- cycle;
+      \fill[hcmutblue!80!black] (0,0) -- (0.7,-0.4) -- (0.7,-1.2) -- (0,-0.8) -- cycle;
+      \fill[hcmutcyan!80!black] (0,0) -- (-0.7,-0.4) -- (-0.7,-1.2) -- (0,-0.8) -- cycle;
+      \node[white, font=\tiny\bfseries] at (0,0) {BK};
+    \end{tikzpicture}%
+  }%
+}
+
+% Headers & Footers
+\usepackage{fancyhdr}
+\fancypagestyle{plain}{%
+  \fancyhf{}
+  \renewcommand{\headrulewidth}{0pt}
+  \fancyfoot[C]{\thepage}
+}
+
+\fancypagestyle{fancy}{%
+  \fancyhf{}
+  \fancyhead[L]{%
+    \raisebox{-0.2\height}{\bklogo[0.65cm]}\hspace{0.5em}%
+    \parbox[b]{11cm}{%
+      \fontsize{8.5}{10}\selectfont\bfseries\color{hcmutblue}%
+      \UniversityHeaderLineOne\\
+      \UniversityHeaderLineTwo%
+    }%
+  }
+  \renewcommand{\headrulewidth}{0.5pt}
+  \fancyfoot[C]{\thepage}
+}
+
+% Citations & Hyperlinks
+\usepackage[noadjust]{cite}
+\usepackage[
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=black,
+  urlcolor=hcmutblue,
+  bookmarksnumbered=true,
+  plainpages=false,
+  pdfpagelabels
+]{hyperref}
+
+% Draft placeholder macro (change definition to {} or remove when writing final text)
+\newcommand{\todo}[1]{%
+  \textcolor{todocolor}{\textit{[TODO: #1]}}%
+}
+
+% Link to the Unity simulation video (Chapter 6)
+\newcommand{\SimVideoURL}{\url{https://drive.google.com/file/d/10RtA_iqYGL_oAubEkpgZdFCvz978YO4Q/view}}
+
+% Notation convenience macros (vectors/matrices bold, scalars italic)
+\newcommand{\vecbf}[1]{\mathbf{#1}}
+\newcommand{\matbf}[1]{\mathbf{#1}}
+
+% ============================================================
+% 2. REPORT METADATA & CONFIGURABLE PLACEHOLDERS
+% ============================================================
+\newcommand{\UniversityTop}{VIETNAM NATIONAL UNIVERSITY HO CHI MINH CITY}
+\newcommand{\UniversityName}{HO CHI MINH CITY UNIVERSITY OF TECHNOLOGY}
+\newcommand{\FacultyName}{FACULTY OF COMPUTER SCIENCE AND ENGINEERING}
+
+\newcommand{\UniversityHeaderLineOne}{Ho Chi Minh City University of Technology}
+\newcommand{\UniversityHeaderLineTwo}{Faculty of Computer Science \& Engineering}
+
+\newcommand{\ReportType}{GRADUATION THESIS IN COMPUTER ENGINEERING\\[0.2em] PHASE 1 REPORT\\[0.5em]%
+  {\fontsize{11}{14}\selectfont\mdseries GD1 -- Specialized Project / Computer Engineering Course Project\\(\vn{ĐACN / ĐAMHKTMT}) -- Semester 261}}
+
+\newcommand{\ReportTitle}{%
+  DESIGN AND IMPLEMENTATION OF A SMART PARKING MANAGEMENT SYSTEM INTEGRATING LICENSE PLATE RECOGNITION AND PARKING SLOT STATUS MONITORING%
+}
+
+\newcommand{\CommitteeName}{COMMITTEE: 3CC -- COMPUTER ENGINEERING COURSE PROJECT}
+
+\newcommand{\SupervisorName}{Dr.~\vn{Lê Trọng Nhân}}
+\newcommand{\CommitteeChair}{Dr.~\vn{Nguyễn Hòa Hưng}}
+\newcommand{\CommitteeMember}{MSc.~\vn{Phạm Công Thái}}
+\newcommand{\CommitteeSecretary}{MSc.~\vn{Phan Văn Sỹ}}
+
+% Use \vn{...} for Vietnamese diacritics so pdflatex renders them cleanly
+\newcommand{\StudentList}{%
+  \vn{Lê Quốc Hoàng} -- 2352349 \\
+  \vn{Lương Đức Hiếu} -- 2352324 \\
+  \vn{Đoàn Quang Đăng} -- 2352249%
+}
+
+\newcommand{\StudentNamesOnly}{%
+  \vn{Lê Quốc Hoàng} \\
+  \vn{Lương Đức Hiếu} \\
+  \vn{Đoàn Quang Đăng}%
+}
+
+\newcommand{\ReportLocation}{HO CHI MINH CITY}
+\newcommand{\ReportDate}{DECEMBER 2026}
+
+% Path to the HCMUT BK logo (place bk_logo.png in report/figures/)
+\newcommand{\LogoPath}{figures/bk_logo.png}
+
+
+\begin{document}
+
+% ============================================================
+% 3. COVER PAGE (unnumbered)
+% ============================================================
+\newgeometry{left=3.3cm, right=2.3cm, top=2.6cm, bottom=2.5cm}
+\begin{titlepage}
+  \thispagestyle{empty}
+  \begin{singlespace}
+  \setlength{\parskip}{0pt}
+
+  % Double border frame (HCMUT thesis proportions: left 2.8cm, right 1.8cm, top/bottom 1.8cm)
+  \begin{tikzpicture}[remember picture, overlay]
+    \draw[line width=2.0pt]
+      ($(current page.north west)+(2.8cm,-1.8cm)$)
+      rectangle
+      ($(current page.south east)+(-1.8cm,1.8cm)$);
+    \draw[line width=0.6pt]
+      ($(current page.north west)+(2.91cm,-1.91cm)$)
+      rectangle
+      ($(current page.south east)+(-1.91cm,1.91cm)$);
+  \end{tikzpicture}
+
+  \centering
+
+  {\fontsize{12}{15}\selectfont\bfseries
+    \UniversityTop\\[0.25em]
+    \UniversityName\\[0.25em]
+    \FacultyName\par
+  }
+
+  \vspace{0.75cm}
+  \bklogo[2.9cm]
+  \vspace{0.75cm}
+
+  {\fontsize{13}{16}\selectfont\bfseries \ReportType\par}
+
+  \vspace{0.55cm}
+  \noindent\rule{\linewidth}{0.7pt}\par
+  \vspace{0.35cm}
+
+  {\fontsize{17.5}{22.5}\selectfont\bfseries \ReportTitle\par}
+
+  \vspace{0.35cm}
+  \noindent\rule{\linewidth}{0.7pt}\par
+  \vspace{0.6cm}
+
+  {\fontsize{13}{16}\selectfont\bfseries \CommitteeName\par}
+
+  \vspace{0.75cm}
+
+  {\fontsize{10.5}{14}\selectfont
+  \begin{tabular}{@{}r@{\hspace{0.8em}}l@{}}
+    Supervisor:          & \SupervisorName \\[0.3em]
+    Committee chair:     & \CommitteeChair \\[0.3em]
+    Committee member:    & \CommitteeMember \\[0.3em]
+    Committee secretary: & \CommitteeSecretary \\[1.0em]
+    Students:            & \begin{tabular}[t]{@{}l@{}} \StudentList \end{tabular}
+  \end{tabular}\par}
+
+  \vfill
+
+  {\fontsize{11.5}{14}\selectfont \ReportLocation, \ReportDate\par}
+  \end{singlespace}
+\end{titlepage}
+\restoregeometry
+\clearpage
+
+
+% ============================================================
+% 4. FRONT MATTER (Roman numerals: i, ii, iii, ...)
+% ============================================================
+\frontmatter
+\pagestyle{plain}
+
+% --- Declaration ---
+\chapter*{Declaration}
+\addcontentsline{toc}{chapter}{Declaration}
+
+We declare that this Phase~1 report is our own work, carried out under the guidance and supervision of \SupervisorName. The results, data, and analyses are presented truthfully; the software measurements in Chapters~\ref{ch:baseline}, \ref{ch:ai_streaming} and~\ref{ch:integration} can be reproduced from the accompanying source code at commit~\texttt{2c9ed17}, the demonstration images shipped in the repository and the scripts listed in Appendix~\ref{app:scripts}, and the benchtop measurements are taken from the IoT course project report, which is cited where they are used. Material and results of other authors or organisations used in this report, including pre-trained models and open-source libraries, are cited appropriately. The use of AI assistants during the preparation of this report is declared in Appendix~\ref{app:ai_use}. We take responsibility for the integrity of this report and for compliance with the rules on citation and copyright.
+
+\vspace{1.8cm}
+\begin{flushright}
+  \begin{tabular}{@{}c@{}}
+    Students \\[0.6em]
+    \StudentNamesOnly
+  \end{tabular}
+\end{flushright}
+\clearpage
+
+% --- Acknowledgements ---
+\chapter*{Acknowledgements}
+\addcontentsline{toc}{chapter}{Acknowledgements}
+
+We would like to express our sincere gratitude to our supervisor, \SupervisorName, for the guidance, critical feedback and encouragement that shaped the direction of this thesis from its first proposal to this Phase~1 milestone.
+
+We also thank the lecturers and staff of the Faculty of Computer Science and Engineering, Ho Chi Minh City University of Technology (HCMUT -- VNU-HCM), whose courses in embedded systems, computer networks, the Internet of Things and computer vision gave us the foundations used throughout this work. The laboratory benchtop reported in this document was first built for the Internet of Things course project, and the feedback received there directly informed the Phase~2 plan.
+
+Finally, we are grateful to our families and friends for their patience and support during the many evenings spent wiring sensors, calibrating cameras and debugging firmware.
+
+\vspace{1.8cm}
+\begin{flushright}
+  \begin{tabular}{@{}c@{}}
+    Students \\[0.6em]
+    \StudentNamesOnly
+  \end{tabular}
+\end{flushright}
+\clearpage
+
+% --- Abstract ---
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Car parks in Vietnamese cities still rely largely on paper tickets, RFID cards and a guard's eye. A card proves that someone paid, not which vehicle leaves, so a card or a plate can be swapped between vehicles, and the guard has little time to compare vehicles at the barrier. This thesis builds SmartParking, an open, CPU-only parking management system that automates entry and exit with RFID and automatic number-plate recognition (ANPR), checks at the exit that the leaving vehicle is the one that entered, offers low-latency live monitoring, and reports the status of parking bays.
+
+The system is a FastAPI back end in Model--View--Controller modules with PostgreSQL or SQLite, deployed with Docker Compose. Six ONNX models run on the CPU: a two-stage YOLOv5 plate detector and character reader, YOLO11n instance segmentation, a motorbike paint segmenter, a VCoR colour classifier fused with CIE $L^*a^*b^*$ colorimetry, and an OSNet re-identification network combined with spatial HSV histograms. YoloUNO (ESP32-S3) boards read two RFID readers on two I2C buses and report swipes over USB; each lot has its own reader. MediaMTX serves RTSP cameras to the browser over WebRTC, with a JPEG-over-WebSocket fallback. A five-module web dashboard includes a review queue in which an operator decides on suspicious exits. In parallel, slot sensing with ultrasonic sensors and an overhead camera, an ESP-NOW field network and the CoreIOT cloud were prototyped on an 8-bay laboratory benchtop.
+
+In Phase~1 the plate recogniser read 16 of 17 demonstration plates exactly in 571~ms (median) on a desktop CPU, and 88.6\,\% of 70 plates on the 1:64 benchtop. The plate comparison accepted none of 139 impostor pairs, the fused re-identification score separated genuine from impostor pairs with an AUC of 0.996, and colour was correct on 17 of 18 clean images. On the Docker deployment all 88 automated Playwright tests passed twice, every end-to-end gate case gave the expected decision, a swipe was committed in 14~ms, and an ANPR gate request took 1.1--1.7~s. On the benchtop, both sensing methods were exact for centred parking but failed in complementary conditions, with an ESP-NOW loss of 0.02\,\%.
+
+These results come from 18 demonstration images and a model-scale benchtop: they show how the pipeline works and where it fails, not its field accuracy. Under synthetic blur and darkening, colour accuracy fell to 10 of 18 images, and a genuine motorbike exit was reported as a mismatch. Streaming latency, the target NUC, barrier actuation in the main code base and long-duration operation were not measured. Phase~2 addresses them with a field dataset, measurements on the target hardware, and the integration of slot sensing into the main system.
+
+\vspace{0.8em}
+\noindent\textbf{Keywords:} Smart Parking $\cdot$ ANPR $\cdot$ ONNX Runtime $\cdot$ Vehicle Re-Identification $\cdot$ RFID $\cdot$ ESP32-S3 $\cdot$ WebRTC $\cdot$ MediaMTX $\cdot$ FastAPI $\cdot$ Real-Time Systems
+\clearpage
+
+% --- Contents, Figures, Tables & Abbreviations ---
+\pagestyle{fancy}
+\tableofcontents
+\clearpage
+
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoffigures
+\clearpage
+
+\addcontentsline{toc}{chapter}{List of Tables}
+\listoftables
+\clearpage
+
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+
+\begin{longtable}{@{}L{3.5cm}L{11.5cm}@{}}
+  \toprule
+  Abbreviation & Meaning \\
+  \midrule
+  \endfirsthead
+
+  \toprule
+  Abbreviation & Meaning \\
+  \midrule
+  \endhead
+
+  \bottomrule
+  \endfoot
+
+  ADR & Architecture Decision Record \\
+  AIN & Adaptive Instance Normalisation (OSNet-AIN variant) \\
+  ANPR & Automatic Number Plate Recognition \\
+  API & Application Programming Interface \\
+  AUC & Area Under the (ROC) Curve \\
+  BOM & Bill of Materials \\
+  CDC & Communications Device Class (USB serial profile) \\
+  CER & Character Error Rate \\
+  CIE $L^*a^*b^*$ & International Commission on Illumination perceptual color space \\
+  CLAHE & Contrast Limited Adaptive Histogram Equalisation \\
+  CNN & Convolutional Neural Network \\
+  CORS & Cross-Origin Resource Sharing \\
+  CPU & Central Processing Unit \\
+  CRUD & Create, Read, Update, and Delete \\
+  DB & Database \\
+  E2E & End-to-End (testing) \\
+  ESP-NOW & Espressif connectionless peer-to-peer Wi-Fi protocol \\
+  FPS & Frames Per Second \\
+  FSM & Finite State Machine \\
+  GPIO & General-Purpose Input/Output \\
+  GPU & Graphics Processing Unit \\
+  HLS & HTTP Live Streaming \\
+  HSV & Hue, Saturation, Value (color space) \\
+  HTTP & Hypertext Transfer Protocol \\
+  I2C & Inter-Integrated Circuit serial bus \\
+  ICE & Interactive Connectivity Establishment \\
+  IoT & Internet of Things \\
+  JWT & JSON Web Token \\
+  KPI & Key Performance Indicator \\
+  LAN & Local Area Network \\
+  LP & License Plate \\
+  MCU & Microcontroller Unit \\
+  MJPEG & Motion JPEG \\
+  MQTT & Message Queuing Telemetry Transport \\
+  MVC & Model--View--Controller architectural pattern \\
+  NMS & Non-Maximum Suppression \\
+  NUC & Next Unit of Computing (small-form-factor Intel PC) \\
+  OCR & Optical Character Recognition \\
+  OLED & Organic Light-Emitting Diode (display) \\
+  ONNX & Open Neural Network Exchange \\
+  ORM & Object--Relational Mapping \\
+  OSNet & Omni-Scale Network (for appearance Re-Identification) \\
+  PWM & Pulse-Width Modulation \\
+  RBAC & Role-Based Access Control \\
+  Re-ID & Vehicle Re-Identification \\
+  REST & Representational State Transfer \\
+  RFID & Radio-Frequency Identification \\
+  ROC & Receiver Operating Characteristic \\
+  ROI & Region of Interest \\
+  RPC & Remote Procedure Call \\
+  RQ & Research Question \\
+  RTSP & Real Time Streaming Protocol \\
+  SOC & Security Operations Centre: the operator review queue for held gate exceptions \\
+  SPA & Single-Page Application \\
+  SQL & Structured Query Language \\
+  TTL & Time To Live (token lifetime) \\
+  UART & Universal Asynchronous Receiver-Transmitter \\
+  UI & User Interface \\
+  UID & Unique Identifier (of an RFID card) \\
+  USB & Universal Serial Bus \\
+  UVC & USB Video Class \\
+  VCoR & Vehicle Color Recognition (dataset) \\
+  WAL & Write-Ahead Logging (SQLite concurrency mode) \\
+  WebRTC & Web Real-Time Communication \\
+  WHEP & WebRTC-HTTP Egress Protocol \\
+  WS & WebSocket \\
+  WSN & Wireless Sensor Network \\
+  YOLO & You Only Look Once (object detection and segmentation family) \\
+\end{longtable}
+\clearpage
+
+
+% ============================================================
+% 5. MAIN BODY (Arabic numerals: 1, 2, 3, ...)
+% ============================================================
+\mainmatter
+\pagestyle{fancy}
+
+% ------------------------------------------------------------
+% CHAPTER 1: INTRODUCTION
+% ------------------------------------------------------------
+\input{chapters/ch1-introduction}
+% ------------------------------------------------------------
+% CHAPTER 2: THEORETICAL BACKGROUND AND TECHNOLOGY CHOICES
+% ------------------------------------------------------------
+\input{chapters/ch2-background}
+% ------------------------------------------------------------
+% CHAPTER 3: BASELINE SYSTEM AND ACCEPTANCE CRITERIA
+% ------------------------------------------------------------
+\input{chapters/ch3-baseline}
+% ------------------------------------------------------------
+% CHAPTER 4: SYSTEM ARCHITECTURE AND METHODOLOGY
+% ------------------------------------------------------------
+\input{chapters/ch4-architecture}
+% ------------------------------------------------------------
+% CHAPTER 5: CORE PIPELINE EVALUATION
+% ------------------------------------------------------------
+\input{chapters/ch5-vision-streaming}
+% ------------------------------------------------------------
+% CHAPTER 6: END-TO-END INTEGRATION, RFID BENCH, AND DEPLOYMENT
+% ------------------------------------------------------------
+\input{chapters/ch6-integration}
+% ------------------------------------------------------------
+% CHAPTER 7: EVALUATION, CONCLUSIONS AND FUTURE WORK
+% ------------------------------------------------------------
+\input{chapters/ch7-conclusion}
+% ============================================================
+% 6. BACK MATTER (Publications, References, Appendices)
+% ============================================================
+\chapter*{List of Publications}
+\addcontentsline{toc}{chapter}{List of Publications}
+
+No paper, poster or technical report was produced from this thesis during Phase~1. The comparison of ultrasonic and camera slot sensing (Section~\ref{sec:base_benchtop}) and the layered exit verification (Chapter~\ref{ch:ai_streaming}) are candidates for a student conference paper once the Phase~2 field dataset is available.
+\clearpage
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{References}
+\renewcommand{\bibname}{References}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\appendix
+\titleformat{\chapter}[display]
+  {\Huge\bfseries}
+  {Appendix \thechapter}
+  {12pt}
+  {}
+
+\input{chapters/appendix}
+\end{document}
