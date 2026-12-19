@@ -73,7 +73,7 @@ Open-source plate recognition ranges from classical pipelines such as OpenALPR~\
 
 \subsection{Per-bay sensor networks and camera-based occupancy}
 \label{sec:review_slots}
-Smart parking surveys~\cite{lin2017survey} describe the sensor-network approach: an ultrasonic or infrared node at every bay reports to an MQTT broker, which keeps the bay states for the guidance display. The camera-based alternative classifies each bay of an overhead image as free or occupied with a convolutional network. PKLot~\cite{almeida2015pklot} and CNRPark-EXT~\cite{amato2017cnrpark} are the public datasets, and Amato \textit{et al.} aim such a classifier at the cameras themselves rather than at a central server~\cite{amato2017cnrpark}.
+Smart parking surveys~\cite{lin2017survey} describe the sensor-network approach: an ultrasonic or infrared node at every bay reports to an MQTT broker, which keeps the bay states for the guidance display. The camera-based alternative classifies each bay of an overhead image as free or occupied with a convolutional network. The public datasets and the classifiers trained on them, including one aimed at the cameras themselves, are described in Section~\ref{sec:bg-camera}.
 \textit{Strengths:} per-bay ranging is direct and indifferent to light; one camera covers many bays at low hardware cost.
 \textit{Weaknesses:} cabling and maintenance of per-bay nodes grow with every bay, and neither approach checks the vehicle at the gate; camera classifiers are sensitive to light and angle and need calibration or training data from the site.
 \textit{Suitability for this project:} both are used, on the same bays, so that the choice between them is measured (Phase~2) instead of argued.
