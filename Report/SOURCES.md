@@ -75,6 +75,13 @@ Every number added from the SmartParkingLot repository (commit 03e4603) has a ro
 
 | Claim or number | Source (file, section or line, commit) |
 |---|---|
+| Exact plate 172 of 183 (94.0 %, 95 % interval 89.6-96.6); baseline `fast-plate-ocr` 169 (92.3 %); two-line 157 of 165 against 151; one-line 15 of 18 against 18 | docs/03-vehicle-recognition.md section 9.2 line 372; ml/reports/2026-11-24-plate-ocr.md table, commit 03e4603 |
+| Body type 98.2 % top-1 (2394 of 2438) against zero-shot 90.2 %; 92 % of the split is Stanford Cars | docs/03 section 9.2 line 373; ml/reports/2026-11-24-body-type.md lines 11, 19-20, commit 03e4603 |
+| Latency p95 950 ms (1080p) and 1116 ms (12 MP), budgets 1.5 s and 3 s; re-measured 2026-11-26 in the container, i5-13400F | docs/03 section 9.2 line 374; ml/reports/2026-11-25-export.md line 92, commit 03e4603 |
+| Recognizer components: YOLO11s COCO classes, fast-alpr YOLOv9-t, YOLO11n character detector, SigLIP 2 + logistic regression over five types, colour by rules, motorbike colour below the rider | docs/03 section 9.1 table (lines 360-364); branch ch4-implementation.tex `tab:recognizer-built`, commit 03e4603 |
+| Seven image-quality measurements; 1 882 real plate regions; plate width fails below 60 px; high 0.85, read 0.70; medium cap for motorbikes and for vehicles over 85 % of the image; Wilson 95 % interval (FR-3.12) | docs/03 lines 378-384; branch ch4-implementation.tex `sec:impl-recognizer`, commit 03e4603 |
+| Appearance at exit from embedding similarity, colours and car type (no separate Re-ID model) | docs/02-requirements.md FR-4.11 line 100; docs/03 line 363, commit 03e4603 |
+| FR-3.1 92 % on gate images not measured; FR-3.5 body type at least 85 % | branch ch5-evaluation.tex `sec:eval-recognizer`; ml/reports/2026-11-24-body-type.md line 11, commit 03e4603 |
 
 ## Chapter 6: End-to-End Integration and Deployment
 

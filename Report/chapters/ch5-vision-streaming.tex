@@ -1,7 +1,7 @@
 \chapter{Core Pipeline Evaluation: AI Vision and Hybrid Streaming}
 \label{ch:ai_streaming}
 
-This chapter evaluates the CPU-only vision pipeline of the main repository on the image bench described in Section~\ref{sec:arch_eval_method}: the latency of each of the six ONNX models, the plate reader, the colour and type classifier, and the appearance-based re-identification. It ends with the streaming subsystem, whose formal measurement is planned for Phase~2. All results come from the 18 demonstration images of the repository; they show how the pipeline behaves and where it breaks, but such a small set cannot establish field accuracy, which is the purpose of the Phase~2 dataset.
+This chapter evaluates the CPU-only vision pipeline of the main repository on the image bench described in Section~\ref{sec:arch_eval_method}: the latency of each of the six ONNX models, the plate reader, the colour and type classifier, and the appearance-based re-identification. Section~\ref{sec:eval-recognizer} then presents the recognizer of the lot-and-platform subsystem, measured on public test splits, and sets the two pipelines side by side by design (Table~\ref{tab:pipelines}). The chapter ends with the streaming subsystem, whose formal measurement is planned for Phase~2. The results of the gate pipeline come from the 18 demonstration images of the repository; they show how the pipeline behaves and where it breaks, but such a small set cannot establish field accuracy, which is the purpose of the Phase~2 dataset.
 
 \section{Two-stage ANPR accuracy and CPU latency}
 \label{sec:eval_anpr}
@@ -114,6 +114,77 @@ The OSNet embedding alone already separates the two groups almost perfectly (AUC
 At the fixed thresholds, with clean images, no impostor is accepted on appearance (0/40 above 0.70) and no genuine pair is called a mismatch (0/6 below 0.55). Four genuine pairs are accepted on appearance alone; the other two, a rear view of the white Chevrolet (0.602) and the red motorbike (0.635), fall in the band between the thresholds, where the plate decides. Three impostors fall in the same band (0.555--0.611), all of them rear views of two different motorbikes, two of which pair two red motorbikes: vehicles of similar shape and the same colour seen from behind are the hard case for appearance, as expected. With a degraded exit image the genuine scores drop by about 0.10. No impostor is accepted yet, but two genuine pairs now fall below 0.55, which reproduces the \emph{moto match} failure of Table~\ref{tab:fourcam_presets}: when the plate is unreadable as well, a genuine exit is reported as a mismatch and goes to the operator.
 
 These figures rest on six genuine pairs, and a single additional failure would change the accuracy by several points; they demonstrate the mechanism, not its field performance. The repository also offers a two-camera comparison (front and rear of the same lane), which uses the same components and was not measured separately. A Re-ID comparison costs about 68~ms at the median, so the four-camera verification time of 3.2--5.3~s comes mainly from running plate recognition and colour on four images in sequence, not from Re-ID.
+
+\section{The platform's recognizer on public test splits}
+\label{sec:eval-recognizer}
+
+The lot-and-platform subsystem has its own recognizer, a separate service of the SmartParkingLot repository~\cite{spl_repo}. It was built before any gate camera exists: an administrator uploads a photo and the platform reads it, and an analysed upload can be sent to a gate as if that gate's camera had captured it, through the same ingest path. Table~\ref{tab:recognizer-built} lists its components; all models run in ONNX Runtime on the CPU, as in the gate subsystem.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Components of the platform's recognizer as built.}
+  \label{tab:recognizer-built}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.3cm}Y@{}}
+    \toprule
+    Stage & As built \\
+    \midrule
+    Vehicle & YOLO11s~\cite{jocher2024yolo11} on the COCO classes: car, bus and truck are class car, motorcycle is class motorbike; the five largest vehicles are kept \\
+    Plate & The \texttt{fast-alpr} YOLOv9-t plate detector~\cite{fastalpr}, as published \\
+    Characters & A YOLO11n character detector trained by the project: each character is an object, grouped into one or two rows by vertical centre, then read through the positional corrector of Section~\ref{sec:bg_anpr} \\
+    Body type & A frozen SigLIP~2 encoder~\cite{tschannen2025siglip2} with a logistic-regression head over five car types (sedan, SUV or crossover, hatchback, pickup, van or minibus), and ``other'' below a calibrated probability; a motorbike is classified only as a motorbike \\
+    Colour & Rules on the dominant hue and lightness; a motorbike's colour is taken from the lower part of its box, below the rider \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Knowing when a read is weak.} The recognizer measures and the backend judges, so thresholds change in the settings without a restart. Seven measurements describe the image: plate width, sharpness (the variance of the Laplacian), brightness and glare, the tilt of the character rows, whether the vehicle touches the image edge, the vehicle's share of the image, and the image's short side. Their starting thresholds were set from the 1\,882 real plate regions of the training and validation data; a plate narrower than 60\,px, for example, fails. Each field is then \emph{high} when its score reaches the high threshold (0.85 for the plate) and no relevant check failed, \emph{low} when the score is below the read threshold (0.70), the plate grammar is invalid or a check failed, and \emph{medium} otherwise. The colour of a motorbike, and of any vehicle filling more than 85\,\% of the image, is never better than medium. Every upload an operator confirms becomes labelled data, from which the platform reports each field's accuracy with a Wilson 95\,\% interval (FR-3.12). Figure~\ref{fig:ui-recognition} shows a result in the administrator interface.
+
+\paragraph{Results.} Table~\ref{tab:recognizer-results} gives what was measured, on public test splits and not on gate images. FR-3.1 requires an exact plate on at least 92\,\% of real daytime gate images; that figure has not been measured, and nothing here claims the requirement is met.
+
+\begin{table}[htbp]
+  \centering
+  \caption{The platform's recognizer. Evidence: public test splits. Latency was measured on 26 November 2026 in the recognizer container on a desktop CPU (Intel Core i5-13400F).}
+  \label{tab:recognizer-results}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{4.0cm}L{3.9cm}L{2.4cm}Y@{}}
+    \toprule
+    Measure & Project's model & Baseline & Requirement \\
+    \midrule
+    Exact plate, all (183) & 172, 94.0\,\% (95\,\% interval 89.6--96.6) & 169, 92.3\,\% & FR-3.1: $\geq 92\,\%$ on gate images, not yet measured \\
+    \quad two-line plates (165) & 157 & 151 & \\
+    \quad one-line plates (18) & 15 & 18 & \\ \addlinespace[2pt]
+    Body type, top-1 (2\,438) & 98.2\,\% (2\,394) & 90.2\,\% zero-shot & FR-3.5: $\geq 85\,\%$ \\ \addlinespace[2pt]
+    Latency, p95, 1080p image & 950\,ms & & 1.5\,s budget \\
+    Latency, p95, 12\,MP photo & 1\,116\,ms & & 3\,s budget \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The plate baseline is the \texttt{fast-plate-ocr} global model. The character detector reads more two-line plates, the case generic readers handle worst; on the 18 one-line plates the baseline is better, and the intervals of the two overall figures overlap, so the test split does not show that one reader is better than the other. The body-type figure is optimistic: 92\,\% of its test split is Stanford Cars, web photographs rather than phone or gate images. The latency is the recognizer's own processing of one image on the desktop CPU, not the whole path from trigger to barrier, which also includes capturing the frame (Section~\ref{sec:design-gate-camera}). The gate node of the design is a Raspberry Pi~5 whose service time is still an estimate. The first figure on the project's own images waits for labelled uploads.
+
+\paragraph{Why these results are not set against the gate subsystem's.} Sections~\ref{sec:eval_anpr} to~\ref{sec:eval_reid} and Table~\ref{tab:recognizer-results} answer different questions and must not be read as one scale. The images differ: 18 demonstration photographs of the gate repository, of which 17 have a ground-truth plate, against public test splits of 183 plates and 2\,438 vehicle images that neither subsystem collected at a gate. The sample sizes differ by an order of magnitude or more, so the confidence in a percentage is not the same. The metrics differ: the gate subsystem reports exact match over a handful of images together with per-model CPU latency, while the platform reports an exact match with a Wilson interval, a body-type top-1 and a p95 per image size. The two pipelines also do not share all stages (Table~\ref{tab:pipelines}). Neither set of numbers is field accuracy; both stand until Phase~2 measures the two pipelines on the same gate images with the same protocol.
+
+\begin{table}[htbp]
+  \centering
+  \caption{The two recognition pipelines, by design. Evidence: design and repository text; no accuracy is compared.}
+  \label{tab:pipelines}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.5cm}YY@{}}
+    \toprule
+    Stage & Gate subsystem & Platform subsystem \\
+    \midrule
+    Detector & \texttt{yolo11n-seg} for vehicle and person masks; \texttt{LP\_detector.onnx}, a YOLOv5 plate detector at $640^2$ & YOLO11s on COCO classes for the vehicle; the \texttt{fast-alpr} YOLOv9-t plate detector \\
+    OCR & \texttt{LP\_ocr.onnx}, a YOLOv5 character detector at $640^2$ with NumPy decoding and fuzzy plate comparison & A YOLO11n character detector, then the positional corrector \\
+    Vehicle type & The full hybrid of Section~\ref{sec:eval_color}, from the segmentation masks & A SigLIP~2 encoder with a logistic-regression head, five car types plus ``other'' \\
+    Colour & A fusion of masked colorimetry in CIE $L^*a^*b^*$ with a 15-class CNN (\texttt{vehicle\_color\_vcor.onnx}), with lighting compensation & Rules on the dominant hue and lightness; no CNN, which waits for labelled data \\
+    Appearance or Re-ID & OSNet-AIN embedding (\texttt{vehicle\_reid\_0001.onnx}) and a $2\times2$ HSV histogram & The SigLIP~2 embedding, with colour and car type, compares the exit capture with the entry capture (FR-4.11); there is no separate Re-ID model \\
+    Runtime & ONNX Runtime on the CPU, NumPy pre- and post-processing & ONNX Runtime on the CPU in a separate recognizer service \\
+    Latency budget & One ANPR pass $\leq 1.5$\,s on CPU (C1) & 1.5\,s for a 1080p image and 3\,s for a 12\,MP photo, for the recognizer alone \\
+    Evaluation data & 18 demonstration images of the repository (Chapter~\ref{ch:ai_streaming}) & Public test splits: 183 plates and 2\,438 body-type images \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \section{Hybrid streaming latency and scalability}
 \label{sec:eval_streaming}
