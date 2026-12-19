@@ -34,6 +34,18 @@ Every number added from the SmartParkingLot repository (commit 03e4603) has a ro
 
 | Claim or number | Source (file, section or line, commit) |
 |---|---|
+| 99 functional requirements in ten groups (9, 7, 13, 13, 9, 8, 11, 12, 9, 8); twelve NFRs; seven constraints; CON-2, CON-3, NFR-11 wording | docs/02-requirements.md FR table (99 `FR-` rows), NFR table (12 rows), section 13 Constraints, commit 03e4603; branch `ch3-design.tex` `tab:fr-summary`, `tab:nfr`, `tab:constraints`; prices omitted by decision of 2026-12-19 |
+| C10: 172/183 (94.0 %) exact plate, public test split; FR-3.1 is 92 % on 300 gate images | docs/03-vehicle-recognition.md section 9.2 line 372; ml/reports/2026-11-24-plate-ocr.md table row `trained plate all 183`; docs/02 FR-3.1, commit 03e4603 |
+| C11: body type 98.2 % top-1 (2394/2438) on a public split; FR-3.5 85 %, FR-3.6 85 % on 200 images | docs/03 section 9.2 line 373; ml/reports/2026-11-24-body-type.md line 11; docs/02 FR-3.5, FR-3.6 |
+| C12: p95 950 ms (1080p), 1116 ms (12 MP); NFR-2 p95 < 1.5 s | docs/03 section 9.2 line 374 (ml/reports/2026-11-25-export.md); docs/02 NFR-2 |
+| C13: acceptance checks 4 and 8 (FR-7.3, FR-7.4, FR-10.1, FR-10.2) | sim/unity/tools/accept_run.py lines 315 and 352; docs/02 FR ids; branch `ch5-evaluation.tex` `tab:sim-results` |
+| C14: acceptance check 2 (FR-5.7, FR-6.5, FR-7.6) | sim/unity/tools/accept_run.py line 286; docs/02 FR ids |
+| C15: NFR-1 p95 < 5 s, pilot only | docs/02 NFR-1 |
+| C16: 30 727 events in a simulated day against 3 456 000 | docs/02 NFR-7 line 207; docs/06-iot-platform-claude-code-guide.md line 294 |
+| C17: FR-5 accuracy, FR-10 comparison, Phase 2 | docs/02 FR-5, FR-10 |
+| Bench mapping table rows (RC522, SG90, ESP-NOW, CoreIOT, 128x64 OLED, 480p webcams, 2.4 m overhead) | branch `ch5-evaluation.tex` `tab:bench-mapping`; docs/02 FR-5.3, FR-6.1, FR-7.2, FR-9.2, CON-2 |
+| Hypothesis column: ultrasonic moderate misses, 97-99 % at night, camera 88-95 % with IR, p95 3-5 s camera and 3-6 s ultrasonic | docs/04-slot-monitoring.md lines 380-385, commit 03e4603 |
+| Bench column: 3 of 20 angled, 0.00 COCO score on 1:64 toy cars, means 2.96 / 2.43 s, maxima 3.68 / 2.67 s, 20 transitions each | branch `ch5-evaluation.tex` `tab:hypothesis-bench` and its closing paragraph (means also in team `tab:zone_ab`; maxima not in the repository docs) |
 
 ## Chapter 4: System Architecture and Methodology
 
