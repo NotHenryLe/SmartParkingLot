@@ -51,6 +51,11 @@ Every number added from the SmartParkingLot repository (commit 03e4603) has a ro
 
 | Claim or number | Source (file, section or line, commit) |
 |---|---|
+| Platform components in `fig:subsystems` and `tab:subsystem_roles` (Mosquitto, backend, TimescaleDB, Redis, recognizer, Next.js admin and board, mock and Unity nodes) | `docs/` design documents and `platform/` layout, commit 03e4603; branch `ch4-implementation.tex` `sec:impl-services` |
+| Phase 2 interface: `gate_event`, `gate_card` up, `gate_cmd` down, `gate_status`; platform AD-1 | branch `appendix.tex` `tab:app-schemas`; branch `ch3-design.tex` `tab:adr-ad1`; design spec section 6 |
+| Simulation run: 20 minutes, arrival every 20 s, one exit in ten with a wrong plate, ten checks | branch `ch5-evaluation.tex` `sec:eval-simulation`, first paragraph |
+| Recognizer evaluated on public splits, reports in `ml/reports` | `ml/reports/2026-11-24-plate-ocr.md`, `2026-11-24-body-type.md`, `2026-11-25-export.md`, commit 03e4603 |
+| `check.py` ten gates and test counts (132, 976 of which 793 without a database, 87, 84, 183, 97, 135 of 142); CI in seven jobs | branch `ch4-implementation.tex` `sec:impl-checks`; `platform/check.py` GATES tuple; `.github/workflows/contract.yml` (7 jobs), commit 03e4603 |
 
 ## Chapter 5: Core Pipeline Evaluation
 

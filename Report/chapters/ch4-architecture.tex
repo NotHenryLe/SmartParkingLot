@@ -1,9 +1,78 @@
 \chapter{System Architecture and Methodology}
 \label{ch:architecture}
 
-This chapter describes how SmartParking is built and how it was measured. It presents the deployed services and their interfaces, the main design decisions in the form of Architecture Decision Records, the RFID hardware and firmware of the main repository and of the benchtop, the back-end and dashboard modules, the database, the measurement methodology behind Chapters~\ref{ch:baseline}, \ref{ch:ai_streaming} and~\ref{ch:integration}, and the automated test suite.
+This chapter describes how the system is built and how it was measured. It opens with the two subsystems and the boundary between them (Section~\ref{sec:arch_subsystems}). It then presents the gate subsystem: the deployed services and their interfaces, the main design decisions in the form of Architecture Decision Records, the RFID hardware and firmware of the main repository and of the benchtop, the back-end and dashboard modules and the database. The platform subsystem follows with its own design and implementation sections. The chapter closes with the measurement methodology behind Chapters~\ref{ch:baseline}, \ref{ch:ai_streaming} and~\ref{ch:integration}, and the automated checks of both subsystems.
 
-\section{Overall architecture and component roles}
+\section{Two subsystems and their boundary}
+\label{sec:arch_subsystems}
+
+Phase~1 developed the two subsystems in parallel, one repository each; Phase~2 connects them through the platform's MQTT contract. The \emph{gate subsystem} (the SmartParking repository~\cite{spk_repo}) covers what happens at the barrier: reading the RFID card and the cameras, recognising the plate, the colour and the vehicle type, re-identifying the vehicle at exit, and deciding whether to open. The \emph{lot-and-platform subsystem} (the SmartParkingLot repository~\cite{spl_repo}, a private repository available to the committee on request) covers the lot: sensing bay occupancy, the IoT message bus, the session engine, the live lot plan and public board, a separate plate and vehicle recogniser, and a Unity simulation of the lot. Table~\ref{tab:subsystem_roles} states which of the five supervisor requirements (Section~\ref{sec:intro-requirements}) each subsystem addresses.
+
+\begin{table}[htbp]
+  \centering
+  \caption{What each subsystem covers. A cell names the part of the requirement the subsystem addresses; a dash means it does not address it.}
+  \label{tab:subsystem_roles}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.2cm}YY@{}}
+    \toprule
+    Requirement & Gate subsystem & Lot and platform subsystem \\
+    \midrule
+    Plate and vehicle recognition & Plate, colour and type from gate images, six ONNX models & Plate and body type from a separate recogniser service, evaluated on public splits \\
+    Slot occupancy sensing & Benchtop only (ultrasonic bays, overhead camera) & Camera and ultrasonic sources fused per bay; evidence from simulation \\
+    Access control at the gate & RFID card, re-identification, open or hold, operator review & Session engine on the broker; the gates are simulated nodes \\
+    Live view and guidance & MediaMTX live video for the operator & Lot plan, public board, guidance \\
+    IoT messaging & ESP-NOW and CoreIOT on the benchtop & MQTT broker and a versioned message contract \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Figure~\ref{fig:subsystems} shows both subsystems at component level; the internals of the gate side are in Figure~\ref{fig:arch_diagram}. In Phase~1 the subsystems run separately. The gate subsystem keeps its own SQLite or PostgreSQL database and its own dashboard, and the platform's gates are simulated by the mock node and by the gates of the Unity simulation. No message crosses the dashed link of the figure in Phase~1.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      font=\scriptsize,
+      box/.style={draw, rounded corners=2pt, align=center, fill=boxbg, minimum height=0.9cm, text width=4.4cm},
+      half/.style={draw, rounded corners=2pt, align=center, fill=boxbg, minimum height=0.9cm, text width=2.0cm},
+      arr/.style={-Stealth, thick},
+      lbl/.style={font=\tiny, fill=white, inner sep=1.5pt, align=center}]
+    % gate subsystem
+    \node[half] (cam) at (-1.2,7.0) {IP cameras\\RTSP, HTTP};
+    \node[half] (rfid) at (1.2,7.0) {ESP32-S3\\RFID reader};
+    \node[box, minimum height=1.3cm] (pc) at (0,5.5) {\textbf{Gate PC}\\FastAPI back end, ONNX Runtime,\\MediaMTX};
+    \node[box] (gdb) at (0,4.1) {PostgreSQL or SQLite};
+    \node[box] (gdash) at (0,2.8) {Operator dashboard};
+    % platform
+    \node[box] (sim) at (9.2,7.0) {Mock and Unity nodes\\(simulated lot and gates)};
+    \node[box] (mq) at (9.2,5.5) {\textbf{Mosquitto} broker};
+    \node[box] (be) at (9.2,4.1) {Backend services\\(sessions, slot inference)};
+    \node[box] (rec) at (9.2,2.8) {Recognizer service};
+    \node[box] (pdb) at (9.2,1.5) {PostgreSQL with TimescaleDB,\\Redis};
+    \node[box] (ui) at (9.2,0.2) {Next.js admin and board};
+    % arrows
+    \draw[arr] (cam.south) -- ($(pc.north)+(-1.2,0)$);
+    \draw[arr] (rfid.south) -- ($(pc.north)+(1.2,0)$);
+    \draw[arr] (pc) -- (gdb);
+    \draw[arr] (gdb) -- (gdash);
+    \draw[arr] (sim) -- node[lbl, right]{MQTT} (mq);
+    \draw[arr, <->] (mq) -- (be);
+    \draw[arr, <->] (be) -- (rec);
+    % Phase 2 link
+    \draw[arr, dashed, <->, color=hcmutblue] (pc.east) -- node[lbl, above, text width=3.0cm]{Phase 2, MQTT\\\texttt{gate\_event}, \texttt{gate\_card} $\uparrow$\\\texttt{gate\_cmd} $\downarrow$\\\texttt{gate\_status} $\uparrow$} (mq.west);
+    \begin{scope}[on background layer]
+      \node[draw, rounded corners=4pt, inner sep=8pt, fit=(cam)(rfid)(pc)(gdb)(gdash), label={[font=\scriptsize\bfseries]above:Gate subsystem (SmartParking)}] {};
+      \node[draw, rounded corners=4pt, inner sep=8pt, fit=(sim)(mq)(be)(rec)(pdb)(ui), label={[font=\scriptsize\bfseries]above:Lot and platform subsystem (SmartParkingLot)}] {};
+    \end{scope}
+  \end{tikzpicture}
+  \caption{The two subsystems at component level. Evidence: built and measured on the gate side (Chapters~\ref{ch:baseline} and~\ref{ch:ai_streaming}); built and simulated on the platform side (Chapter~\ref{ch:integration}). The dashed link is the proposed Phase~2 interface and does not exist in Phase~1.}
+  \label{fig:subsystems}
+\end{figure}
+
+\paragraph{Phase 2 interface (proposed).} The gate subsystem would take the gate-node role that the mock and Unity nodes play today, over the platform's existing MQTT contract. It would publish \texttt{gate\_event} (plate, vehicle type, colour, confidence and an image reference) and \texttt{gate\_card} (the card swipe), consume \texttt{gate\_cmd} (open or hold) and report \texttt{gate\_status} (the barrier state), as listed in Table~\ref{tab:app-schemas}. This follows the platform's decision AD-1 (Section~\ref{sec:design-architecture}): results, not video, reach the platform, and the live video stays on the gate side for the operator at the gate PC.
+
+One decision is left open: which side owns the session and the open or hold decision. Either the gate subsystem decides locally, because it holds the re-identification evidence and must work when the link is down, and the platform records the outcome; or the platform decides through \texttt{gate\_cmd}, as its session engine does today. Section~\ref{sec:conc_integration} sets out the trade-off; this report does not choose.
+
+\section{Gate subsystem: overall architecture and component roles}
 \label{sec:arch_overall}
 
 SmartParking is deployed as four Docker Compose services (Figure~\ref{fig:arch_diagram}). The \textbf{back end} (FastAPI on port 8010) owns all business logic and all AI inference: it manages lots, cameras, cards and sessions, reads the RFID readers over USB serial, decides at the gate, keeps the snapshot store and serves the REST API under \texttt{/api/v1} together with a JPEG-over-WebSocket stream for each camera. \textbf{MediaMTX}~\cite{mediamtx_docs} pulls the RTSP cameras and serves them to browsers over WebRTC (WHEP on port 8889, media on UDP 8189); the back end registers and removes one path per camera through MediaMTX's internal Control API, and MediaMTX asks the back end to authorise every viewer through an HTTP callback. \textbf{PostgreSQL~16} stores the relational data; for bare-metal development the same code runs on SQLite in WAL mode. \textbf{Nginx} serves the dashboard, a set of static HTML and JavaScript files with no build step, on port 5173.
@@ -94,7 +163,7 @@ Table~\ref{tab:arch_interfaces} lists every interface. The last two rows exist o
   \end{tabularx}
 \end{table}
 
-\section{Design decisions (Architecture Decision Records -- ADR)}
+\section{Gate subsystem: design decisions (ADR-0001 to ADR-0005)}
 \label{sec:arch_adr}
 
 The decisions with the longest-lasting consequences are recorded below in the ADR format: the context that forced a choice, the options considered, the decision, and its consequences, including the costs. ADR-0005 was added in Phase~1; it concerns the RFID path and is backed by a measurement.
@@ -174,7 +243,7 @@ The decisions with the longest-lasting consequences are recorded below in the AD
   \end{tabularx}
 \end{table}
 
-\section{Hardware setup and RFID firmware}
+\section{Gate subsystem: hardware and RFID firmware}
 \label{sec:arch_hardware}
 
 \paragraph{Main repository reader.} The firmware in \texttt{yolouno\_extension\_rfid\_i2c-main/} is MicroPython for a YoloUNO board~\cite{micropython_docs,espressif_esp32s3}. One board serves both lanes of a lot through two 13.56~MHz RFID modules on separate I2C buses: the entry module on I2C1, the board's default bus, and the exit module on I2C2, a software bus on pins D3 (SCL) and D4 (SDA) at 100~kHz. Each module is addressed at 0x2C--0x2F through its DIP switch. The main loop polls both modules every 60~ms, reading a card with a single \texttt{readTagID()} call instead of the library's two, and suppresses a repeat of the same card for 1,000~ms measured from the last transmission. This time-based debounce replaced a presence-based one that re-sent a card after a single empty read. Each event is printed as \texttt{\{in: 8E:68:B9:06\}} or \texttt{\{out: ...\}} and flashes an RGB LED on D13 for 150~ms.
@@ -183,7 +252,7 @@ On the back end, \texttt{RfidReaderManager} opens one reader per lot that has a 
 
 \paragraph{Benchtop nodes.} The benchtop replaces the single reader with three YoloUNO nodes running C++ firmware built with PlatformIO on the Arduino framework~\cite{iot_report}. The \texttt{gate\_node} is a state machine with the states \texttt{GATE\_IDLE}, \texttt{ENTRY\_OPEN}, \texttt{ENTRY\_CAR\_PASSING}, \texttt{EXIT\_OPEN}, \texttt{EXIT\_CAR\_PASSING} and a set of \texttt{DENIED\_*} states: a barrier servo opens from 90° to 20°, an ultrasonic sensor at the barrier confirms passage within 5~cm, and the barrier closes 250~ms after the vehicle clears or after a time-out. The PC sends a heartbeat every 2.5~s; while it is fresh (7.5~s) every swipe is forwarded to the PC for plate verification, and when it expires the node falls back to standalone card matching. The relay board is written over I2C with three retries, and the node is powered from an external 5~V rail. The \texttt{slots\_node} scans the four ultrasonic bays in turn and broadcasts a snapshot on change or every 750~ms; the \texttt{display\_node} renders guidance on a 128$\times$64 OLED every 200~ms. All three exchange binary ESP-NOW packets with the header \texttt{magic=0x504B}, protocol version~3 and an XOR checksum.
 
-\section{Modular software architecture}
+\section{Gate subsystem: modular software architecture}
 \label{sec:arch_software}
 
 The back end follows an MVC layout: each module under \texttt{backend/app/modules/} has a \texttt{model.py} (SQLAlchemy 2.0~\cite{sqlalchemy_docs}), a \texttt{schema.py} (Pydantic), a \texttt{service.py} (logic) and a \texttt{controller.py} (routes), and shared machinery lives in \texttt{backend/app/services/} (Table~\ref{tab:software_modules}). The business routers (cameras, lots, RFID, sessions, plates, AI, dashboard, logs) are mounted under \texttt{/api/v1} with one shared JWT dependency, so a route added to them cannot be left public by mistake; the authentication, snapshot-file and MediaMTX-callback routes carry their own checks.
@@ -252,7 +321,7 @@ Figure~\ref{fig:seq_checkin} traces a swipe through the system. The fast path en
 
 The dashboard is a single page written in plain JavaScript modules and served as static files. It has five modules: \emph{Live Operations} (KPIs, the active lot's entry and exit lanes with live video and the latest photographs, the review queue, remote gate buttons), \emph{Sessions \& Vehicles} (searchable history with photographs, AI comparison and gate log per session), \emph{Passes \& Cards} (RFID card management), \emph{Analytics \& Logs} (revenue and traffic statistics, the audit log), and \emph{Setup \& System} (lots, cameras, the AI Lab with the four-camera workbench, system diagnostics, account). A simulator drawer can emit entry and exit swipes for any lot when \texttt{RFID\_TEST\_MODE\_ENABLED} is set, which makes every gate workflow testable without hardware.
 
-\section{Database schema and snapshot storage}
+\section{Gate subsystem: database and snapshot storage}
 \label{sec:arch_database}
 
 Table~\ref{tab:db_entities} summarises the eight tables. The schema is created by SQLAlchemy at start-up, and \texttt{\_ensure\_runtime\_schema()} adds columns that later versions introduced (for example the colour, type and decision columns of \texttt{parking\_sessions}) with \texttt{ALTER TABLE ... ADD COLUMN}. This keeps old databases working without a migration tool, but it can only add columns; renaming, type changes and data migrations are not supported (Section~\ref{sec:conc_limitations}).
@@ -279,6 +348,8 @@ Table~\ref{tab:db_entities} summarises the eight tables. The schema is created b
   \end{tabularx}
 \end{table}
 
+\input{chapters/ch4-platform}
+
 \section{Evaluation and measurement methodology}
 \label{sec:arch_eval_method}
 
@@ -297,12 +368,18 @@ Table~\ref{tab:db_entities} summarises the eight tables. The schema is created b
 
 \paragraph{Benchtop.} The benchtop measurements were taken by the IoT course group on the hardware~\cite{iot_report}: repeated placement trials for each sensing condition, stopwatch timing of 40 dashboard transitions, the CoreIOT time series for slot inference, the gateway's own counters for ESP-NOW loss and check-in latency, and stopwatch timing of failover and alarms.
 
+\paragraph{Platform simulation run.} The platform's acceptance run starts the Unity simulation for 20 minutes against a throwaway copy of the platform stack. A car arrives every 20\,s, one exit in ten carries a wrong plate, and ten checks are made afterwards on the database and the API. Its evidence class is simulation, and it measures the platform's behaviour, not the sensors'.
+
+\paragraph{Recognizer evaluation.} The platform's recogniser is evaluated on public test splits of public datasets, with the scripts and the written reports kept in the repository's \texttt{ml/reports} folder; each report names its split, its commit and its confidence intervals. These images are not gate images, and the results are not compared with the gate subsystem's, which uses the 17 demonstration images above.
+
+\paragraph{Platform code version.} The platform's descriptions and measurements refer to commit \texttt{03e4603} of SmartParkingLot~\cite{spl_repo}.
+
 The metric definitions follow Section~\ref{sec:bg_testing}.
 
-\section{Automated software testing}
+\section{Automated software testing and checks}
 \label{sec:arch_testing}
 
-The repository's Playwright suite~\cite{playwright_docs} (Table~\ref{tab:test_groups}) tests the real back end and database without mocks: the API project calls the REST endpoints directly, and the UI project drives the dashboard in headless Chromium after one shared login. The suite runs with a single worker, because tests create and delete the same kinds of records (lots, cameras, cards) and change the administrator's password, and every test removes what it created. Two specs deserve mention. \texttt{rfid-async-pipeline} points a camera at an unroutable address (TEST-NET-3) to reproduce a cold camera deterministically, and checks that a swipe still commits in under 2~s, that the server survives the failed background work, and that a check-out racing its own check-in loses no data. \texttt{rfid-simulate-flow-ui} plays a complete mismatch through the simulator, the review queue and an operator's plate correction.
+\paragraph{Gate subsystem.} The repository's Playwright suite~\cite{playwright_docs} (Table~\ref{tab:test_groups}) tests the real back end and database without mocks: the API project calls the REST endpoints directly, and the UI project drives the dashboard in headless Chromium after one shared login. The suite runs with a single worker, because tests create and delete the same kinds of records (lots, cameras, cards) and change the administrator's password, and every test removes what it created. Two specs deserve mention. \texttt{rfid-async-pipeline} points a camera at an unroutable address (TEST-NET-3) to reproduce a cold camera deterministically, and checks that a swipe still commits in under 2~s, that the server survives the failed background work, and that a check-out racing its own check-in loses no data. \texttt{rfid-simulate-flow-ui} plays a complete mismatch through the simulator, the review queue and an operator's plate correction.
 
 \begin{table}[htbp]
   \centering
@@ -319,4 +396,27 @@ The repository's Playwright suite~\cite{playwright_docs} (Table~\ref{tab:test_gr
   \end{tabularx}
 \end{table}
 
+\paragraph{Platform.} One command, \texttt{check.py}, runs every check the platform repository has; Table~\ref{tab:check-gates} lists its ten gates. Each gate runs even after an earlier one fails, and none writes into the working tree. A GitHub Actions workflow runs the same checks in seven jobs on every push and pull request, except the Unity and ML gates, which need a licensed editor and a GPU environment.
 
+\begin{table}[htbp]
+  \centering
+  \caption{The gates of the platform's \texttt{check.py}. Test counts were taken at commit \texttt{03e4603}.}
+  \label{tab:check-gates}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.0cm}Y@{}}
+    \toprule
+    Gate & What it checks \\
+    \midrule
+    lint & Ruff over the backend, the schemas, the mock, the recognizer and the ML code \\
+    schemas-tests & 132 tests of the shared message models \\
+    backend-tests & The backend's 976 tests, of which the 793 that need no database run here \\
+    recognizer-tests & 87 tests of the recognizer service \\
+    contract & Five drift checks: the JSON Schemas, the TypeScript API types, the Unity C\# classes, the Unity lot data and the broker's access-control list, each regenerated and compared with what is committed \\
+    frontend & The TypeScript compiler, and 84 tests of the dashboard's logic \\
+    build & A production build of the frontend \\
+    db & The backend's 183 database tests, against a throwaway TimescaleDB container \\
+    unity & The simulation's EditMode tests in a batch-mode editor: 97 test cases \\
+    ml & 135 of the 142 ML tests: those that need neither a GPU nor trained models \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
