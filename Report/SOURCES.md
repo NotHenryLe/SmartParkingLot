@@ -116,3 +116,7 @@ Every number added from the SmartParkingLot repository (commit 03e4603) has a ro
 
 | Claim or number | Source (file, section or line, commit) |
 |---|---|
+| Appendix B message schemas (eleven types, required and optional fields) | branch `appendix.tex` `tab:app-schemas`; platform/shared/schemas/*.json, commit 03e4603 |
+| `tab:app-trace`: meaning of every FR/NFR ID cited in chapters 2 to 7, shortened | docs/02-requirements.md FR and NFR tables, commit 03e4603; section column from the chapters' own `\ref`s |
+| `tab:app-supervisor`: five supervisor requirements, report sections and status | docs/02 section 1 (traceability); Table `tab:subsystem_roles` in Chapter 4; no new numbers |
+| Abstract: 16/17 plates, 88 tests twice, 14 ms swipe, 10/10 checks three times, 60 bays | numbers already in the team text and in `tab:sim-results` (Chapter 6); no new source |

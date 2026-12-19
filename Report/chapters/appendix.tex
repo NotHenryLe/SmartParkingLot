@@ -1,7 +1,7 @@
 \chapter{System Configuration, API Summary, and Supplementary Artifacts}
 \label{app:supplementary}
 
-This appendix collects reference material: the main configuration variables, the REST and WebSocket endpoints, the measurement scripts behind Chapters~\ref{ch:baseline}--\ref{ch:integration}, and the declaration of AI tool use.
+This appendix collects reference material: the main configuration variables, the REST and WebSocket endpoints, the measurement scripts behind Chapters~\ref{ch:baseline}--\ref{ch:integration}, and the declaration of AI tool use, which covers both subsystems. Appendix~\ref{app:contract} gives the lot-and-platform subsystem's message contract and traces the requirements.
 
 \section{Environment Configuration Summary}
 \label{app:env}
@@ -123,10 +123,153 @@ All REST paths below are prefixed with \texttt{/api/v1}. Except where noted, the
 \section{Measurement scripts}
 \label{app:scripts}
 
-The scripts that produced the image-bench results, the end-to-end gate timings, the figures and the dashboard screenshots are kept in \texttt{report/measurements/}, with a README giving the commands. They import the repository's own services, so a change to the code is measured by re-running them. The results in this report were produced at commit \texttt{2c9ed17}, which still contains the Docker Compose files and all six models used by the scripts.
+The scripts that produced the gate subsystem's image-bench results, end-to-end gate timings, figures and dashboard screenshots are in the SmartParking repository~\cite{spk_repo}, under \texttt{report/measurements/}, with a README giving the commands. They import the repository's own services, so a change to the code is measured by re-running them. The gate subsystem's results in this report were produced at commit \texttt{2c9ed17}, which still contains the Docker Compose files and all six models used by the scripts. The lot-and-platform subsystem's numbers come from its own repository~\cite{spl_repo} at commit \texttt{03e4603}: its acceptance run, its check gates and the machine-written reports under \texttt{ml/reports/}. That repository is private and available to the committee on request.
 
 \section{Declaration of AI tool use}
 \label{app:ai_use}
 
-An AI assistant, Claude (Anthropic), was used in preparing this Phase~1 report. It drafted and edited the English text from the project's source code, its development log and the IoT course report; wrote and ran the measurement and figure scripts of Appendix~\ref{app:scripts}; and produced the TikZ diagrams. Every number in the report comes from those measurements or from the cited sources, and none was estimated by the assistant. The students reviewed the content and take full responsibility for it, as stated in the Declaration.
+An AI assistant, Claude (Anthropic), was used in preparing the text of this Phase~1 report for both subsystems. For the gate subsystem it drafted and edited the English text from the project's source code, its development log and the IoT course report, wrote and ran the measurement and figure scripts of Appendix~\ref{app:scripts}, and produced the TikZ diagrams. For the lot-and-platform subsystem it drafted and edited the English text from the repository's documents, check reports and acceptance-run output, and was used in writing and running that repository's code, tests and simulation. Every number in the report comes from those measurements or from the cited sources, and none was estimated by the assistant. The students reviewed the content and take full responsibility for it, as stated in the Declaration.
 
+\chapter{Platform Contract and Requirement Traceability}
+\label{app:contract}
+
+This appendix gives the message contract of the lot-and-platform subsystem in summary, as it stands in the SmartParkingLot repository~\cite{spl_repo} at commit \texttt{03e4603}, and traces the supervisor's five requirements and every functional and non-functional requirement that the report cites to the sections that use them. The platform's REST API is served by its backend at \texttt{/docs}.
+
+\section{Message schemas}
+\label{app:schemas}
+
+Table~\ref{tab:app-schemas} lists the eleven message types of the topic tree in Table~\ref{tab:mqtt-topics}. Each is a Pydantic model in the shared package, exported as a JSON Schema that the contract check compares with the committed copy. Every message also carries the optional \texttt{schema\_version}, and every message from a node the optional \texttt{sim} flag.
+
+{\small
+\begin{longtable}{@{}L{2.7cm}L{4.9cm}L{7.4cm}@{}}
+  \caption{The message schemas of the platform. Required fields first, then optional fields.}
+  \label{tab:app-schemas} \\
+  \toprule
+  Schema & Required & Optional \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Schema & Required & Optional \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \texttt{gate\_event} & \texttt{event\_id}, \texttt{node\_id}, \texttt{ts}, \texttt{direction} & plate text, normalised plate, confidence, line type, background class and issues; vehicle type and class with confidence; colour name, hex and confidence; image and plate-crop references; \texttt{needs\_review} \\ \addlinespace[2pt]
+  \texttt{gate\_card} & \texttt{event\_id}, \texttt{node\_id}, \texttt{ts}, \texttt{card\_uid}, \texttt{direction} & \texttt{session\_id} \\ \addlinespace[2pt]
+  \texttt{gate\_cmd} & \texttt{event\_id}, \texttt{ts}, \texttt{action}, \texttt{reason} & \texttt{auto\_close\_s}, \texttt{session\_id} \\ \addlinespace[2pt]
+  \texttt{gate\_status} & --- & barrier state, last action and reason, fault text, online, node, time \\ \addlinespace[2pt]
+  \texttt{zone\_slots} & \texttt{event\_id}, \texttt{node\_id}, \texttt{ts}, \texttt{slots} (bay, state, fill ratio, confidence) & \texttt{source}, \texttt{inference\_ms} \\ \addlinespace[2pt]
+  \texttt{zone\_config} & \texttt{event\_id}, \texttt{ts}, \texttt{zone\_id} & camera URL, the two thresholds, $n$-of-$m$, tick interval; per bay its polygon, primary source, sonar node and index, active flag \\ \addlinespace[2pt]
+  \texttt{slot\_state} & \texttt{slot\_id}, \texttt{zone\_id}, \texttt{source}, \texttt{state}, \texttt{updated\_at} & confidence, fill ratio, distance \\ \addlinespace[2pt]
+  \texttt{sensor\_readings} & \texttt{event\_id}, \texttt{node\_id}, \texttt{ts}, \texttt{readings} (bay, sensor index, distance in mm, raw state) & --- \\ \addlinespace[2pt]
+  \texttt{node\_health} & \texttt{online} & CPU, memory, temperature, signal strength, uptime, firmware version, address, node, time \\ \addlinespace[2pt]
+  \texttt{node\_cmd} & \texttt{event\_id}, \texttt{ts}, \texttt{action} & \texttt{reason} \\ \addlinespace[2pt]
+  \texttt{board\_display} & \texttt{total}, \texttt{free}, \texttt{occupied}, \texttt{unknown}, \texttt{updated\_at} & per zone and per bay counts and states, \texttt{stale} \\
+\end{longtable}
+}
+
+\section{Requirement traceability}
+\label{app:traceability}
+
+Table~\ref{tab:app-supervisor} traces the supervisor's five requirements (Table~\ref{tab:supervisor-reqs}) to the sections of this report for each subsystem and gives the state at the end of Phase~1; it agrees with Table~\ref{tab:subsystem_roles}. Table~\ref{tab:app-trace} then lists every functional (FR) and non-functional (NFR) requirement that the chapters cite, with its meaning in the platform's requirements document and the sections that use it. Table~\ref{tab:fr-summary} groups the same requirements; the finer identifiers cited in later chapters are itemised here. The FR-3.1 figure of 92\,\% is a target and is listed as one.
+
+{\small
+\begin{longtable}{@{}L{3.0cm}L{3.2cm}L{3.7cm}L{4.6cm}@{}}
+  \caption{The supervisor's five requirements against the report's sections, and their state at the end of Phase~1. Numbers as in Table~\ref{tab:supervisor-reqs}.}
+  \label{tab:app-supervisor} \\
+  \toprule
+  Requirement & Gate subsystem, Sections & Platform subsystem, Sections & Phase 1 status \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Requirement & Gate subsystem, Sections & Platform subsystem, Sections & Phase 1 status \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  1 Barrier stations with cameras and RFID readers & \ref{sec:base_gate}, \ref{sec:arch_hardware}, \ref{sec:int_rfid}, \ref{sec:int_e2e} & \ref{sec:design-lot}, \ref{sec:design-flows}, \ref{sec:design-hardware}, \ref{sec:eval-simulation} & Gate: reader, capture and gate logic on the test stack; the barrier itself on the benchtop only. Platform: simulated gate nodes and lanes. No physical station yet \\ \addlinespace[2pt]
+  2 Recognition of plate, type and colour, linked to the card & \ref{sec:base_anpr}, \ref{sec:eval_anpr}, \ref{sec:eval_color}, \ref{sec:eval_reid}, \ref{sec:int_e2e} & \ref{sec:eval-recognizer}, \ref{sec:design-gate-camera}, \ref{sec:impl-sessions} & Gate: built, measured on demonstration images and the test stack. Platform: a separate recognizer, measured on public test splits and not yet run on gate images \\ \addlinespace[2pt]
+  3 Bay monitoring by ultrasonic sensors and by camera with deep learning & \ref{sec:base_benchtop} & \ref{sec:design-lot}, \ref{sec:impl-simulation}, \ref{sec:eval-simulation} & Gate side: the 1:64 benchtop only. Platform: both sources per bay, fused, in simulation. No physical bays yet \\ \addlinespace[2pt]
+  4 IoT platform with a dashboard of bays and the entry and exit history & \ref{sec:arch_database}, \ref{sec:int_demo} & \ref{sec:design-architecture}, \ref{sec:impl-services}, \ref{sec:impl-contract}, \ref{sec:impl-data}, \ref{sec:int_platform_ui} & Gate: its own dashboard and history, no bay data. Platform: broker, contract, database, lot plan and board, in simulation \\ \addlinespace[2pt]
+  5 Test and comparison of the two monitoring solutions & --- & \ref{sec:plan-study}, \ref{sec:conc_integration} & Phase~2 work. The comparison has not been run; Phase~1 has the hypothesis, a benchtop baseline and the pipeline that will compute it \\
+\end{longtable}
+}
+
+{\small
+\begin{longtable}{@{}L{1.7cm}L{8.2cm}L{5.1cm}@{}}
+  \caption{Every requirement cited in the report: its meaning in the platform's requirements document and the sections that use it. Group rows give the sections that cite the group as a whole.}
+  \label{tab:app-trace} \\
+  \toprule
+  ID & Meaning & Used in Sections \\
+  \midrule
+  \endfirsthead
+  \toprule
+  ID & Meaning & Used in Sections \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \multicolumn{3}{@{}l}{\textbf{FR-1 Barrier station}, cited as a group in \ref{sec:base_platform}} \\
+  FR-1.5 & The barrier is never blocked by a failed model inference: a card tap still opens it and creates a session with plate UNKNOWN & \ref{sec:design-flows}, \ref{sec:impl-sessions}, \ref{sec:int_problems} \\ \addlinespace[2pt]
+  FR-1.9 & Entry is refused when the lane's vehicle class has no free bay & \ref{sec:eval-simulation} \\ \addlinespace[2pt]
+  \multicolumn{3}{@{}l}{\textbf{FR-2 RFID}, cited as a group in \ref{sec:base_platform}} \\
+  FR-2.4 & An OPEN session older than 24 h raises a card not returned'' alert & \ref{sec:impl-sessions} \\ \addlinespace[2pt]
+  FR-2.7 & At entry, a registered tag on a vehicle whose plate differs from the tag's is flagged for review, and the barrier still opens & \ref{sec:eval-simulation} \\ \addlinespace[2pt]
+  \multicolumn{3}{@{}l}{\textbf{FR-3 Vehicle recognition}, cited as a group in \ref{sec:base_platform}} \\
+  FR-3.1 & Read Vietnamese car and motorbike plates, one- and two-line. Target: exact plate string of at least 92\,\% on at least 300 real gate images. A target, not a result: not yet measured on gate images (Phase~2) & \ref{sec:base_platform}, \ref{sec:eval-recognizer}, \ref{sec:conc_limitations}, \ref{sec:conc_integration} \\ \addlinespace[2pt]
+  FR-3.2 & Character-level accuracy is reported separately from plate-level accuracy & \ref{sec:design-gate-camera} \\ \addlinespace[2pt]
+  FR-3.5 & Classify vehicle body type into a fixed taxonomy; target at least 85\,\% top-1 on a held-out set & \ref{sec:base_platform}, \ref{sec:eval-recognizer} \\ \addlinespace[2pt]
+  FR-3.6 & Extract the dominant vehicle colour and map it to a named colour; target at least 85\,\% agreement with human labels on 200 daytime images & \ref{sec:base_platform} \\ \addlinespace[2pt]
+  FR-3.7 & Recognition runs at the edge and publishes only results and a cropped-image reference; no continuous video leaves the gate node & \ref{sec:design-architecture} \\ \addlinespace[2pt]
+  FR-3.12 & The accuracy of each recognition field is measured from confirmed uploads, with its uncertainty & \ref{sec:eval-recognizer} \\ \addlinespace[2pt]
+  \multicolumn{3}{@{}l}{\textbf{FR-4 Sessions}, cited as a group in \ref{sec:base_platform}} \\
+  FR-4.5 & The exit plate is compared with the expected plate; a differing or unreadable plate holds the barrier until an operator decides & \ref{sec:design-flows}, \ref{sec:impl-sessions}, \ref{sec:eval-simulation}, \ref{sec:int_problems} \\ \addlinespace[2pt]
+  FR-4.8 & Each vehicle class has exactly one active fee policy, editable by an admin & \ref{sec:impl-sessions} \\ \addlinespace[2pt]
+  FR-4.11 & The exit capture is compared with the entry capture of the same session by appearance (match, uncertain or mismatch) & \ref{sec:design-flows}, \ref{sec:impl-sessions}, \ref{sec:eval-recognizer} \\ \addlinespace[2pt]
+  FR-4.12 & An entry plate that cannot be read flags the session; a plate typed by staff counts as read & \ref{sec:int_problems} \\ \addlinespace[2pt]
+  FR-4.13 & A held exit barrier opens only by a release, which records who released the vehicle & \ref{sec:design-flows}, \ref{sec:eval-simulation}, \ref{sec:int_problems} \\ \addlinespace[2pt]
+  \multicolumn{3}{@{}l}{\textbf{FR-5 Bay monitoring by camera}, cited as a group in \ref{sec:base_platform}} \\
+  FR-5.2 & Bay regions are polygons in image space, editable from the dashboard & \ref{sec:eval-simulation} \\ \addlinespace[2pt]
+  FR-5.3 & Occupancy is computed as an area ratio, not a bounding-box hit & \ref{sec:base_benchtop} \\ \addlinespace[2pt]
+  FR-5.7 & Bays become UNKNOWN when the source node is unhealthy (within 30 s) & \ref{sec:base_platform}, \ref{sec:impl-contract}, \ref{sec:eval-simulation} \\ \addlinespace[2pt]
+  FR-5.9 & Night operation is supported with infrared illumination and measured separately & \ref{sec:base_benchtop} \\ \addlinespace[2pt]
+  \multicolumn{3}{@{}l}{\textbf{FR-6 Bay monitoring by ultrasonic sensors}, cited as a group in \ref{sec:base_platform}} \\
+  FR-6.1 & Every bay has ultrasonic coverage: one overhead sensor per bay & \ref{sec:base_benchtop}, \ref{sec:int_problems} \\ \addlinespace[2pt]
+  FR-6.2 & Sensors are triggered round-robin, at least 60 ms between adjacent triggers, to prevent cross-talk & \ref{sec:eval-simulation}, \ref{sec:int_problems}, \ref{sec:plan-pilot} \\ \addlinespace[2pt]
+  FR-6.3 & Raw distance readings are filtered (median of five, hysteresis) before a state decision & \ref{sec:int_problems}, \ref{sec:plan-pilot} \\ \addlinespace[2pt]
+  FR-6.5 & The node publishes a heartbeat and registers an MQTT last will (LWT) & \ref{sec:base_platform}, \ref{sec:eval-simulation} \\ \addlinespace[2pt]
+  FR-6.8 & Each sonar node sweeps its 10 sensors, five readings each, within 3.0 s & \ref{sec:plan-pilot} \\ \addlinespace[2pt]
+  \multicolumn{3}{@{}l}{\textbf{FR-7 IoT platform}, cited as a group in \ref{sec:base_platform}} \\
+  FR-7.2 & Device communication uses MQTT with per-device credentials and topic ACLs & \ref{sec:base_benchtop} \\ \addlinespace[2pt]
+  FR-7.3 & All slot events are persisted to a time-series store with a \texttt{source} discriminator & \ref{sec:base_platform}, \ref{sec:eval-simulation} \\ \addlinespace[2pt]
+  FR-7.4 & The two monitoring sources never overwrite each other & \ref{sec:base_platform}, \ref{sec:design-architecture}, \ref{sec:eval-simulation} \\ \addlinespace[2pt]
+  FR-7.6 & Node health is tracked by heartbeat and last will & \ref{sec:base_platform}, \ref{sec:eval-simulation} \\ \addlinespace[2pt]
+  FR-7.8 & Payload schemas are defined once and shared by the backend, the edge nodes and the frontend types & \ref{sec:eval-simulation} \\ \addlinespace[2pt]
+  \multicolumn{3}{@{}l}{\textbf{FR-8 Admin dashboard}, cited as a group in \ref{sec:base_platform}} \\
+  \multicolumn{3}{@{}l}{\textbf{FR-9 Public board}, cited as a group in \ref{sec:base_platform}} \\
+  FR-9.2 & The board shows each class's free count as its dominant element, readable from 15 m & \ref{sec:base_benchtop} \\ \addlinespace[2pt]
+  FR-9.7 & The board endpoints expose no plate, card, session, vehicle or node data & \ref{sec:int_platform_ui} \\ \addlinespace[2pt]
+  \multicolumn{3}{@{}l}{\textbf{FR-10 Evaluation and comparison}, cited as a group in \ref{sec:base_platform}, \ref{sec:int_platform_ui}} \\
+  FR-10.1 & A ground-truth logging mechanism exists & \ref{sec:base_platform}, \ref{sec:eval-simulation} \\ \addlinespace[2pt]
+  FR-10.2 & Accuracy, precision, recall, F1 and the confusion matrix are computed per source, over at least 1\,000 observations each & \ref{sec:base_platform}, \ref{sec:eval-simulation}, \ref{sec:plan-study}, \ref{sec:conc_integration} \\ \addlinespace[2pt]
+  FR-10.3 & The latency distribution (physical change to published state) is measured per source: median and p95 & \ref{sec:plan-study} \\ \addlinespace[2pt]
+  FR-10.4 & Cost is reported as CapEx per bay and per lot, plus installation effort & \ref{sec:design-gate-camera}, \ref{sec:plan-study} \\ \addlinespace[2pt]
+  FR-10.5 & Scalability is reported as the marginal cost and effort of bay $N{+}1$ and of bay 100 & \ref{sec:design-gate-camera}, \ref{sec:plan-study} \\ \addlinespace[2pt]
+  FR-10.6 & Reliability is reported as availability, an MTBF proxy and a catalogue of failure modes & \ref{sec:plan-study} \\ \addlinespace[2pt]
+  FR-10.7 & Disagreements between the two sources are logged and categorised & \ref{sec:eval-simulation}, \ref{sec:plan-study} \\ \addlinespace[2pt]
+  FR-10.8 & Results are reproducible from stored data & \ref{sec:plan-study} \\ \addlinespace[2pt]
+  \multicolumn{3}{@{}l}{\textbf{Non-functional requirements}} \\
+  NFR-1 & Bay-state end-to-end latency: p95 below 5 s, maximum 10 s & \ref{sec:base_platform}, \ref{sec:design-latency} \\ \addlinespace[2pt]
+  NFR-2 & Gate recognition latency, trigger to barrier command: p95 below 1.5 s & \ref{sec:base_platform}, \ref{sec:design-latency}, \ref{sec:design-hardware}, \ref{sec:conc_integration} \\ \addlinespace[2pt]
+  NFR-3 & Dashboard live update within 1 s of event ingestion & \ref{sec:base_platform} \\ \addlinespace[2pt]
+  NFR-4 & Platform availability of at least 99\,\% during a 72 h soak test & \ref{sec:base_platform}, \ref{sec:plan-study} \\ \addlinespace[2pt]
+  NFR-5 & No event loss on a broker restart (QoS~1 and a node-side buffer of 500 events) & \ref{sec:base_platform}, \ref{sec:design-architecture} \\ \addlinespace[2pt]
+  NFR-6 & At least 10 concurrent dashboard clients without degradation & \ref{sec:base_platform} \\ \addlinespace[2pt]
+  NFR-7 & Database sizing: publish on change plus a 60 s keep-alive instead of every tick & \ref{sec:base_platform}, \ref{sec:impl-data}, \ref{sec:eval-simulation} \\ \addlinespace[2pt]
+  NFR-8 & Security: no default passwords, MQTT ACL per device, JWT with refresh, a read-only data-minimised public board & \ref{sec:base_platform} \\ \addlinespace[2pt]
+  NFR-9 & Privacy: plate images kept 30 days by default, retention configurable, export and erase by plate & \ref{sec:base_platform}, \ref{sec:conc_plan} \\ \addlinespace[2pt]
+  NFR-10 & Maintainability: a new bay is added without a code change & \ref{sec:base_platform} \\ \addlinespace[2pt]
+  NFR-11 & Portability: edge code runs on x86 and ARM64; models exported to ONNX & \ref{sec:bg_choices}, \ref{sec:base_platform}, \ref{sec:design-gate-camera} \\ \addlinespace[2pt]
+  NFR-12 & Observability: structured JSON logs, health endpoints, per-node metrics & \ref{sec:base_platform} \\ \addlinespace[2pt]
+\end{longtable}
+}
