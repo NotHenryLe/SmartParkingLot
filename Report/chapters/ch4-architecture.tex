@@ -6,23 +6,23 @@ This chapter describes how the system is built and how it was measured. It opens
 \section{Two subsystems and their boundary}
 \label{sec:arch_subsystems}
 
-Phase~1 developed the two subsystems in parallel, one repository each; Phase~2 connects them through the platform's MQTT contract. The \emph{gate subsystem} (the SmartParking repository~\cite{spk_repo}) covers what happens at the barrier: reading the RFID card and the cameras, recognising the plate, the colour and the vehicle type, re-identifying the vehicle at exit, and deciding whether to open. The \emph{lot-and-platform subsystem} (the SmartParkingLot repository~\cite{spl_repo}, a private repository available to the committee on request) covers the lot: sensing bay occupancy, the IoT message bus, the session engine, the live lot plan and public board, a separate plate and vehicle recogniser, and a Unity simulation of the lot. Table~\ref{tab:subsystem_roles} states which of the five supervisor requirements (Section~\ref{sec:intro-requirements}) each subsystem addresses.
+Phase~1 developed the two subsystems in parallel, one repository each; Phase~2 connects them through the platform's MQTT contract. The \emph{gate subsystem} (the SmartParking repository~\cite{spk_repo}) covers what happens at the barrier: reading the RFID card and the cameras, recognising the plate, the colour and the vehicle type, re-identifying the vehicle at exit, and deciding whether to open. The \emph{lot-and-platform subsystem} (the SmartParkingLot repository~\cite{spl_repo}, a private repository available to the committee on request) covers the lot: sensing bay occupancy, the IoT message bus, the session engine, the live lot plan and public board, a separate plate and vehicle recogniser, and a Unity simulation of the lot. Table~\ref{tab:subsystem_roles} states what each subsystem delivered against the five supervisor requirements (Section~\ref{sec:intro-requirements}).
 
 \begin{table}[htbp]
   \centering
-  \caption{What each subsystem covers. A cell names the part of the requirement the subsystem addresses; a dash means it does not address it.}
+  \caption{What each subsystem delivered in Phase~1 against the supervisor's five requirements (Table~\ref{tab:supervisor-reqs}), with the evidence class of each cell. A dash means the subsystem does not address the requirement.}
   \label{tab:subsystem_roles}
   \small
-  \begin{tabularx}{\textwidth}{@{}L{3.2cm}YY@{}}
+  \begin{tabularx}{\textwidth}{@{}L{3.0cm}YY@{}}
     \toprule
     Requirement & Gate subsystem & Lot and platform subsystem \\
     \midrule
-    Plate and vehicle recognition & Plate, colour and type from gate images, six ONNX models & Plate and body type from a separate recogniser service, evaluated on public splits \\
-    Slot occupancy sensing & Benchtop only (ultrasonic bays, overhead camera) & Camera and ultrasonic sources fused per bay; evidence from simulation \\
-    Access control at the gate & RFID card, re-identification, open or hold, operator review & Session engine on the broker; the gates are simulated nodes \\
-    Live view and guidance & MediaMTX live video for the operator & Lot plan, public board, guidance \\
-    IoT messaging & ESP-NOW and CoreIOT on the benchtop & MQTT broker and a versioned message contract \\
-    \bottomrule
+    1 Barrier stations with cameras and RFID & RFID reader, camera capture and gate logic (test stack); the barrier itself on the benchtop only & Simulated gate nodes and lanes (simulation) \\ \addlinespace[2pt]
+    2 Recognition, linked to the RFID card & Plate, colour and type, linked to the card at entry and exit (demo images, test stack) & A separate recogniser for plate and body type (public test splits) \\ \addlinespace[2pt]
+    3 Bay monitoring, ultrasonic and camera with deep learning & Benchtop 1:64: ultrasonic and overhead camera (Section~\ref{sec:base_benchtop}) & Camera and ultrasonic sources per bay, fused (simulation) \\ \addlinespace[2pt]
+    4 IoT platform with dashboard and history & Its own dashboard and entry and exit history; no bay data & Broker, message contract, database, lot plan and board (simulation) \\ \addlinespace[2pt]
+    5 Test and comparison of the two monitoring solutions & --- & --- \\ \addlinespace[0pt]
+    \multicolumn{3}{@{}l}{\scriptsize Requirement 5 is Phase~2 work, neither subsystem alone; the comparison has not been run.} \\
   \end{tabularx}
 \end{table}
 
