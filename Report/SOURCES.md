@@ -56,6 +56,20 @@ Every number added from the SmartParkingLot repository (commit 03e4603) has a ro
 | Simulation run: 20 minutes, arrival every 20 s, one exit in ten with a wrong plate, ten checks | branch `ch5-evaluation.tex` `sec:eval-simulation`, first paragraph |
 | Recognizer evaluated on public splits, reports in `ml/reports` | `ml/reports/2026-11-24-plate-ocr.md`, `2026-11-24-body-type.md`, `2026-11-25-export.md`, commit 03e4603 |
 | `check.py` ten gates and test counts (132, 976 of which 793 without a database, 87, 84, 183, 97, 135 of 142); CI in seven jobs | branch `ch4-implementation.tex` `sec:impl-checks`; `platform/check.py` GATES tuple; `.github/workflows/contract.yml` (7 jobs), commit 03e4603 |
+| Lot geometry: 60 bays (50 motorbike in five fingers M1-M5 of ten bays, 10 car in C1 and C2), bay sizes 1.0x2.2 m and 2.5x5.0 m, 6 m central road, 2.5 m aisles, seven zones, seven zone cameras on four zone nodes, six sonar nodes of ten sensors, four gate lanes | branch `ch3-design.tex` `sec:design-lot`; `docs/` design documents and geometry module, commit 03e4603 |
+| Camera heights 4.5 m (fingers) and 5.5 m (car rows); 130 degree field of view for an oblique finger view; barrier distances 20 m, 30 m, 39-56 m, 66 m | branch `ch3-design.tex` `sec:design-lot`; `docs/` geometry, commit 03e4603 |
+| AD-1 to AD-8 text, about 18 KB/s peak network load, 1 KB result | branch `ch3-design.tex` `sec:design-architecture`, `tab:adr-ad1`..`tab:adr-others` |
+| Gate flow rules: 300 ms presence, 15 s barrier close, 60 s abandon, 5-120 s link window, 180 s clear window, fill thresholds 0.45 and 0.25, 2-of-3 confirmation, 3 missed heartbeats | branch `ch3-design.tex` `sec:design-flows`; `platform/` session and slot logic, commit 03e4603 |
+| Latency budget stages (3 000, 150, 300-1 500, 20, 50, 100, 200 ms; total 3.8-5.0 s) | branch `ch3-design.tex` `tab:latency-budget` |
+| Failure-mode behaviours (500-event buffer, 30 s grey-out, 24 h card alert) | branch `ch3-design.tex` `tab:failure-modes` |
+| Gate inference queue: Pi 5 CPU p95 1.61 s, Hailo-8L p95 0.31 s, about 35 lanes | branch `ch3-design.tex` `sec:design-hardware`; `docs/07`, commit 03e4603 |
+| ESP32-S3 limits (3 MB INT8, 512 KB SRAM), OCR pixel heights 16/25/23/60/30, 5.6 mm blur at 1/500 s, 200-500 ms IP frame grab; decision of 10 September 2026 | branch `ch3-design.tex` `sec:design-gate-camera`; `docs/07`, commit 03e4603 |
+| `tab:gate-camera-cost` and `tab:bom-summary`: rows and quantities only; every price shown as "--" by the user's decision of 2026-12-19 | branch `ch3-design.tex` `tab:gate-camera-cost`, `tab:bom-summary`; `docs/07`, commit 03e4603 |
+| Services table (mosquitto:2, TimescaleDB PG 16, redis:7, Python 3.12, Node 22, Next.js 15), 5 s lock timeout, 409/503 | branch `ch4-implementation.tex` `sec:impl-services`, `sec:impl-sessions`; `platform/docker-compose.yml`, commit 03e4603 |
+| MQTT topics and QoS, 5 s heartbeat, 18 s offline, 30 s FR-5.7 | branch `ch4-implementation.tex` `tab:mqtt-topics`; `platform/` topic module, commit 03e4603 |
+| Data model: four hypertables, retention 30 days/1 year, 30 727 slot events per simulated day, 60 s republish | branch `ch4-implementation.tex` `sec:impl-data`; `docs/`, commit 03e4603 |
+| Simulation: 60 sonars on 6 nodes, 3.0 s sweep, 5 pings 60 ms apart, 13 ray casts, 1.90 m threshold, 7 cameras on 4 zone nodes, 14 nodes, S1-S4 done, 20-minute acceptance with ten properties, S6 200 bays in April 2027 | branch `ch4-implementation.tex` `sec:impl-simulation`; `docs/05`, commit 03e4603 |
+| `fig:unity-scene`: frame at 400 s of Demo1.mp4, the user's demonstration video (link in `\SimVideoURL`); bay C1-2 occupied, fill ratio 0.68 read from the frame | Demo1.mp4 at 400 s, the user's demonstration video |
 
 ## Chapter 5: Core Pipeline Evaluation
 

@@ -1,1 +1,424 @@
-% Task 6 writes the platform subsystem's sections here.
+% The platform subsystem's sections of Chapter 4 (design and implementation of SmartParkingLot).
+% Requirements are in Chapter 3 (Tables fr-summary, nfr, constraints); sensing background is in Chapter 2.
+
+\section{Platform subsystem: the lot and the pilot}
+\label{sec:design-lot}
+
+Figure~\ref{fig:lot-layout} shows the lot, drawn to scale from the geometry module that the database seed, the dashboard's lot plan and the simulation all read. Two plazas stand back from the parking area: the entry plaza holds the motorbike and car entry lanes, the exit plaza the two exit lanes. Both classes share one entry road, a 6\,m one-way central road running west to east, and one exit road. Five motorbike fingers, M1--M5, open onto the central road, three south of it and two north; each is a 2.5\,m aisle with five bays of $1.0\times2.2$\,m on either side. The ten car bays, $2.5\times5.0$\,m, are in rows C1 and C2 either side of a 6\,m aisle.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=0.19cm, y=0.19cm, font=\scriptsize]
+    % plazas and roads
+    \fill[black!8] (-11,26) rectangle (0,32);
+    \fill[black!8] (42,26) rectangle (53,32);
+    \fill[black!15] (-6,6) rectangle (0,26);
+    \fill[black!15] (-6,0) rectangle (48,6);
+    \fill[black!15] (42,6) rectangle (48,26);
+    \node at (-5.5,27.3) {Entry plaza};
+    \node at (47.5,27.3) {Exit plaza};
+    \draw[-{Stealth[length=4pt]}, hcmutblue, thick] (-3,24) -- (-3,3) -- (45,3) -- (45,24);
+    \node[rotate=90] at (-8,14) {entry road};
+    \node[rotate=90] at (50.5,14) {exit road};
+    \node at (30,7.6) {central road, one-way};
+    % gates
+    \foreach \x/\t in {-8.5/moto\\in, -3/car\\in, 44.5/car\\out, 50/moto\\out} {\draw[very thick] (\x-2,29) -- (\x+2,29); \node[above, align=center, font=\tiny] at (\x,29.2) {\t};}
+    % motorbike fingers: x0, z0, label
+    \foreach \x/\z/\l in {0/-5/M1, 8.4/-5/M2, 16.8/-5/M3, 0/6/M4, 8.4/6/M5} {
+      \foreach \i in {0,...,4} {
+        \draw[fill=white] (\x,\z+\i) rectangle (\x+2.2,\z+\i+1);
+        \draw[fill=white] (\x+4.7,\z+\i) rectangle (\x+6.9,\z+\i+1);
+      }
+      \fill[black!5] (\x+2.2,\z) rectangle (\x+4.7,\z+5);
+    }
+    \foreach \x/\z/\l in {0/-5/M1, 8.4/-5/M2, 16.8/-5/M3} {\node[below] at (\x+3.45,\z) {\l};}
+    \foreach \x/\z/\l in {0/6/M4, 8.4/6/M5} {\node[above] at (\x+3.45,\z+5) {\l};}
+    % the pilot finger
+    \foreach \i in {0,...,4} {
+      \draw[fill=hcmutcyan!35] (0,-5+\i) rectangle (2.2,-4+\i);
+      \draw[fill=hcmutcyan!35] (4.7,-5+\i) rectangle (6.9,-4+\i);
+    }
+    \node[below, text=hcmutblue] at (3.45,-7.2) {\textbf{pilot}};
+    % car rows
+    \foreach \x/\l in {26/C1, 37/C2} {
+      \foreach \i in {0,...,4} {\draw[fill=white] (\x,-12.5+2.5*\i) rectangle (\x+5,-10+2.5*\i);}
+      \node[below] at (\x+2.5,-12.5) {\l};
+    }
+    \fill[black!5] (31,-12.5) rectangle (37,0);
+    % scale bar and north
+    \draw[|-|] (-11,-12) -- (-1,-12) node[midway, below] {10 m};
+    \draw[-{Stealth[length=4pt]}] (-9,-6) -- (-9,-2) node[above] {N};
+  \end{tikzpicture}
+  \caption{The 60-bay lot, to scale. The pilot finger M1 is shaded; the arrow is the one-way traffic lane from the entry plaza to the exit plaza.}
+  \label{fig:lot-layout}
+\end{figure}
+
+One rule lines the design up: \emph{one finger is one aisle, ten bays, one zone, one camera and one sonar node}. A camera 4.5\,m over the aisle centre, looking straight down, sees the whole finger and no motorbike hides another; an oblique camera would need a 130$^\circ$ field of view to see 5\,m of row each way from a 2.5\,m aisle. A node of ten ultrasonic sensors sweeps a finger within the timing budget (Section~\ref{sec:bg-ultrasonic}). The car area is two zones of five bays, each with an oblique camera 5.5\,m up, sharing one sonar node. The lot therefore has seven zones, seven zone cameras driven by four zone nodes, six sonar nodes of ten sensors, and four gate lanes.
+
+The motorbike entry barrier is about 20\,m in a straight line from the nearest finger and 30\,m from the pilot finger M1; along the one-way lane a motorbike covers about 39--56\,m to its finger's aisle, a car about 66\,m to the car aisle. Those seconds between the entry event and the first slot change are what lets a session be linked to the bay it takes (Section~\ref{sec:design-flows}).
+
+The pilot builds finger M1 for real: its ten bays under one overhead camera and one sonar node of ten sensors, with the motorbike entry and exit lanes. Everything else, the cars included, runs in the simulation and the platform's mock nodes.
+
+\section{Platform subsystem: architecture and decisions}
+\label{sec:design-architecture}
+
+Figure~\ref{fig:layers} gives the system's six layers. The physical devices at the bottom feed edge nodes that turn camera frames and echoes into results; the nodes talk only to the MQTT broker; the platform ingests, stores and serves; the dashboard and the public board present.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      layer/.style={draw=hcmutblue, fill=hcmutblue!6, minimum width=13.6cm, minimum height=1.05cm, align=left, text width=13.2cm, font=\small},
+      tag/.style={font=\small\bfseries, text=hcmutblue}]
+    \node[layer] (l5) at (0,0) {\textbf{L5 Presentation}\quad Admin dashboard \texttt{/admin} (Next.js) \;$\cdot$\; public board \texttt{/board} \;$\cdot$\; mobile view};
+    \node[layer, below=2pt of l5] (l4) {\textbf{L4 Application}\quad FastAPI REST and WebSocket \;$\cdot$\; MQTT ingestor \;$\cdot$\; session engine \;$\cdot$\; fee engine \;$\cdot$\; availability aggregator \;$\cdot$\; recognizer service \;$\cdot$\; auth and audit};
+    \node[layer, below=2pt of l4] (l3) {\textbf{L3 Data}\quad PostgreSQL 16 with TimescaleDB hypertables \;$\cdot$\; Redis live snapshot and fan-out \;$\cdot$\; image store};
+    \node[layer, below=2pt of l3] (l2) {\textbf{L2 Messaging}\quad Eclipse Mosquitto: per-device ACL, last will, retained state, QoS~1};
+    \node[layer, below=2pt of l2] (l1) {\textbf{L1 Edge}\quad gate node (RFID, presence, barrier, traffic light) \;$\cdot$\; zone node (segmentation, fill ratio, state) \;$\cdot$\; sonar node (10 ultrasonic sensors, round-robin, filtered)};
+    \node[layer, below=2pt of l1] (l0) {\textbf{L0 Physical}\quad gate cameras \;$\cdot$\; card readers \;$\cdot$\; barrier servos \;$\cdot$\; presence sensors \;$\cdot$\; zone cameras \;$\cdot$\; ultrasonic sensors \;$\cdot$\; LED board};
+  \end{tikzpicture}
+  \caption{Layer view of the system.}
+  \label{fig:layers}
+\end{figure}
+
+Eight architectural decisions shape the design. The four with the largest consequences are recorded in Tables~\ref{tab:adr-ad1}--\ref{tab:adr-ad4}; the other four are in Table~\ref{tab:adr-others}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{AD-1: recognition near the camera; results, not video, reach the platform.}
+  \label{tab:adr-ad1}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.4cm}Y@{}}
+    \toprule
+    Context & Gate and zone cameras produce video; the platform is one host on a local network. Streaming video from every camera to it is wasteful and fragile. \\
+    Options & (1) Stream video to the server and infer there. (2) Infer close to the camera and publish results. \\
+    Decision & (2). A zone node publishes bay states and fill ratios; at the gate, the camera sends one frame per trigger to an inference node shared by every lane, and a result of about 1\,KB plus an image reference reaches the platform. No continuous video leaves a node (FR-3.7). In phase~1 the shared inference node is the recognizer service, on the platform host. \\
+    Consequences & The platform does not depend on the camera hardware, and the network load is negligible: about 18\,KB/s at peak even with full gate frames. The edge hardware must meet the latency budgets itself, which is what sizes it (Section~\ref{sec:design-hardware}). \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{AD-2: MQTT between devices and the platform; REST and WebSocket towards browsers.}
+  \label{tab:adr-ad2}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.4cm}Y@{}}
+    \toprule
+    Context & Nodes need offline detection, the current state on reconnect, and delivery through a broker restart. Browsers need a simple, authenticated API. \\
+    Options & (1) MQTT everywhere, browsers included. (2) HTTP everywhere, nodes posting events. (3) MQTT for devices, REST and WebSocket for browsers. \\
+    Decision & (3). \\
+    Consequences & The last will turns a node's failure into a message; retained messages give a late subscriber the current state of every bay; QoS~1 with a node-side buffer meets NFR-5. Browsers need no MQTT client. The backend bridges the two, and two surfaces are secured: per-device ACLs and JWT roles. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{AD-3: both monitoring sources write to one event table, tagged by source.}
+  \label{tab:adr-ad3}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.4cm}Y@{}}
+    \toprule
+    Context & Requirement~5 compares the camera and the ultrasonic solution on the same bays at the same time. \\
+    Options & (1) One current-state row per bay that both sources update. (2) A separate table per source. (3) One \texttt{slot\_events} hypertable with a \texttt{source} column, and a per-bay \texttt{primary\_source} that decides only what is displayed. \\
+    Decision & (3). Neither source ever overwrites the other (FR-7.4). \\
+    Consequences & The comparison becomes a SQL query over stored data instead of a separate experiment, and every disagreement is kept. The dashboard needs a per-bay source switch, and the pilot's bays store twice the events. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{AD-4: one PostgreSQL database with TimescaleDB.}
+  \label{tab:adr-ad4}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.4cm}Y@{}}
+    \toprule
+    Context & Sessions, vehicles and cards are relational; slot events and sensor readings are time series; the comparison joins the two. \\
+    Options & (1) PostgreSQL for relations and InfluxDB for time series. (2) PostgreSQL with the TimescaleDB extension for both. \\
+    Decision & (2). \\
+    Consequences & Hypertables, \texttt{time\_bucket}, continuous aggregates and retention policies in the same database as the sessions; a comparison join needs no ETL step; one service to back up. The extension ties the database to TimescaleDB's PostgreSQL images. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{AD-5 to AD-8.}
+  \label{tab:adr-others}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{0.9cm}L{5.4cm}Y@{}}
+    \toprule
+    ID & Decision & Rationale \\
+    \midrule
+    AD-5 & Pydantic models in \texttt{sp\_schemas} are the single definition of every MQTT payload and of the REST API; TypeScript and C\# types are generated from them & A payload change breaks the build instead of failing silently in production \\ \addlinespace[2pt]
+    AD-6 & The public board is a separate unauthenticated route with its own reduced endpoint & It runs on a screen nobody logs into; it must never leak plate data and must keep working when authentication is down \\ \addlinespace[2pt]
+    AD-7 & Slot state is a filtered state machine, with hysteresis and 2-of-3 confirmation, not a raw prediction & Without it the board flickers when a pedestrian crosses a bay, and accuracy figures mean little \\ \addlinespace[2pt]
+    AD-8 & A session is created when the vehicle is captured, before the card is read, and bound to the card afterwards & The card's identifier does not exist until the driver takes the card \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Platform subsystem: gate flows, state machines and latency}
+\label{sec:design-flows}
+
+This section describes the platform's own gate flow, as its session engine runs it. The gate subsystem's flow is in Section~\ref{sec:arch_software}; which side owns the session and the open-or-hold decision is left to Phase~2 (Section~\ref{sec:conc_integration}).
+
+\paragraph{Entry.} A presence sensor on the vehicle's lane, stable for 300\,ms, triggers a capture. The frames are read for plate, body type and colour, and a session is created in state PENDING with the lane's vehicle class; a plate that cannot be read leaves the session with plate UNKNOWN, flagged for review. If the class has no free bay, the session is abandoned, no card is issued and the barrier stays closed. The driver then takes a guest card or taps a registered tag. A blocked or lost card is refused, as is a card already bound to an open session; the class is checked for a free bay a second time, since it may have filled while the driver reached for the card. Otherwise the card is bound, the session becomes OPEN and the barrier opens, closing after the vehicle passes or after 15\,s. A registered tag on a vehicle whose plate differs from the tag's is flagged, never refused: a model's reading must not hold a barrier at the entry. A card read with no capture at all still opens a session, with plate UNKNOWN (FR-1.5).
+
+\paragraph{Exit.} The exit lane captures the vehicle and the driver returns the card or taps the tag. The card finds the open session; the exit plate is compared with the expected plate, which is the entry plate or, when none was read, the registered tag's plate. Readable plates that differ, or a plate that cannot be read on either side with nothing to stand in for it, hold the barrier until an operator checks the vehicle and releases it; the release records who released it and when (FR-4.5, FR-4.13). With no exit capture at all, the card opens the barrier and the session is flagged. When the plates match but the vehicles look different, the barrier opens and the session is flagged (FR-4.11). On release the session closes with its duration and the fee of the class's policy, and the card becomes available. The free-bay count is never changed by an exit event: it comes from bay state only, so it cannot drift from what the sensors see.
+
+\paragraph{Session and slot states.} Figure~\ref{fig:session-states} gives the two state machines. A session is created PENDING, becomes OPEN when its card is bound, and CLOSED at the exit; without a card within 60\,s it is ABANDONED, and an operator can force-close an open session. A bay is FREE, OCCUPIED or UNKNOWN. Its candidate state comes from the fill ratio of Equation~\eqref{eq:fill-ratio} or from the ultrasonic distance; between the two thresholds the state is held, and a change needs the same candidate in two of the last three ticks. A bay becomes UNKNOWN when its source node misses three heartbeats or a frame fails the health check.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+      st/.style={draw=hcmutblue, rounded corners=3pt, fill=hcmutblue!6, minimum width=2.1cm, minimum height=0.75cm, font=\small},
+      ar/.style={-{Stealth[length=5pt]}, thick},
+      lb/.style={font=\scriptsize, align=center}]
+    \node[font=\small\bfseries] at (-1.9,0.9) {(a) Session};
+    \node[circle, fill=black, inner sep=2pt] (s0) at (-1.6,0) {};
+    \node[st] (pend) at (1,0) {PENDING};
+    \node[st] (open) at (5.2,0) {OPEN};
+    \node[st] (clos) at (10.4,0) {CLOSED};
+    \node[st] (aban) at (1,-1.9) {ABANDONED};
+    \node[st] (forc) at (5.2,-1.9) {FORCE\_CLOSED};
+    \node[st, dashed, fill=white] (held) at (7.8,1.7) {exit held};
+    \draw[ar] (s0) -- node[lb, above] {capture} (pend);
+    \draw[ar] (pend) -- node[lb, above] {card bound} (open);
+    \draw[ar] (open) -- node[lb, above] {exit, not held} (clos);
+    \draw[ar] (pend) -- node[lb, right] {no card in 60\,s,\\or class full} (aban);
+    \draw[ar] (open) -- node[lb, right] {operator} (forc);
+    \draw[ar] (open) |- node[lb, left, pos=0.3] {plates differ\\or unreadable} (held);
+    \draw[ar] (held) -| node[lb, right, pos=0.7] {operator\\release} (clos);
+  \end{tikzpicture}
+
+  \vspace{0.6cm}
+  \begin{tikzpicture}[
+      st/.style={draw=hcmutblue, rounded corners=3pt, fill=hcmutblue!6, minimum width=2.1cm, minimum height=0.75cm, font=\small},
+      ar/.style={-{Stealth[length=5pt]}, thick},
+      lb/.style={font=\scriptsize, align=center}]
+    \node[font=\small\bfseries] at (-2.2,0.9) {(b) Bay};
+    \node[st] (free) at (0,0) {FREE};
+    \node[st] (occ) at (7,0) {OCCUPIED};
+    \node[st] (unk) at (3.5,-1.9) {UNKNOWN};
+    \draw[ar] (free.north east) to[bend left=12] node[lb, above] {fill $\geq 0.45$ or echo $< H-0.5$\,m, in 2 of 3 ticks} (occ.north west);
+    \draw[ar] (occ.south west) to[bend left=12] node[lb, below] {fill $\leq 0.25$ or echo $\geq H-0.5$\,m, in 2 of 3 ticks} (free.south east);
+    \draw[ar] (free) |- node[lb, pos=0.25, left] {3 missed heartbeats,\\or unhealthy frame} (unk);
+    \draw[ar] (occ) |- (unk);
+  \end{tikzpicture}
+  \caption{State machines of (a) a session and (b) a bay. ``Exit held'' is an open session whose exit barrier waits for an operator.}
+  \label{fig:session-states}
+\end{figure}
+
+\paragraph{Linking a session to its bay.} When a bay goes from FREE to OCCUPIED, the platform looks for sessions that opened 5--120\,s earlier, the time a vehicle takes from the barrier to the bay. Exactly one candidate is linked with high confidence; with several, the earliest is linked with low confidence and flagged; with none, the bay stays unlinked, which is a vehicle re-parking inside the lot. When the bay empties, the link is cleared only if its session is closed or closes within 180\,s; otherwise the vehicle has merely moved.
+
+\subsection{Latency budget}
+\label{sec:design-latency}
+
+NFR-1 asks for the state of a bay on the board within 10\,s, and 5\,s at the 95th percentile. Table~\ref{tab:latency-budget} breaks this down for the camera solution. The tick interval dominates; inference is the only stage that depends on the hardware.
+
+\begin{table}[htbp]
+  \centering
+  \caption{End-to-end latency budget of the camera solution, from a physical change to the board.}
+  \label{tab:latency-budget}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{5.6cm}R{2.6cm}Y@{}}
+    \toprule
+    Stage & Budget & Note \\
+    \midrule
+    Wait for the next tick (worst case) & 3\,000\,ms & Configurable \\
+    Frame grab and decode & 150\,ms & 1080p stream \\
+    Segmentation (YOLO11n-seg, 960\,px) & 300--1\,500\,ms & About 1.2\,s on a Raspberry Pi~5 CPU \\
+    Polygon intersection, 10 bays & $< 20$\,ms & \\
+    State machine and MQTT publish & 50\,ms & QoS~1, local broker \\
+    Ingest, database, Redis, WebSocket & 100\,ms & \\
+    Browser render or board refresh & 200\,ms & \\
+    \midrule
+    \textbf{Total, p95} & \textbf{3.8--5.0\,s} & Inside the 10\,s maximum \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Two consequences follow. A zone of ten bays at a 3\,s tick needs no AI accelerator: a Raspberry Pi~5 CPU meets the budget with about twice the headroom, and an accelerator becomes worthwhile only above about four zone cameras per node or below a 1\,s tick. The gate is stricter, because a driver is waiting: 1.5\,s from the presence trigger to the barrier command (NFR-2), so the gate's inference node, not the zone node, is the one that may need an accelerator.
+
+\section{Platform subsystem: failure modes}
+\label{sec:design-failures}
+
+The project's definition of done asks that an unplugged node send its bays to UNKNOWN within 30\,s and that the board degrade honestly instead of showing stale data as current. Table~\ref{tab:failure-modes} gives the intended behaviour for the main failures.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Failure modes and the intended behaviour.}
+  \label{tab:failure-modes}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{3.3cm}L{3.6cm}Y@{}}
+    \toprule
+    Failure & Detection & Behaviour \\
+    \midrule
+    Zone camera offline & Last will, missed heartbeats & Its bays become UNKNOWN; the board shows a degraded banner and the ultrasonic count if that source is healthy \\ \addlinespace[2pt]
+    Sonar node offline & Last will & The camera stays primary; the comparison excludes the window \\ \addlinespace[2pt]
+    Broker down & Reconnect with back-off & Nodes buffer up to 500 events and replay them \\ \addlinespace[2pt]
+    Backend down & WebSocket reconnect & The board shows the last values with an ``as of'' time and greys out after 30\,s \\ \addlinespace[2pt]
+    Entry plate unreadable & Confidence and grammar checks & Session opens with plate UNKNOWN and is flagged; the barrier still opens \\ \addlinespace[2pt]
+    Exit plate differs or is unreadable & Plate comparison after normalisation & Barrier held; the operator sees the entry and exit images side by side and releases \\ \addlinespace[2pt]
+    Card not returned & Open session older than 24\,h & Alert; a guest card is blocked, a registered tag stays active \\ \addlinespace[2pt]
+    Card presented twice & Open-session lookup & Rejected as a duplicate card \\ \addlinespace[2pt]
+    Class full & Free bays of the class, at capture and at the card & Entry refused, with an alert \\ \addlinespace[2pt]
+    Non-vehicle in a bay & Masks of vehicle classes only & The camera keeps the bay FREE, the ultrasonic sensor reports it OCCUPIED: a real disagreement for the comparison \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Platform subsystem: hardware}
+\label{sec:design-hardware}
+
+\paragraph{Edge compute.} A zone node runs one or two cameras at a 3\,s tick, and a Raspberry Pi~5 on its CPU is ample for that (Section~\ref{sec:bg-camera}). Gate inference is event-driven, so one node can serve every lane. Simulated as a single queue with Poisson arrivals at one vehicle per 10\,s per lane, a Raspberry Pi~5 CPU with an estimated 1.0\,s service time reaches a p95 of 1.61\,s across the lot's four lanes, which misses NFR-2; with a Hailo-8L accelerator the p95 is 0.31\,s, with headroom for about 35 lanes. The lot therefore includes one Hailo-8L for the shared gate node, while the pilot, with two lanes, starts on the CPU and adds the accelerator only if a measurement demands it. The microcontrollers keep the jobs they do best: ESP32-S3 boards the real-time I/O of the gate (servo, card reader, presence sensor, traffic light), and ESP32 boards the ultrasonic sweep.
+
+\subsection{Gate camera and inference placement}
+\label{sec:design-gate-camera}
+
+The recognition models cannot run on the ESP32-S3 itself. YOLO11n alone needs about 3\,MB of INT8 weights against 512\,KB of internal SRAM; a 640$\times$640 input frame does not fit in it; Espressif's own demonstrations detect faces and people at 96$\times$96 to 240$\times$240 pixels; and the chip is neither x86 nor ARM64, so it cannot run ONNX Runtime as NFR-11 requires. The gap is two orders of magnitude, not a matter of tuning. A closed camera with built-in plate reading is excluded for a different reason: it returns a string and cannot report character-level accuracy (FR-3.2) or host the positional corrector, which is the project's own contribution.
+
+That leaves the question of where the image comes from, compared in Table~\ref{tab:gate-camera-cost}. The baseline is a varifocal IP camera per lane with central inference; option~A is a self-built head, an ESP32-S3 with an OV5640 sensor that captures on the trigger and pushes one JPEG to the shared inference node; option~B is a smart camera that runs the plate detector itself and sends only the crop.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Gate camera options for the lot's four lanes. Each lane's other hardware (I/O node, card reader, presence sensor, servo, arm, light, pole, enclosure, IR lamp) is the same in every option. Prices are not reported in this Phase~1 report and show as ``--''.}
+  \label{tab:gate-camera-cost}
+  \small
+  \begin{tabularx}{\textwidth}{@{}YR{1.5cm}R{1.2cm}R{1.5cm}R{0.9cm}R{1.1cm}R{1.6cm}@{}}
+    \toprule
+    Option & Camera per lane & Four lanes & Inference & Cards & Total & Total (VND) \\
+    \midrule
+    Baseline: IP camera, central inference & -- & -- & -- & -- & -- & -- \\
+    A: self-built ESP32-S3 + OV5640 head & -- & -- & -- & -- & -- & -- \\
+    B: smart camera with an NPU & -- & -- & -- & -- & -- & -- \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Where the model runs barely changes the accuracy; the optics do. Reliable OCR needs at least 16\,pixels of character height and is comfortable from 25; a 1080p varifocal IP camera gives 23\,pixels at its 2.8\,mm wide end from 3\,m and 60 at its 12\,mm tele end from 5\,m, and an OV5640 with a 3.6\,mm lens gives 30 from 3\,m. Motion blur sets the shutter: a motorbike at 10\,km/h moves 5.6\,mm in 1/500\,s, about 3\,pixels, which is the slowest usable shutter; at that speed the sensor needs the 850\,nm illuminator the budget includes. That shutter is option~A's risk, since on an OV5640 exposure and gain must be locked by register writes. Its advantage is timing: it captures on the trigger edge, while pulling the current frame from an IP camera's stream typically costs 200--500\,ms of the 1.5\,s budget.
+
+The decision, taken on 10 September 2026, is to build one option~A head first, because it is the cheapest of the three options, and measure whether it holds a 1/500\,s shutter under the infrared lamp. If it does, every lane uses it; if not, the IP cameras are bought and the head stays as a comparison arm. The software is the same either way, since both deliver a JPEG to the same inference node. The cost comparison itself is Phase~2 work.
+
+\paragraph{Budget.} Table~\ref{tab:bom-summary} summarises the bill of materials for the lot and the pilot by section. The lot is what the scalability argument prices (FR-10.4, FR-10.5); the pilot is what will be bought. Prices are not reported in this Phase~1 report. If the pilot exceeds its budget, a reduced path keeps every graded requirement: an existing computer serves as the platform host, option~A heads replace the IP cameras if the shutter measurement holds, an LED matrix replaces the monitor, and the UPS and the third sensing modality are dropped. The laser distance meter and the lux meter stay, because they are what makes the comparison measured rather than claimed.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Hardware budget for the lot and the pilot, by section. Prices are not reported in this Phase~1 report and show as ``--''.}
+  \label{tab:bom-summary}
+  \small
+  \begin{tabularx}{\textwidth}{@{}YR{1.5cm}R{1.9cm}R{1.5cm}R{1.9cm}@{}}
+    \toprule
+    Section & Lot & Lot (VND) & Pilot & Pilot (VND) \\
+    \midrule
+    Gate stations & -- & -- & -- & -- \\
+    Slot monitoring, camera & -- & -- & -- & -- \\
+    Slot monitoring, ultrasonic & -- & -- & -- & -- \\
+    Compute and platform & -- & -- & -- & -- \\
+    Display and user view & -- & -- & -- & -- \\
+    Network, power, workshop & -- & -- & -- & -- \\
+    Test and calibration equipment & -- & -- & -- & -- \\
+    \midrule
+    \textbf{Total} & \textbf{--} & \textbf{--} & \textbf{--} & \textbf{--} \\
+    Reduced-budget pilot & & & -- & -- \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Platform subsystem: services, sessions, contract and data}
+
+\subsection{Platform services}
+\label{sec:impl-services}
+
+The platform is one Docker Compose file~\cite{docker_compose_docs}. Table~\ref{tab:services} lists its services. The backend holds the platform's logic in a few internal services: an ingestor that validates every message against the schemas, de-duplicates it on its event identifier and stores it; the session engine (Section~\ref{sec:impl-sessions}); an availability aggregator that derives the free counts from bay state only; the linker that ties sessions to bays; a pure fee function; and a health service that turns heartbeats and last wills into node states.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Services of the platform's Compose stack.}
+  \label{tab:services}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{2.2cm}L{4.4cm}Y@{}}
+    \toprule
+    Service & Built from & Role \\
+    \midrule
+    \texttt{mosquitto} & \texttt{eclipse-mosquitto:2} & MQTT broker: one user per node, an explicit access-control list, no anonymous access \\
+    \texttt{db} & \texttt{timescale/timescaledb}, PostgreSQL 16 & Relational tables and hypertables; schema managed by Alembic migrations \\
+    \texttt{redis} & \texttt{redis:7-alpine} & Live availability snapshot, WebSocket fan-out, de-duplication keys \\
+    \texttt{backend} & Python 3.12, FastAPI & REST and WebSocket API, MQTT ingestor, session engine, availability, linker, fee, health, audit \\
+    \texttt{recognizer} & Python 3.12, ONNX Runtime & Plate, class, body type and colour from an image; on the internal network only, with no published port \\
+    \texttt{frontend} & Node 22, Next.js 15 & The operator dashboard \texttt{/admin} and the public board \texttt{/board} \\
+    \texttt{mock} & Python, profile \texttt{sim} & Publishes as the lot's nodes would: traffic through the four gates, both sensors on all 60 bays \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{The session engine}
+\label{sec:impl-sessions}
+
+The session engine turns gate messages into the sessions of Section~\ref{sec:design-flows}. Its decisions are pure functions, tested without a database; the engine gathers the facts, asks, and acts on the answer.
+
+\begin{itemize}
+  \item \textbf{Entry.} A capture creates a PENDING session that takes its class from the gate lane, so the class survives a failed plate read. The card then binds it. A blocked or lost card is refused, as is a card already in an open session and an entry when the class has no free bay, each with an alert; an unknown card is a guest card, and a registered tag on a vehicle other than its own raises a \texttt{tag\_vehicle\_mismatch} alert. A session with no card after 60\,s is swept to ABANDONED.
+  \item \textbf{Exit.} The exit plate is compared with the expected plate, the entry plate or else a registered tag's plate (FR-4.5). A differing plate holds the barrier as \texttt{plate\_mismatch}, an unreadable one as \texttt{plate\_unreadable}; no capture at all opens it and flags the session, because the barrier must not depend on inference (FR-1.5); a vehicle that only looks different opens and is flagged (FR-4.11). A held exit opens only through the release call, which records who approved it. When too many of a gate's recent captures are unreadable, a \texttt{gate\_unreadable\_streak} alert tells staff to look at the camera.
+  \item \textbf{Fees and cards.} The fee is a pure function of the stay and the one active policy of the vehicle's class (FR-4.8). A session open for 24\,h blocks its guest card with a warning; a registered tag belongs to its vehicle, so it is never blocked and gets one warning per session (FR-2.4).
+  \item \textbf{Concurrency.} Every step locks the rows it changes. A change that collides with another made at the same moment answers 409, and a statement that has waited 5\,s for a lock gives up with 503, so a stuck lock shows as an error rather than a gate that hangs.
+\end{itemize}
+
+\subsection{The message contract}
+\label{sec:impl-contract}
+
+Every payload is defined once, as a Pydantic model in the shared package \texttt{sp\_schemas} (AD-5). The backend imports the models directly; FastAPI publishes an OpenAPI document from which the dashboard's TypeScript types are generated; the models also export JSON Schemas, from which the simulation's C\# classes are generated. Every event a node publishes carries the same envelope: a client-generated event identifier that makes delivery idempotent, a schema version, the node's identifier, a UTC timestamp, and a \texttt{sim} flag set by anything simulated, which the evaluation leaves out unless asked.
+
+Table~\ref{tab:mqtt-topics} gives the topic tree; the topic names are themselves defined in the shared package. Each node has a last will on its health topic and publishes a retained heartbeat there every 5\,s. The health service marks a node offline after 18\,s of silence and sends its bays to UNKNOWN, inside the 30\,s of FR-5.7; a heartbeat that the broker replays from its retained copy never brings a node back online, since it only proves the node was alive once. The broker listens on plain port 1883, acceptable on an isolated network for the pilot; TLS is planned but not yet configured.
+
+\begin{table}[htbp]
+  \centering
+  \caption{MQTT topics, all under the prefix \texttt{spl/v1}. ``R'' marks a retained topic.}
+  \label{tab:mqtt-topics}
+  \small
+  \begin{tabularx}{\textwidth}{@{}L{4.75cm}L{2.75cm}L{0.8cm}Y@{}}
+    \toprule
+    Topic & Direction & QoS & Content \\
+    \midrule
+    \texttt{gate/\{gate\_id\}/event} & node $\to$ platform & 1 & Capture result: plate, type, colour, image reference \\
+    \texttt{gate/\{gate\_id\}/card} & node $\to$ platform & 1 & Card UID read \\
+    \texttt{gate/\{gate\_id\}/cmd} & platform $\to$ node & 1 & Open, close or hold the barrier \\
+    \texttt{gate/\{gate\_id\}/status} & node $\to$ platform & 1, R & Barrier state \\
+    \texttt{zone/\{zone\_id\}/slots} & node $\to$ platform & 1 & Camera bay states and fill ratios \\
+    \texttt{zone/\{zone\_id\}/config} & platform $\to$ node & 1, R & Polygons and thresholds, reloaded live \\
+    \texttt{slot/\{slot\_code\}/state} & platform $\to$ all & 1, R & Canonical state of a bay \\
+    \texttt{sensor/\{node\_id\}/readings} & node $\to$ platform & 0 & Raw ultrasonic distances \\
+    \texttt{node/\{node\_id\}/health} & node $\to$ platform & 1, R & Heartbeat; the last will \\
+    \texttt{node/\{node\_id\}/cmd} & platform $\to$ node & 1 & Restart, reload, identify \\
+    \texttt{board/\{board\_id\}/display} & platform $\to$ board & 1, R & What the LED board shows \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Data model}
+\label{sec:impl-data}
+
+Sessions, vehicles, cards, zones, bays, nodes, users, alerts and the audit log are ordinary tables. Four hypertables hold the time series: \texttt{slot\_events} (state, fill ratio, distance and source of every bay change, the table of AD-3), \texttt{sensor\_readings} (raw ultrasonic distances), \texttt{detections} (every gate read, from a camera or an uploaded photo) and \texttt{node\_health}. Raw readings and node health are kept 30 days, slot events and detections a year, sessions indefinitely. A node publishes a bay's state when it changes and otherwise every 60\,s; with this rule one simulated day of the full lot stored 30\,727 slot events (NFR-7).
+
+\section{Platform subsystem: the simulation}
+\label{sec:impl-simulation}
+
+The simulation is a Unity~6 project that drives the real platform through the real broker, in place of the mock while it runs (Figure~\ref{fig:unity-scene}). Nothing in it is typed twice: a generator writes its lot data from the platform's own sources, the geometry module, the sensor mountings, \texttt{nodes.yaml}, the demonstration fleet and the topic names, and a contract check fails the build if the generated file drifts. A recording of a run is linked at \SimVideoURL.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/unity-scene.jpg}
+  \caption{The Unity simulation (left) driving the platform: the calibration page (right) shows the virtual camera's frame of row C1, with bay C1-2 occupied (fill ratio 0.68). Frame from the demonstration video.}
+  \label{fig:unity-scene}
+\end{figure}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Vehicles occupy bays physically.} Motorbikes and cars arrive on Poisson schedules and go through the four lanes: a capture at the barrier line, a card tap, the barrier opening only on the platform's command, a bay, a dwell and the way out. A full class still comes to the gate, so the platform's refusal is exercised.
+  \item \textbf{Two independent sensors on every bay.} Sixty virtual sonars on six nodes fire one after another, five pings 60\,ms apart each, a 3.0\,s sweep; each is a cone of 13 ray casts with noise, lost echoes and scatter, filtered by the median, the 1.90\,m threshold and two-of-three confirmation. Seven virtual cameras on four zone nodes render a mask of their class's vehicles, from which the platform's own polygons give fill ratios with the 0.45/0.25 thresholds.
+  \item \textbf{The nodes' own wire format.} Each of the 14 simulated nodes has its own MQTT connection with its last will, retained heartbeats every 5\,s, and the publish-on-change rule; a simulated dropout publishes the will and falls silent.
+  \item \textbf{Ground truth.} The simulation posts each bay's true state when it changes, so the evaluation pages can build confusion matrices for both sources before any hardware exists.
+\end{itemize}
+
+Milestones S1 to S4 are delivered: the static lot, the vehicles, the virtual sonars with the bridge, and the virtual cameras with ground truth. An acceptance script runs the simulation for 20 minutes against a throwaway stack and checks ten properties, from every payload conforming to the schemas to the frame rate. S5, a labelled synthetic dataset with Unity Perception, waits until real footage shows it is needed; S6, a 200-bay scale test, is planned for April 2027. The simulation is not used for what it cannot show: synthetic plates have none of the blur, dirt and glare of real ones, so no plate accuracy is claimed from it.
