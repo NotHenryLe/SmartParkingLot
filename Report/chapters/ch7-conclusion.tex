@@ -1,7 +1,7 @@
 \chapter{Evaluation, Conclusions and Future Work}
 \label{ch:conclusion}
 
-This chapter takes stock at the end of Phase~1. It answers the research questions as far as the Phase~1 evidence allows, compares the planned scope with the results, lists what was achieved and learned, sets out the limitations that qualify these conclusions, and schedules the Phase~2 work.
+This chapter takes stock at the end of Phase~1. It answers the research questions as far as the Phase~1 evidence allows, compares the planned scope with the results, lists what was achieved and learned, sets out the limitations that qualify these conclusions, and plans the Phase~2 work for both subsystems, including how they connect.
 
 \section{Answers to the research questions}
 \label{sec:conc_rqs}
@@ -19,7 +19,10 @@ This chapter takes stock at the end of Phase~1. It answers the research question
   \textbf{RQ4 (End-to-end reliability and multi-lot synchronisation).} \emph{Consistent in every tested case on PostgreSQL; concurrency under load remains to be tested.} All 88 Playwright tests passed in two consecutive runs, every end-to-end gate case produced the expected decision in all repetitions, swipes are committed in 14~ms, and the tests confirm that an unreachable camera or a check-out racing its own check-in loses no data. Simultaneous swipes on several lots and the SQLite configuration under load were not tested.
 
   \vspace{0.5em}
-  \textbf{RQ5 (Slot status sensing).} \emph{The two methods are complementary.} On the benchtop both were 100\,\% correct for centred parking. Ultrasonic sensing failed on angled (15\,\%) and half-bay (0\,\%) parking but was immune to darkness; the overhead camera handled every placement but failed in near-darkness without infrared, and its inference took 75.9~ms per frame. Cameras with infrared illumination are therefore the default for coverage, with per-bay range sensors where that is not possible.
+  \textbf{RQ5 (Slot status sensing: camera against ultrasonic).} \emph{Not answered in Phase~1; the hypothesis, a benchtop baseline and a working comparison pipeline are in place.} The platform design states its hypothesis before any measurement: the ultrasonic solution should win on per-bay accuracy, the camera on cost of ownership, scalability and extra information, and neither should dominate. The only measurements so far are from the 1:64 benchtop (Table~\ref{tab:hypothesis-bench}; evidence class: benchtop). Both methods were 100\,\% correct for centred parking. Ultrasonic sensing failed on angled (15\,\%) and half-bay (0\,\%) parking but was immune to darkness; the overhead camera handled every placement but failed in near-darkness without infrared, and its inference took 75.9~ms per frame. The bench disagrees with the hypothesis only where its sensors faced the cars, a mounting the design keeps as a fallback, and each solution watched its own bays, so no disagreement between them could be seen. In simulation, the pipeline from two sources on one bay to a confusion matrix works end to end (Table~\ref{tab:sim-results}, checks 4, 5 and 8; evidence class: simulation), but simulated sensors behave as modelled, so that run tests the pipeline and not the sensors. The measured comparison, with both sources on the same ten pilot bays, is Phase~2 work (Section~\ref{sec:plan-study}); criterion C17 stays pending. Until then, infrared-lit cameras for coverage and range sensors where a camera cannot be used remain a working assumption, not a result.
+
+  \vspace{0.5em}
+  \textbf{RQ6 (Platform consistency and verification before hardware).} \emph{Yes on simulated nodes; not yet on physical nodes or on the real gates.} The acceptance run passed ten of ten checks three times with 14 simulated nodes, the last run carrying 6\,375 messages: every message matched the contract, a lost node's bays went to UNKNOWN and came back, sessions ran on all four lanes, a wrong-plate exit was held, and both sources reported for all 60 bays (Table~\ref{tab:sim-results}; evidence class: simulation). The simulation then drove the live platform for 34 minutes with no backend error, and one simulated day of the full lot stored 30\,727 slot events (also simulation). The platform's ten automated check gates (Table~\ref{tab:check-gates}; evidence class: test stack) keep the generated copies of the contract in step with the code. No pilot hardware was bought to obtain this. What the evidence does not show is how the platform behaves with a physical node, with the gate subsystem's gates (no message crosses between the subsystems in Phase~1), or under field load; criteria C15 and C17 wait for the pilot.
 \end{rqbox}
 
 \section{Plan versus results}
@@ -29,7 +32,7 @@ Table~\ref{tab:plan_vs_results} compares the Phase~1 scope stated in Section~\re
 
 \begin{table}[htbp]
   \centering
-  \caption{Phase~1 scope compared with the results.}
+  \caption{Phase~1 scope compared with the results. The evidence class of each platform row is named in its status.}
   \label{tab:plan_vs_results}
   \small
   \begin{tabularx}{\textwidth}{@{}L{3.2cm}YL{2.4cm}@{}}
@@ -44,6 +47,15 @@ Table~\ref{tab:plan_vs_results} compares the Phase~1 scope stated in Section~\re
     Testing and deployment & Compose stack re-deployed, 88/88 Playwright tests twice, end-to-end gate measurements & Done \\
     Slot sensing and field network & Ultrasonic and camera bays, ESP-NOW, CoreIOT; measured on the benchtop & Prototype (benchtop) \\
     Phase~1 report & This document & Done \\
+    \midrule
+    \multicolumn{3}{@{}l}{\textbf{Lot and platform subsystem}} \\
+    Platform services & MQTT broker, session engine, per-bay state, time-series database, public board and eleven dashboard pages, in seven Compose services & Done (test stack and simulation) \\
+    Recognizer service & Plate and body-type recognition for Vietnamese plates, with image-quality checks & Done; measured on public test splits, gate images are Phase~2 \\
+    Unity simulation & The 60-bay lot with 14 nodes, a virtual camera and a virtual sonar per bay, driving the real platform & Done (simulation) \\
+    Comparison pipeline & Both sources on one event table, ground truth, confusion matrices and disagreement windows & Pipeline done, checked on simulated data; field study is Phase~2 \\
+    Edge nodes and pilot M1 & Zone-camera node, sonar node and gate I/O firmware; ten motorbike bays & Platform side done; nodes and pilot are Phase~2 \\
+    Broker TLS; export and erase by plate (NFR-9) & Security items of the platform's requirements & Open \\
+    Connecting the two subsystems & Gate subsystem as the platform's gate node over MQTT & Not started; interface proposed (Section~\ref{sec:arch_subsystems}) \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -59,6 +71,18 @@ Table~\ref{tab:plan_vs_results} compares the Phase~1 scope stated in Section~\re
   \item A five-module operator dashboard and a reproducible Docker deployment (12.7~s cold start, 429~MiB at idle), verified by 88 automated end-to-end tests.
   \item A hardware benchmark of slot sensing showing the complementary failure modes of ultrasonic and camera sensing, with an ESP-NOW loss of 0.02\,\% and cloud alarms within 0.77~s.
 \end{enumerate}
+
+The lot-and-platform subsystem adds its own contributions (P1--P5 of Section~\ref{sec:intro_contributions}), with the evidence class of each. They are listed apart from the six results above because they were measured differently and the two sets of figures are not comparable.
+
+\begin{description}[leftmargin=2.8em, labelindent=0pt]
+  \item[P1] A design for a motorbike-first 60-bay lot in which both monitoring solutions write to one event table under a source tag, so that the comparison is a query on stored data. \emph{Designed; the comparison is Phase~2.}
+  \item[P2] A self-hosted platform (MQTT broker, time-series database, session engine, operator dashboard and public board) held to one typed message contract. \emph{Ten of ten acceptance checks, three times, against simulated nodes (simulation); ten check gates on the test stack (Table~\ref{tab:check-gates}).}
+  \item[P3] A recognition module for Vietnamese plates and vehicle type. \emph{Measured on public test splits only (Section~\ref{sec:eval-recognizer}); gate images are Phase~2.}
+  \item[P4] A Unity simulation that publishes the messages the hardware would send and posts its own ground truth. \emph{Its results are simulated, not field results (Section~\ref{sec:eval-simulation}).}
+  \item[P5] The lessons of the 1:64 benchtop for the platform's design: what the bench supports as evidence, what it cannot, and the changes it led to (Section~\ref{sec:int_problems}). \emph{Benchtop only.}
+\end{description}
+
+Of the ten items in the platform's definition of done, Phase~1 meets two outright: separate free counts per class on the board, and all 60 bays on the lot plan. Two more hold in software: a lost node's bays turn UNKNOWN on simulated nodes, and the back end's database tests hold a registered tag's exit whose plate fails the comparison. The platform starts from one command on the development machine, not yet tried on a clean one. The other five need a real vehicle, a real node or the Phase~2 evaluation scripts.
 
 \section{Lessons learned}
 \label{sec:conc_lessons}
@@ -117,31 +141,147 @@ Table~\ref{tab:limitations} groups the limitations that qualify the conclusions 
   Snapshot tokens without automated tests & C6 only partial & Add API tests for expiry and path locking \\
 
   \multicolumn{3}{@{}l}{\textbf{Slot sensing and cloud}} \\
-  Slot sensing, ESP-NOW and CoreIOT only on the 1:64 benchtop & RQ5 answered at model scale only & Merge into the main repository; validate on full-size bays \\
+  Slot sensing, ESP-NOW and CoreIOT only on the 1:64 benchtop, with toy cars, front-facing sensors and 10 to 20 trials a case & RQ5 has a model-scale baseline only; the bench shows that mechanisms work, not how well & Merge into the main repository; the pilot at full scale (Section~\ref{sec:plan-pilot}) \\
+  On the bench each solution watched its own bays & No disagreement between camera and ultrasonic could be seen & Both on the pilot's ten bays (Section~\ref{sec:plan-study}) \\
+
+  \multicolumn{3}{@{}l}{\textbf{Lot and platform subsystem}} \\
+  No edge hardware; the platform has run only against simulated and mock nodes & No field figure for any accuracy or latency of the platform; C15 and C17 pending & The pilot, February to April 2027 \\
+  Recognizer measured on public test splits, 92\,\% of the body-type split being one car dataset & Figures are optimistic for a gate camera; FR-3.1 is unmeasured on gate images (C10) & Gate images, March 2027 \\
+  The simulated sensors behave as the project modelled them & Agreement with the simulated ground truth measures the model, not the world & Accuracy quoted only from the field \\
+  The pilot is ten motorbike bays & Car bays and the 60-bay lot are not measured & Cost from the bill of materials; the 200-bay scale test \\
+  The broker runs without TLS & Acceptable only on an isolated network & TLS before any wider deployment \\
+  Detector weights under AGPL-3.0; the baseline reader under a non-commercial licence & Fine for an academic pilot, not for a product & Retrain or relicense before any commercial use \\
+  The two subsystems have not been connected & Gate decisions are not yet recorded on the platform; the platform's sessions use simulated gates & Interface and acceptance checks of Section~\ref{sec:conc_integration} \\
 \end{longtable}
 
-\section{Future work}
+\section{Phase 2 plan}
 \label{sec:conc_future}
 
-Phase~2 turns the open points of this report into the work plan of Table~\ref{tab:future_schedule}. The schedule is given in weeks from the start of Phase~2 and will be fixed with the supervisor. The first two items come first because every later conclusion depends on them: the field dataset gives the accuracy figures meaning, and the target hardware gives the latency figures meaning. Payment integration and a mobile application remain outside the scope of the thesis.
+Phase~1 developed the two subsystems in parallel, one repository each; Phase~2 connects them through the platform's MQTT contract. It runs from January to May 2027 and has four parts: the pilot (Section~\ref{sec:plan-pilot}), the comparison study (Section~\ref{sec:plan-study}), the connection of the two subsystems (Section~\ref{sec:conc_integration}), and the gate subsystem's own open points, which are in the timeline of Table~\ref{tab:phase2-timeline}. The field dataset and the target hardware come first, because every later figure depends on them: the dataset gives the accuracy figures meaning, and the target hardware gives the latency figures meaning. Payment integration and a mobile application remain outside the scope of the thesis.
+
+\subsection{The pilot}
+\label{sec:plan-pilot}
+
+The pilot is finger~M1 of the lot at full scale: ten motorbike bays under one overhead zone camera and one sonar node of ten sensors, with the motorbike entry and exit lanes (Section~\ref{sec:design-lot}). Its bill of materials is in Table~\ref{tab:bom-summary}, together with a reduced-budget path whose cuts, starting with an existing PC as the platform host, are chosen so that no graded requirement is lost (Section~\ref{sec:design-hardware}). The test equipment stays in either case: the laser distance meter is the ground truth for the ultrasonic readings, and the lux meter turns ``accuracy at night'' into accuracy at a measured light level.
+
+Three things are checked before anything is bought: that a structure can hold the sensors 2.4\,m over the ten bays, since otherwise the ultrasonic solution needs a frame of its own whose cost is itself a result of the comparison; that a pole can hold the camera 4.5\,m over the centre of the aisle with all ten bays in view; and whether the lab already owns the PC, the monitor and the tools. Two open decisions are settled at the same time: the compute tier and the card technology, by default a Raspberry Pi~5 and the HF card reader the bench already used.
+
+The pilot needs software that Phase~1 did not write, because it runs on the nodes rather than on the platform:
+
+\begin{itemize}
+  \item a \textbf{zone node} on the Raspberry Pi~5: YOLO11n-seg on the overhead frame, the fill ratio of each bay's polygon, and the state machine of Section~\ref{sec:design-flows}, publishing the messages the simulation's virtual cameras publish now;
+  \item \textbf{sonar node} firmware on an ESP32: the round-robin sweep at 60\,ms between sensors, a median of five readings and hysteresis on the distance, with two-of-three confirmation (FR-6.2, FR-6.3, FR-6.8);
+  \item \textbf{gate I/O node} firmware on an ESP32-S3: card reader, presence sensor, barrier and traffic light, with the local card check the bench showed when its host was lost (Section~\ref{sec:int_problems}).
+\end{itemize}
+
+The gate camera is chosen by measurement, not by price. The candidate camera head is built first and tested for the shortest shutter that still gives a usable exposure under the 850\,nm lamp; only if it reaches 1/500\,s does the cheaper option of Section~\ref{sec:design-gate-camera} stay open. The other measurements the design needs follow once the camera is mounted: the whole-chain latency on 100 real gate images, the character height in pixels at the installed position, the trigger-to-frame delay, and the exact-plate accuracy of each camera on the same held-out images.
+
+\subsection{The comparison study}
+\label{sec:plan-study}
+
+The study uses what Phase~1 built: both sources write to one event table, the platform stores an operator's ground truth beside them, and its evaluation endpoints compute confusion matrices, disagreement windows and a threshold sweep, which the dashboard's comparison page shows (Section~\ref{sec:int_platform_ui}). Phase~2 adds the field data and the scripts.
+
+\begin{itemize}
+  \item \textbf{Ground truth.} The zone camera records continuously; a heavier segmentation model labels the footage offline and one label in ten is checked by hand. This yields thousands of observations from a few hours of work, where tapping a bay map by hand tops out at about 200 events. A tablet page for the hand checks posts to the existing ground-truth endpoint.
+  \item \textbf{Accuracy.} Accuracy, precision, recall, F1 and the confusion matrix for each source, over at least 1\,000 observations each (FR-10.2), split by day, night and rain, with the light level recorded.
+  \item \textbf{Latency.} Median and p95 from the physical change, timestamped on the reference video, to the published state (FR-10.3).
+  \item \textbf{Cost and scalability.} Capital cost per bay and per lot at 10, 50 and 200 bays, with mounting, cabling, compute and installation hours; the marginal cost of bay $N+1$ (FR-10.4, FR-10.5). The 200-bay scale test in the simulation (milestone S6) supplies the platform's side.
+  \item \textbf{Reliability.} Availability over a 72\,h soak (NFR-4), the time between false state changes, and a catalogue of failure modes that separates failing safe, to UNKNOWN, from failing silently, to a wrong state (FR-10.6).
+  \item \textbf{Disagreements.} Every window in which the camera and the sonars differ, stored with both readings and the ground truth, and sorted by cause: occlusion, a non-vehicle object, a scattered echo, a node offline, or timing (FR-10.7).
+  \item \textbf{Reproducibility.} Scripts in an \texttt{eval/} folder regenerate every figure and table of the study from the database (FR-10.8).
+\end{itemize}
+
+\subsection{Connecting the two subsystems}
+\label{sec:conc_integration}
+
+Section~\ref{sec:arch_subsystems} describes the proposed interface, \texttt{gate\_event}, \texttt{gate\_card}, \texttt{gate\_cmd} and \texttt{gate\_status}, and the decision it leaves open. This section turns it into a work plan. In Phase~1 no message crosses between the subsystems, so nothing below has been tried.
+
+\paragraph{The open decision.} Either (a) the gate subsystem decides locally and the platform records the outcome, or (b) the platform decides through \texttt{gate\_cmd}, as its session engine does today. Table~\ref{tab:integration-options} states what each costs. Phase~2 decides, on the measurements of step~4 below; this report does not pick.
 
 \begin{table}[htbp]
   \centering
-  \caption{Planned schedule for Phase~2.}
-  \label{tab:future_schedule}
+  \caption{The two ways to split the gate decision, and what each costs. The entries follow from the two designs and are not measurements.}
+  \label{tab:integration-options}
   \small
-  \begin{tabularx}{\textwidth}{@{}L{2.0cm}L{6.4cm}Y@{}}
+  \begin{tabularx}{\textwidth}{@{}L{2.5cm}YY@{}}
     \toprule
-    Period & Work & Expected outcome \\
+    & (a) The gate subsystem decides locally & (b) The platform decides through \texttt{gate\_cmd} \\
     \midrule
-    Weeks 1--3 & Field dataset at a real gate with IP cameras (day, night, rain); labelling & Re-evaluation of C1--C3 with meaningful sample sizes \\
-    Weeks 2--4 & Target NUC: latency on dedicated hardware; colour after the gate decision; OCR input size, INT8 or OpenVINO trials & Gate request well under 1.5~s on the NUC \\
-    Weeks 4--6 & Streaming measurement with 1--4 RTSP cameras & RQ3 answered; criterion C5 \\
-    Weeks 5--8 & Slot sensing, ESP-NOW and cloud integration merged into the main repository; barrier commands in the reader firmware & One code base for gate and slots \\
-    Weeks 8--10 & 24--72~h endurance run with a physical barrier; Alembic migrations; snapshot-token tests & Operational readiness; criterion C6 \\
-    Weeks 10--12 & Pilot on a lot section; final evaluation and thesis & Final report and defence \\
+    Keeps & The Re-ID evidence at the gate, and a gate that works when the link or the broker is down; no network round trip inside the gate's latency budget & One session record and one set of lot rules: a full class refuses entry, and a tag on the wrong vehicle raises its alert, as in the platform's session engine \\ \addlinespace[2pt]
+    Costs & Two session records, one in each database, to reconcile; the platform's lot rules are bypassed or duplicated at the gate; the platform learns the outcome after the fact & A round trip through the broker inside the 1.5~s budget (C12); the Re-ID evidence must travel in \texttt{gate\_event}; a gate that cannot open without the platform unless a local card check is added, as the benchtop did \\ \addlinespace[2pt]
+    Open question & Who is the source of truth when the two records disagree & Whether the link meets the budget and the gate degrades safely without it \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
+\paragraph{Steps and acceptance checks.} Each step ends with a check that can fail.
 
+\begin{enumerate}[leftmargin=1.8em]
+  \item \textbf{Fix the messages.} Write the four gate message types into the platform's contract (Appendix~\ref{app:contract}, Table~\ref{tab:app-schemas}) and regenerate its copies. \emph{Check:} the platform's \texttt{contract} gate (Table~\ref{tab:check-gates}) passes with the new schemas, and a sample message from each type validates.
+  \item \textbf{Publish from the gate side to a throwaway platform.} Add a publisher to the gate subsystem and run it in place of a simulated gate node, using the gate subsystem's own simulator and HTTP ingest so no hardware is needed. \emph{Check:} every message the gate publishes conforms to the schemas (check~1 of Table~\ref{tab:sim-results}), and a simulated swipe yields a session on the platform linked to the plate and the card.
+  \item \textbf{Close the loop.} Make the gate consume \texttt{gate\_cmd} and report \texttt{gate\_status}, and build whichever of (a) and (b) is cheaper to try first. \emph{Check:} an exit with the wrong plate is held and released through the review queue in both subsystems, and the two records of the same session agree.
+  \item \textbf{Measure both options.} Time trigger to barrier command, p95, for (a) and (b) on the target NUC, and measure what the gate does when the broker is stopped. \emph{Check:} p95 below 1.5~s (C12), and no barrier opens for a vehicle that should be held while the link is down. The result decides between (a) and (b).
+  \item \textbf{Repeat the acceptance run with a real gate.} Run the gate-related checks of Table~\ref{tab:sim-results} with the real gate subsystem in place of the simulated gate nodes, and then with the pilot's physical gate I/O node. \emph{Check:} the same checks pass, and a dropout of the gate node turns its state to unavailable on the dashboard and back.
+\end{enumerate}
+
+Until step~5 passes, the report claims no integration: the interface is a proposal and the two subsystems remain separately verified.
+
+\subsection{Timeline}
+
+Table~\ref{tab:phase2-timeline} sets the work of both subsystems and of their connection out by month, January to May 2027. Each month ends with something that can be checked, so a slip shows early. The schedule will be fixed with the supervisor.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Phase~2 timeline, January to May 2027, for the gate subsystem, the lot-and-platform subsystem and their connection.}
+  \label{tab:phase2-timeline}
+  \footnotesize
+  \begin{tabularx}{\textwidth}{@{}L{1.0cm}L{1.6cm}YL{3.4cm}@{}}
+    \toprule
+    Month & Track & Work & Checkpoint \\
+    \midrule
+    Jan 2027 & Gate & Start the field dataset at a real gate with IP cameras (day, night, rain); set up the target NUC & Capture running; NUC baseline \\
+    & Platform & Pre-purchase checks; settle the compute tier and the card technology; order the pilot with spares of the cheap parts that fail; build the gate camera head and test its shutter under infrared & Purchase list fixed; gate camera option chosen \\
+    & Integration & Write the four gate messages into the contract; gate-side publisher against a throwaway platform (steps 1 and 2) & Gate messages pass the schema checks \\ \addlinespace[3pt]
+    Feb 2027 & Gate & NUC latency; colour classification after the gate decision; OCR input size, INT8 and OpenVINO trials; label the dataset & Gate request well under 1.5~s on the NUC \\
+    & Platform & Zone node, sonar node and gate I/O firmware; mount the sonar frame at 2.4\,m and the camera at 4.5\,m over M1; the two motorbike gate lanes; draw the bay polygons & M1 publishing both sources to the platform \\
+    & Integration & Gate consumes \texttt{gate\_cmd} and reports \texttt{gate\_status} (step 3) & Held exit released in both subsystems \\ \addlinespace[3pt]
+    Mar 2027 & Gate & Re-evaluate C1--C3 on the field dataset; streaming measurement with 1--4 RTSP cameras; slot-sensing and ESP-NOW code merged into the gate repository; barrier commands in the reader firmware & RQ3 answered, C5; C1--C3 with meaningful sample sizes \\
+    & Platform & Collect and label at least 300 daytime gate images; the gate camera measurements; the recognizer on gate images, fine-tuned if it falls short; reference video and the ground-truth page & FR-3.1 measured (C10); ground truth flowing \\
+    & Integration & Measure options (a) and (b) on the NUC, with and without the broker (step 4) & Decision recorded \\ \addlinespace[3pt]
+    Apr 2027 & Gate & 24--72~h endurance run with a physical barrier controller; Alembic migrations; snapshot-token tests & Operational readiness; C6 \\
+    & Platform & At least 1\,000 observations per source by day, night and rain; the 72\,h soak; disagreements sorted; the \texttt{eval/} scripts; the 200-bay scale test & The comparison data set \\
+    & Integration & Acceptance run with the real gate and the physical gate I/O node (step 5) & Step 5 checks pass \\ \addlinespace[3pt]
+    May 2027 & Gate & Pilot on a lot section; final evaluation of C1--C9 & Gate results final \\
+    & Platform & Analysis of accuracy, latency, cost, scalability and reliability of the two monitoring sources & RQ5 answered; C15, C17 \\
+    & Integration & End-to-end run of both subsystems on the pilot; final report and defence & Final report \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Risks}
+
+Table~\ref{tab:risks} lists the risks that could stop the plan, what each would cost, and what is done about it. The gate-subsystem rows restate the limitations of Table~\ref{tab:limitations}; the platform rows come from the pilot's design.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Phase~2 risks and mitigations, for both subsystems.}
+  \label{tab:risks}
+  \footnotesize
+  \begin{tabularx}{\textwidth}{@{}L{1.9cm}L{4.0cm}L{3.5cm}Y@{}}
+    \toprule
+    Subsystem & Risk & Effect & Mitigation \\
+    \midrule
+    Gate & Latency on the target NUC is above the 1.5~s budget (the motorbike case already exceeds it on a desktop) & NFR-2 and C12 missed & Decide on the plate first and compute appearance after; smaller OCR input; INT8 or OpenVINO \\ \addlinespace[2pt]
+    Gate & Accuracy on real images falls below what the 18 demonstration images suggest & C1--C3 re-evaluated downwards & Include real night and rain captures in the field dataset \\ \addlinespace[2pt]
+    Gate & The endurance run or the first streaming measurement exposes a long-term fault & RQ3 and C5 stay open; readiness unproven & Run the 24--72~h test and the streaming measurement early (March and April) \\ \addlinespace[2pt]
+    Platform & Nowhere to hold sensors 2.4\,m over M1 & The ultrasonic solution needs its own frame & Price the frame before ordering; the extra cost is a result of the comparison, not a failure of it \\ \addlinespace[2pt]
+    Platform & Parts late, out of stock or costing more than estimated & February's installation slips & Order in the first weeks of January; keep spares of the sensors, boards, memory cards and cables \\ \addlinespace[2pt]
+    Platform & The camera head cannot reach 1/500\,s under the infrared lamp & The cheaper gate camera option is out & Keep the baseline infrared camera; the reduced-budget path loses the saving of that option \\ \addlinespace[2pt]
+    Platform & Plate reads on real gate images below 92\,\% & FR-3.1 missed & Fine-tune on the March images; the exit hold and the review queue catch what the reader misses \\ \addlinespace[2pt]
+    Platform & Too few vehicles for 1\,000 observations & FR-10.2's sample not reached & Label reference video offline, which gives thousands of observations from a few hours of footage \\ \addlinespace[2pt]
+    Platform & Rain and outdoor wear & Lost days; damaged nodes & Weatherproof enclosures and junction boxes from the bill of materials; schedule around the weather and count rain as a condition, not a loss \\ \addlinespace[2pt]
+    Platform & The platform host goes down during a session & The barrier stops & The gate I/O node's local card check (Section~\ref{sec:int_problems}) \\ \addlinespace[2pt]
+    Both & The gate and the platform disagree about a session, whichever of (a) and (b) is chosen & Two records of one vehicle that do not agree & The two-record agreement check of step~3; decide the source of truth before step~5 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

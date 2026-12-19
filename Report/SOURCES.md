@@ -100,6 +100,17 @@ Every number added from the SmartParkingLot repository (commit 03e4603) has a ro
 
 | Claim or number | Source (file, section or line, commit) |
 |---|---|
+| RQ6 answer: ten of ten checks three times, 14 nodes, 6 375 messages, 34-minute live drive, 30 727 events | branch ch6-plan-conclusion.tex RQ3 box; rows already listed under Chapter 6 (`sec:eval-simulation`) |
+| RQ5 answer: the comparison hypothesis (ultrasonic wins per-bay accuracy, camera wins cost, scalability and information, neither dominates); open until M1 | branch ch6-plan-conclusion.tex RQ2 box; docs/01 section 8 and docs/02 section 11, commit 03e4603 |
+| `tab:plan_vs_results` platform rows: platform services, recognizer, Unity simulation, comparison pipeline, edge nodes, TLS and NFR-9 open; eleven pages; S6 200-bay test in April 2027 | branch ch6-plan-conclusion.tex `tab:plan-vs-results` and its opening paragraph |
+| Definition of done: two items met outright, two in software, one-command start not tried on a clean machine, five need field or edge | branch ch6-plan-conclusion.tex 'Plan against results' paragraph; docs/01 section 8 |
+| Limitations rows: no edge hardware; public splits with 92 % of the body-type split one car dataset; simulated sensors behave as modelled; pilot is ten motorbike bays; broker without TLS; AGPL-3.0 detector weights and non-commercial baseline reader; bench with toy cars, front-facing sensors, 10 to 20 trials a case | branch ch6-plan-conclusion.tex `tab:limitations` |
+| Pilot M1: ten bays, one zone camera, one sonar node of ten sensors, sensors at 2.4 m, camera at 4.5 m, Raspberry Pi 5 and HF reader by default, three pre-purchase checks, zone node, sonar node (60 ms, median of five, two-of-three) and gate I/O node firmware, 1/500 s shutter test under the 850 nm lamp, 100 gate images, laser meter and lux meter | branch ch6-plan-conclusion.tex `sec:plan-pilot` |
+| Comparison study: one label in ten checked by hand, about 200 hand events, at least 1 000 observations per source (FR-10.2), FR-10.3 to FR-10.8, 200-bay scale test (S6), 72 h soak (NFR-4) | branch ch6-plan-conclusion.tex `sec:plan-study`; docs/02-requirements.md FR-10, commit 03e4603 |
+| Timeline rows, platform track (Jan to May 2027): purchase and camera head in January, nodes and mounting in February, 300 daytime gate images in March, 1 000 observations and soak in April, analysis and defence in May | branch ch6-plan-conclusion.tex `tab:phase2-timeline` |
+| Timeline rows, gate track: field dataset, NUC latency, streaming with 1 to 4 RTSP cameras, slot and gate merge, 24 to 72 h endurance run, Alembic, snapshot-token tests, pilot, final report (weeks of the team table mapped to months by the author) | team text `tab:future_schedule` (Report/chapters/ch7-conclusion.tex before this commit) |
+| Timeline integration row and `sec:conc_integration` steps, acceptance checks and option costs; the `tab:risks` gate rows and the two-records row | design section 6 (docs/superpowers/specs/2026-12-19-phase1-report-merge-design.md); Chapter 4 `sec:arch_subsystems`; no measured numbers |
+| `tab:risks` platform rows: no place for sensors, parts late, 1/500 s not reached, plate reads below 92 %, too few vehicles, rain, platform host down (prices removed) | branch ch6-plan-conclusion.tex `tab:risks` |
 
 ## Appendices
 
