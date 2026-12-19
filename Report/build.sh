@@ -13,6 +13,7 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd)/build:/work"
   sh -c 'pdflatex -interaction=nonstopmode main.tex >/dev/null;
          bibtex main >/dev/null;
          pdflatex -interaction=nonstopmode main.tex >/dev/null;
+         pdflatex -interaction=nonstopmode main.tex >/dev/null;
          pdflatex -interaction=nonstopmode main.tex >/dev/null'
 LOG=build/main.log
 [ -f "$LOG" ] || { echo "no log: the build did not run"; exit 1; }
