@@ -110,7 +110,7 @@ The question for the hardware is latency. Da~Luz et~al.\ benchmark YOLO models o
 \section{Parking-slot occupancy by ultrasonic ranging}
 \label{sec:bg-ultrasonic}
 
-An ultrasonic ranger such as the HC-SR04 sends a burst of eight 40\,kHz pulses and times the echo~\cite{hcsr04}. At 343\,m/s, a sensor 2.4\,m above the floor hears the floor after 14\,ms and gives up after about 38\,ms without an echo, so each reading is given 60\,ms, and the sensors of one node fire strictly one after another so that a late echo from one cannot be heard by the next. The sensors of the Phase~1 benchtop (Section~\ref{sec:bg_hw_platforms}) are of this type.
+An ultrasonic ranger such as the HC-SR04 sends a burst of eight 40\,kHz pulses and times the echo~\cite{hcsr04}. At 343\,m/s, a sensor 2.4\,m above the floor hears the floor after 14\,ms and gives up after about 38\,ms without an echo, so each reading is given 60\,ms, and the sensors of one node fire strictly one after another so that a late echo from one cannot be heard by the next. The sensors of the Phase~1 benchtop (Section~\ref{sec:bg_cost}) are of this type.
 
 The transducer radiates a cone, not a ray. For a full beam angle $\theta$, the footprint at distance $d$ is
 \begin{equation}

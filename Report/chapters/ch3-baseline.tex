@@ -1,7 +1,7 @@
 \chapter{Baseline System and Acceptance Criteria}
 \label{ch:baseline}
 
-This chapter fixes what the rest of the report measures against. The report presents one system as two subsystems: the gate subsystem (the main repository~\cite{spk_repo}) and the lot-and-platform subsystem (the SmartParkingLot repository~\cite{spl_repo}). Phase~1 developed them in parallel, one repository each; Phase~2 connects them through the platform's MQTT contract. The chapter defines the operational scenarios and the acceptance criteria of the gate subsystem (C1--C9) and of the platform subsystem (C10--C17, Section~\ref{sec:base_platform}), then reports the Phase~1 baseline. The gate baseline comes from three sources, each named wherever a number appears:
+This chapter fixes what the rest of the report measures against. The report presents one system as two subsystems: the gate subsystem (the gate repository~\cite{spk_repo}; the team's text calls it the main repository, as against the benchtop code) and the lot-and-platform subsystem (the SmartParkingLot repository~\cite{spl_repo}). Phase~1 developed them in parallel, one repository each; Phase~2 connects them through the platform's MQTT contract. The chapter defines the operational scenarios and the acceptance criteria of the gate subsystem (C1--C9) and of the platform subsystem (C10--C17, Section~\ref{sec:base_platform}), then reports the Phase~1 baseline. The gate baseline comes from three sources, each named wherever a number appears:
 \begin{enumerate}[leftmargin=1.8em]
   \item \textbf{Benchtop:} the 8-bay laboratory model built for the IoT course~\cite{iot_report}, which runs the same back-end code base on real ESP32-S3 nodes, ultrasonic sensors, USB cameras, RFID readers and barrier servos, and was measured on hardware in December 2026.
   \item \textbf{Image bench:} a CPU benchmark of the six ONNX models and of the recognition services of the main repository~\cite{spk_repo}, run on the 18 demonstration images shipped in \texttt{frontend/renderer/assets/demo/} (Chapter~\ref{ch:ai_streaming}).
@@ -37,7 +37,7 @@ Table~\ref{tab:acceptance_criteria} states the acceptance criteria. C1 and C8--C
 
 \begin{table}[htbp]
   \centering
-  \caption{Acceptance criteria of the SmartParking system and their status at the end of Phase~1.}
+  \caption{Acceptance criteria of the SmartParking system and their status at the end of Phase~1. Evidence: the rows name it, being the demonstration images (image bench), the test stack and the benchtop.}
   \label{tab:acceptance_criteria}
   \small
   \begin{tabularx}{\textwidth}{@{}L{0.7cm}L{1.7cm}YL{4.6cm}@{}}
@@ -66,7 +66,7 @@ The last row applies the plate-matching rule of the gate (Section~\ref{sec:base_
 
 \begin{table}[htbp]
   \centering
-  \caption{Baseline ANPR accuracy and CPU latency.}
+  \caption{Baseline ANPR accuracy and CPU latency. Evidence: demonstration images (image bench) and, in the last row, the benchtop 1:64.}
   \label{tab:baseline_anpr}
   \small
   \begin{tabularx}{\textwidth}{@{}YC{2.0cm}C{2.2cm}C{2.6cm}@{}}
@@ -132,7 +132,7 @@ The four-camera workbench of the dashboard ships four presets built from the dem
 
 \begin{table}[htbp]
   \centering
-  \caption{Four-camera verification on the dashboard presets (3 runs each; identical verdicts in every run).}
+  \caption{Four-camera verification on the dashboard presets (3 runs each; identical verdicts in every run). Evidence: demonstration images, run through the service the dashboard calls.}
   \label{tab:fourcam_presets}
   \small
   \begin{tabularx}{\textwidth}{@{}L{2.2cm}L{1.3cm}L{2.6cm}YC{1.6cm}C{1.6cm}@{}}
@@ -230,7 +230,7 @@ The specification has 99 functional requirements in ten groups (Table~\ref{tab:f
   \end{tabularx}
 \end{table}
 
-Table~\ref{tab:acceptance_platform} continues the numbering of Table~\ref{tab:acceptance_criteria} for the platform. The gate criteria C1--C9 rest on hardware, the test stack and the demonstration images. The platform has no hardware yet, so each verdict below names its evidence class: the \emph{public test split} for the recognizer, \emph{simulation} for the platform run against Unity, or \emph{Phase~2} for what needs the pilot. The verdict words keep the meaning given above. A simulated check shows that the pieces fit and that the failure behaviour happens; it is not a field result. The recognizer figures are on public test splits, not gate images, so FR-3.1 is not met by them.
+Table~\ref{tab:acceptance_platform} continues the numbering of Table~\ref{tab:acceptance_criteria} for the platform. The gate criteria C1--C9 rest on hardware, the test stack and the demonstration images. The platform has no hardware yet, so each verdict below names its evidence class: the \emph{public test split} for the recogniser, \emph{simulation} for the platform run against Unity, or \emph{Phase~2} for what needs the pilot. The verdict words keep the meaning given above. A simulated check shows that the pieces fit and that the failure behaviour happens; it is not a field result. The recogniser figures are on public test splits, not gate images, so FR-3.1 is not met by them.
 
 \begin{table}[htbp]
   \centering
@@ -243,7 +243,7 @@ Table~\ref{tab:acceptance_platform} continues the numbering of Table~\ref{tab:ac
     \midrule
     C10 & Plate recognition & FR-3.1: exact plate string $\geq 92\,\%$ on $\geq 300$ real gate images & \textbf{Pending.} Public test split 172/183 (94.0\,\%); gate images in Phase~2 \\
     C11 & Vehicle type and colour & FR-3.5, FR-3.6: body type $\geq 85\,\%$ top-1; colour $\geq 85\,\%$ agreement on 200 images & \textbf{Partial.} Body type 98.2\,\% top-1 on a public split; colour and gate images in Phase~2 \\
-    C12 & Gate recognition latency & NFR-2: trigger to barrier command, p95 $< 1.5$~s & \textbf{Partial.} Recognizer p95 950~ms (1080p), 1\,116~ms (12~MP); trigger to barrier not measured \\
+    C12 & Gate recognition latency & NFR-2: trigger to barrier command, p95 $< 1.5$~s & \textbf{Partial.} Recogniser p95 950~ms (1080p), 1\,116~ms (12~MP); trigger to barrier not measured \\
     C13 & Two sources per bay & FR-7.3, FR-7.4, FR-10.1, FR-10.2 & \textbf{Pass} (simulation). Acceptance checks 4 and 8 \\
     C14 & Node failure & FR-5.7, FR-6.5, FR-7.6: slots UNKNOWN when a node fails & \textbf{Pass} (simulation). Check 2 \\
     C15 & Slot-state latency & NFR-1: p95 $< 5$~s & \textbf{Pending} (Phase~2 pilot) \\
@@ -253,7 +253,7 @@ Table~\ref{tab:acceptance_platform} continues the numbering of Table~\ref{tab:ac
   \end{tabularx}
 \end{table}
 
-The ten checks of the simulation's acceptance run, and the recognizer's measurements, are reported with their evidence in Chapters~\ref{ch:integration} and~\ref{ch:ai_streaming}.
+The ten checks of the simulation's acceptance run, and the recogniser's measurements, are reported with their evidence in Chapters~\ref{ch:integration} and~\ref{ch:ai_streaming}.
 
 \section{Benchtop baseline: slot sensing and field network}
 \label{sec:base_benchtop}
@@ -321,7 +321,7 @@ Table~\ref{tab:bench-mapping} sets each bench component against its counterpart 
     Gate node, ESP32-S3: RC522 card reader, two SG90 servos, two ultrasonic presence sensors, relay, buzzer & Gate I/O node, ESP32-S3: MFRC522 reader, barrier servo, presence sensor, traffic light, buzzer & One node per lane; a full-size barrier \\ \addlinespace[2pt]
     Slot node, ESP32-S3: four HC-SR04-class sensors, front-facing, 6.5\,cm threshold & Sonar node: ten HC-SR04 overhead at 2.4\,m, one per bay (FR-6.1) & Mounting; scale \\ \addlinespace[2pt]
     One 480p webcam over four bays; YOLO11n-seg and an empty-floor baseline & One zone camera at nadir over a ten-bay finger; YOLO11n-seg fill ratio (FR-5.3) & Resolution, infrared, ten bays per camera; YOLO11n-seg detected nothing at 1:64 \\ \addlinespace[2pt]
-    Two 480p gate webcams; two-stage YOLOv5 plate reader & Gate camera; the platform's recognizer (Section~\ref{sec:eval-recognizer}) & Other models, same detect, read and correct pipeline \\ \addlinespace[2pt]
+    Two 480p gate webcams; two-stage YOLOv5 plate reader & Gate camera; the platform's recogniser (Section~\ref{sec:eval-recognizer}) & Other models, same detect, read and correct pipeline \\ \addlinespace[2pt]
     Display node, $128\times64$ OLED & Public board on a screen & Readable from 15\,m (FR-9.2) \\ \addlinespace[2pt]
     PC gateway: FastAPI, SQLite, serial bridge, every model & Zone nodes; a shared gate inference node; the self-hosted platform & Where inference runs \\ \addlinespace[2pt]
     ESP-NOW between nodes, USB serial to the PC & MQTT from every node with per-device credentials (FR-7.2) & Link layer \\ \addlinespace[2pt]

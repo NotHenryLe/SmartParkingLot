@@ -335,9 +335,9 @@ Finally, we are grateful to our families and friends for their patience and supp
 
 Car parks in Vietnamese cities still rely largely on paper tickets, RFID cards and a guard's eye. A card proves that someone paid, not which vehicle leaves, so a card or a plate can be swapped between vehicles; and a driver cannot know before entering whether a bay is free. The supervisor set five requirements: barrier stations with cameras and RFID, recognition of plate, body type and colour linked to the card, bay monitoring by ultrasonic sensors and by cameras with deep learning, an IoT platform with a dashboard, and a comparison of the two monitoring solutions.
 
-Phase~1 developed two subsystems in parallel, one repository each; Phase~2 connects them through the platform's MQTT contract. The gate subsystem, SmartParking, is a CPU-only FastAPI system with six ONNX models, YoloUNO (ESP32-S3) RFID readers, MediaMTX streaming and an operator dashboard with a review queue for suspicious exits. The lot-and-platform subsystem, SmartParkingLot (a private repository, available to the committee on request), is a Mosquitto broker, a session engine, a separate plate and body-type recognizer, a live lot plan and public board for a 60-bay lot, and a Unity simulation of the lot.
+Phase~1 developed two subsystems in parallel, one repository each; Phase~2 connects them through the platform's MQTT contract. The gate subsystem, SmartParking, is a CPU-only FastAPI system with six ONNX models, YoloUNO (ESP32-S3) RFID readers, MediaMTX streaming and an operator dashboard with a review queue for suspicious exits. The lot-and-platform subsystem, SmartParkingLot (a private repository, available to the committee on request), is a Mosquitto broker, a session engine, a separate plate and body-type recogniser, a live lot plan and public board for a 60-bay lot, and a Unity simulation of the lot.
 
-Every result carries its evidence class. On demonstration images the gate plate recogniser read 16 of 17 plates exactly, and on the test stack all 88 automated browser tests passed twice, every end-to-end gate case gave the expected decision and a swipe was committed in 14~ms. On a 1:64 benchtop, ultrasonic and camera sensing were both exact for centred parking and failed in complementary conditions. The platform's recognizer was measured on public test splits only, and its figures are not comparable with the gate subsystem's. Against the simulation, the platform passed ten of ten acceptance checks three times, with all 60 bays reporting from both sources. These results show how the pipelines work and where they fail; they are not field accuracy, no physical lot exists yet, and the two subsystems are not yet integrated.
+Every result carries its evidence class. On demonstration images the gate plate recogniser read 16 of 17 plates exactly, and on the test stack all 88 automated end-to-end tests passed twice, every end-to-end gate case gave the expected decision and a swipe was committed in 14~ms. On a 1:64 benchtop, ultrasonic and camera sensing were both exact for centred parking and failed in complementary conditions. The platform's recogniser was measured on public test splits only, and its figures are not comparable with the gate subsystem's. Against the simulation, the platform passed ten of ten acceptance checks three times, with all 60 bays reporting from both sources. These results show how the pipelines work and where they fail; they are not field accuracy, no physical lot exists yet, and the two subsystems are not yet integrated.
 
 Phase~2 plans a one-lane pilot of ten motorbike bays, a field dataset of gate images, measurements on the target hardware, the connection of the two subsystems through the MQTT contract, and the comparison of the two monitoring solutions on accuracy, cost, scalability and reliability, which has not yet been run.
 
@@ -382,6 +382,7 @@ Phase~2 plans a one-lane pilot of ten motorbike bays, a field dataset of gate im
   AIN & Adaptive Instance Normalisation (OSNet-AIN variant) \\
   ANPR & Automatic Number Plate Recognition \\
   API & Application Programming Interface \\
+  ARM & Arm processor architecture (Advanced RISC Machine) \\
   ASGI & Asynchronous Server Gateway Interface \\
   AUC & Area Under the (ROC) Curve \\
   BOM & Bill of Materials \\
@@ -393,12 +394,15 @@ Phase~2 plans a one-lane pilot of ten motorbike bays, a field dataset of gate im
   CLAHE & Contrast Limited Adaptive Histogram Equalisation \\
   CNN & Convolutional Neural Network \\
   COCO & Common Objects in Context (dataset) \\
+  CON & Constraint (platform subsystem, CON-1 and following) \\
   CORS & Cross-Origin Resource Sharing \\
   CPU & Central Processing Unit \\
   CRUD & Create, Read, Update, and Delete \\
+  CSV & Comma-Separated Values \\
   DB & Database \\
   E2E & End-to-End (testing) \\
   ESP-NOW & Espressif connectionless peer-to-peer Wi-Fi protocol \\
+  ETL & Extract, Transform, Load \\
   FPS & Frames Per Second \\
   FR & Functional Requirement \\
   FSM & Finite State Machine \\
@@ -420,11 +424,13 @@ Phase~2 plans a one-lane pilot of ten motorbike bays, a field dataset of gate im
   JPEG & Joint Photographic Experts Group (image format) \\
   JSON & JavaScript Object Notation \\
   JWT & JSON Web Token \\
+  KB & Kilobyte \\
   KPI & Key Performance Indicator \\
   LAN & Local Area Network \\
   LED & Light-Emitting Diode \\
   LP & License Plate \\
   LWT & Last Will and Testament (MQTT) \\
+  MB & Megabyte \\
   MCU & Microcontroller Unit \\
   MJPEG & Motion JPEG \\
   ML & Machine Learning \\
@@ -434,6 +440,7 @@ Phase~2 plans a one-lane pilot of ten motorbike bays, a field dataset of gate im
   MVC & Model--View--Controller architectural pattern \\
   NFR & Non-Functional Requirement \\
   NMS & Non-Maximum Suppression \\
+  NPU & Neural Processing Unit \\
   NUC & Next Unit of Computing (small-form-factor Intel PC) \\
   OCR & Optical Character Recognition \\
   OLED & Organic Light-Emitting Diode (display) \\
@@ -459,12 +466,15 @@ Phase~2 plans a one-lane pilot of ten motorbike bays, a field dataset of gate im
   SOC & Security Operations Centre: the operator review queue for held gate exceptions \\
   SPA & Single-Page Application \\
   SQL & Structured Query Language \\
+  SRAM & Static Random-Access Memory \\
+  TCP & Transmission Control Protocol \\
   TLS & Transport Layer Security \\
   TTL & Time To Live (token lifetime) \\
   UART & Universal Asynchronous Receiver-Transmitter \\
   UDP & User Datagram Protocol \\
   UI & User Interface \\
   UID & Unique Identifier (of an RFID card) \\
+  UPS & Uninterruptible Power Supply \\
   URL & Uniform Resource Locator \\
   USB & Universal Serial Bus \\
   UVC & USB Video Class \\

@@ -32,7 +32,7 @@ The thesis addresses six technical challenges that a practical smart parking man
 \section{Project requirements}
 \label{sec:intro-requirements}
 
-The supervisor set five requirements for the project. Table~\ref{tab:supervisor-reqs} gives them in the original Vietnamese with an English rendering. These five requirements are the scope of the thesis. Both subsystems answer them together: the gate subsystem covers the first two, the lot-and-platform subsystem covers the third and fourth, and the fifth, the comparison of the two monitoring solutions, is the study of Phase~2. The appendix traces each requirement to the functional requirements that implement it (Table~\ref{tab:app-supervisor}).
+The supervisor set five requirements for the project. Table~\ref{tab:supervisor-reqs} gives them in the original Vietnamese with an English rendering. These five requirements are the scope of the thesis. Both subsystems answer them together: the gate subsystem mainly covers the first two and the lot-and-platform subsystem mainly the third and fourth; the platform also has its own recogniser (requirement 2), and the gate side has the 1:64 bench (requirement 3). The fifth, the comparison of the two monitoring solutions, is the study of Phase~2. The appendix traces each requirement to the functional requirements that implement it (Table~\ref{tab:app-supervisor}).
 
 \begin{table}[htbp]
   \centering
@@ -110,7 +110,7 @@ Table~\ref{tab:solution_comparison} compares the solution groups with the requir
     Anti-spoofing (Re-ID + colour) & Rare, vendor add-on & No & No & No plate check at the gate & 4-camera Re-ID, VCoR colour, motorbike paint segmentation \\
     Live streaming latency & Proprietary SDK & HLS or MJPEG & Not applicable & Not applicable & Hybrid WebRTC and JPEG-over-WebSocket \\
     Multi-lot RFID integration & Vendor-locked & Single lane or mock & No & Not covered & ESP32-S3 readers over USB serial, one reader per lot \\
-    Slot status monitoring & Separate guidance product & Camera-only research & Possible, per-image fee & Direct ranging, indifferent to light; cabling grows with every bay & Ultrasonic and overhead-camera sensing on the same bays; side by side on the Phase~1 bench, per-bay state in a self-hosted platform \\
+    Slot status monitoring & Separate guidance product & Camera-only research & Possible, per-image fee & Direct ranging, indifferent to light; cabling grows with every bay & Ultrasonic and overhead-camera sensing, planned on the same bays (Phase~2); the Phase~1 bench has bays of identical size; per-bay state in a self-hosted platform \\
     Deployment cost & High & Low to medium & Recurring API fee & Cabling and maintenance per bay & Low (open stack, Docker Compose) \\
     \bottomrule
   \end{tabularx}
@@ -125,7 +125,7 @@ Phase~1 developed the two subsystems in parallel, one repository each; Phase~2 c
 SmartParking~\cite{spk_repo} is engineered as a modular full-stack system. Entry and exit cameras feed a MediaMTX media server for live viewing and an on-demand AI pipeline for recognition. A FastAPI back end organised in Model--View--Controller (MVC) modules owns the business logic: it ingests RFID swipes from YoloUNO (ESP32-S3) readers connected over USB serial, links each swipe to a plate read, creates and closes parking sessions, computes fees, and decides whether the barrier opens or the case is held for review in the SOC queue. All vision inference runs on the CPU through ONNX Runtime~\cite{onnxruntime_docs} using six models: a plate detector and a character detector for ANPR, a general instance-segmentation model, a motorbike paint-segmentation model, a colour classifier and a vehicle Re-ID model. A zero-build Vanilla JavaScript dashboard with five modules serves the operators, and a Playwright~\cite{playwright_docs} suite verifies the API and the user interface end to end.
 
 \paragraph{Lot and platform subsystem (SmartParkingLot).}
-SmartParkingLot~\cite{spl_repo} is the self-hosted IoT platform for a 60-bay lot, 50 motorbike and 10 car bays. An MQTT broker carries one typed message contract between the nodes and the platform; a back end keeps sessions, per-bay states and the events that tell the two monitoring sources apart by a \texttt{source} tag, so the Phase~2 comparison is a query on stored data. A separate recognizer service reads plates, body type and colour; an operator dashboard and a public board show the lot's state. A Unity simulation of the whole lot, with a virtual camera and a virtual ultrasonic sensor on every bay, publishes the same messages as the hardware, so the platform and the comparison pipeline were exercised before any pilot hardware exists.
+SmartParkingLot~\cite{spl_repo} is the self-hosted IoT platform for a 60-bay lot, 50 motorbike and 10 car bays. An MQTT broker carries one typed message contract between the nodes and the platform; a back end keeps sessions, per-bay states and the events that tell the two monitoring sources apart by a \texttt{source} tag, so the Phase~2 comparison is a query on stored data. A separate recogniser service reads plates, body type and colour; an operator dashboard and a public board show the lot's state. A Unity simulation of the whole lot, with a virtual camera and a virtual ultrasonic sensor on every bay, publishes the same messages as the hardware, so the platform and the comparison pipeline were exercised before any pilot hardware exists.
 
 \paragraph{The laboratory benchtop.}
 The slot-monitoring and field-network aspects were also prototyped on a laboratory benchtop built on the same back-end code base for the Internet of Things course~\cite{iot_report}: three ESP32-S3 nodes communicate over ESP-NOW, four bays are sensed by ultrasonic transducers and four by an overhead camera, and the PC gateway synchronises with the CoreIOT cloud platform. This benchtop is the Phase~1 hardware baseline of the thesis (Chapter~\ref{ch:baseline}).
@@ -148,6 +148,7 @@ The slot-monitoring and field-network aspects were also prototyped on a laborato
     \node[box, benc] (rfid) at (0,-1.8) {RFID readers\\ESP32-S3 over USB};
     \node[box, meas] (be) at (5.6,-1.8) {FastAPI back end, CPU AI\\sessions, fees, gate decision};
     \node[box, benc] (bar) at (11.2,-1.8) {Barrier commands\\and servo};
+    \node[box, benc] (bench) at (0,-3.6) {1:64 IoT bench (course bench,\\on the gate back end)\\4 ultrasonic, 4 camera bays};
     \draw[arr] (cam) -- (mtx);
     \draw[arr] (mtx) -- (ui);
     \draw[arr] (cam) -- (be);
@@ -155,20 +156,20 @@ The slot-monitoring and field-network aspects were also prototyped on a laborato
     \draw[arr] (be) -- (ui);
     \draw[arr] (be) -- (bar);
     % lot and platform subsystem
-    \node[box, simu] (sim) at (0,-5.6) {Unity simulation\\60 bays, virtual camera\\and ultrasonic sensors};
-    \node[box, simu] (bro) at (5.6,-5.6) {MQTT broker and\\platform back end\\sessions, bay states};
-    \node[box, simu] (ui2) at (11.2,-5.6) {Operator dashboard\\and public board};
-    \node[box, benc] (bench) at (0,-7.5) {1:64 IoT bench\\4 ultrasonic, 4 camera bays};
-    \node[box, meas] (rec) at (5.6,-7.5) {Recognizer service\\plate, type, colour};
-    \node[box, simu] (db) at (11.2,-7.5) {Time-series\\database};
+    \node[box, simu] (sim) at (0,-6.4) {Unity simulation\\60 bays, virtual camera\\and ultrasonic sensors};
+    \node[box, simu] (bro) at (5.6,-6.4) {MQTT broker and\\platform back end\\sessions, bay states};
+    \node[box, simu] (ui2) at (11.2,-6.4) {Operator dashboard\\and public board};
+    
+    \node[box, meas] (rec) at (5.6,-8.4) {Recogniser service\\plate, type, colour};
+    \node[box, simu] (db) at (11.2,-8.4) {Time-series\\database};
     \draw[arr] (sim) -- (bro);
     \draw[arr] (bro) -- (ui2);
     \draw[Stealth-Stealth, thick] (bro) -- (rec);
     \draw[Stealth-Stealth, thick] (bro) -- (db);
     % groups
     \begin{scope}[on background layer]
-      \node[grp, fit=(cam)(mtx)(ui)(rfid)(be)(bar)] (g1) {};
-      \node[grp, fit=(sim)(bro)(ui2)(bench)(rec)(db)] (g2) {};
+      \node[grp, fit=(cam)(mtx)(ui)(rfid)(be)(bar)(bench)] (g1) {};
+      \node[grp, fit=(sim)(bro)(ui2)(rec)(db)] (g2) {};
     \end{scope}
     \node[gt] at (g1.north west) {Gate subsystem (SmartParking)};
     \node[gt] at (g2.north west) {Lot and platform subsystem (SmartParkingLot)};
@@ -176,11 +177,11 @@ The slot-monitoring and field-network aspects were also prototyped on a laborato
     \draw[Stealth-Stealth, very thick, dashed, hcmutblue] (be.south) -- (bro.north)
       node[midway, right, text=black, fill=white, inner sep=2pt] {Phase 2: MQTT gate contract};
     % legend
-    \node[box, meas, minimum height=0.9cm, text width=7.0cm, anchor=north west] (l1) at ($(g2.south west)+(0,-0.35)$) {Measured: gate demo images and test stack; recognizer on public splits};
+    \node[box, meas, minimum height=0.9cm, text width=7.0cm, anchor=north west] (l1) at ($(g2.south west)+(0,-0.35)$) {Measured: gate demo images and test stack; recogniser on public splits};
     \node[box, simu, minimum height=0.9cm, text width=3.2cm, right=0.3cm of l1] (l2) {Verified in simulation};
     \node[box, benc, minimum height=0.9cm, text width=3.2cm, right=0.3cm of l2] (l3) {Benchtop only};
   \end{tikzpicture}
-  \caption{Concept of the two-subsystem system. Each block's fill marks its Phase~1 evidence: measured (gate demo images and test stack; the platform's recognizer on public test splits), verified in simulation (the platform's broker, back end, dashboards and database, and the Unity simulation itself, with no physical nodes), or benchtop only (the IoT course bench; RFID and barrier hardware exist only there). The dashed link is the Phase~2 connection; the two subsystems are not integrated in Phase~1.}
+  \caption{Concept of the two-subsystem system. Each block's fill marks its Phase~1 evidence: measured (gate demo images and test stack; the platform's recogniser on public test splits), verified in simulation (the platform's broker, back end, dashboards and database, and the Unity simulation itself, with no physical nodes), or benchtop only (the IoT course bench; RFID and barrier hardware were exercised only there). The dashed link is the Phase~2 connection; the two subsystems are not integrated in Phase~1.}
   \label{fig:system_concept}
 \end{figure}
 
@@ -199,7 +200,7 @@ The overall goal of the thesis is to design, implement and evaluate an open, CPU
 \end{description}
 
 \paragraph{Scope of the project.}
-Phase~1 (this report) covers: the complete back end, AI pipeline, streaming subsystem and dashboard in the main repository~\cite{spk_repo}; a CPU benchmark of all six ONNX models and of the 4-camera verification on the repository's demonstration images; the deployment of the full Docker Compose stack with the automated Playwright suite; and the laboratory benchtop with real ESP32-S3 nodes, ultrasonic sensors, USB cameras, RFID and barrier servos~\cite{iot_report,iot_repo}; and, for the lot-and-platform subsystem~\cite{spl_repo}, the platform for the 60-bay lot (MQTT broker, session engine, per-bay state, operator dashboard and public board), a recognizer service for Vietnamese plates measured on public test splits, and a Unity simulation that drives the platform with the messages the hardware would send. The platform has run against simulated nodes only, and no pilot hardware has been bought. The pilot itself is finger M1, ten motorbike bays watched by one overhead camera and one ultrasonic node at the same time, with the motorbike entry and exit lanes. The following are explicitly deferred to Phase~2: connecting the two subsystems through the platform's MQTT contract, building the pilot and running the camera-versus-ultrasonic comparison on its bays, a field dataset recorded at a real gate, glass-to-glass streaming latency measurements with several RTSP cameras, a long-duration endurance run with a physical barrier controller, and the multi-lot pilot. Payment collection (the fee is computed and shown, not charged), a mobile application, and overnight parking, which the lot's policy forbids, are outside the scope of the thesis.
+Phase~1 (this report) covers: the complete back end, AI pipeline, streaming subsystem and dashboard in the main repository~\cite{spk_repo}; a CPU benchmark of all six ONNX models and of the 4-camera verification on the repository's demonstration images; the deployment of the full Docker Compose stack with the automated Playwright suite; and the laboratory benchtop with real ESP32-S3 nodes, ultrasonic sensors, USB cameras, RFID and barrier servos~\cite{iot_report,iot_repo}; and, for the lot-and-platform subsystem~\cite{spl_repo}, the platform for the 60-bay lot (MQTT broker, session engine, per-bay state, operator dashboard and public board), a recogniser service for Vietnamese plates measured on public test splits, and a Unity simulation that drives the platform with the messages the hardware would send. The platform has run against simulated nodes only, and no pilot hardware has been bought. The pilot itself is finger M1, ten motorbike bays watched by one overhead camera and one ultrasonic node at the same time, with the motorbike entry and exit lanes. The following are explicitly deferred to Phase~2: connecting the two subsystems through the platform's MQTT contract, building the pilot and running the camera-versus-ultrasonic comparison on its bays, a field dataset recorded at a real gate, glass-to-glass streaming latency measurements with several RTSP cameras, a long-duration endurance run with a physical barrier controller, and the multi-lot pilot. Payment collection (the fee is computed and shown, not charged), a mobile application, and overnight parking, which the lot's policy forbids, are outside the scope of the thesis.
 
 \section{Contributions}
 \label{sec:intro_contributions}
@@ -214,13 +215,13 @@ The engineering and research contributions of the thesis, with their status at t
   \item \textbf{C4 (Low-latency hybrid streaming architecture):} MediaMTX WHEP/WebRTC for RTSP cameras and a latest-wins JPEG-over-WebSocket path for HTTP cameras, with viewport-gated, on-demand streams. \textit{Implemented; formal latency measurement planned for Phase~2.}
   \item \textbf{C5 (RFID hardware and multi-lot routing):} YoloUNO ESP32-S3 firmware reading two RFID readers on two I2C buses, and a back-end reader manager that routes one USB serial port per lot. \textit{Implemented; extended on the benchtop with a C++ gate controller and ESP-NOW.}
   \item \textbf{C6 (Modular full-stack platform and E2E verification):} FastAPI MVC back end, five-module dashboard, Docker Compose deployment and 16 Playwright spec files. \textit{Implemented and re-run in Phase~1.}
-  \item \textbf{C7 (Hybrid slot-status benchmark):} a side-by-side comparison of four ultrasonic bays and four overhead-camera bays under identical conditions on the Phase~1 benchtop, together with ESP-NOW and cloud-telemetry measurements. \textit{Measured on the benchtop; integration into the main code base planned for Phase~2.}
+  \item \textbf{C7 (Hybrid slot-status benchmark):} a side-by-side comparison of four ultrasonic bays and four overhead-camera bays under identical conditions on the Phase~1 benchtop, together with ESP-NOW and cloud-telemetry measurements. \textit{Measured on the benchtop; the full-size slot nodes publish to the platform in Phase~2.}
 \end{itemize}
 
 \paragraph{Lot and platform subsystem (SmartParkingLot).}
 \begin{itemize}[leftmargin=1.5em]
   \item \textbf{P1 (A design with the comparison built in):} requirements, architecture and state machines for a motorbike-first, 60-bay lot in which both monitoring solutions write to the same event table under a source tag, so that the comparison is a query on stored data rather than a separate experiment. \textit{Designed; the comparison itself is Phase~2.}
-  \item \textbf{P2 (Self-hosted IoT platform):} an MQTT broker, a time-series database, a session engine for entry and exit, an operator dashboard and a public board, all held to one typed message contract. \textit{Implemented and verified on the test stack and against simulated nodes.}
+  \item \textbf{P2 (Self-hosted IoT platform):} an MQTT broker, a time-series database, a session engine for entry and exit, an operator dashboard and a public board, all held to one typed message contract. \textit{Implemented and verified by the platform's automated tests and against simulated nodes.}
   \item \textbf{P3 (Recognition module for Vietnamese plates):} vehicle and plate detection, character recognition with positional correction, body type and colour, with image-quality checks and confidence levels shown to the operator. \textit{Implemented; measured on public test splits, not on gate images.}
   \item \textbf{P4 (A simulation that drives the real platform):} the 60-bay lot in Unity, with a virtual camera and a virtual ultrasonic sensor on every bay, publishing the same messages as the hardware and posting the ground truth. \textit{Implemented; its results are simulated, not field results.}
   \item \textbf{P5 (Hardware-driven design changes):} what the 1:64 benchtop supports as evidence, what it cannot, and the design changes it led to (Chapter~\ref{ch:baseline}). \textit{Benchtop only.}
@@ -229,4 +230,4 @@ The engineering and research contributions of the thesis, with their status at t
 \section{Report outline}
 \label{sec:intro_outline}
 
-The remainder of this report is organised as follows. Chapter~\ref{ch:background} presents the theoretical background and justifies the choice of hardware platforms, software tools and cost. Chapter~\ref{ch:baseline} defines the requirements, test scenarios and acceptance criteria of both subsystems and reports the Phase~1 baseline measured on the laboratory benchtop. Chapter~\ref{ch:architecture} describes the boundary between the two subsystems, the architecture and design decisions of each, the hardware, the software design, the measurement methodology and the automated test suites. Chapter~\ref{ch:ai_streaming} evaluates the CPU AI vision pipeline of the gate subsystem, discusses its streaming subsystem, and evaluates the platform's plate recognizer. Chapter~\ref{ch:integration} presents the end-to-end integration, the RFID bench, the dashboards, the simulation and its results, the deployment comparison and the problems met during development. Finally, Chapter~\ref{ch:conclusion} answers the research questions as far as Phase~1 allows, compares the plan with the results, and sets out the limitations and the Phase~2 plan, month by month from January to May 2027.
+The remainder of this report is organised as follows. Chapter~\ref{ch:background} presents the theoretical background and justifies the choice of hardware platforms, software tools and cost. Chapter~\ref{ch:baseline} defines the requirements, test scenarios and acceptance criteria of both subsystems and reports the Phase~1 baseline measured on the laboratory benchtop. Chapter~\ref{ch:architecture} describes the boundary between the two subsystems, the architecture and design decisions of each, the hardware, the software design, the measurement methodology and the automated test suites. Chapter~\ref{ch:ai_streaming} evaluates the CPU AI vision pipeline of the gate subsystem, discusses its streaming subsystem, and evaluates the platform's plate recogniser. Chapter~\ref{ch:integration} presents the end-to-end integration, the RFID bench, the dashboards, the simulation and its results, the deployment comparison and the problems met during development. Finally, Chapter~\ref{ch:conclusion} answers the research questions as far as Phase~1 allows, compares the plan with the results, and sets out the limitations and the Phase~2 plan, month by month from January to May 2027.

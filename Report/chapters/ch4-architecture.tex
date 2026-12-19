@@ -10,7 +10,7 @@ Phase~1 developed the two subsystems in parallel, one repository each; Phase~2 c
 
 \begin{table}[htbp]
   \centering
-  \caption{What each subsystem delivered in Phase~1 against the supervisor's five requirements (Table~\ref{tab:supervisor-reqs}), with the evidence class of each cell. A dash means the subsystem does not address the requirement.}
+  \caption{What each subsystem delivered in Phase~1 against the supervisor's five requirements (Table~\ref{tab:supervisor-reqs}), with the evidence class of each cell. No cell is a dash: requirement 5 has Phase~1 groundwork on both sides, but not the study itself.}
   \label{tab:subsystem_roles}
   \small
   \begin{tabularx}{\textwidth}{@{}L{3.0cm}YY@{}}
@@ -21,8 +21,9 @@ Phase~1 developed the two subsystems in parallel, one repository each; Phase~2 c
     2 Recognition, linked to the RFID card & Plate, colour and type, linked to the card at entry and exit (demo images, test stack) & A separate recogniser for plate and body type (public test splits) \\ \addlinespace[2pt]
     3 Bay monitoring, ultrasonic and camera with deep learning & Benchtop 1:64: ultrasonic and overhead camera (Section~\ref{sec:base_benchtop}) & Camera and ultrasonic sources per bay, fused (simulation) \\ \addlinespace[2pt]
     4 IoT platform with dashboard and history & Its own dashboard and entry and exit history; no bay data & Broker, message contract, database, lot plan and board (simulation) \\ \addlinespace[2pt]
-    5 Test and comparison of the two monitoring solutions & --- & --- \\ \addlinespace[0pt]
+    5 Test and comparison of the two monitoring solutions & 1:64 bench baseline (Section~\ref{sec:base_benchtop}; benchtop) & Comparison pipeline, checked in simulation; the study itself is Phase~2 \\ \addlinespace[0pt]
     \multicolumn{3}{@{}l}{\scriptsize Requirement 5 is Phase~2 work, neither subsystem alone; the comparison has not been run.} \\
+    \bottomrule
   \end{tabularx}
 \end{table}
 
@@ -35,7 +36,7 @@ Figure~\ref{fig:subsystems} shows both subsystems at component level; the intern
       box/.style={draw, rounded corners=2pt, align=center, fill=boxbg, minimum height=0.9cm, text width=4.4cm},
       half/.style={draw, rounded corners=2pt, align=center, fill=boxbg, minimum height=0.9cm, text width=2.0cm},
       arr/.style={-Stealth, thick},
-      lbl/.style={font=\tiny, fill=white, inner sep=1.5pt, align=center}]
+      lbl/.style={font=\scriptsize, fill=white, inner sep=1.5pt, align=center}]
     % gate subsystem
     \node[half] (cam) at (-1.2,7.0) {IP cameras\\RTSP, HTTP};
     \node[half] (rfid) at (1.2,7.0) {ESP32-S3\\RFID reader};
@@ -46,7 +47,7 @@ Figure~\ref{fig:subsystems} shows both subsystems at component level; the intern
     \node[box] (sim) at (9.2,7.0) {Mock and Unity nodes\\(simulated lot and gates)};
     \node[box] (mq) at (9.2,5.5) {\textbf{Mosquitto} broker};
     \node[box] (be) at (9.2,4.1) {Backend services\\(sessions, slot inference)};
-    \node[box] (rec) at (9.2,2.8) {Recognizer service};
+    \node[box] (rec) at (9.2,2.8) {Recogniser service};
     \node[box] (pdb) at (9.2,1.5) {PostgreSQL with TimescaleDB,\\Redis};
     \node[box] (ui) at (9.2,0.2) {Next.js admin and board};
     % arrows
@@ -57,6 +58,8 @@ Figure~\ref{fig:subsystems} shows both subsystems at component level; the intern
     \draw[arr] (sim) -- node[lbl, right]{MQTT} (mq);
     \draw[arr, <->] (mq) -- (be);
     \draw[arr, <->] (be) -- (rec);
+    \draw[arr, <->] (be.east) -- ++(0.2,0) |- (pdb.east);
+    \draw[arr, <->] (be.east) -- ++(0.2,0) |- (ui.east);
     % Phase 2 link
     \draw[arr, dashed, <->, color=hcmutblue] (pc.east) -- node[lbl, above, text width=3.0cm]{Phase 2, MQTT\\\texttt{gate\_event}, \texttt{gate\_card} $\uparrow$\\\texttt{gate\_cmd} $\downarrow$\\\texttt{gate\_status} $\uparrow$} (mq.west);
     \begin{scope}[on background layer]
@@ -135,7 +138,7 @@ The cameras are of two kinds. RTSP cameras go through MediaMTX for live viewing,
   \label{fig:hw_photo}
 \end{figure}
 
-Table~\ref{tab:arch_interfaces} lists every interface. The last two rows exist only on the benchtop, which adds a field network between the microcontrollers and a cloud platform; they are kept here because Phase~2 will bring them into the main code base.
+Table~\ref{tab:arch_interfaces} lists every interface. The last two rows exist only on the benchtop, which adds a field network between the microcontrollers and a cloud platform; they are kept here as the bench's field network; the Phase~2 nodes use the platform's MQTT contract instead.
 
 \begin{table}[htbp]
   \centering
@@ -370,7 +373,7 @@ Table~\ref{tab:db_entities} summarises the eight tables. The schema is created b
 
 \paragraph{Platform simulation run.} The platform's acceptance run starts the Unity simulation for 20 minutes against a throwaway copy of the platform stack. A car arrives every 20\,s, one exit in ten carries a wrong plate, and ten checks are made afterwards on the database and the API. Its evidence class is simulation, and it measures the platform's behaviour, not the sensors'.
 
-\paragraph{Recognizer evaluation.} The platform's recogniser is evaluated on public test splits of public datasets, with the scripts and the written reports kept in the repository's \texttt{ml/reports} folder; each report names its split, its commit and its confidence intervals. These images are not gate images, and the results are not compared with the gate subsystem's, which uses the 17 demonstration images above.
+\paragraph{Recogniser evaluation.} The platform's recogniser is evaluated on public test splits of public datasets, with the scripts and the written reports kept in the repository's \texttt{ml/reports} folder; the evaluation reports name their splits, commits and confidence intervals. These images are not gate images, and the results are not compared with the gate subsystem's, which uses the 17 demonstration images above.
 
 \paragraph{Platform code version.} The platform's descriptions and measurements refer to commit \texttt{03e4603} of SmartParkingLot~\cite{spl_repo}.
 
@@ -396,7 +399,7 @@ The metric definitions follow Section~\ref{sec:bg_testing}.
   \end{tabularx}
 \end{table}
 
-\paragraph{Platform.} One command, \texttt{check.py}, runs every check the platform repository has; Table~\ref{tab:check-gates} lists its ten gates. Each gate runs even after an earlier one fails, and none writes into the working tree. A GitHub Actions workflow runs the same checks in seven jobs on every push and pull request, except the Unity and ML gates, which need a licensed editor and a GPU environment.
+\paragraph{Platform.} One command, \texttt{check.py}, runs every check the platform repository has; Table~\ref{tab:check-gates} lists its ten gates. Each gate runs even after an earlier one fails, and none writes into the working tree. A GitHub Actions workflow runs the same checks in seven jobs on pushes to \texttt{main} and on pull requests, except the Unity and ML gates, which need a licensed editor and a GPU environment.
 
 \begin{table}[htbp]
   \centering
@@ -407,10 +410,10 @@ The metric definitions follow Section~\ref{sec:bg_testing}.
     \toprule
     Gate & What it checks \\
     \midrule
-    lint & Ruff over the backend, the schemas, the mock, the recognizer and the ML code \\
+    lint & Ruff over the backend, the schemas, the mock, the recogniser and the ML code \\
     schemas-tests & 132 tests of the shared message models \\
     backend-tests & The backend's 976 tests, of which the 793 that need no database run here \\
-    recognizer-tests & 87 tests of the recognizer service \\
+    recognizer-tests & 87 tests of the recogniser service \\
     contract & Five drift checks: the JSON Schemas, the TypeScript API types, the Unity C\# classes, the Unity lot data and the broker's access-control list, each regenerated and compared with what is committed \\
     frontend & The TypeScript compiler, and 84 tests of the dashboard's logic \\
     build & A production build of the frontend \\

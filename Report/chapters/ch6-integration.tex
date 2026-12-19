@@ -166,7 +166,7 @@ The remaining modules support the back office. \emph{Sessions \& Vehicles} lists
 \section{Platform dashboards and public board}
 \label{sec:int_platform_ui}
 
-The platform has its own operator dashboard and a public board, both served by the \texttt{frontend} service (Table~\ref{tab:services}). The three screenshots below were taken from the live stack while the mock and the simulated nodes were publishing, so the data on screen is simulated, or comes from demonstration images, and none of it is field data.
+The platform has its own operator dashboard and a public board, both served by the \texttt{frontend} service (Table~\ref{tab:services}). The three screenshots below were taken from the live stack while the mock and the simulated nodes were publishing, so the data on screen is simulated, or comes from demonstration images, and none of it is field data. The overview and the board show 14 and 15 of 50 free motorbike bays because they were captured a few seconds apart, so the counts differ.
 
 The dashboard has eleven pages behind a login with three roles: the live overview, the session history, the review queue, the vehicle registry, the zone calibration editor, the devices, analytics, the comparison page of FR-10, the card inventory, the recognition page, and the settings. Figure~\ref{fig:ui-lot-plan} shows the overview: KPI tiles, the live lot plan drawn from each bay's position in metres, and the gates and nodes. A click on a bay opens its history from both sources.
 
@@ -186,12 +186,12 @@ The public board (Figure~\ref{fig:ui-board}) is a separate route with no login a
   \label{fig:ui-board}
 \end{figure}
 
-The recognition page (Figure~\ref{fig:ui-recognition}) lets an operator upload an image and see what the recognizer of Section~\ref{sec:eval-recognizer} reads from it: the plate, class and colour, each with its confidence level, and the image-quality checks behind the levels. The page shows one read, not a measurement; the recognizer's accuracy is the subject of Chapter~\ref{ch:ai_streaming} and is not read from this figure.
+The recognition page (Figure~\ref{fig:ui-recognition}) lets an operator upload an image and see what the recogniser of Section~\ref{sec:eval-recognizer} reads from it: the plate, class and colour, each with its confidence level, and the image-quality checks behind the levels. The page shows one read, not a measurement; the recogniser's accuracy is the subject of Chapter~\ref{ch:ai_streaming} and is not read from this figure.
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.95\textwidth]{figures/ui-recognition.png}
-  \caption{The platform's recognition page: an uploaded motorbike photograph from a public dataset, its plate, class and colour with their levels, and the image-quality checks. Evidence: demonstration data, not a field image.}
+  \caption{The platform's recognition page: an uploaded motorbike photo, its plate, class and colour with their levels, and the image-quality checks. Evidence: demonstration data, not a field image.}
   \label{fig:ui-recognition}
 \end{figure}
 
@@ -202,7 +202,7 @@ Table~\ref{tab:deploy_comp} compares the two ways of running the system. The Doc
 
 \begin{table}[htbp]
   \centering
-  \caption{Comparison between Docker Compose and bare-metal deployment.}
+  \caption{Comparison between Docker Compose and bare-metal deployment. Evidence: test stack for the Docker column; the benchtop for the bare-metal column, as described.}
   \label{tab:deploy_comp}
   \small
   \begin{tabularx}{\textwidth}{@{}L{2.9cm}YY@{}}
@@ -229,7 +229,7 @@ The platform subsystem is deployed differently: one Docker Compose file~\cite{do
 \section{Problems met during integration and deployment, and their fixes}
 \label{sec:int_problems}
 
-The problems below are those that cost the most time or that changed the design. The first group comes from the development of the main repository, recorded in its development log; the second from the integration of the benchtop~\cite{iot_report}.
+The problems below are those that cost the most time or that changed the design. They fall into three groups: those from the development of the main repository, recorded in its development log; the lessons that the benchtop gave the platform; and those from the integration of the benchtop~\cite{iot_report}.
 
 \paragraph{Main repository.}
 \begin{itemize}[leftmargin=1.5em]

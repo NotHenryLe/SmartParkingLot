@@ -188,10 +188,10 @@ Table~\ref{tab:app-supervisor} traces the supervisor's five requirements (Table~
   \bottomrule
   \endfoot
   1 Barrier stations with cameras and RFID readers & \ref{sec:base_gate}, \ref{sec:arch_hardware}, \ref{sec:int_rfid}, \ref{sec:int_e2e} & \ref{sec:design-lot}, \ref{sec:design-flows}, \ref{sec:design-hardware}, \ref{sec:eval-simulation} & Gate: reader, capture and gate logic on the test stack; the barrier itself on the benchtop only. Platform: simulated gate nodes and lanes. No physical station yet \\ \addlinespace[2pt]
-  2 Recognition of plate, type and colour, linked to the card & \ref{sec:base_anpr}, \ref{sec:eval_anpr}, \ref{sec:eval_color}, \ref{sec:eval_reid}, \ref{sec:int_e2e} & \ref{sec:eval-recognizer}, \ref{sec:design-gate-camera}, \ref{sec:impl-sessions} & Gate: built, measured on demonstration images and the test stack. Platform: a separate recognizer, measured on public test splits and not yet run on gate images \\ \addlinespace[2pt]
+  2 Recognition of plate, type and colour, linked to the card & \ref{sec:base_anpr}, \ref{sec:eval_anpr}, \ref{sec:eval_color}, \ref{sec:eval_reid}, \ref{sec:int_e2e} & \ref{sec:eval-recognizer}, \ref{sec:design-gate-camera}, \ref{sec:impl-sessions} & Gate: built, measured on demonstration images and the test stack. Platform: a separate recogniser, measured on public test splits and not yet run on gate images \\ \addlinespace[2pt]
   3 Bay monitoring by ultrasonic sensors and by camera with deep learning & \ref{sec:base_benchtop} & \ref{sec:design-lot}, \ref{sec:impl-simulation}, \ref{sec:eval-simulation} & Gate side: the 1:64 benchtop only. Platform: both sources per bay, fused, in simulation. No physical bays yet \\ \addlinespace[2pt]
   4 IoT platform with a dashboard of bays and the entry and exit history & \ref{sec:arch_database}, \ref{sec:int_demo} & \ref{sec:design-architecture}, \ref{sec:impl-services}, \ref{sec:impl-contract}, \ref{sec:impl-data}, \ref{sec:int_platform_ui} & Gate: its own dashboard and history, no bay data. Platform: broker, contract, database, lot plan and board, in simulation \\ \addlinespace[2pt]
-  5 Test and comparison of the two monitoring solutions & --- & \ref{sec:plan-study}, \ref{sec:conc_integration} & Phase~2 work. The comparison has not been run; Phase~1 has the hypothesis, a benchtop baseline and the pipeline that will compute it \\
+  5 Test and comparison of the two monitoring solutions & \ref{sec:base_benchtop} & \ref{sec:plan-study}, \ref{sec:plan-timeline} & Phase~2 work. The comparison has not been run; Phase~1 has the hypothesis, a benchtop baseline and the pipeline that will compute it \\
 \end{longtable}
 }
 
@@ -213,10 +213,10 @@ Table~\ref{tab:app-supervisor} traces the supervisor's five requirements (Table~
   FR-1.5 & The barrier is never blocked by a failed model inference: a card tap still opens it and creates a session with plate UNKNOWN & \ref{sec:design-flows}, \ref{sec:impl-sessions}, \ref{sec:int_problems} \\ \addlinespace[2pt]
   FR-1.9 & Entry is refused when the lane's vehicle class has no free bay & \ref{sec:eval-simulation} \\ \addlinespace[2pt]
   \multicolumn{3}{@{}l}{\textbf{FR-2 RFID}, cited as a group in \ref{sec:base_platform}} \\
-  FR-2.4 & An OPEN session older than 24 h raises a card not returned'' alert & \ref{sec:impl-sessions} \\ \addlinespace[2pt]
+  FR-2.4 & An OPEN session older than 24 h raises a ``card not returned'' alert & \ref{sec:impl-sessions} \\ \addlinespace[2pt]
   FR-2.7 & At entry, a registered tag on a vehicle whose plate differs from the tag's is flagged for review, and the barrier still opens & \ref{sec:eval-simulation} \\ \addlinespace[2pt]
   \multicolumn{3}{@{}l}{\textbf{FR-3 Vehicle recognition}, cited as a group in \ref{sec:base_platform}} \\
-  FR-3.1 & Read Vietnamese car and motorbike plates, one- and two-line. Target: exact plate string of at least 92\,\% on at least 300 real gate images. A target, not a result: not yet measured on gate images (Phase~2) & \ref{sec:base_platform}, \ref{sec:eval-recognizer}, \ref{sec:conc_limitations}, \ref{sec:conc_integration} \\ \addlinespace[2pt]
+  FR-3.1 & Read Vietnamese car and motorbike plates, one- and two-line. Target: exact plate string of at least 92\,\% on at least 300 real gate images. A target, not a result: not yet measured on gate images (Phase~2) & \ref{sec:base_platform}, \ref{sec:eval-recognizer}, \ref{sec:conc_limitations}, \ref{sec:plan-timeline}, \ref{sec:plan-risks} \\ \addlinespace[2pt]
   FR-3.2 & Character-level accuracy is reported separately from plate-level accuracy & \ref{sec:design-gate-camera} \\ \addlinespace[2pt]
   FR-3.5 & Classify vehicle body type into a fixed taxonomy; target at least 85\,\% top-1 on a held-out set & \ref{sec:base_platform}, \ref{sec:eval-recognizer} \\ \addlinespace[2pt]
   FR-3.6 & Extract the dominant vehicle colour and map it to a named colour; target at least 85\,\% agreement with human labels on 200 daytime images & \ref{sec:base_platform} \\ \addlinespace[2pt]
@@ -251,7 +251,7 @@ Table~\ref{tab:app-supervisor} traces the supervisor's five requirements (Table~
   FR-9.7 & The board endpoints expose no plate, card, session, vehicle or node data & \ref{sec:int_platform_ui} \\ \addlinespace[2pt]
   \multicolumn{3}{@{}l}{\textbf{FR-10 Evaluation and comparison}, cited as a group in \ref{sec:base_platform}, \ref{sec:int_platform_ui}} \\
   FR-10.1 & A ground-truth logging mechanism exists & \ref{sec:base_platform}, \ref{sec:eval-simulation} \\ \addlinespace[2pt]
-  FR-10.2 & Accuracy, precision, recall, F1 and the confusion matrix are computed per source, over at least 1\,000 observations each & \ref{sec:base_platform}, \ref{sec:eval-simulation}, \ref{sec:plan-study}, \ref{sec:conc_integration} \\ \addlinespace[2pt]
+  FR-10.2 & Accuracy, precision, recall, F1 and the confusion matrix are computed per source, over at least 1\,000 observations each & \ref{sec:base_platform}, \ref{sec:eval-simulation}, \ref{sec:plan-study}, \ref{sec:plan-risks} \\ \addlinespace[2pt]
   FR-10.3 & The latency distribution (physical change to published state) is measured per source: median and p95 & \ref{sec:plan-study} \\ \addlinespace[2pt]
   FR-10.4 & Cost is reported as CapEx per bay and per lot, plus installation effort & \ref{sec:design-gate-camera}, \ref{sec:plan-study} \\ \addlinespace[2pt]
   FR-10.5 & Scalability is reported as the marginal cost and effort of bay $N{+}1$ and of bay 100 & \ref{sec:design-gate-camera}, \ref{sec:plan-study} \\ \addlinespace[2pt]
