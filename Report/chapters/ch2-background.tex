@@ -1,7 +1,7 @@
 \chapter{Theoretical Background and Technology Choices}
 \label{ch:background}
 
-This chapter summarises the theoretical foundations behind each subsystem of SmartParking: plate recognition and fuzzy matching, vehicle segmentation and colour recognition, appearance re-identification, low-latency streaming, RFID and microcontroller interfacing, the back-end architecture, and the evaluation metrics. Each section ends with its strengths, its weaknesses and its application in this project. The last section justifies the choice of hardware platforms, software tools and cost.
+This chapter summarises the theoretical foundations behind the two subsystems of the system. The gate subsystem (repository SmartParking) rests on plate recognition and fuzzy matching, vehicle segmentation and colour recognition, appearance re-identification, low-latency streaming, RFID and microcontroller interfacing, the back-end architecture, and the evaluation metrics. The lot-and-platform subsystem (repository SmartParkingLot~\cite{spl_repo}) adds the Vietnamese plate grammar, parking-slot occupancy by camera and by ultrasonic ranging, IoT messaging and storage, and simulation. Each section ends with its strengths, its weaknesses and its application in this project where the topic belongs to the gate subsystem. The last section justifies the choice of hardware platforms, software tools and cost for both subsystems.
 
 \section{Two-stage ANPR and fuzzy plate matching}
 \label{sec:bg_anpr}
@@ -27,6 +27,33 @@ d(i-2,j-2) + 1 & \text{if } a_i = b_{j-1} \text{ and } a_{i-1} = b_j,
 \label{eq:dl}
 \end{equation}
 with $d(i,0)=i$ and $d(0,j)=j$. A normalised similarity is $1 - d(|a|,|b|) / \max(|a|,|b|)$.
+
+\paragraph{Vietnamese plates.}
+Vietnamese plates follow the registration regulation of the Ministry of Public Security, Circular 24/2023/TT-BCA~\cite{tt24-2023}. A plate is either a long one-line plate or a square two-line plate; a motorbike carries a two-line plate or the one-line form \texttt{59-F1~234.56}. Every legal plate reduces to one string: two province digits, a series of one or two characters whose second may be a letter or a digit, and four or five digits, for a length of 7, 8 or 9 (Table~\ref{tab:plate-forms}). The two-line square plate is the main reason generic plate readers do poorly here: the problem is structural, not a matter of fine-tuning, which is why the character-as-object approach above suits it~\cite{trungdinh22lpr}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{The printed forms of a Vietnamese plate and the string each reduces to.}
+  \label{tab:plate-forms}
+  \small
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Printed form & Example & Normalised & Length \\
+    \midrule
+    \texttt{NN-AA} / \texttt{NNN.NN} & \texttt{51AB-123.45} & \texttt{51AB12345} & 9 \\
+    \texttt{NN-A} / \texttt{NNN.NN} & \texttt{51K-123.45} & \texttt{51K12345} & 8 \\
+    \texttt{NN-AA} / \texttt{NNNN} & \texttt{51AB-1234} & \texttt{51AB1234} & 8 \\
+    \texttt{NN-A} / \texttt{NNNN} & \texttt{51K-1234} & \texttt{51K1234} & 7 \\
+    One line, series letter and digit & \texttt{59-F1 234.56} & \texttt{59F123456} & 9 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Positional correction.}
+Most character errors on plates are confusions between similar shapes (\texttt{0} and \texttt{D}, \texttt{8} and \texttt{B}, \texttt{5} and \texttt{S}). The grammar fixes some positions on every legal plate: counting from zero, indexes 0 and 1 are digits, index 2 is a letter, and the trailing serial is all digits. A positional corrector can therefore map a letter read at a digit position to its digit, and the reverse. Index~3 is the exception at lengths 8 and 9: it is a digit in \texttt{51K12345} and a letter in \texttt{51AB1234}, so a corrector that rewrites it damages valid plates that still pass validation. The lot subsystem's corrector leaves index~3 alone at lengths 8 and 9 and corrects it only at length 7, where it begins the serial; the tolerance for a known confusion there lives only in the comparison of two reads of the same vehicle at the exit.
+
+\paragraph{Detector and recogniser in the lot subsystem.}
+The lot subsystem uses a different pairing from the gate's two YOLOv5 detectors. A single-stage detector of the YOLO family, Ultralytics YOLO11~\cite{jocher2024yolo11}, finds the vehicle and its plate at video rate on modest hardware. A plate-specific recogniser, \texttt{fast-plate-ocr} of the \texttt{fast-alpr} framework~\cite{fastalpr}, reads the crop: it is smaller and more accurate on plates than a general text recogniser, but it is trained for a fixed alphabet and a single line of text. The body type of the vehicle comes from a frozen image encoder with a small linear head, a cheap choice when labelled data is scarce; SigLIP~2 is one such encoder~\cite{tschannen2025siglip2}.
 
 \paragraph{Strengths, weaknesses and application in this project.}
 \textit{Strengths:} the two-stage design is accurate on a closed alphabet and needs no language model; the distance in~\eqref{eq:dl} tolerates exactly the errors OCR makes.
@@ -65,6 +92,50 @@ S = 0.65 \cdot \operatorname{clip}\!\left(\cos(\mathbf{u},\mathbf{v}),\,0,\,1\ri
 \label{eq:reid}
 \end{equation}
 where $h$ is the Hellinger histogram similarity. \texttt{four\_cam\_service.py} computes $S$ for the front pair and the rear pair of a 4-camera entry/exit set and combines it with plate and colour evidence: for example, an exact plate match with an overall $S$ below 48\% is reported as a possible plate swap, and an unreadable plate is accepted on appearance alone only when $S \geq 70\%$ and the colours agree.
+
+\section{Parking-slot occupancy by camera}
+\label{sec:bg-camera}
+
+Camera-based occupancy detection was established on public datasets of parking-lot images. PKLot~\cite{almeida2015pklot} and CNRPark-EXT~\cite{amato2017cnrpark} label individual bays as free or occupied, and the classical method crops each bay and classifies the patch with a small convolutional network. Amato et~al.\ aim such a classifier at decentralised detection, close to the cameras rather than on a central server~\cite{amato2017cnrpark}. The alternative is to detect or segment the vehicles in the whole frame and decide per bay.
+
+The lot subsystem uses segmentation and an occupancy ratio rather than a box. A bounding box of an obliquely viewed vehicle spills into the neighbouring bay; a mask does not. For each bay polygon $P$ and the masks $M_j$ of the vehicles of the zone's class,
+\begin{equation}
+  \label{eq:fill-ratio}
+  \mathit{fill}(P) = \frac{\operatorname{area}\bigl(\bigcup_j (M_j \cap P)\bigr)}{\operatorname{area}(P)},
+\end{equation}
+and the bay is a candidate for occupied when $\mathit{fill} \geq 0.45$ and for free when $\mathit{fill} \leq 0.25$. Between the two the previous state is held; this dead band, with a two-of-three confirmation over successive frames, stops the state flickering while a vehicle manoeuvres. A ratio also leaves a tunable operating point, which a threshold sweep against ground truth can set, and it is stored with every event so that a disagreement can be diagnosed afterwards.
+
+The question for the hardware is latency. Da~Luz et~al.\ benchmark YOLO models on exactly this problem: at an input of $768\times1024$, the nano models take about 1\,s on a Raspberry Pi~4 CPU with a balanced accuracy of about 94--97\,\%~\cite{daluz2024pixelwise}. With a 3\,s tick and a 5\,s target, a CPU-only edge node is enough for a ten-bay zone; an accelerator becomes useful only when one node runs several cameras or the tick falls below a second.
+
+\section{Parking-slot occupancy by ultrasonic ranging}
+\label{sec:bg-ultrasonic}
+
+An ultrasonic ranger such as the HC-SR04 sends a burst of eight 40\,kHz pulses and times the echo~\cite{hcsr04}. At 343\,m/s, a sensor 2.4\,m above the floor hears the floor after 14\,ms and gives up after about 38\,ms without an echo, so each reading is given 60\,ms, and the sensors of one node fire strictly one after another so that a late echo from one cannot be heard by the next. The sensors of the Phase~1 benchtop (Section~\ref{sec:bg_hw_platforms}) are of this type.
+
+The transducer radiates a cone, not a ray. For a full beam angle $\theta$, the footprint at distance $d$ is
+\begin{equation}
+  \label{eq:beam}
+  D(d) = 2\,d\,\tan(\theta/2).
+\end{equation}
+The datasheet quotes a measuring angle of 15$^\circ$~\cite{hcsr04}. Bench measurements by Dyrkacz find the detection angle off the sensor's axis falling from about 20$^\circ$ to 9$^\circ$ between 15 and 45\,cm, staying near 10$^\circ$ out to 145\,cm and then narrowing slowly~\cite{garydyr-beam}, a cone of about 20$^\circ$ over most of the useful range; a large flat target square to the beam is detected further out. A design therefore uses two figures, in opposite directions: a narrow cone to decide whether a vehicle will be seen, and a wide one, 40$^\circ$ or more, to decide whether the neighbour's vehicle will be seen too. The lot design uses 30$^\circ$ for a motorbike bay and checks the margins at 40$^\circ$ and above. Detection also depends on the target's shape: a curved surface scatters the echo away from the receiver, which is the main way an ultrasonic sensor misses a vehicle.
+
+Three mountings are possible. \emph{Overhead}, looking down from about 2.4\,m, the sensor sees a motorbike's handlebar and saddle or a car's roof well below the floor distance, and its cone stays inside the bay at the height where the neighbouring vehicle is: a bay is occupied when the reading falls below $H - 0.5\,\mathrm{m}$, 1.90\,m here. \emph{Front-facing}, from a low bollard aimed along the bay, needs no structure but is kicked, splashed and confused by a person standing in the bay, and a curved bumper scatters the echo. \emph{Side-facing}, from a post beside the bay, needs two sensors per bay, is triggered by traffic in the aisle and sees a car's curved flank worst of all. Overhead needs something to mount on at 2.4\,m, a gantry or a pole with a cross-arm in an open lot; that is the solution's main practical cost.
+
+Scale models need care. Beam geometry scales linearly, but the sensor's fixed limits do not: the HC-SR04's blind zone stays 2\,cm at any scale. At 1:10 the margins hold; below 1:10 the distances shrink towards the blind zone and the sensor measures worse than it would at full scale.
+
+\section{IoT messaging and storage}
+\label{sec:bg-iot}
+
+MQTT is a publish--subscribe protocol for constrained devices; the platform uses version 3.1.1~\cite{mqtt311}. Three of its features matter here. A \emph{retained} message is kept by the broker and handed to every new subscriber, so a dashboard that starts late learns the current state of every bay at once. A \emph{last will} is published by the broker when a client disappears without saying goodbye, so a node's failure becomes a message rather than a silence. \emph{QoS~1} delivers a message at least once, which together with a buffer on the node prevents event loss when the broker restarts. Eclipse Mosquitto is a small open-source broker that supports all three, with per-client access control~\cite{light2017mosquitto}. Browsers are served better by plain HTTP and WebSockets than by an MQTT client, so the platform keeps MQTT between devices and the platform and REST and WebSockets towards the browser.
+
+A parking system stores two kinds of data. Sessions, vehicles and cards are relational; slot events and sensor readings are time series. TimescaleDB extends PostgreSQL with hypertables, time bucketing and retention policies~\cite{timescaledb}, so both kinds live in one database and the comparison of the two monitoring sources is a single SQL query across them.
+
+Hosted IoT platforms such as ThingsBoard, which the IoT bench used through the CoreIOT service~\cite{thingsboard-gateway,iot_report}, offer device management, dashboards and rule engines out of the box. They also put an internet connection between the gate and its decisions and tie the system to the hosted service's version: on the bench, the rule chain failed to start on CoreIOT 4.3.1.9 until a deprecated property was removed from its alarm nodes~\cite{iot_report}. The platform's constraint CON-2 requires that the system run fully offline on a local network.
+
+\section{Simulation for testing before hardware}
+\label{sec:bg-simulation}
+
+A simulation can serve four purposes: to \emph{visualise} the lot, to \emph{generate labelled training data}, to \emph{simulate behaviour over time} (vehicles arriving, taking cards, parking, leaving), and to \emph{drive the real platform} from virtual sensors, hardware-in-the-loop. Blender renders better images and can generate data by script, but it has no runtime and no networking, so it can do neither of the last two. A game engine does both: in Unity, a scripted node publishes to the MQTT broker exactly as an ESP32 would, a virtual ultrasonic sensor is a cone of ray casts with injected noise and lost echoes, and a virtual camera renders the masks that the zone node's own rule turns into fill ratios. The open-source Unity Perception package adds domain randomisation and automatic segmentation labels for synthetic training data~\cite{borkman2021perception}. The lot subsystem therefore uses Unity as the simulator and keeps Blender, at most, for images in the report.
 
 \section{Low-latency video streaming architectures}
 \label{sec:bg_streaming}
@@ -126,29 +197,42 @@ Playwright~\cite{playwright_docs} drives a real Chromium browser and also issues
 \section{Choice of hardware platforms, tools, and cost}
 \label{sec:bg_choices}
 
-Table~\ref{tab:tech_summary} summarises the main technologies; the subsections below justify the choices.
+Table~\ref{tab:tech_summary} summarises the main technologies of both subsystems; the subsections below justify the choices.
 
 \begin{table}[htbp]
   \centering
-  \caption{Main technologies of the SmartParking system.}
+  \caption{Main technologies of the system. G marks the gate subsystem (SmartParking), P the lot-and-platform subsystem (SmartParkingLot).}
   \label{tab:tech_summary}
   \small
-  \begin{tabularx}{\textwidth}{@{}L{3.3cm}L{5.0cm}Y@{}}
+  \begin{tabularx}{\textwidth}{@{}C{0.7cm}L{2.7cm}L{4.6cm}Y@{}}
     \toprule
-    Component & Technology & Role \\
+    Sub. & Component & Technology & Role \\
     \midrule
-    Backend server & FastAPI 0.116, SQLAlchemy 2.0, Python 3.12 & REST API, WebSocket JPEG, business logic \\
-    Database & PostgreSQL 16 / SQLite (WAL) & Persistent sessions, lots, cameras, logs \\
-    AI inference & ONNX Runtime 1.27 (CPU)~\cite{onnxruntime_docs}, OpenCV 4.12~\cite{opencv_library} & ANPR, segmentation, colour, Re-ID \\
-    Media server & MediaMTX v1.19.2 & RTSP ingest and WHEP/WebRTC egress \\
-    RFID edge node & YoloUNO (ESP32-S3), MicroPython~\cite{micropython_docs} & Dual-bus I2C RFID scan and USB serial \\
-    Benchtop field nodes & YoloUNO (ESP32-S3), Arduino/PlatformIO C++, ESP-NOW & Gate controller, ultrasonic bays, OLED guidance \\
-    Web frontend & HTML5, CSS3, Vanilla JS (ES modules) & 5-module operator dashboard \\
-    Deployment & Docker Compose~\cite{docker_compose_docs}, Nginx & 4 services: \texttt{db}, \texttt{mediamtx}, \texttt{backend}, \texttt{frontend} \\
-    Testing & Playwright (Node.js) & Automated API and UI E2E suite \\
+    G & Backend server & FastAPI 0.116, SQLAlchemy 2.0, Python 3.12 & REST API, WebSocket JPEG, business logic \\
+    G & Database & PostgreSQL 16 / SQLite (WAL) & Persistent sessions, lots, cameras, logs \\
+    G & AI inference & ONNX Runtime 1.27 (CPU)~\cite{onnxruntime_docs}, OpenCV 4.12~\cite{opencv_library} & ANPR, segmentation, colour, Re-ID \\
+    G & Media server & MediaMTX v1.19.2 & RTSP ingest and WHEP/WebRTC egress \\
+    G & RFID edge node & YoloUNO (ESP32-S3), MicroPython~\cite{micropython_docs} & Dual-bus I2C RFID scan and USB serial \\
+    G & Benchtop field nodes & YoloUNO (ESP32-S3), Arduino/PlatformIO C++, ESP-NOW & Gate controller, ultrasonic bays, OLED guidance \\
+    G & Web frontend & HTML5, CSS3, Vanilla JS (ES modules) & 5-module operator dashboard \\
+    G & Deployment & Docker Compose~\cite{docker_compose_docs}, Nginx & 4 services: \texttt{db}, \texttt{mediamtx}, \texttt{backend}, \texttt{frontend} \\
+    G & Testing & Playwright (Node.js) & Automated API and UI E2E suite \\
+    \midrule
+    P & Messaging & Eclipse Mosquitto 2, MQTT 3.1.1~\cite{light2017mosquitto,mqtt311} & Retained state, last will, QoS, per-device access control; self-hosted \\
+    P & Backend & Python 3.12, FastAPI~\cite{fastapi_docs}, SQLModel, \texttt{aiomqtt} & Same language as the recognition code, so message models are shared; asynchronous throughout \\
+    P & Database & PostgreSQL 16 with TimescaleDB~\cite{timescaledb} & Relational and time-series data in one database \\
+    P & Cache and fan-out & Redis 7 & Live availability snapshot and WebSocket fan-out \\
+    P & Frontend & Next.js with TypeScript~\cite{nextjs} & One application for the operator dashboard and the public board \\
+    P & Contract & Pydantic models in \texttt{sp\_schemas}; JSON Schema, TypeScript and C\# generated from them & One definition of every payload; a check fails the build when a generated copy drifts \\
+    P & Recognition & Ultralytics YOLO~\cite{jocher2024yolo11}, \texttt{fast-alpr} plate detector~\cite{fastalpr}, SigLIP~2~\cite{tschannen2025siglip2}, ONNX Runtime~\cite{onnxruntime_docs} & Pretrained detectors and encoder, all exported to ONNX and run on a CPU \\
+    P & Simulation & Unity 6 with MQTTnet & Drives the real broker and platform from virtual sensors \\
+    P & Deployment & Docker Compose~\cite{docker_compose_docs}, one host & The whole platform starts with one command \\
+    P & Edge (phase 2) & ESP32-S3~\cite{espressif_esp32s3} and ESP32 boards, HC-SR04 sensors~\cite{hcsr04}, MFRC522 card readers & Used on the IoT bench; to be deployed in the lot in Phase~2 \\
     \bottomrule
   \end{tabularx}
 \end{table}
+
+The platform's choices follow from its requirements: offline operation (CON-2), free and open-source components (CON-3), one message contract shared by every part of the system, and models that run on a CPU and export to ONNX (NFR-11). The unit and total prices of the platform's hardware are not reported in this Phase~1 report; the cost comparison is Phase~2 work.
 
 \subsection{Compute and edge hardware platforms}
 \label{sec:bg_hw_platforms}

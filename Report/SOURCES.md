@@ -21,6 +21,14 @@ Every number added from the SmartParkingLot repository (commit 03e4603) has a ro
 
 | Claim or number | Source (file, section or line, commit) |
 |---|---|
+| Plate lengths 7, 8, 9 and the five printed forms (Table `tab:plate-forms`) | branch `ch2-background.tex`, section "Automatic number plate recognition for Vietnamese plates"; Circular 24/2023/TT-BCA |
+| Index 3 left uncorrected at lengths 8 and 9, corrected at length 7 | branch `ch2-background.tex`, paragraph "Correcting the reader" |
+| Fill ratio thresholds 0.45 (occupied) and 0.25 (free), two-of-three confirmation | branch `ch2-background.tex`, "Parking-slot occupancy by camera", Eq. `eq:fill-ratio` |
+| 3 s tick, 5 s target, 1 s on Raspberry Pi 4 at 768x1024, balanced accuracy 94-97 % (Da Luz et al.) | branch `ch2-background.tex`, same section |
+| HC-SR04: 8 pulses at 40 kHz, 2.4 m height, 14 ms floor echo, 38 ms timeout, 60 ms per reading | branch `ch2-background.tex`, "Parking-slot occupancy by ultrasonic ranging" |
+| Beam angle 15 deg (datasheet), 20 to 9 deg between 15 and 45 cm, about 10 deg to 145 cm (Dyrkacz); design 30 deg motorbike bay, checked at 40 deg; occupied below H - 0.5 m = 1.90 m; blind zone 2 cm; 1:10 scale limit | branch `ch2-background.tex`, same section, Eq. `eq:beam` |
+| MQTT 3.1.1 retained, last will, QoS 1; CoreIOT 4.3.1.9 rule chain failure; CON-2 offline | branch `ch2-background.tex`, "IoT messaging and storage"; docs/01 constraints |
+| Technology rows marked P (Mosquitto 2, Python 3.12, PostgreSQL 16 with TimescaleDB, Redis 7, Next.js, Pydantic `sp_schemas`, Unity 6 with MQTTnet, NFR-11) | branch `ch2-background.tex`, Table `tab:tech-choices`; prices omitted by decision of 2026-12-19 |
 
 ## Chapter 3: Baseline System and Acceptance Criteria
 
