@@ -141,7 +141,7 @@ Table~\ref{tab:limitations} groups the limitations that qualify the conclusions 
   Snapshot tokens without automated tests & C6 only partial & Add API tests for expiry and path locking \\
 
   \multicolumn{3}{@{}l}{\textbf{Slot sensing and cloud}} \\
-  Slot sensing, ESP-NOW and CoreIOT only on the 1:64 benchtop, with toy cars, front-facing sensors and 10 to 20 trials a case & RQ5 has a model-scale baseline only; the bench shows that mechanisms work, not how well & Merge into the main repository; the pilot at full scale (Section~\ref{sec:plan-pilot}) \\
+  Slot sensing, ESP-NOW and CoreIOT only on the 1:64 benchtop, with toy cars, front-facing sensors and 10 to 20 trials a case & RQ5 has a model-scale baseline only; the bench shows that mechanisms work, not how well & The benchtop slot code has been in the gate repository since pull request~\#4 (Section~\ref{sec:arch_eval_method}); in Phase~2 the full-size pilot's slot nodes publish to the platform, which owns bay monitoring (Section~\ref{sec:plan-pilot})\\
   On the bench each solution watched its own bays & No disagreement between camera and ultrasonic could be seen & Both on the pilot's ten bays (Section~\ref{sec:plan-study}) \\
 
   \multicolumn{3}{@{}l}{\textbf{Lot and platform subsystem}} \\
@@ -245,7 +245,7 @@ Table~\ref{tab:phase2-timeline} sets the work of both subsystems and of their co
     Feb 2027 & Gate & NUC latency; colour classification after the gate decision; OCR input size, INT8 and OpenVINO trials; label the dataset & Gate request well under 1.5~s on the NUC \\
     & Platform & Zone node, sonar node and gate I/O firmware; mount the sonar frame at 2.4\,m and the camera at 4.5\,m over M1; the two motorbike gate lanes; draw the bay polygons & M1 publishing both sources to the platform \\
     & Integration & Gate consumes \texttt{gate\_cmd} and reports \texttt{gate\_status} (step 3) & Held exit released in both subsystems \\ \addlinespace[3pt]
-    Mar 2027 & Gate & Re-evaluate C1--C3 on the field dataset; streaming measurement with 1--4 RTSP cameras; slot-sensing and ESP-NOW code merged into the gate repository; barrier commands in the reader firmware & RQ3 answered, C5; C1--C3 with meaningful sample sizes \\
+    Mar 2027 & Gate & Re-evaluate C1--C3 on the field dataset; streaming measurement with 1--4 RTSP cameras; barrier commands in the reader firmware & RQ3 answered, C5; C1--C3 with meaningful sample sizes \\
     & Platform & Collect and label at least 300 daytime gate images; the gate camera measurements; the recognizer on gate images, fine-tuned if it falls short; reference video and the ground-truth page & FR-3.1 measured (C10); ground truth flowing \\
     & Integration & Measure options (a) and (b) on the NUC, with and without the broker (step 4) & Decision recorded \\ \addlinespace[3pt]
     Apr 2027 & Gate & 24--72~h endurance run with a physical barrier controller; Alembic migrations; snapshot-token tests & Operational readiness; C6 \\
