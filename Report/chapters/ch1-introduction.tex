@@ -1,7 +1,7 @@
 \chapter{Introduction}
 \label{ch:introduction}
 
-This chapter presents the background and motivation of the project, the technical problem that a smart parking management system has to solve, a review of existing solutions and technologies, the chosen approach, the goals and research questions, the contributions, and the outline of the report. Because this document is the \emph{Phase~1 report} of the thesis, each section also states what has been completed in Phase~1 and what is deferred to Phase~2.
+This chapter presents the background and motivation of the project, the technical problem that a smart parking management system has to solve, the requirements the project was given, a review of existing solutions and technologies, the chosen approach, the goals and research questions, the contributions, and the outline of the report. Because this document is the \emph{Phase~1 report} of the thesis, each section also states what has been completed in Phase~1 and what is deferred to Phase~2.
 
 \section{Background and motivation}
 \label{sec:intro_background}
@@ -13,22 +13,49 @@ In Vietnam the problem has a particular shape. Small and medium facilities such 
 \paragraph{Market context.}
 Commercial parking suites solve these problems with dedicated ANPR cameras, proprietary barrier controllers and licensed management software. They work well, but they are closed ecosystems: the recognition engine, the camera and the controller usually have to come from the same vendor, licences are charged per lane, and extending the system with new checks (for example a colour or appearance comparison at exit) is rarely possible. Retrofit solutions built from open software, commodity IP cameras and inexpensive microcontrollers can bring a large part of this functionality to facilities that cannot justify a commercial suite, provided that they run on ordinary CPU-only computers and are engineered for robustness rather than demonstrated only on curated images. This observation motivates the CPU-friendly, open-stack architecture pursued in this thesis.
 
+\paragraph{Finding a free bay.}
+The gate is only half of the problem. Once a vehicle is inside, the driver still has to find a free bay, and in many such facilities nobody, neither the guard nor the driver, has a view of where the free bays are. In the lot designed in this project, a university lot of 60 bays, 50 for motorbikes and 10 for cars, free bays must be counted per vehicle class: a free car bay is of no use to a motorbike, and a class whose bays are all taken must stop admitting vehicles at its gate lane. Two families of sensors can tell whether a bay is free. A sensor per bay, ultrasonic or magnetic, measures each bay directly and is indifferent to light, but its wiring and maintenance grow with every bay. A camera with a deep-learning model watches many bays at once for little hardware, but it is exposed to occlusion, glare and perspective~\cite{almeida2015pklot}. Which of the two is better for a given lot is usually argued rather than measured, and this project sets out to measure it.
+
 \section{Technical problem}
 \label{sec:intro_problem}
 
-The thesis addresses five technical challenges that a practical smart parking management system must solve together:
+The thesis addresses six technical challenges that a practical smart parking management system must solve together:
 \begin{enumerate}[leftmargin=1.8em]
   \item \textbf{Reliable plate recognition and card--plate linking.} Vietnamese plates have one-line and two-line layouts, mixed letter/digit series and frequent OCR confusions (\texttt{O}/\texttt{0}, \texttt{B}/\texttt{8}, \texttt{S}/\texttt{5}). The system must read them on CPU-only hardware and link each plate read to the RFID swipe that triggered it within a bounded time window, without blocking the gate while the recognition runs.
   \item \textbf{Anti-spoofing and multi-camera verification.} An exit should be approved only when the vehicle leaving is the vehicle that entered. A swapped plate or a borrowed card has to be detected from evidence other than the card UID: the plate itself, the vehicle type, its colour and its overall appearance seen from several cameras.
   \item \textbf{Low-latency live monitoring.} Operators need live views from heterogeneous cameras: RTSP/H.264 IP cameras as well as HTTP/MJPEG sources. Frame queues must not build up, otherwise the picture on screen drifts seconds behind reality and the operator approves the wrong vehicle.
   \item \textbf{Deterministic hardware integration across several lots.} Each lot or lane has its own RFID reader. Card swipes from several USB serial readers must be routed to the right lot, deduplicated, and turned into barrier commands deterministically, while the back end survives readers being unplugged.
-  \item \textbf{Parking slot status monitoring.} Beyond the gate, drivers and operators need to know which bays are free. Per-bay sensors scale wiring cost linearly with the number of bays, while camera-only monitoring is sensitive to lighting, occlusion and perspective~\cite{almeida2015pklot}; the trade-off between the two has to be quantified before a design is chosen.
+  \item \textbf{Parking slot status monitoring.} Beyond the gate, drivers and operators need to know which bays are free. Per-bay sensors scale wiring cost linearly with the number of bays, while camera-only monitoring is sensitive to lighting, occlusion and perspective~\cite{almeida2015pklot}; the trade-off between the two has to be quantified before a design is chosen. The bay states must also be turned into free counts per vehicle class, without flickering when a pedestrian walks through a bay, and must reach the gates and the display in a few seconds.
+  \item \textbf{One consistent platform, tested before the hardware is bought.} The gates, both monitoring sources, the operator dashboard and the public board must agree on one state, run on a local network with no mandatory cloud service, and degrade visibly when a node fails instead of showing stale data as current. The design and its comparison pipeline have to be exercised against a simulation before the pilot hardware is bought.
 \end{enumerate}
+
+\section{Project requirements}
+\label{sec:intro-requirements}
+
+The supervisor set five requirements for the project. Table~\ref{tab:supervisor-reqs} gives them in the original Vietnamese with an English rendering. These five requirements are the scope of the thesis. Both subsystems answer them together: the gate subsystem covers the first two, the lot-and-platform subsystem covers the third and fourth, and the fifth, the comparison of the two monitoring solutions, is the study of Phase~2. The appendix traces each requirement to the functional requirements that implement it (Table~\ref{tab:app-supervisor}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{The supervisor's five requirements, in Vietnamese and in English.}
+  \label{tab:supervisor-reqs}
+  \small
+  \begin{tabularx}{\textwidth}{@{}C{0.6cm}YY@{}}
+    \toprule
+    \# & Requirement (Vietnamese) & English rendering \\
+    \midrule
+    1 & \vn{Khảo sát kiến trúc tổng thể hệ thống và thiết kế trạm barrier ra vào tích hợp camera và đầu đọc thẻ RFID} & Survey the overall system architecture and design entry and exit barrier stations with cameras and RFID readers \\ \addlinespace[3pt]
+    2 & \vn{Xây dựng khối nhận dạng phương tiện: biển số, kiểu xe, màu chủ đạo; ghi nhận và liên kết dữ liệu ra vào với mã thẻ RFID} & Build a vehicle recognition module (plate, body type, dominant colour) and record and link entry and exit data to the RFID card \\ \addlinespace[3pt]
+    3 & \vn{Giám sát ô đỗ bằng cảm biến siêu âm và giải pháp nâng cao bằng camera + học sâu} & Monitor parking bays with ultrasonic sensors and, as the advanced solution, with cameras and deep learning \\ \addlinespace[3pt]
+    4 & \vn{Nền tảng IoT lưu trữ dữ liệu và dashboard trực quan (ô trống/đầy, lịch sử ra vào)} & An IoT platform that stores the data, with a dashboard of free and occupied bays and the entry and exit history \\ \addlinespace[3pt]
+    5 & \vn{Kiểm thử, đánh giá và so sánh hai giải pháp trên độ chính xác, chi phí, khả năng mở rộng, độ tin cậy} & Test, evaluate and compare the two monitoring solutions on accuracy, cost, scalability and reliability \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \section{Review of existing solutions and technologies}
 \label{sec:intro_review}
 
-Existing work relevant to these challenges falls into four groups: commercial parking and gate automation systems, open-source ANPR and vision-based parking prototypes, vehicle appearance recognition and re-identification, and low-latency streaming together with edge hardware. Each group is evaluated below by its strengths, its weaknesses and its suitability for this project.
+Existing work relevant to these challenges falls into five groups: commercial parking and gate automation systems, open-source ANPR and vision-based parking prototypes, per-bay sensor networks, vehicle appearance recognition and re-identification, and low-latency streaming together with edge hardware. Each group is evaluated below by its strengths, its weaknesses and its suitability for this project.
 
 \subsection{Commercial parking and gate automation systems}
 \label{sec:review_commercial}
@@ -43,6 +70,13 @@ Open-source plate recognition ranges from classical pipelines such as OpenALPR~\
 \textit{Strengths:} free, inspectable, retrainable, and supported by active communities.
 \textit{Weaknesses:} most prototypes assume a GPU and a PyTorch runtime, process a single image or a single lane, and stop at the recognised string: they do not manage sessions, RFID cards, multiple lots, exit verification or operator review.
 \textit{Suitability for this project:} the recognition models are reusable after conversion to ONNX, but the surrounding system (CPU deployment, session logic, gate decisions, hardware integration) has to be engineered.
+
+\subsection{Per-bay sensor networks and camera-based occupancy}
+\label{sec:review_slots}
+Smart parking surveys~\cite{lin2017survey} describe the sensor-network approach: an ultrasonic or infrared node at every bay reports to an MQTT broker, which keeps the bay states for the guidance display. The camera-based alternative classifies each bay of an overhead image as free or occupied with a convolutional network. PKLot~\cite{almeida2015pklot} and CNRPark-EXT~\cite{amato2017cnrpark} are the public datasets, and Amato \textit{et al.} aim such a classifier at the cameras themselves rather than at a central server~\cite{amato2017cnrpark}.
+\textit{Strengths:} per-bay ranging is direct and indifferent to light; one camera covers many bays at low hardware cost.
+\textit{Weaknesses:} cabling and maintenance of per-bay nodes grow with every bay, and neither approach checks the vehicle at the gate; camera classifiers are sensitive to light and angle and need calibration or training data from the site.
+\textit{Suitability for this project:} both are used, on the same bays, so that the choice between them is measured (Phase~2) instead of argued.
 
 \subsection{Vehicle appearance recognition and Re-Identification}
 \label{sec:review_reid}
@@ -61,23 +95,23 @@ IP cameras publish RTSP~\cite{rfc7826} streams. HLS~\cite{rfc8216} is widely sup
 \subsection{Comparison and research gap}
 \label{sec:review_gap}
 
-Table~\ref{tab:solution_comparison} compares the four groups with the requirements of this project. No single group covers all five challenges of Section~\ref{sec:intro_problem}. Commercial suites are complete but closed and costly; open-source ANPR prototypes are open but stop at the recognised string; cloud vision APIs remove local compute but add recurring cost and an internet dependency at the barrier. The engineering gap addressed by this thesis is therefore an \emph{open, CPU-only, end-to-end} system that couples plate recognition with RFID sessions, adds appearance-based anti-spoofing, streams live video with bounded latency, routes several RFID readers to several lots, and evaluates slot-status sensing options on real hardware.
+Table~\ref{tab:solution_comparison} compares the solution groups with the requirements of this project; the per-bay and camera-based approaches of Section~\ref{sec:review_slots} appear in its slot-monitoring row and in the sensor-network column. No single group covers all six challenges of Section~\ref{sec:intro_problem}. Commercial suites are complete but closed and costly; open-source ANPR prototypes are open but stop at the recognised string; cloud vision APIs remove local compute but add recurring cost and an internet dependency at the barrier. The engineering gap addressed by this thesis is therefore an \emph{open, CPU-only, end-to-end} system that couples plate recognition with RFID sessions, adds appearance-based anti-spoofing, streams live video with bounded latency, routes several RFID readers to several lots, and keeps the status of every bay, from two sensing solutions, in one self-hosted platform that is tested against a simulation before any pilot hardware is bought. The slot-status sensing options are evaluated on real hardware only on the benchtop in Phase~1; the comparison on the pilot bays is Phase~2 work.
 
 \begin{table}[htbp]
   \centering
   \caption{Comparison of solution groups with the requirements of the project.}
   \label{tab:solution_comparison}
   \small
-  \begin{tabularx}{\textwidth}{@{}L{3.0cm}YYYY@{}}
+  \begin{tabularx}{\textwidth}{@{}L{2.4cm}YYYYY@{}}
     \toprule
-    Criterion & Commercial Parking Suite & Open-Source ANPR Prototype & Cloud Vision API & This Project (SmartParking) \\
+    Criterion & Commercial Parking Suite & Open-Source ANPR Prototype & Cloud Vision API & Per-Bay Sensor Network & This Project (both subsystems) \\
     \midrule
-    Hardware requirement & Dedicated ANPR cameras and server & Usually a GPU & Internet link and cloud account & CPU-only ONNX on a PC or NUC, commodity cameras \\
-    Anti-spoofing (Re-ID + colour) & Rare, vendor add-on & No & No & 4-camera Re-ID, VCoR colour, motorbike paint segmentation \\
-    Live streaming latency & Proprietary SDK & HLS or MJPEG & Not applicable & Hybrid WebRTC and JPEG-over-WebSocket \\
-    Multi-lot RFID integration & Vendor-locked & Single lane or mock & No & ESP32-S3 readers over USB serial, one reader per lot \\
-    Slot status monitoring & Separate guidance product & Camera-only research & Possible, per-image fee & Ultrasonic and overhead-camera bays benchmarked side by side (Phase~1 bench) \\
-    Deployment cost & High & Low to medium & Recurring API fee & Low (open stack, Docker Compose) \\
+    Hardware requirement & Dedicated ANPR cameras and server & Usually a GPU & Internet link and cloud account & Ultrasonic or infrared node per bay, MQTT broker & CPU-only ONNX on a PC or NUC, commodity cameras \\
+    Anti-spoofing (Re-ID + colour) & Rare, vendor add-on & No & No & No plate check at the gate & 4-camera Re-ID, VCoR colour, motorbike paint segmentation \\
+    Live streaming latency & Proprietary SDK & HLS or MJPEG & Not applicable & Not applicable & Hybrid WebRTC and JPEG-over-WebSocket \\
+    Multi-lot RFID integration & Vendor-locked & Single lane or mock & No & Not covered & ESP32-S3 readers over USB serial, one reader per lot \\
+    Slot status monitoring & Separate guidance product & Camera-only research & Possible, per-image fee & Direct ranging, indifferent to light; cabling grows with every bay & Ultrasonic and overhead-camera sensing on the same bays; side by side on the Phase~1 bench, per-bay state in a self-hosted platform \\
+    Deployment cost & High & Low to medium & Recurring API fee & Cabling and maintenance per bay & Low (open stack, Docker Compose) \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -85,72 +119,94 @@ Table~\ref{tab:solution_comparison} compares the four groups with the requiremen
 \section{Approach}
 \label{sec:intro_approach}
 
-SmartParking is engineered as a modular full-stack system (Figure~\ref{fig:system_concept}). Entry and exit cameras feed a MediaMTX media server for live viewing and an on-demand AI pipeline for recognition. A FastAPI back end organised in Model--View--Controller (MVC) modules owns the business logic: it ingests RFID swipes from YoloUNO (ESP32-S3) readers connected over USB serial, links each swipe to a plate read, creates and closes parking sessions, computes fees, and decides whether the barrier opens or the case is held for review in the SOC queue. All vision inference runs on the CPU through ONNX Runtime~\cite{onnxruntime_docs} using six models: a plate detector and a character detector for ANPR, a general instance-segmentation model, a motorbike paint-segmentation model, a colour classifier and a vehicle Re-ID model. A zero-build Vanilla JavaScript dashboard with five modules serves the operators, and a Playwright~\cite{playwright_docs} suite verifies the API and the user interface end to end.
+Phase~1 developed the two subsystems in parallel, one repository each; Phase~2 connects them through the platform's MQTT contract. Figure~\ref{fig:system_concept} shows both and marks, by the fill of each block, what evidence exists for it at the end of Phase~1.
 
-In parallel, the slot-monitoring and field-network aspects were prototyped on a laboratory benchtop built on the same back-end code base for the Internet of Things course~\cite{iot_report}: three ESP32-S3 nodes communicate over ESP-NOW, four bays are sensed by ultrasonic transducers and four by an overhead camera, and the PC gateway synchronises with the CoreIOT cloud platform. This benchtop is the Phase~1 hardware baseline of the thesis (Chapter~\ref{ch:baseline}).
+\paragraph{Gate subsystem (SmartParking).}
+SmartParking~\cite{spk_repo} is engineered as a modular full-stack system. Entry and exit cameras feed a MediaMTX media server for live viewing and an on-demand AI pipeline for recognition. A FastAPI back end organised in Model--View--Controller (MVC) modules owns the business logic: it ingests RFID swipes from YoloUNO (ESP32-S3) readers connected over USB serial, links each swipe to a plate read, creates and closes parking sessions, computes fees, and decides whether the barrier opens or the case is held for review in the SOC queue. All vision inference runs on the CPU through ONNX Runtime~\cite{onnxruntime_docs} using six models: a plate detector and a character detector for ANPR, a general instance-segmentation model, a motorbike paint-segmentation model, a colour classifier and a vehicle Re-ID model. A zero-build Vanilla JavaScript dashboard with five modules serves the operators, and a Playwright~\cite{playwright_docs} suite verifies the API and the user interface end to end.
+
+\paragraph{Lot and platform subsystem (SmartParkingLot).}
+SmartParkingLot~\cite{spl_repo} is the self-hosted IoT platform for a 60-bay lot, 50 motorbike and 10 car bays. An MQTT broker carries one typed message contract between the nodes and the platform; a back end keeps sessions, per-bay states and the events that tell the two monitoring sources apart by a \texttt{source} tag, so the Phase~2 comparison is a query on stored data. A separate recognizer service reads plates, body type and colour; an operator dashboard and a public board show the lot's state. A Unity simulation of the whole lot, with a virtual camera and a virtual ultrasonic sensor on every bay, publishes the same messages as the hardware, so the platform and the comparison pipeline were exercised before any pilot hardware exists.
+
+\paragraph{The laboratory benchtop.}
+The slot-monitoring and field-network aspects were also prototyped on a laboratory benchtop built on the same back-end code base for the Internet of Things course~\cite{iot_report}: three ESP32-S3 nodes communicate over ESP-NOW, four bays are sensed by ultrasonic transducers and four by an overhead camera, and the PC gateway synchronises with the CoreIOT cloud platform. This benchtop is the Phase~1 hardware baseline of the thesis (Chapter~\ref{ch:baseline}).
 
 \begin{figure}[htbp]
   \centering
   \begin{tikzpicture}[
       font=\footnotesize,
-      box/.style={draw, rounded corners=2pt, align=center, minimum height=0.85cm, text width=3.3cm, inner sep=3pt, fill=white},
-      grp/.style={draw, dashed, rounded corners=4pt, inner sep=5pt},
+      box/.style={draw, rounded corners=2pt, align=center, minimum height=1.0cm, text width=3.8cm, inner sep=3pt},
+      meas/.style={fill=hcmutcyan!22},
+      simu/.style={fill=orange!30},
+      benc/.style={fill=gray!35},
+      grp/.style={draw, hcmutblue, dashed, rounded corners=4pt, inner sep=6pt},
+      gt/.style={font=\footnotesize\bfseries, text=hcmutblue, anchor=south west},
       arr/.style={-Stealth, thick}]
-    % inputs
-    \node[box] (cam) at (0,2.7) {Entry / exit cameras\\(RTSP, HTTP-MJPEG)};
-    \node[box] (rfid) at (0,1.1) {RFID readers\\YoloUNO ESP32-S3\\(USB)};
-    \node[box, fill=boxbg] (slot) at (0,-0.95) {Slot sensors: ultrasonic\\+ overhead camera$^{\dagger}$};
-    % processing
-    \node[box, text width=4.2cm] (mtx) at (5.9,2.7) {MediaMTX\\RTSP $\rightarrow$ WebRTC (WHEP)};
-    \node[box, text width=4.2cm, minimum height=1.4cm] (be) at (5.9,1.1) {FastAPI back end\\sessions $\cdot$ fees $\cdot$ gate decision\\RFID routing $\cdot$ JWT};
-    \node[box, text width=2.1cm] (ai) at (4.8,-0.95) {CPU ONNX AI\\ANPR, seg.,\\colour, Re-ID};
-    \node[box, text width=1.7cm] (db) at (7.1,-0.95) {PostgreSQL\\or SQLite};
-    % outputs
-    \node[box] (ui) at (11.2,2.7) {Web dashboard\\5 modules, SOC review};
-    \node[box] (gate) at (11.2,1.1) {Barrier commands\\\texttt{\{open:in\}} / \texttt{\{open:out\}}};
-    \node[box, fill=boxbg] (cloud) at (11.2,-0.95) {OLED guidance,\\CoreIOT telemetry$^{\dagger}$};
-    % arrows
-    \draw[arr] (cam.east) -- (mtx.west);
-    \draw[arr] (cam.east) -- (be.west);
-    \draw[arr] (rfid.east) -- (be.west);
-    \draw[arr] (slot.east) -- (be.west);
-    \draw[Stealth-Stealth, thick] (be.south -| ai.north) -- (ai.north);
-    \draw[Stealth-Stealth, thick] (be.south -| db.north) -- (db.north);
-    \draw[arr] (mtx.east) -- (ui.west);
-    \draw[arr] (be.east) -- (ui.west);
-    \draw[arr] (be.east) -- (gate.west);
-    \draw[arr] (be.east) -- (cloud.west);
+    % gate subsystem
+    \node[box, meas] (cam) at (0,0) {Entry and exit cameras\\(RTSP, HTTP-MJPEG)};
+    \node[box, meas] (mtx) at (5.6,0) {MediaMTX\\RTSP $\rightarrow$ WebRTC};
+    \node[box, meas] (ui) at (11.2,0) {Web dashboard\\5 modules, SOC review};
+    \node[box, benc] (rfid) at (0,-1.8) {RFID readers\\ESP32-S3 over USB};
+    \node[box, meas] (be) at (5.6,-1.8) {FastAPI back end, CPU AI\\sessions, fees, gate decision};
+    \node[box, benc] (bar) at (11.2,-1.8) {Barrier commands\\and servo};
+    \draw[arr] (cam) -- (mtx);
+    \draw[arr] (mtx) -- (ui);
+    \draw[arr] (cam) -- (be);
+    \draw[arr] (rfid) -- (be);
+    \draw[arr] (be) -- (ui);
+    \draw[arr] (be) -- (bar);
+    % lot and platform subsystem
+    \node[box, simu] (sim) at (0,-5.6) {Unity simulation\\60 bays, virtual camera\\and ultrasonic sensors};
+    \node[box, meas] (bro) at (5.6,-5.6) {MQTT broker and\\platform back end\\sessions, bay states};
+    \node[box, meas] (ui2) at (11.2,-5.6) {Operator dashboard\\and public board};
+    \node[box, benc] (bench) at (0,-7.5) {1:64 IoT bench\\4 ultrasonic, 4 camera bays};
+    \node[box, meas] (rec) at (5.6,-7.5) {Recognizer service\\plate, type, colour};
+    \node[box, meas] (db) at (11.2,-7.5) {Time-series\\database};
+    \draw[arr] (sim) -- (bro);
+    \draw[arr] (bro) -- (ui2);
+    \draw[Stealth-Stealth, thick] (bro) -- (rec);
+    \draw[Stealth-Stealth, thick] (bro) -- (db);
     % groups
     \begin{scope}[on background layer]
-      \node[grp, fit=(cam)(rfid)(slot), label={[font=\footnotesize\bfseries]above:Inputs}] {};
-      \node[grp, fit=(mtx)(be)(ai)(db), label={[font=\footnotesize\bfseries]above:Processing}] {};
-      \node[grp, fit=(ui)(gate)(cloud), label={[font=\footnotesize\bfseries]above:Outputs}] {};
+      \node[grp, fit=(cam)(mtx)(ui)(rfid)(be)(bar)] (g1) {};
+      \node[grp, fit=(sim)(bro)(ui2)(bench)(rec)(db)] (g2) {};
     \end{scope}
+    \node[gt] at (g1.north west) {Gate subsystem (SmartParking)};
+    \node[gt] at (g2.north west) {Lot and platform subsystem (SmartParkingLot)};
+    % link between the subsystems
+    \draw[Stealth-Stealth, very thick, dashed, hcmutblue] (be.south) -- (bro.north)
+      node[midway, right, text=black, fill=white, inner sep=2pt] {Phase 2: MQTT gate contract};
+    % legend
+    \node[box, meas, minimum height=0.5cm, text width=3.8cm, anchor=north west] (l1) at ($(g2.south west)+(0,-0.35)$) {Measured};
+    \node[box, simu, minimum height=0.5cm, text width=3.8cm, right=0.4cm of l1] (l2) {Simulated};
+    \node[box, benc, minimum height=0.5cm, text width=3.8cm, right=0.4cm of l2] (l3) {Benchtop only};
   \end{tikzpicture}
-  \caption{Concept of the SmartParking system: sensor and camera inputs, processing nodes, and gate and monitoring outputs. Shaded blocks marked $\dagger$ were prototyped on the Phase~1 IoT benchtop and are scheduled for integration into the main code base in Phase~2.}
+  \caption{Concept of the two-subsystem system. Each block's fill marks its Phase~1 evidence: measured (demo images, test stack or public test split), simulated (Unity), or benchtop only (the IoT course bench; RFID and barrier hardware exist only there). The dashed link is the Phase~2 connection; the two subsystems are not integrated in Phase~1.}
   \label{fig:system_concept}
 \end{figure}
 
 \section{Goals and research questions}
 \label{sec:intro_goals}
 
-The overall goal of the thesis is to design, implement and evaluate an open, CPU-only smart parking management system that automates entry and exit with RFID and plate recognition, detects plate swaps with appearance evidence, provides low-latency live monitoring and reports parking-slot status. The goal is broken down into five research questions:
+The overall goal of the thesis is to design, implement and evaluate an open, CPU-only smart parking management system that automates entry and exit with RFID and plate recognition, detects plate swaps with appearance evidence, provides low-latency live monitoring and reports parking-slot status, and, as the lot-and-platform subsystem, to keep the gates, two bay-monitoring sources and the dashboards consistent in one self-hosted platform that is verified against a simulation before pilot hardware is bought. The goal is broken down into six research questions:
 
 \begin{description}[leftmargin=2.8em, labelindent=0pt]
   \item[RQ1] \textit{CPU AI accuracy and latency.} Can the six-model ONNX vision pipeline (ANPR, segmentation, colour, Re-ID) run purely on a CPU within the latency budget of a gate check? \textit{Significance:} a positive answer removes the GPU from the bill of materials and allows deployment on a small office PC or NUC.
   \item[RQ2] \textit{Anti-spoofing robustness.} How effectively does combining Damerau--Levenshtein plate matching with OSNet Re-ID and illumination-compensated colour classification separate the same vehicle from a different vehicle carrying a similar or identical plate? \textit{Significance:} determines whether appearance evidence can safely escalate suspicious exits to an operator without flooding the SOC queue with false alarms.
   \item[RQ3] \textit{Hybrid streaming performance.} How do WebRTC through MediaMTX and JPEG-over-WebSocket compare in latency, CPU load and scalability across several live camera feeds? \textit{Significance:} decides which cameras a facility should buy and how many views a single server can serve.
   \item[RQ4] \textit{End-to-end reliability and multi-lot synchronisation.} Does the coupled RFID--ANPR--session workflow stay consistent under concurrent swipes, camera failures and both SQLite and PostgreSQL persistence? \textit{Significance:} a parking system that loses or duplicates sessions cannot bill correctly, whatever its recognition accuracy.
-  \item[RQ5] \textit{Slot status sensing.} How do per-bay ultrasonic sensing and overhead-camera sensing compare in accuracy, robustness and response time on identical bays? \textit{Significance:} informs the sensing design for the slot-monitoring module merged in Phase~2.
+  \item[RQ5] \textit{Slot status sensing.} How do per-bay ultrasonic sensing and camera-based monitoring compare in accuracy, latency, cost, scalability and reliability on the same bays? \textit{Significance:} informs the sensing design of the pilot and of any larger lot, because the choice between a sensor per bay and a camera per zone is usually argued rather than measured. Phase~1 supplies the benchtop baseline and the measurement pipeline; the comparison on the pilot bays is Phase~2 work.
+  \item[RQ6] \textit{Platform consistency and verification before hardware.} Can one self-hosted platform keep the gates, both monitoring sources and the dashboards consistent, degrade visibly when a node fails, and be verified against a simulation before the pilot hardware is bought? \textit{Significance:} the pilot hardware is an expense that cannot be undone; a platform that has already run against simulated nodes shows what the hardware has to deliver and lets the comparison pipeline be tested without it.
 \end{description}
 
 \paragraph{Scope of the project.}
-Phase~1 (this report) covers: the complete back end, AI pipeline, streaming subsystem and dashboard in the main repository~\cite{spk_repo}; a CPU benchmark of all six ONNX models and of the 4-camera verification on the repository's demonstration images; the deployment of the full Docker Compose stack with the automated Playwright suite; and the laboratory benchtop with real ESP32-S3 nodes, ultrasonic sensors, USB cameras, RFID and barrier servos~\cite{iot_report,iot_repo}. The following are explicitly deferred to Phase~2: merging slot monitoring into the main repository, a field dataset recorded at a real gate, glass-to-glass streaming latency measurements with several RTSP cameras, a long-duration endurance run with a physical barrier controller, and the multi-lot pilot. Payment integration and a mobile application are outside the scope of the thesis.
+Phase~1 (this report) covers: the complete back end, AI pipeline, streaming subsystem and dashboard in the main repository~\cite{spk_repo}; a CPU benchmark of all six ONNX models and of the 4-camera verification on the repository's demonstration images; the deployment of the full Docker Compose stack with the automated Playwright suite; and the laboratory benchtop with real ESP32-S3 nodes, ultrasonic sensors, USB cameras, RFID and barrier servos~\cite{iot_report,iot_repo}; and, for the lot-and-platform subsystem~\cite{spl_repo}, the platform for the 60-bay lot (MQTT broker, session engine, per-bay state, operator dashboard and public board), a recognizer service for Vietnamese plates measured on public test splits, and a Unity simulation that drives the platform with the messages the hardware would send. The platform has run against simulated nodes only, and no pilot hardware has been bought. The pilot itself is finger M1, ten motorbike bays watched by one overhead camera and one ultrasonic node at the same time, with the motorbike entry and exit lanes. The following are explicitly deferred to Phase~2: connecting the two subsystems through the platform's MQTT contract, building the pilot and running the camera-versus-ultrasonic comparison on its bays, a field dataset recorded at a real gate, glass-to-glass streaming latency measurements with several RTSP cameras, a long-duration endurance run with a physical barrier controller, and the multi-lot pilot. Payment collection (the fee is computed and shown, not charged), a mobile application, and overnight parking, which the lot's policy forbids, are outside the scope of the thesis.
 
 \section{Contributions}
 \label{sec:intro_contributions}
 
-The engineering and research contributions of the thesis, with their status at the end of Phase~1, are:
+The engineering and research contributions of the thesis, with their status at the end of Phase~1, are grouped by subsystem. The gate subsystem (SmartParking) contributes C1--C7; the lot-and-platform subsystem (SmartParkingLot) contributes P1--P5.
+
+\paragraph{Gate subsystem (SmartParking).}
 \begin{itemize}[leftmargin=1.5em]
   \item \textbf{C1 (Two-stage CPU ANPR and card--plate linking):} \texttt{LP\_detector.onnx} and \texttt{LP\_ocr.onnx} converted to ONNX with NumPy decoding and NMS, Hough deskew and CLAHE fallbacks, top-$N$ box selection, and linking of plate reads to RFID swipes within a 30-second window. \textit{Implemented and benchmarked.}
   \item \textbf{C2 (Illumination-compensated colour and motorbike paint segmentation):} \texttt{yolo11n-seg.onnx} to isolate the vehicle from riders and background, \texttt{moto\_paint\_seg.onnx} to separate the painted shell of motorbikes from riders and cargo, and \texttt{vehicle\_color\_vcor.onnx} fused with CIE $L^*a^*b^*$ colorimetry and white-balance compensation over 12 colour groups. \textit{Implemented and benchmarked on demonstration images.}
@@ -161,9 +217,16 @@ The engineering and research contributions of the thesis, with their status at t
   \item \textbf{C7 (Hybrid slot-status benchmark):} a side-by-side comparison of four ultrasonic bays and four overhead-camera bays under identical conditions on the Phase~1 benchtop, together with ESP-NOW and cloud-telemetry measurements. \textit{Measured on the benchtop; integration into the main code base planned for Phase~2.}
 \end{itemize}
 
+\paragraph{Lot and platform subsystem (SmartParkingLot).}
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{P1 (A design with the comparison built in):} requirements, architecture and state machines for a motorbike-first, 60-bay lot in which both monitoring solutions write to the same event table under a source tag, so that the comparison is a query on stored data rather than a separate experiment. \textit{Designed; the comparison itself is Phase~2.}
+  \item \textbf{P2 (Self-hosted IoT platform):} an MQTT broker, a time-series database, a session engine for entry and exit, an operator dashboard and a public board, all held to one typed message contract. \textit{Implemented and verified on the test stack and against simulated nodes.}
+  \item \textbf{P3 (Recognition module for Vietnamese plates):} vehicle and plate detection, character recognition with positional correction, body type and colour, with image-quality checks and confidence levels shown to the operator. \textit{Implemented; measured on public test splits, not on gate images.}
+  \item \textbf{P4 (A simulation that drives the real platform):} the 60-bay lot in Unity, with a virtual camera and a virtual ultrasonic sensor on every bay, publishing the same messages as the hardware and posting the ground truth. \textit{Implemented; its results are simulated, not field results.}
+  \item \textbf{P5 (Hardware-driven design changes):} what the 1:64 benchtop supports as evidence, what it cannot, and the design changes it led to (Chapter~\ref{ch:baseline}). \textit{Benchtop only.}
+\end{itemize}
+
 \section{Report outline}
 \label{sec:intro_outline}
 
-The remainder of this report is organised as follows. Chapter~\ref{ch:background} presents the theoretical background and justifies the choice of hardware platforms, software tools and cost. Chapter~\ref{ch:baseline} defines the test scenarios and acceptance criteria and reports the Phase~1 baseline measured on the laboratory benchtop. Chapter~\ref{ch:architecture} describes the system architecture, the Architecture Decision Records (ADRs), the hardware and firmware, the modular software design, the database, the measurement methodology and the automated test suite. Chapter~\ref{ch:ai_streaming} evaluates the CPU AI vision pipeline and discusses the streaming subsystem. Chapter~\ref{ch:integration} presents the end-to-end integration, the RFID bench, the dashboard, the deployment comparison and the problems met during development. Finally, Chapter~\ref{ch:conclusion} answers the research questions as far as Phase~1 allows, compares the plan with the results, and sets out the limitations and the Phase~2 schedule.
-
-
+The remainder of this report is organised as follows. Chapter~\ref{ch:background} presents the theoretical background and justifies the choice of hardware platforms, software tools and cost. Chapter~\ref{ch:baseline} defines the requirements, test scenarios and acceptance criteria of both subsystems and reports the Phase~1 baseline measured on the laboratory benchtop. Chapter~\ref{ch:architecture} describes the boundary between the two subsystems, the architecture and design decisions of each, the hardware, the software design, the measurement methodology and the automated test suites. Chapter~\ref{ch:ai_streaming} evaluates the CPU AI vision pipeline of the gate subsystem, discusses its streaming subsystem, and evaluates the platform's plate recognizer. Chapter~\ref{ch:integration} presents the end-to-end integration, the RFID bench, the dashboards, the simulation and its results, the deployment comparison and the problems met during development. Finally, Chapter~\ref{ch:conclusion} answers the research questions as far as Phase~1 allows, compares the plan with the results, and sets out the limitations and the Phase~2 plan, month by month from January to May 2027.
