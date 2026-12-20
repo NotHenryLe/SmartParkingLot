@@ -17,8 +17,6 @@ namespace SmartParkingSim.Core
         public string ApiUrl;
         public string MqttPassword;
         public string SimControlToken;
-        public string OperatorUsername;
-        public string OperatorPassword;
         /// <summary>"acceptance" picks SimConfig.Acceptance(); anything else, the scene's config.</summary>
         public string Profile;
 
@@ -29,8 +27,6 @@ namespace SmartParkingSim.Core
             [JsonProperty("api_url")] public string ApiUrl = null;
             [JsonProperty("mqtt_password")] public string MqttPassword = null;
             [JsonProperty("sim_control_token")] public string SimControlToken = null;
-            [JsonProperty("operator_username")] public string OperatorUsername = null;
-            [JsonProperty("operator_password")] public string OperatorPassword = null;
             [JsonProperty("profile")] public string Profile = null;
         }
 
@@ -51,8 +47,6 @@ namespace SmartParkingSim.Core
                 ApiUrl = environment("SPL_API_URL") ?? file.ApiUrl,
                 MqttPassword = environment("SPL_MQTT_PASSWORD") ?? file.MqttPassword,
                 SimControlToken = environment("SPL_SIM_CONTROL_TOKEN") ?? file.SimControlToken,
-                OperatorUsername = environment("SPL_OPERATOR_USERNAME") ?? file.OperatorUsername,
-                OperatorPassword = environment("SPL_OPERATOR_PASSWORD") ?? file.OperatorPassword,
                 Profile = environment("SPL_PROFILE") ?? file.Profile,
             };
             return settings;
@@ -69,7 +63,6 @@ namespace SmartParkingSim.Core
             $"broker {MqttHost ?? "(config)"}:{MqttPort?.ToString() ?? "(config)"}, api {ApiUrl ?? "(config)"}, " +
             $"mqtt password {(string.IsNullOrEmpty(MqttPassword) ? "missing" : "set")}, " +
             $"sim token {(string.IsNullOrEmpty(SimControlToken) ? "missing" : "set")}, " +
-            $"operator {(string.IsNullOrEmpty(OperatorPassword) ? "missing" : "set")}, " +
             $"profile {Profile ?? "(scene)"}";
     }
 }

@@ -60,7 +60,7 @@ platform/
 │       │   │   ├── cards.py     gates.py     nodes.py   stats.py
 │       │   │   ├── evaluation.py  export.py  users.py   audit.py
 │       │   │   ├── recognitions.py # uploads, labels, compare, stats, send-to-gate
-│       │   ├── internal.py         # simulator control: sim/reset, sim/release
+│       │   ├── internal.py         # simulator control: sim/reset, sim/release, sim/ground_truth
 │       │   ├── gate_captures.py    # a gate camera's photo
 │       │   └── public.py           # unauthenticated board API
 │       ├── services/
@@ -495,7 +495,7 @@ GET    /api/v1/stats/occupancy?bucket=1h&from&to&zone
 GET    /api/v1/stats/traffic?bucket=1h&from&to
 GET    /api/v1/stats/dwell?from&to
 GET    /api/v1/stats/distribution?dim=type|color
-GET    /api/v1/evaluation/metrics?from&to        # accuracy per source
+GET    /api/v1/evaluation/metrics?from&to&include_sim&settle_s   # accuracy per source
 GET    /api/v1/evaluation/disagreements?from&to
 POST   /api/v1/evaluation/ground_truth           # operator marks true state
 GET    /api/v1/export/{sessions|slot_events|sensor_readings}.csv?from&to&source
@@ -508,6 +508,7 @@ WS     /ws/admin                                  # all live events
 ```
 POST   /api/internal/sim/reset        # retire the previous simulator run's sessions
 POST   /api/internal/sim/release      # the simulated guard releases its own held vehicle
+POST   /api/internal/sim/ground_truth # a simulator's ground truth, stored sim=true
 ```
 
 **Internal, for a gate's camera (bearer: that gate's own token; not in the OpenAPI document; 404 when `GATE_CAPTURE_SECRET` is unset):**
@@ -874,4 +875,5 @@ section and what you assumed rather than guessing silently.
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §7) | §4.1, §4.3, §5, §5.1, §6.1, §7.1, §7.3, §7.5, §7.6, §7.10, §8, §9 | The data model, topics, routes and pages that plans 1 to 2c-4 added: vehicle classes, registered tags, per-class fee policies, the lot plan, the session's card facts and the node lifecycle. The health rules for retained heartbeats and LWTs. The volume check measured on the simulated lot. §8's dated notes moved to this table. §7.1 and §7.5 describe the pages as built: gate thumbnails, vertex dragging and the inference test button were never built and are no longer described. |
 | 2026-10-05 | 3 (`docs/superpowers/specs/2026-10-05-unity-lot-simulation-3-design.md` §10) | §9 | Phase 6 describes the delivered Unity simulation of the 60-bay lot, and its DoD records what plan 3's acceptance run showed. |
 | 2026-11-29 | 4e (`docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md` §11) | §2, §4.1, §4.2, §6, §6.1, §7.1, §7.3, §7.9, §7.11, §9, §10, §11 | What plan 4 added: the `recognizer` service and the `ml/` workspace, the `recognitions` and `recognition_settings` tables of migration `0006` and the session, detection and `recognitions.sent_*` columns of `0007`, the recognition, held-session and release routes and the internal simulator routes, the held-vehicle panel, the review queue's held sessions and focus rule, the Recognition settings and page, Phase 8 with what plans 4c and 4d's acceptance runs showed, and §10's rule 4, since an unreadable plate now holds the exit barrier. |
+| 2026-12-20 | — (the FR-10 fix after the 2026-12-20 acceptance run) | §2, §6.1 | The simulator's ground-truth route, `POST /api/internal/sim/ground_truth`, which stores its rows as simulated, and the metrics' `include_sim` and `settle_s` parameters (doc `05` §4). |
 | 2026-12-24 | 5c (`docs/superpowers/specs/2026-12-23-gate-anti-spoofing-5-design.md`) | §2, §4.1, §4.2, §5, §6, §6.1, §7.1, §7.3, §7.9, §7.11, §9, §10 | What plans 5a to 5c built. The two new hold reasons, the operator's answer and the duplicate plate cases of migration `0008`; the origin, vehicle and plate of a gate camera's photo of migration `0009`; the gate's `sends_images` and `capture_zone`; every plate issue. The photo route, the two answer routes and the gate checks. The services that take a gate's photo, choose its vehicle and plate, and let a tap wait. The held panel's two buttons, the duplicate-plate badge, the two new settings and the `origin` filter. Phase 8's line on the different-looking vehicle and §10's rule 4 follow the new exit rule. |

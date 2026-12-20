@@ -143,16 +143,16 @@ namespace SmartParkingSim
             _api = new PlatformApi(config.apiUrl);
             Debug.Log("[sim] " + await _api.ResetPreviousRunAsync(_local.SimControlToken, config.seedCheckS, cancel));
             await _api.WaitForLotAsync(LotData.Bays.Select(b => b.Code).ToList(), config.seedCheckS, cancel);
-            if (!string.IsNullOrEmpty(_local.OperatorUsername) && !string.IsNullOrEmpty(_local.OperatorPassword)
-                && await _api.LoginAsync(_local.OperatorUsername, _local.OperatorPassword))
+            if (!string.IsNullOrEmpty(_local.SimControlToken))
             {
-                _groundTruth = new GroundTruthPublisher(LotData.Bays, (code, state, ts) => _api.PostGroundTruthAsync(code, state, ts));
+                string token = _local.SimControlToken;
+                _groundTruth = new GroundTruthPublisher(LotData.Bays,
+                    (code, state, ts) => _api.PostGroundTruthAsync(token, code, state, ts));
             }
             else
             {
-                Debug.LogWarning("[sim] no operator login, so no ground truth (set operator_username and " +
-                                 "operator_password in SplLocal.json on a throwaway stack only: the platform " +
-                                 "stores ground truth as a real operator's assertion)");
+                Debug.LogWarning("[sim] no SIM_CONTROL_TOKEN, so no ground truth (set sim_control_token in " +
+                                 "SplLocal.json, or SPL_SIM_CONTROL_TOKEN)");
             }
             _bridge = new SimBridge(config, _local.MqttPassword);
             SimServices.Bridge = _bridge;

@@ -15,7 +15,14 @@ namespace SmartParkingSim.Sensors
     /// is not a vehicle, so a bay holding one stays free here while its sonar reads
     /// it occupied, the sonar's documented false positive (doc 04 section 6.4).
     /// Each bay's state goes to the platform once at the start, then on change,
-    /// checked once a second.
+    /// checked once a second, stamped with the second the change was seen.
+    /// That stamp is the change itself, which is what the platform's latency
+    /// (FR-10.3) is measured from. Both sensors take a few seconds to confirm a
+    /// change, so the accuracy is scored settle_s=10 later
+    /// (GET /api/v1/evaluation/metrics, doc 05 section 4); scored at the stamp,
+    /// every sensor is scored on what it said before the change reached it.
+    /// The backend stores these rows as simulated: they go to the simulator's own
+    /// route, with its token (PlatformApi.PostGroundTruthAsync).
     /// </summary>
     public sealed class GroundTruthPublisher
     {

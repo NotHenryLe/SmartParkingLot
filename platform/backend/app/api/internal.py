@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
+from sp_schemas.api import GroundTruthIn, Message
 from sp_schemas.enums import ExitVerdict
 from sp_schemas.recognition import SimReleaseIn
 from sqlalchemy import select
@@ -21,10 +22,14 @@ from ..config import settings
 from ..models import ParkingSession
 from ..services import session_engine
 from .deps import DbSession, audit, bearer
+from .v1.evaluation import record_ground_truth
 
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/internal", tags=["internal"], include_in_schema=False)
+
+#: slot_events.node_id of a simulator's ground truth; an operator's is user:<name>.
+SIM_GROUND_TRUTH_NODE = "simulator"
 
 
 def require_sim_token(
@@ -122,3 +127,27 @@ async def release_sim_session(body: SimReleaseIn, session: DbSession) -> SimRele
         session, ps, user=None, by_sim=True, note=None, plate_out=None, at=datetime.now(UTC)
     )
     return SimReleaseOut(session_id=ps.id)
+
+
+@router.post(
+    "/sim/ground_truth",
+    response_model=Message,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_sim_token)],
+)
+async def post_sim_ground_truth(body: GroundTruthIn, session: DbSession) -> Message:
+    """A simulator asserting what is really in a bay (FR-10.1, doc 05 section 4).
+
+    Stored like an operator's ground truth, with sim=true: the flag comes from
+    the token, so the simulator's truth stays out of the comparison study unless
+    include_sim=true asks for it, and no operator's annotation can be marked
+    simulated (their route is POST /api/v1/evaluation/ground_truth, which never
+    does). Not audited, unlike sim/reset and sim/release: it changes no session,
+    it arrives at one row per bay change like a sensor's, and its row names its
+    writer in node_id.
+    """
+    slot, ts = await record_ground_truth(
+        session, body, node_id=SIM_GROUND_TRUTH_NODE, sim=True
+    )
+    await session.commit()
+    return Message(detail=f"Simulated ground truth recorded for {slot.code} at {ts.isoformat()}")

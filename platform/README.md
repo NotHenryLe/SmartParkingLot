@@ -109,7 +109,11 @@ is where it is enforced; if you find yourself writing an `UPSERT` that lets one
 source replace another's row in `slot_events`, stop.
 
 Ground truth lands in the same table with `source='ground_truth'`, so scoring a
-sensor against reality is a self-join.
+sensor against reality is a self-join. An operator's comes from
+`POST /api/v1/evaluation/ground_truth` and is never simulated; a simulator's comes
+from `POST /api/internal/sim/ground_truth` with `SIM_CONTROL_TOKEN` and always is.
+The simulator stamps its truth at the instant a bay changes, so score it with
+`include_sim=true&settle_s=10` (doc `05` §4).
 
 ---
 

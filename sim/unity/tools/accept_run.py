@@ -68,6 +68,14 @@ MOCK_STARTED = "no other simulator is publishing; starting"
 MOCK_WAITING = "another simulator is publishing live as"
 MOCK_RESUMED = "no other simulator is publishing any more; starting"
 LOCAL_MARKER = "accept_run.py"
+#: Check 8 scores each source this long after each ground-truth row. Unity stamps a row at the instant
+#: a bay changes (doc 05 section 4), and both sensors take seconds to confirm a change: the camera's
+#: 2-of-3 on a 3 s tick up to 9 s, and the 2026-12-20 run's slowest confirmation was 7.9 s. Scored at
+#: the instant, that run gave camera 22.5 % and ultrasonic 22.1 %; 10 s later, 97.8 % and 99.6 %.
+SETTLE_S = 10
+#: Check 8 fails a source below this accuracy: under the 2026-12-20 run's settled scores by enough to
+#: leave room for a run's misses, and far above anything a timing or labelling fault leaves.
+ACCURACY_FLOOR = 0.90
 
 
 def now() -> datetime:
@@ -148,8 +156,6 @@ def unity_env(state: dict, seconds: int) -> dict[str, str]:
         "SPL_API_URL": state["api"],
         "SPL_MQTT_PASSWORD": state["mqtt_password_simulator"],
         "SPL_SIM_CONTROL_TOKEN": state["sim_control_token"],
-        "SPL_OPERATOR_USERNAME": state["admin_username"],
-        "SPL_OPERATOR_PASSWORD": state["admin_password"],
     }
 
 
@@ -179,8 +185,6 @@ def write_local_settings(state: dict) -> None:
         "api_url": state["api"],
         "mqtt_password": state["mqtt_password_simulator"],
         "sim_control_token": state["sim_control_token"],
-        "operator_username": state["admin_username"],
-        "operator_password": state["admin_password"],
     }, indent=2), encoding="utf-8")
 
 
@@ -266,6 +270,41 @@ def windows(log: str, what: str) -> list[tuple[str, datetime, float]]:
     return [(name, parse_utc(start), float(seconds)) for name, start, seconds in re.findall(pattern, log)]
 
 
+def metrics_path(t0: datetime, t1: datetime) -> str:
+    """Check 8's request: the run's window, simulated rows included, scored SETTLE_S after each row."""
+    query = urllib.parse.urlencode({"include_sim": "true", "settle_s": SETTLE_S,
+                                    "from": t0.isoformat(), "to": t1.isoformat()})
+    return f"/api/v1/evaluation/metrics?{query}"
+
+
+def fr10_check(metrics: dict[str, dict], truth_sim: int, truth_real: int) -> tuple[bool, str]:
+    """Check 8 from the metrics' per-source "all" rows and the run's ground-truth rows, simulated or not.
+
+    Every ground-truth row of the run must be simulated (the simulator's route marks it so), and each
+    source's matrix must add up to its n and reach ACCURACY_FLOOR.
+    """
+    def source_ok(source: str) -> bool:
+        m = metrics.get(source)
+        if not m or not m["n"] or m["accuracy"] is None:
+            return False
+        c = m["confusion"]
+        cells = c["true_positive"] + c["false_positive"] + c["true_negative"] + c["false_negative"]
+        return cells == m["n"] and m["accuracy"] >= ACCURACY_FLOOR
+
+    def described(source: str) -> str:
+        m = metrics.get(source)
+        if not m or m["accuracy"] is None:
+            return f"{source} none"
+        return f"{source} {m['accuracy'] * 100:.1f} % of {m['n']}"
+
+    passed = truth_sim > 0 and truth_real == 0 and source_ok("camera") and source_ok("ultrasonic")
+    return passed, (
+        f"{truth_sim} simulated ground-truth rows, {truth_real} not simulated; "
+        f"accuracy {described('camera')}, {described('ultrasonic')} "
+        f"(floor {ACCURACY_FLOOR:.0%}, scored {SETTLE_S} s after each row)"
+    )
+
+
 def score(state: dict, t0: datetime, t1: datetime, log: str, samples: list, extra: dict) -> dict:
     checks: dict[str, tuple[bool, str]] = {}
     checks["1 payloads conform"] = extra["verify"]
@@ -336,24 +375,12 @@ def score(state: dict, t0: datetime, t1: datetime, log: str, samples: list, extr
 
     checks["7 each zone's frame comes from Unity"] = extra["frames"]
 
-    query = urllib.parse.urlencode({"include_sim": "true", "from": t0.isoformat(), "to": t1.isoformat()})
-    _, _, body = request(state, f"/api/v1/evaluation/metrics?{query}", token=login(state))
+    _, _, body = request(state, metrics_path(t0, t1), token=login(state))
     metrics = {m["source"]: m for m in json.loads(body)["metrics"] if m["period"] == "all"}
-    truth = int(psql(state, f"select count(*) from slot_events where source::text = 'ground_truth' "
-                            f"and ts between {ts(t0)} and {ts(t1)}")[0][0])
-
-    def matrix_ok(source: str) -> bool:
-        m = metrics.get(source)
-        if not m or m["n"] == 0:
-            return False
-        c = m["confusion"]
-        return c["true_positive"] + c["false_positive"] + c["true_negative"] + c["false_negative"] == m["n"]
-
-    checks["8 confusion matrices on Unity's ground truth"] = (
-        truth > 0 and matrix_ok("camera") and matrix_ok("ultrasonic"),
-        f"{truth} ground-truth rows; n camera {metrics.get('camera', {}).get('n')}, "
-        f"ultrasonic {metrics.get('ultrasonic', {}).get('n')}",
-    )
+    truth = dict(psql(state, f"select sim::text, count(*) from slot_events where source::text = 'ground_truth' "
+                             f"and ts between {ts(t0)} and {ts(t1)} group by sim"))
+    checks["8 confusion matrices on Unity's ground truth"] = fr10_check(
+        metrics, truth_sim=int(truth.get("true", 0)), truth_real=int(truth.get("false", 0)))
 
     checks["9 the guards: Unity refuses, the mock waits and resumes"] = extra["guards"]
 

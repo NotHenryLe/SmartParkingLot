@@ -29,6 +29,17 @@ namespace SmartParkingSim.Tests
         }
 
         [Test]
+        public void Ground_truth_goes_to_the_simulators_route_stamped_at_the_change()
+        {
+            // The route's token marks the row simulated, so the body carries no sim field; the
+            // stamp is the change itself, which the latency is measured from (doc 05 section 4).
+            Assert.AreEqual("/api/internal/sim/ground_truth", PlatformApi.GroundTruthPath);
+            var seen = new DateTime(2026, 12, 20, 3, 25, 1, 7, DateTimeKind.Utc);
+            Assert.AreEqual("{\"slot_code\":\"M1-01\",\"state\":\"occupied\",\"ts\":\"2026-12-20T03:25:01.007Z\"}",
+                            PlatformApi.GroundTruthBody("M1-01", SlotState.Occupied, seen));
+        }
+
+        [Test]
         public void A_live_heartbeat_from_one_of_its_own_nodes_is_another_simulator()
         {
             var heard = new[] { new HeardHealth("spl/v1/node/zone-m-1/health", false, Online) };

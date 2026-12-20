@@ -15,18 +15,21 @@ using UnityEngine;
 
 namespace SmartParkingSim.Bridge
 {
-    /// <summary>The few REST calls the simulation makes: the reset, the lot plan, an operator login, ground truth.</summary>
+    /// <summary>
+    /// The few REST calls the simulation makes: the reset, the lot plan, a release, ground truth. Each but
+    /// the lot plan authenticates with the simulator's SIM_CONTROL_TOKEN, never a user's login.
+    /// </summary>
     public sealed class PlatformApi : IDisposable
     {
+        /// <summary>The simulator's ground-truth route: its token marks every row sim=true.</summary>
+        public const string GroundTruthPath = "/api/internal/sim/ground_truth";
+
         private const string LeftToSweep = "the previous run's sessions are left to the backend's hourly sweep";
 
         private const double ReleaseTimeoutS = 5.0;
 
         private readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         private readonly string _base;
-        private string _username;
-        private string _password;
-        private string _token;
 
         public PlatformApi(string apiUrl)
         {
@@ -153,49 +156,32 @@ namespace SmartParkingSim.Bridge
             }
         }
 
-        /// <summary>Log in as an operator, for ground truth. The password is never logged.</summary>
-        public async Task<bool> LoginAsync(string username, string password)
-        {
-            _username = username;
-            _password = password;
-            string body = JsonConvert.SerializeObject(new { username, password });
-            using HttpResponseMessage response = await _http.PostAsync($"{_base}/api/v1/auth/login",
-                new StringContent(body, Encoding.UTF8, "application/json"));
-            _token = response.IsSuccessStatusCode
-                ? (string)JObject.Parse(await response.Content.ReadAsStringAsync())["access_token"]
-                : null;
-            if (_token == null) Debug.LogWarning($"[sim] the operator login was refused with HTTP {(int)response.StatusCode}");
-            return _token != null;
-        }
-
-        /// <summary>POST /api/v1/evaluation/ground_truth (FR-10.1); logs in again once if the token has expired.</summary>
-        public async Task PostGroundTruthAsync(string code, string state, DateTime ts)
-        {
-            if (_token == null) return;
-            string body = JsonConvert.SerializeObject(new
+        /// <summary>The body of a ground-truth post: the bay, its state and when the change was seen, in UTC.</summary>
+        public static string GroundTruthBody(string code, string state, DateTime ts) =>
+            JsonConvert.SerializeObject(new
             {
                 slot_code = code,
                 state,
                 ts = ts.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture),
             });
-            HttpStatusCode status = await PostAsync("/api/v1/evaluation/ground_truth", body);
-            if (status == HttpStatusCode.Unauthorized && await LoginAsync(_username, _password))
-                status = await PostAsync("/api/v1/evaluation/ground_truth", body);
-            if (status != HttpStatusCode.Created) Debug.LogWarning($"[sim] ground truth for {code} was refused with HTTP {(int)status}");
+
+        /// <summary>
+        /// POST /api/internal/sim/ground_truth (FR-10.1): the backend stores it with sim=true, so it stays out
+        /// of the comparison study unless include_sim=true asks for it, as every simulated sensor event does.
+        /// </summary>
+        public async Task PostGroundTruthAsync(string simControlToken, string code, string state, DateTime ts)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, _base + GroundTruthPath)
+            {
+                Content = new StringContent(GroundTruthBody(code, state, ts), Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", simControlToken);
+            using HttpResponseMessage response = await _http.SendAsync(request);
+            if (response.StatusCode != HttpStatusCode.Created)
+                Debug.LogWarning($"[sim] ground truth for {code} was refused with HTTP {(int)response.StatusCode}");
         }
 
         public void Dispose() => _http.Dispose();
-
-        private async Task<HttpStatusCode> PostAsync(string path, string body)
-        {
-            var request = new HttpRequestMessage(HttpMethod.Post, _base + path)
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
-            };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
-            using HttpResponseMessage response = await _http.SendAsync(request);
-            return response.StatusCode;
-        }
 
         /// <summary>The request never reached the backend: nothing listening, or no such host.</summary>
         private static bool NeverArrived(HttpRequestException exc) =>

@@ -8,14 +8,26 @@ an empty slot" is answerable from data that was already being collected.
 Ground truth is stored in the same table with source='ground_truth'. Comparing a
 source against truth is therefore a self-join on one table.
 
-Two definitions worth stating plainly in the report, because both are choices:
+Three definitions worth stating plainly in the report, because all are choices:
 
   * A source's state "at" a ground-truth observation is its most recent event at
-    or before that instant, within MATCH_WINDOW. Older than that and the source
-    is treated as having no opinion rather than being scored on a stale one.
-  * Latency is measured from the operator's assertion to the source's first
-    event carrying the asserted state. It therefore includes the operator's own
-    reaction time and is an upper bound, not a sensor figure.
+    or before that instant plus settle_s, within MATCH_WINDOW. Older than that
+    and the source is treated as having no opinion rather than being scored on
+    a stale one.
+  * settle_s defaults to 0: the observation is taken to have been recorded once
+    the change had settled, as an operator records what they see in a bay. Truth
+    stamped at the instant a bay changes - the Unity simulation's (doc 05
+    section 4), or a tap as a car parks - needs settle_s longer than both
+    sensors' confirmation lag, or each sensor is scored on what it said before
+    the change reached it. Scored at their own instant, the 2026-12-20
+    acceptance run's 267 rows gave camera 22.5 % and ultrasonic 22.1 %; 10 s
+    later, 97.8 % and 99.6 %. The delay is a query parameter rather than a
+    property of the stored row so that one row serves both this and the latency
+    below, which needs the instant.
+  * Latency is measured from the ground-truth row's own time to the source's
+    first event carrying the asserted state; settle_s does not move it. For truth
+    stamped at the change it is the sensor's lag. For an operator's, it includes
+    their reaction time and is an upper bound, not a sensor figure.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -43,6 +55,16 @@ router = APIRouter(prefix="/api/v1/evaluation", tags=["evaluation"])
 
 #: How far back a source's last event may be and still count as its opinion.
 MATCH_WINDOW = "10 minutes"
+#: The longest settle_s accepted: far past either sensor's lag, and short of a dwell.
+MAX_SETTLE_S = 300
+SETTLE_DESCRIPTION = (
+    "Score each source as it stood this many seconds after each ground-truth "
+    "row instead of at the row's own time. 0, the default, is for truth recorded "
+    "once a change had settled, as an operator records it. Truth stamped at the "
+    "instant a bay changed - the Unity simulation's, or a tap as a car parks - "
+    "needs about 10 s, longer than either sensor's confirmation lag. Latency is "
+    "still measured from the row's own time."
+)
 #: Local hours counted as daytime for the day/night split (FR-3.10, FR-5.9).
 DAY_START, DAY_END = 6, 18
 COMPARED_SOURCES = ("camera", "ultrasonic")
@@ -80,8 +102,9 @@ PAIRED_SQL = text(
         WHERE e.slot_id = gt.slot_id
           AND e.source IN ('camera', 'ultrasonic')
           AND (CAST(:include_sim AS boolean) OR e.sim = FALSE)
-          AND e.ts <= gt.ts
-          AND e.ts >= gt.ts - INTERVAL '{MATCH_WINDOW}'
+          AND e.ts <= gt.ts + make_interval(secs => CAST(:settle_s AS double precision))
+          AND e.ts >= gt.ts + make_interval(secs => CAST(:settle_s AS double precision))
+                    - INTERVAL '{MATCH_WINDOW}'
         ORDER BY e.source, e.ts DESC
     ) s ON TRUE
     """
@@ -129,6 +152,7 @@ async def metrics(
             "before any hardware exists."
         ),
     ),
+    settle_s: float = Query(default=0, ge=0, le=MAX_SETTLE_S, description=SETTLE_DESCRIPTION),
 ) -> EvaluationMetrics:
     """Accuracy, precision, recall, F1 and the confusion matrix per source
     (FR-10.2), overall and split day/night, plus latency (FR-10.3).
@@ -137,10 +161,14 @@ async def metrics(
     hold: this endpoint returns the same numbers whether or not the simulator is
     running. include_sim=true opts in deliberately, and applies to the ground
     truth as well as to the sensors - scoring real hardware against a
-    simulation's assertions would be worse than either alone.
+    simulation's assertions would be worse than either alone. The simulation's
+    ground truth marks the instant a bay changed, so it is scored with
+    settle_s=10 (the module docstring says why).
     """
     from_, to = _range(from_, to)
-    params = {"from_ts": from_, "to_ts": to, "include_sim": include_sim}
+    params = {
+        "from_ts": from_, "to_ts": to, "include_sim": include_sim, "settle_s": float(settle_s),
+    }
     rows = (await session.execute(PAIRED_SQL, params)).all()
 
     # counts[source][period] = [tp, fp, tn, fn]; occupied is the positive class.
@@ -339,6 +367,7 @@ async def threshold_sweep(
             "before any hardware exists."
         ),
     ),
+    settle_s: float = Query(default=0, ge=0, le=MAX_SETTLE_S, description=SETTLE_DESCRIPTION),
 ) -> list[ThresholdSweepPoint]:
     """Accuracy of the camera solution as a function of T_occupied.
 
@@ -349,7 +378,9 @@ async def threshold_sweep(
     from_, to = _range(from_, to)
     rows = (
         await session.execute(
-            PAIRED_SQL, {"from_ts": from_, "to_ts": to, "include_sim": include_sim}
+            PAIRED_SQL,
+            {"from_ts": from_, "to_ts": to, "include_sim": include_sim,
+             "settle_s": float(settle_s)},
         )
     ).all()
 
@@ -396,19 +427,16 @@ async def threshold_sweep(
     return points
 
 
-@router.post("/ground_truth", response_model=Message, status_code=status.HTTP_201_CREATED)
-async def post_ground_truth(
-    body: GroundTruthIn,
-    session: DbSession,
-    user: RequireOperator,
-    request: Request,
-) -> Message:
-    """An operator asserting what is really in a slot (FR-10.1).
+async def record_ground_truth(
+    session, body: GroundTruthIn, *, node_id: str, sim: bool
+) -> tuple[Slot, datetime]:
+    """Write one ground-truth row; the slot and the time it was stamped with.
 
     Written to slot_events with source='ground_truth', so it lands in the same
     table as the sensor opinions it will be compared against and never touches
     slot_state - an annotation is evidence about the sensors, not a substitute
-    for them.
+    for them. sim comes from the route, never from the body: an operator's
+    route always passes False, the simulator's (api/internal.py) always True.
     """
     slot = (
         await session.execute(select(Slot).where(Slot.code == body.slot_code))
@@ -427,8 +455,29 @@ async def post_ground_truth(
         source=Source.GROUND_TRUTH,
         state=body.state,
         event_id=uuid7(),
-        node_id=f"user:{user.username}",
+        node_id=node_id,
+        sim=sim,
         note=body.note,
+    )
+    return slot, ts
+
+
+@router.post("/ground_truth", response_model=Message, status_code=status.HTTP_201_CREATED)
+async def post_ground_truth(
+    body: GroundTruthIn,
+    session: DbSession,
+    user: RequireOperator,
+    request: Request,
+) -> Message:
+    """An operator asserting what is really in a slot (FR-10.1).
+
+    Never simulated, whoever the operator is: GroundTruthIn has no sim field, so
+    one sent in the body is dropped. A simulator posts its own ground truth to
+    POST /api/internal/sim/ground_truth with its token, and that route marks it
+    simulated (doc 05 section 4).
+    """
+    slot, ts = await record_ground_truth(
+        session, body, node_id=f"user:{user.username}", sim=False
     )
     await audit(
         session, user, "evaluation.ground_truth", "slot", slot.id,
@@ -454,6 +503,7 @@ async def coverage(
             "before any hardware exists."
         ),
     ),
+    settle_s: float = Query(default=0, ge=0, le=MAX_SETTLE_S, description=SETTLE_DESCRIPTION),
 ) -> dict:
     """How much evidence the study currently has.
 
@@ -476,7 +526,9 @@ async def coverage(
     ).all()
     paired = (
         await session.execute(
-            PAIRED_SQL, {"from_ts": from_, "to_ts": to, "include_sim": include_sim}
+            PAIRED_SQL,
+            {"from_ts": from_, "to_ts": to, "include_sim": include_sim,
+             "settle_s": float(settle_s)},
         )
     ).all()
     matched: dict[str, int] = {}

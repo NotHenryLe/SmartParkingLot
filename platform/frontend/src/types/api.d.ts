@@ -307,10 +307,10 @@ export interface paths {
          * Post Ground Truth
          * @description An operator asserting what is really in a slot (FR-10.1).
          *
-         *     Written to slot_events with source='ground_truth', so it lands in the same
-         *     table as the sensor opinions it will be compared against and never touches
-         *     slot_state - an annotation is evidence about the sensors, not a substitute
-         *     for them.
+         *     Never simulated, whoever the operator is: GroundTruthIn has no sim field, so
+         *     one sent in the body is dropped. A simulator posts its own ground truth to
+         *     POST /api/internal/sim/ground_truth with its token, and that route marks it
+         *     simulated (doc 05 section 4).
          */
         post: operations["post_ground_truth_api_v1_evaluation_ground_truth_post"];
         delete?: never;
@@ -335,7 +335,9 @@ export interface paths {
          *     hold: this endpoint returns the same numbers whether or not the simulator is
          *     running. include_sim=true opts in deliberately, and applies to the ground
          *     truth as well as to the sensors - scoring real hardware against a
-         *     simulation's assertions would be worse than either alone.
+         *     simulation's assertions would be worse than either alone. The simulation's
+         *     ground truth marks the instant a bay changed, so it is scored with
+         *     settle_s=10 (the module docstring says why).
          */
         get: operations["metrics_api_v1_evaluation_metrics_get"];
         put?: never;
@@ -2223,6 +2225,10 @@ export interface components {
         /**
          * GroundTruthIn
          * @description POST /api/v1/evaluation/ground_truth - an operator asserting reality.
+         *
+         *     The same body goes to POST /api/internal/sim/ground_truth, where the
+         *     simulator's token marks the row simulated. There is no sim field: the route
+         *     decides, so an operator's annotation is never marked simulated.
          */
         GroundTruthIn: {
             /** Note */
@@ -4222,6 +4228,8 @@ export interface operations {
                 to?: string | null;
                 /** @description Include simulated rows. Doc 05 section 4 is explicit that simulated events must stay out of the comparison study, so the default is off and the report's headline numbers are unaffected. Turn it on to validate the whole FR-10 pipeline against the Unity simulation before any hardware exists. */
                 include_sim?: boolean;
+                /** @description Score each source as it stood this many seconds after each ground-truth row instead of at the row's own time. 0, the default, is for truth recorded once a change had settled, as an operator records it. Truth stamped at the instant a bay changed - the Unity simulation's, or a tap as a car parks - needs about 10 s, longer than either sensor's confirmation lag. Latency is still measured from the row's own time. */
+                settle_s?: number;
             };
             header?: never;
             path?: never;
@@ -4326,6 +4334,8 @@ export interface operations {
                 to?: string | null;
                 /** @description Include simulated rows. Doc 05 section 4 is explicit that simulated events must stay out of the comparison study, so the default is off and the report's headline numbers are unaffected. Turn it on to validate the whole FR-10 pipeline against the Unity simulation before any hardware exists. */
                 include_sim?: boolean;
+                /** @description Score each source as it stood this many seconds after each ground-truth row instead of at the row's own time. 0, the default, is for truth recorded once a change had settled, as an operator records it. Truth stamped at the instant a bay changed - the Unity simulation's, or a tap as a car parks - needs about 10 s, longer than either sensor's confirmation lag. Latency is still measured from the row's own time. */
+                settle_s?: number;
             };
             header?: never;
             path?: never;
@@ -4361,6 +4371,8 @@ export interface operations {
                 steps?: number;
                 /** @description Include simulated rows. Doc 05 section 4 is explicit that simulated events must stay out of the comparison study, so the default is off and the report's headline numbers are unaffected. Turn it on to validate the whole FR-10 pipeline against the Unity simulation before any hardware exists. */
                 include_sim?: boolean;
+                /** @description Score each source as it stood this many seconds after each ground-truth row instead of at the row's own time. 0, the default, is for truth recorded once a change had settled, as an operator records it. Truth stamped at the instant a bay changed - the Unity simulation's, or a tap as a car parks - needs about 10 s, longer than either sensor's confirmation lag. Latency is still measured from the row's own time. */
+                settle_s?: number;
             };
             header?: never;
             path?: never;

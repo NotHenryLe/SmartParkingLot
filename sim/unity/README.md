@@ -25,31 +25,28 @@ git-ignored):
   "mqtt_port": 1883,
   "api_url": "http://localhost:8000",
   "mqtt_password": "<platform/.env's MQTT_PASSWORD_SIMULATOR>",
-  "sim_control_token": "<platform/.env's SIM_CONTROL_TOKEN>",
-  "operator_username": "<throwaway stack only: an operator or admin account, for ground truth>",
-  "operator_password": "<throwaway stack only: its password>"
+  "sim_control_token": "<platform/.env's SIM_CONTROL_TOKEN>"
 }
 ```
 
-`operator_username` and `operator_password` are for a throwaway stack only: the backend stores ground
-truth as a real operator's assertion (not simulated), so against the live stack it would land in the
-live comparison data. Leave them out there.
+The simulator never logs in as a user. `sim_control_token` is what retires the previous run's
+sessions, releases a held exit and posts ground truth: the backend stores that ground truth with
+`sim=true`, like every simulated sensor event, so it stays out of the comparison study unless
+`include_sim=true` asks for it. Without the token Unity runs without ground truth and says so once.
+An `operator_username` or `operator_password` left in an older `SplLocal.json` is ignored.
 
 Environment variables win over the file: `SPL_MQTT_HOST`, `SPL_MQTT_PORT`, `SPL_API_URL`,
-`SPL_MQTT_PASSWORD`, `SPL_SIM_CONTROL_TOKEN`, `SPL_OPERATOR_USERNAME`, `SPL_OPERATOR_PASSWORD`, and
-`SPL_PROFILE` (`acceptance` picks the acceptance profile; `"profile"` in the file does the same). Unity
-logs its settings with every secret masked. Without an operator login it runs without ground truth
-and says so once, which is right for the live stack.
+`SPL_MQTT_PASSWORD`, `SPL_SIM_CONTROL_TOKEN`, and `SPL_PROFILE` (`acceptance` picks the acceptance
+profile; `"profile"` in the file does the same). Unity logs its settings with every secret masked.
 
 Every other tunable is on the `SimRunner` object of `Assets/SmartParkingSim/Scenes/Lot.unity`
 (`SimConfig`), each with the rule it implements.
 
 ## A run against the live stack
 
-Leave `operator_username` and `operator_password` out of `SplLocal.json` for the live stack: the
-backend stores ground truth as a real operator's assertion (not simulated), so a soak would put
-hundreds of permanent rows in the live comparison data. Ground truth is for the throwaway stack,
-where the acceptance run posts it. Unity then warns once that it has no ground truth, as it should.
+A soak posts ground truth to the live stack as well, hundreds of rows an hour, all `sim=true`: the
+comparison page and the default evaluation queries leave them out, as they leave out the simulated
+sensors.
 
 1. Stop the mock, which publishes as the same nodes:
    `docker compose -f D:/SmartParkingLot/platform/docker-compose.yml stop mock`
@@ -108,7 +105,9 @@ platform/.venv/Scripts/python.exe sim/unity/tools/accept_stack.py down
 
 `accept_run.py` runs Unity for 20 minutes in batch mode with graphics and scores spec §9.2's ten
 checks; `--manual` asks you to press Play and Stop in the editor instead. Reports land in
-`sim/unity/Logs/` (git-ignored).
+`sim/unity/Logs/` (git-ignored). Check 8 scores each source against Unity's ground truth with
+`settle_s=10`, because that truth is stamped at the instant a bay changes (doc `05` §4): it needs
+every ground-truth row in the run to be simulated and each source to reach 90 % accuracy.
 
 `accept_stack.py up` builds the mock's image as well as starting the broker, database, cache and
 backend, writes `platform/.env` from `.env.example` with fresh secrets, and refuses to touch a

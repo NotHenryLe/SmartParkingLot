@@ -697,7 +697,12 @@ class Disagreement(APIModel):
 
 
 class GroundTruthIn(APIModel):
-    """POST /api/v1/evaluation/ground_truth - an operator asserting reality."""
+    """POST /api/v1/evaluation/ground_truth - an operator asserting reality.
+
+    The same body goes to POST /api/internal/sim/ground_truth, where the
+    simulator's token marks the row simulated. There is no sim field: the route
+    decides, so an operator's annotation is never marked simulated.
+    """
 
     slot_code: SlotCode
     state: SlotState
