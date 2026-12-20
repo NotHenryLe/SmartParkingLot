@@ -301,7 +301,7 @@ def fr10_check(metrics: dict[str, dict], truth_sim: int, truth_real: int) -> tup
     return passed, (
         f"{truth_sim} simulated ground-truth rows, {truth_real} not simulated; "
         f"accuracy {described('camera')}, {described('ultrasonic')} "
-        f"(floor {ACCURACY_FLOOR:.0%}, scored {SETTLE_S} s after each row)"
+        f"(floor {ACCURACY_FLOOR * 100:.0f} %, scored {SETTLE_S} s after each row)"
     )
 
 
