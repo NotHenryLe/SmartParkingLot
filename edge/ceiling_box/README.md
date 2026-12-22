@@ -522,10 +522,11 @@ mục 8.4 cho biết đã đủ chưa.
 
 ### 8.5 Thử che ống kính và tắt đèn
 
-1. Che ống kính bằng một tờ giấy trắng mỏng, đủ sáng. Chờ vài giây rồi chạy `calibrate preview`. Phải thấy `blurred` hoặc
-   `too_dark`. Ghi số `sharpness`. (`preview` in sẵn số này, nên không có lệnh riêng cho ống kính.)
+1. Che ống kính bằng một tờ giấy trắng mỏng, đủ sáng. Chờ vài giây rồi chạy `calibrate preview` và ghi số
+   `sharpness`. (`preview` in sẵn số này, nên không có lệnh riêng cho ống kính.)
 2. Mức `min_sharpness: 1.5` trong `config.yaml` lấy từ ảnh vẽ, chưa thử với ảnh thật. Đặt lại vào **giữa** hai số: lúc che
-   và `lowest sharpness` của ảnh nền. Chạy lại cầu nối.
+   và `lowest sharpness` của ảnh nền. Chạy lại cầu nối, rồi che ống kính lần nữa: `calibrate preview` phải ra `vote unknown`
+   với `blurred` hoặc `too_dark`. Bỏ giấy ra: lại `vote free`.
 3. Tắt đèn trong bãi: `calibrate preview` phải ra `too_dark`, và *Camera* trên dashboard thành `unknown`. Vẫn báo `free` hay
    `occupied` thì tăng `min_brightness` lên trên số `brightness` lúc tắt đèn, rồi chạy lại cầu nối.
 
@@ -547,7 +548,7 @@ Get-Content ..\data\events.csv -Tail 10
 Công cụ đo phải chạy trên **chính PC đang chạy cầu nối**, để hai bên dùng chung một đồng hồ. PC ở xa ô thì một người đứng ở
 ô gọi điện báo đúng lúc, người kia nhấn Enter.
 
-1. Có số liệu thử từ trước thì cất đi để bắt đầu loạt mới:
+1. Có số liệu thử từ trước thì cất đi để bắt đầu loạt mới. Tên mới phải chưa có trong thư mục:
 
    ```powershell
    Rename-Item ..\data\trials.csv trials-thu.csv
@@ -611,6 +612,9 @@ Các số này là **tính ra, chưa đo**. Giả định: 6000 mAh dùng đư�
    ```powershell
    Import-Csv (Get-ChildItem ..\data\reports-*.csv | Select-Object -Last 1).FullName | Select-Object -Last 1
    ```
+
+4. Ghi số thật vào [bảng kết quả](#11-bảng-kết-quả), rồi thay vào bảng pin ở mục 5 của
+   [thiết kế](../../docs/superpowers/specs/2026-12-22-ceiling-box-design.md).
 
 **Tắt hộp khi tắt PC.** Hộp nào cũng khởi động ở chế độ demo, và chỉ cầu nối mới chuyển được nó sang tiết kiệm. Nếu hộp khởi
 động lại lúc PC đang tắt, nó tốn điện gần như ở demo cho tới khi cầu nối trả lời.
