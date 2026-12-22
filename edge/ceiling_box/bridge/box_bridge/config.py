@@ -51,7 +51,7 @@ class BridgeConfig(BaseModel):
     #: The box sleeps this long between measurements and reports; zero would drain it.
     measure_s: float = Field(default=2.0, gt=0)
     report_s: float = Field(default=10.0, gt=0)
-    mqtt_host: str = "127.0.0.1"
+    mqtt_host: str = Field(default="127.0.0.1", min_length=1)
     mqtt_port: Port = 1893
     http_port: Port = 8090
     #: Photos, references and the CSV files; load_config resolves a relative path

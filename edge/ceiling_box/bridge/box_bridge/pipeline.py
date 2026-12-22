@@ -83,8 +83,8 @@ class Publisher(Protocol):
     def slots(self, message: ZoneSlots) -> None: ...
 
 
-class _Occasionally:
-    """Lets a warning through at most once every WARNING_EVERY_S."""
+class Occasionally:
+    """Lets a message through at most once every WARNING_EVERY_S."""
 
     def __init__(self, clock: Callable[[], float]) -> None:
         self._clock = clock
@@ -146,8 +146,8 @@ class Pipeline:
         self._beat_at = 0.0
         self._photo_asks = 0
         self._photo_asked_at = 0.0
-        self._battery_warning = _Occasionally(clock)
-        self._disk_warning = _Occasionally(clock)
+        self._battery_warning = Occasionally(clock)
+        self._disk_warning = Occasionally(clock)
 
     def handle(self, report: Report) -> Reply:
         with self._lock:
@@ -161,6 +161,7 @@ class Pipeline:
             self._box = report
             self._heard_at = self._clock()
             if last is None:
+                log.info("%s is heard (firmware %s)", report.box_id, report.fw_version)
                 self._send_heartbeats()  # before any state
             else:
                 self._heartbeat_if_due()
