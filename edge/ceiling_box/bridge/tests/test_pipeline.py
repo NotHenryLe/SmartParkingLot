@@ -483,3 +483,119 @@ def test_a_low_battery_is_warned_of_every_10_minutes_at_most(box, caplog):
     box.advance(600)
     box.report(EMPTY_MM, battery_mv=3400)
     assert "battery" not in caplog.text
+
+
+# --- the camera's evidence expires -------------------------------------------
+
+
+def zone_states(box):
+    return [state for node, state, _ in box.states() if node == "zone-c-1"]
+
+
+def camera_events(config):
+    events = rows(config.data_dir / "events.csv")
+    return [(row["state"], row["value"] != "") for row in events if row["source"] == "camera"]
+
+
+def photos_stop(box, mode="demo"):
+    """A confirmed car, with the last photo at 2 s; then a report without one at 3 s."""
+    box.settle(CAR_MM, photo=CAR, mode=mode)
+    box.advance(1)
+    box.report(CAR_MM, mode=mode)
+
+
+def test_the_camera_state_expires_30_s_after_the_last_photo(box, config, caplog):
+    photos_stop(box)
+    box.keep_reporting(29)  # to 32 s: exactly the limit
+    assert set(zone_states(box)) == {"occupied"}
+    box.published.clear()
+    box.advance(1)
+    box.tick()
+    assert [s for s in box.states() if s[0] == "zone-c-1"] == [("zone-c-1", "unknown", None)]
+    assert box.count_offline() == 0
+    assert camera_events(config) == [("occupied", True), ("unknown", False)]
+    assert caplog.text.count("check the camera") == 1
+
+
+def test_an_expired_camera_is_repeated_but_not_announced_again(box, config, caplog):
+    photos_stop(box)
+    box.keep_reporting(30)  # expired at 33 s
+    box.published.clear()
+    box.keep_reporting(125)
+    assert zone_states(box) == ["unknown", "unknown"]  # the usual 60 s repeat
+    assert box.count_online("zone-c-1") >= 20 and box.count_offline() == 0
+    assert [s for node, s, _ in box.states() if node == "sonar-c1"] == ["occupied"] * 2
+    assert camera_events(config) == [("occupied", True), ("unknown", False)]
+    assert caplog.text.count("check the camera") == 1
+    assert box.report(CAR_MM).want_photo is False
+
+
+def test_photos_coming_back_confirm_the_camera_again(box):
+    photos_stop(box)
+    box.keep_reporting(40)
+    box.published.clear()
+    box.report(CAR_MM, photo=CAR)
+    assert zone_states(box) == []  # one vote is not enough
+    box.advance(2)
+    box.report(CAR_MM, photo=CAR)
+    assert zone_states(box) == ["occupied"]
+
+
+def test_the_saver_mode_waits_for_two_missed_photos(box):
+    box.settle(CAR_MM, photo=CAR, mode="saver")
+    box.report(CAR_MM, mode="saver")
+    box.keep_reporting(600)
+    box.report(CAR_MM, photo=CAR, mode="saver")  # the next regular photo, at 602 s
+    box.report(CAR_MM, mode="saver")
+    box.keep_reporting(1260)
+    assert set(zone_states(box)) == {"occupied"}
+    box.advance(1)
+    box.tick()
+    assert zone_states(box)[-1] == "unknown"
+
+
+def test_a_switch_of_the_box_s_mode_uses_the_new_limit(box):
+    photos_stop(box, mode="saver")
+    box.keep_reporting(100)
+    assert set(zone_states(box)) == {"occupied"}
+    box.report(CAR_MM, mode="demo")  # no tick: the report alone expires it
+    assert zone_states(box)[-1] == "unknown"
+
+
+def test_a_photo_the_camera_abstains_on_keeps_its_state_alive(box, monkeypatch):
+    box.settle(CAR_MM, photo=CAR)
+    monkeypatch.setattr(ChangeDetector, "_fill_ratio", lambda self, image: 0.35)
+    for _ in range(10):  # 200 s, a dead-zone photo every 20 s
+        box.report(CAR_MM, photo=CAR)
+        for _ in range(4):
+            box.advance(5)
+            box.report(CAR_MM)
+    assert set(zone_states(box)) == {"occupied"}
+
+
+def test_a_reconnect_repeat_does_not_send_an_expired_state(box):
+    photos_stop(box)
+    box.keep_reporting(25)  # to 28 s
+    box.pipeline.reconnected("zone-c-1")
+    box.published.clear()
+    box.keep_reporting(5)  # the repeat is due at 33 s, as the state expires
+    assert set(zone_states(box)) == {"unknown"}
+
+
+def test_an_expired_camera_is_still_lost_with_the_box(box, config):
+    photos_stop(box)
+    box.keep_reporting(40)
+    box.advance(11)
+    box.tick()
+    assert box.count_offline("zone-c-1") == box.count_offline("sonar-c1") == 1
+    assert camera_events(config)[-2:] == [("unknown", False)] * 2
+    box.published.clear()
+    box.settle(CAR_MM)
+    assert zone_states(box) == []  # a lost box's camera starts with no state
+
+
+def test_without_a_detector_nothing_expires(box_without_detector, config, caplog):
+    photos_stop(box_without_detector)
+    box_without_detector.keep_reporting(100)
+    assert box_without_detector.nodes_heard() == {"sonar-c1"}
+    assert camera_events(config) == [] and "check the camera" not in caplog.text

@@ -54,3 +54,13 @@ def test_clearing_the_votes_keeps_the_state():
     assert v.state is OCC
     assert v.vote(F) is False  # the F from before no longer counts
     assert v.vote(F) is True
+
+
+def test_expiring_makes_the_state_unknown_and_drops_the_votes():
+    v = MajorityVoter(2)
+    v.vote(OCC)
+    v.vote(OCC)
+    v.expire()
+    assert v.state is U
+    assert v.vote(OCC) is False  # the votes from before no longer count
+    assert v.vote(OCC) is True

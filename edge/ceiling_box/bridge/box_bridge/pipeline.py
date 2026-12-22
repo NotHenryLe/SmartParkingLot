@@ -25,7 +25,7 @@ from sp_schemas.mqtt import (
 )
 
 from .camera import CameraReading, ChangeDetector
-from .config import SILENCE_LIMIT_S, BridgeConfig
+from .config import PHOTO_LIMIT_S, SILENCE_LIMIT_S, BridgeConfig
 from .sonar import sonar_vote, valid_samples
 from .store import Store
 from .voting import NEEDED, MajorityVoter
@@ -146,6 +146,9 @@ class Pipeline:
         #: The box's latest report; None until it is heard and after it is lost.
         self._box: Report | None = None
         self._heard_at = 0.0
+        #: When the last report with a photo came; only read for a confirmed
+        #: camera state, which takes photos to reach.
+        self._photo_at = 0.0
         self._photo_asks = 0
         self._photo_asked_at = 0.0
         self._battery_warning = Occasionally(clock)
@@ -162,6 +165,10 @@ class Pipeline:
                     return self._reply()  # sent twice
             self._box = report
             self._heard_at = self._clock()
+            if report.photo is not None:
+                self._photo_at = self._heard_at
+            # Before the heartbeat, which may repeat the state.
+            self._expire_the_camera()
             if last is None:
                 log.info("%s is heard (firmware %s)", report.box_id, report.fw_version)
                 for branch in self._branches:
@@ -178,6 +185,7 @@ class Pipeline:
         with self._lock:
             self._drop_a_lost_box()
             if self._box is not None:
+                self._expire_the_camera()
                 self._heartbeat_if_due()
                 self._repeat_if_due()
 
@@ -219,6 +227,24 @@ class Pipeline:
         for branch in self._branches:
             # No ts, as in the mock and in the last will.
             self._publisher.health(branch.node_id, NodeHealth(online=False))
+
+    def _expire_the_camera(self) -> None:
+        """A box can go on measuring with a dead camera. Its last state must not be
+        repeated as if it were still seen."""
+        camera = self._camera
+        if camera.voter.state in (None, SlotState.UNKNOWN):
+            return
+        limit = PHOTO_LIMIT_S[self._box.mode]
+        if self._clock() - self._photo_at <= limit:
+            return
+        log.warning(
+            "%s has sent no photo for over %d s: the camera state is unknown, check the camera",
+            self._config.box_id,
+            limit,
+        )
+        camera.voter.expire()
+        camera.value = None
+        self._changed(camera, self._now())
 
     def _box_restarted(self) -> None:
         log.info("%s restarted", self._config.box_id)

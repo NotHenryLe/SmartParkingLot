@@ -35,6 +35,11 @@ class MajorityVoter:
         """Forget the votes and keep the confirmed state."""
         self._votes.clear()
 
+    def expire(self) -> None:
+        """The evidence is too old: UNKNOWN at once, and the votes go."""
+        self.clear_votes()
+        self.state = SlotState.UNKNOWN
+
     def reset(self) -> None:
         self.clear_votes()
         self.state = None

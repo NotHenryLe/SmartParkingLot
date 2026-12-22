@@ -13,6 +13,10 @@ VEHICLE_CLEARANCE_MM = 500
 #: Silence this long, by the box's mode, means it is lost. A configured period
 #: must leave room for one missed report within it.
 SILENCE_LIMIT_S = {"demo": 10, "saver": 25}
+#: A box that is heard but has sent no photo for this long, by its mode, has a
+#: camera that no longer vouches for anything. A saver box sends one at least every
+#: 10 minutes, so this is two missed photos and a margin.
+PHOTO_LIMIT_S = {"demo": 30, "saver": 1260}
 
 #: A polygon coordinate, as a fraction of the photo's width or height.
 Fraction = Annotated[float, Field(ge=0, le=1)]
