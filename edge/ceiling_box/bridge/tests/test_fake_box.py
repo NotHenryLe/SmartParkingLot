@@ -1,5 +1,7 @@
 """The fake box's decisions: which report goes out when, and what is in it."""
 
+from contextlib import nullcontext
+
 import pytest
 from fastapi.testclient import TestClient
 from sp_schemas.enums import SlotState
@@ -70,6 +72,14 @@ def test_want_photo_brings_three_and_is_not_extended():
     policy.sent(wanting, 14)
     assert steps(policy, "free", [16, 18], reply=wanting) == [SEND_PHOTO] * 2
     assert steps(policy, "free", [20, 22]) == [SEND_PHOTO, NOTHING]
+
+
+def test_want_photo_in_the_reply_to_a_bursts_last_photo_starts_another():
+    policy = settled()
+    wanting = {**REPLY, "mode": "saver", "want_photo": True}
+    assert steps(policy, "occupied", [6, 8]) == [SEND_PHOTO] * 2
+    assert steps(policy, "occupied", [10], reply=wanting) == [SEND_PHOTO]
+    assert steps(policy, "occupied", [12, 14, 16, 18]) == [SEND_PHOTO] * 3 + [NOTHING]
 
 
 def test_a_failed_send_backs_off_and_then_sends_photos_again():
@@ -189,7 +199,61 @@ def test_references_already_there_are_left_alone(tmp_path):
     assert [path.name for path in tmp_path.iterdir()] == ["real.jpg"]
 
 
-def test_ctrl_c_ends_it_cleanly(monkeypatch, capsys):
+def config_file(folder, height_mm, name="config.yaml"):
+    path = folder / name
+    path.write_text(
+        f"height_mm: {height_mm}\npolygon: [[0, 0], [1, 0], [1, 1]]\ndata_dir: .\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def first_distances(monkeypatch, tmp_path, *arguments):
+    """What `main` run in tmp_path reports first, for the empty bay and a car."""
+    client, found = FakeClient(), []
+
+    def once(box, seconds):
+        for scene in ("leave", "park"):
+            box.scene = scene
+            box.step(len(client.posts) * 2)
+        found.extend(int(post["samples_mm"][1][1:5]) for post in client.posts)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BOX_TOKEN", "t" * 32)
+    monkeypatch.setattr(fake_box, "run", once)
+    monkeypatch.setattr(fake_box.httpx, "Client", lambda **kwargs: nullcontext(client))
+    assert fake_box.main(["--scenario", "leave", *arguments]) == 0
+    return found
+
+
+def test_the_floor_is_the_height_of_the_named_config(monkeypatch, tmp_path):
+    config_file(tmp_path, 3200)
+    named = config_file(tmp_path, 3100, "other.yaml")
+    assert first_distances(monkeypatch, tmp_path, "--config", str(named)) == [3100, 1150]
+
+
+def test_the_floor_is_the_height_of_config_yaml_if_there_is_one(monkeypatch, tmp_path):
+    config_file(tmp_path, 3200)
+    assert first_distances(monkeypatch, tmp_path) == [3200, 1150]
+
+
+def test_without_a_config_the_floor_is_at_2600(monkeypatch, tmp_path):
+    assert first_distances(monkeypatch, tmp_path) == [2600, 1150]
+
+
+@pytest.mark.parametrize("text", [None, "height_mm: [", "height_mm: 9"])
+def test_a_named_config_that_cannot_be_used_is_refused(monkeypatch, capsys, tmp_path, text):
+    path = tmp_path / "wrong.yaml"
+    if text is not None:
+        path.write_text(text, encoding="utf-8")
+    monkeypatch.setenv("BOX_TOKEN", "t" * 32)
+    monkeypatch.setattr(fake_box, "run", lambda box, seconds: pytest.fail("it started"))
+    assert fake_box.main(["--scenario", "leave", "--config", str(path)]) == 2
+    assert capsys.readouterr().err.startswith("fake_box: ")
+
+
+def test_ctrl_c_ends_it_cleanly(monkeypatch, capsys, tmp_path):
+    monkeypatch.chdir(tmp_path)
     def interrupted(box, seconds):
         raise KeyboardInterrupt
 

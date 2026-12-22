@@ -20,6 +20,7 @@ from typing import NamedTuple
 
 import httpx
 import numpy as np
+import yaml
 from pydantic import Field, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -29,7 +30,7 @@ from box_bridge.sonar import sonar_vote
 
 from . import scenes
 
-#: The sensor's height, and the roof of a parked car under it.
+#: The sensor's height without a config, and the roof of a parked car under it.
 FLOOR_MM = 2600
 CAR_MM = 1150
 SAMPLES = 5
@@ -44,7 +45,8 @@ FW_VERSION = "fake-box-0.1"
 
 
 class Scene(NamedTuple):
-    distance_mm: int
+    #: None for the floor, at the sensor's height.
+    distance_mm: int | None
     #: The photo, called with seed=.
     photo: Callable[..., np.ndarray]
 
@@ -55,7 +57,7 @@ def _parked_car(seed: int = 0) -> np.ndarray:
 
 SCENES = {
     "park": Scene(CAR_MM, _parked_car),
-    "leave": Scene(FLOOR_MM, scenes.empty),
+    "leave": Scene(None, scenes.empty),
     # The lights go off over a parked car: the sonar still sees it.
     "dark": Scene(CAR_MM, scenes.dark),
     # A parked car, then a box that says no more.
@@ -130,6 +132,7 @@ class FakeBox:
         scene: str,
         box_id: str = "box-1",
         out: Callable[[str], None] = print,
+        floor_mm: int = FLOOR_MM,
     ) -> None:
         self._client = client
         self._url = url.rstrip("/") + PATH
@@ -138,6 +141,7 @@ class FakeBox:
         self._out = out
         self.policy = policy
         self.scene = scene
+        self.floor_mm = floor_mm
         # From the PC's clocks, so that a second run is the same box still running
         # and its reports are not taken for repeats.
         self._seq = int(time.time())
@@ -148,7 +152,8 @@ class FakeBox:
         if self.scene == "silent" and self._reports >= SILENT_REPORTS:
             return
         scene = SCENES[self.scene]
-        samples = [scene.distance_mm] * SAMPLES
+        distance = self.floor_mm if scene.distance_mm is None else scene.distance_mm
+        samples = [distance] * SAMPLES
         send, photo = self.policy.step(now, sonar_vote(samples, self.policy.threshold_mm).vote)
         if not send:
             return
@@ -158,7 +163,7 @@ class FakeBox:
         self.policy.sent(reply, now)
         self._out(
             f"{datetime.now():%H:%M:%S.%f}"[:-3]
-            + f" seq={self._seq} distance={scene.distance_mm}"
+            + f" seq={self._seq} distance={distance}"
             + f" photo={'yes' if photo else 'no'} status={status}"
         )
         if self.scene == "silent" and self._reports == SILENT_REPORTS:
@@ -251,22 +256,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--config",
         type=Path,
-        default=Path("config.yaml"),
-        help="the bridge's config, for --save-references (default: config.yaml)",
+        help="the bridge's config, for the sensor's height and --save-references "
+        f"(default: config.yaml; without one the floor is at {FLOOR_MM} mm)",
     )
     args = parser.parse_args(argv)
 
+    path = args.config or Path("config.yaml")
     try:
         if args.save_references:
-            for path in save_references(load_config(args.config).data_dir / "references"):
-                print(f"wrote {path}")
+            for written in save_references(load_config(path).data_dir / "references"):
+                print(f"wrote {written}")
             return 0
+        wanted = args.config is not None or path.exists()
+        floor_mm = load_config(path).height_mm if wanted else FLOOR_MM
         token = _Token(_env_file=args.env_file).box_token
     except ValidationError as error:
         fields = ", ".join(str(item["loc"][0]) for item in error.errors() if item["loc"])
         print(f"fake_box: wrong or missing: {fields or 'the file'}", file=sys.stderr)
         return 2
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, yaml.YAMLError) as error:
         print(f"fake_box: {error}", file=sys.stderr)
         return 2
 
@@ -274,7 +282,10 @@ def main(argv: list[str] | None = None) -> int:
         # trust_env off: a proxy set for the internet must not take LAN requests.
         with httpx.Client(timeout=3.0, trust_env=False) as client:
             out = lambda line: print(line, flush=True)  # noqa: E731
-            box = FakeBox(client, args.url, token, Policy(args.mode), args.scenario, out=out)
+            policy = Policy(args.mode)
+            box = FakeBox(
+                client, args.url, token, policy, args.scenario, out=out, floor_mm=floor_mm
+            )
             run(box, args.seconds)
     except KeyboardInterrupt:
         print("stopped")

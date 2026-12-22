@@ -1,10 +1,12 @@
 """Give the ceiling box's own stack the lot it needs: zones, bays, the site plan and
 the fee policies, with C1-1 shown from the ultrasonic sensor.
 
-Run inside that stack's backend container, never on the live one:
+Run inside that stack's backend container, never on the live one. In PowerShell, from
+the repository's root:
 
-    docker compose -p spl-box -f <platform>/docker-compose.yml -f <edge/ceiling_box>/compose.box.yml \
-        exec -T backend python - < edge/ceiling_box/prepare_stack.py
+    Get-Content edge/ceiling_box/prepare_stack.py |
+        docker compose -p spl-box -f platform/docker-compose.yml `
+            -f edge/ceiling_box/compose.box.yml exec -T backend python -
 
 It refuses (exit 2) unless ENVIRONMENT is ceiling-box and there is no parking session.
 Running it again gives the same result. ASCII only: Windows PowerShell spoils other

@@ -1,0 +1,2 @@
+# The bridge's Ruff rules for the scripts beside it (prepare_stack.py).
+extend = "bridge/pyproject.toml"

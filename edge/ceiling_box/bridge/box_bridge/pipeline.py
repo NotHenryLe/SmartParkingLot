@@ -108,6 +108,9 @@ class _Branch:
         #: Distance in mm or fill ratio, from the last vote for the confirmed state.
         self.value: float | None = None
         self.sent_at = 0.0
+        self.beat_at = 0.0
+        #: Send the state once more with the next heartbeat: after a reconnect.
+        self.resend = False
 
     def vote(self, state: SlotState | None, value: float | None) -> bool:
         """True when the confirmed state has just changed."""
@@ -143,7 +146,6 @@ class Pipeline:
         #: The box's latest report; None until it is heard and after it is lost.
         self._box: Report | None = None
         self._heard_at = 0.0
-        self._beat_at = 0.0
         self._photo_asks = 0
         self._photo_asked_at = 0.0
         self._battery_warning = Occasionally(clock)
@@ -162,7 +164,8 @@ class Pipeline:
             self._heard_at = self._clock()
             if last is None:
                 log.info("%s is heard (firmware %s)", report.box_id, report.fw_version)
-                self._send_heartbeats()  # before any state
+                for branch in self._branches:
+                    self._beat(branch)  # before any state
             else:
                 self._heartbeat_if_due()
             self._warn_of_a_low_battery(report)
@@ -180,15 +183,19 @@ class Pipeline:
 
     def reconnected(self, node_id: str) -> None:
         """Send the node's heartbeat and state again: the broker may have said it
-        was offline. Nothing is sent for a box that is not there."""
+        was offline. Both go once more 5 s later, as the backend may reconnect
+        after the bridge and miss them. Nothing is sent for a box that is not
+        there."""
         with self._lock:
             if self._box is None or self._silent():
                 return
             for branch in self._branches:
                 if branch.node_id == node_id:
-                    self._send_heartbeat(node_id)
+                    branch.resend = False
+                    self._beat(branch)
                     if branch.voter.state is not None:
                         self._send_state(branch)
+                        branch.resend = True
 
     # --- the box ------------------------------------------------------------
 
@@ -272,12 +279,14 @@ class Pipeline:
 
     # --- messages -----------------------------------------------------------
 
-    def _send_heartbeat(self, node_id: str) -> None:
+    def _beat(self, branch: _Branch) -> None:
+        """The node's heartbeat, and after it the state a reconnect left to repeat."""
+        branch.beat_at = self._clock()
         box = self._box
         self._publisher.health(
-            node_id,
+            branch.node_id,
             NodeHealth(
-                node_id=node_id,
+                node_id=branch.node_id,
                 ts=self._now(),
                 online=True,
                 sim=False,
@@ -286,15 +295,15 @@ class Pipeline:
                 uptime_s=box.uptime_s,
             ),
         )
-
-    def _send_heartbeats(self) -> None:
-        self._beat_at = self._clock()
-        for branch in self._branches:
-            self._send_heartbeat(branch.node_id)
+        if branch.resend:
+            branch.resend = False
+            if branch.voter.state is not None:
+                self._send_state(branch)
 
     def _heartbeat_if_due(self) -> None:
-        if self._clock() - self._beat_at >= HEARTBEAT_S:
-            self._send_heartbeats()
+        for branch in self._branches:
+            if self._clock() - branch.beat_at >= HEARTBEAT_S:
+                self._beat(branch)
 
     def _send_state(self, branch: _Branch) -> None:
         branch.sent_at = self._clock()

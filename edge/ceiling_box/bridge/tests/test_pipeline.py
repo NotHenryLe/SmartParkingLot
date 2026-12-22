@@ -250,6 +250,47 @@ def test_reconnecting_to_the_broker_republishes_at_once(box):
     assert box.nodes_heard() == {"zone-c-1"} and box.last("zone-c-1") == "occupied"
 
 
+def sent_for(box, node_id):
+    """The kinds of message published for one node, in order."""
+    return [kind for kind, node, _ in box.published.log if node == node_id]
+
+
+@pytest.mark.parametrize("node_id, other", [("sonar-c1", "zone-c-1"), ("zone-c-1", "sonar-c1")])
+def test_after_a_reconnect_the_state_goes_again_with_the_nodes_next_heartbeat(
+    box, config, node_id, other
+):
+    # The backend may subscribe after the bridge is back and miss the first send.
+    box.settle(CAR_MM, photo=CAR)
+    box.keep_reporting(9)  # the shared 5 s beat is due in a second
+    events = rows(config.data_dir / "events.csv")
+    box.published.clear()
+    box.pipeline.reconnected(node_id)
+    kind = "readings" if node_id == "sonar-c1" else "slots"
+    assert sent_for(box, node_id) == ["health", kind]
+    box.keep_reporting(4)
+    assert sent_for(box, node_id) == ["health", kind]
+    box.keep_reporting(1)
+    assert sent_for(box, node_id) == ["health", kind] * 2
+    assert kind not in sent_for(box, other) and "readings" not in sent_for(box, other)
+    assert rows(config.data_dir / "events.csv") == events
+    box.published.clear()
+    box.keep_reporting(59)
+    assert kind not in sent_for(box, node_id)  # then the 60 s rhythm
+    box.keep_reporting(1)
+    assert sent_for(box, node_id).count(kind) == 1
+
+
+def test_a_box_lost_before_that_heartbeat_has_nothing_sent_again(box):
+    box.settle(CAR_MM, photo=CAR)
+    box.advance(8)
+    box.pipeline.reconnected("sonar-c1")
+    box.published.clear()
+    for _ in range(20):
+        box.advance(1)
+        box.tick()
+    assert box.states() == [] and box.count_online("sonar-c1") == 0
+
+
 @pytest.mark.parametrize("silence", [None, 11], ids=["never heard", "lost, not yet ticked"])
 def test_reconnecting_publishes_nothing_for_a_box_that_is_not_there(box, silence):
     if silence:
