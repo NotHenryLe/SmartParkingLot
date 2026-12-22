@@ -51,6 +51,8 @@ include = ["box_bridge*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# tools/ is not installed: the tests import it from this directory.
+pythonpath = ["."]
 # The host venv has the backend's pytest-asyncio, which warns when unconfigured.
 addopts = "-p no:asyncio"
 

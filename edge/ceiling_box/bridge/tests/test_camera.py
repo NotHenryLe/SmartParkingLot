@@ -1,0 +1,124 @@
+"""The camera branch, on synthetic photos of one bay."""
+
+import numpy as np
+import pytest
+from sp_schemas.enums import SlotState
+
+from box_bridge.camera import CameraReading, ChangeDetector, load_references
+from box_bridge.config import BridgeConfig
+from tools import scenes
+
+REFS = [scenes.empty(1.0), scenes.empty(0.6), scenes.empty(1.4)]
+
+
+@pytest.fixture
+def config():
+    polygon = [(0.1, 0.15), (0.9, 0.15), (0.9, 0.95), (0.1, 0.95)]
+    return BridgeConfig(height_mm=2600, polygon=polygon, data_dir="data")
+
+
+@pytest.fixture
+def detector(config):
+    return ChangeDetector(REFS, config)
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        scenes.empty(),
+        scenes.empty(0.45),
+        scenes.empty(1.6),
+        scenes.empty(shadow=True),
+        scenes.person(),
+    ],
+    ids=["usual", "dim", "bright", "shadow", "person"],
+)
+def test_empty_bay_and_a_passer_by_read_free(detector, image):
+    r = detector.observe(scenes.jpeg(image))
+    assert r.vote is SlotState.FREE and r.fill_ratio <= 0.15
+
+
+@pytest.mark.parametrize("level", [25, 110, 210])  # black, the floor's grey, white
+def test_a_car_reads_occupied(detector, level):
+    r = detector.observe(scenes.jpeg(scenes.car(level)))
+    assert r.vote is SlotState.OCCUPIED and r.fill_ratio >= 0.55
+
+
+@pytest.mark.parametrize(
+    "data, reason",
+    [
+        (scenes.jpeg(scenes.dark()), "too_dark"),
+        (scenes.jpeg(np.full((480, 640), 250, np.uint8)), "too_bright"),
+        (scenes.jpeg(np.full((480, 640), 90, np.uint8)), "blurred"),  # a covered lens
+        (b"", "unreadable"),
+        (b"not a jpeg", "unreadable"),
+        (b"\xff\xd8 not a jpeg \xff\xd9", "unreadable"),  # only the markers are right
+        (scenes.jpeg(scenes.empty())[:400], "unreadable"),  # cut off on the way
+        (scenes.jpeg(scenes.empty())[:-2], "unreadable"),  # OpenCV would still decode it
+    ],
+    ids=["dark", "white", "covered", "nothing", "text", "markers", "cut", "no-end"],
+)
+def test_an_unusable_photo_says_unknown_and_why(detector, data, reason):
+    assert detector.observe(data) == CameraReading(SlotState.UNKNOWN, None, reason)
+
+
+def test_a_header_claiming_a_huge_photo_is_unreadable(detector):
+    data = bytearray(scenes.jpeg(scenes.empty()))
+    size = data.index(b"\xff\xc0") + 5  # the frame header's height and width
+    data[size : size + 4] = (60000).to_bytes(2, "big") * 2  # imdecode raises on this
+    assert detector.observe(bytes(data)).reason == "unreadable"
+
+
+@pytest.mark.parametrize(
+    "ratio, vote, reason",
+    [
+        (0.25, SlotState.FREE, "ok"),
+        (0.35, None, "dead_zone"),
+        (0.45, SlotState.OCCUPIED, "ok"),
+    ],
+)
+def test_the_dead_zone_abstains(detector, monkeypatch, ratio, vote, reason):
+    monkeypatch.setattr(detector, "_fill_ratio", lambda image: ratio)
+    assert detector.observe(scenes.jpeg(scenes.empty())) == CameraReading(vote, ratio, reason)
+
+
+def test_change_outside_the_polygon_is_ignored(config):
+    left = config.model_copy(update={"polygon": [(0, 0), (0.05, 0), (0.05, 1), (0, 1)]})
+    # The car starts at x = 0.1.
+    r = ChangeDetector(REFS, left).observe(scenes.jpeg(scenes.car(210)))
+    assert r.vote is SlotState.FREE
+
+
+def test_no_references_is_refused(config):
+    with pytest.raises(ValueError, match="reference"):
+        ChangeDetector([], config)
+
+
+def test_a_polygon_too_small_to_judge_is_refused(config):
+    speck = config.model_copy(update={"polygon": [(0, 0), (0.01, 0), (0, 0.01)]})
+    with pytest.raises(ValueError, match="polygon"):
+        ChangeDetector(REFS, speck)
+
+
+def test_references_are_the_folder_s_jpegs_in_grey(tmp_path):
+    folder = tmp_path / "ô đỗ"  # cv2.imread cannot open such a path on Windows
+    folder.mkdir()
+    (folder / "b.jpg").write_bytes(scenes.jpeg(np.full((480, 640), 200, np.uint8)))
+    (folder / "a.jpg").write_bytes(scenes.jpeg(np.full((480, 640), 50, np.uint8)))
+    (folder / "notes.txt").write_text("not a photo", encoding="utf-8")
+    loaded = load_references(folder)
+    assert [(image.shape, int(image.mean())) for image in loaded] == [
+        ((480, 640), 50),
+        ((480, 640), 200),
+    ]
+
+
+def test_no_folder_or_an_empty_one_has_no_references(tmp_path):
+    assert load_references(tmp_path) == []
+    assert load_references(tmp_path / "missing") == []
+
+
+def test_a_broken_reference_is_named(tmp_path):
+    (tmp_path / "half.jpg").write_bytes(scenes.jpeg(scenes.empty())[:400])
+    with pytest.raises(ValueError, match="half.jpg"):
+        load_references(tmp_path)
