@@ -75,10 +75,16 @@ class Store:
         for number in count(1):
             path = folder / f"{at:%H%M%S}-{number}.jpg"
             try:
-                with path.open("xb") as file:
-                    file.write(jpeg)
+                file = path.open("xb")
             except FileExistsError:
                 continue
+            try:
+                with file:
+                    file.write(jpeg)
+            except OSError:
+                with suppress(OSError):  # the write's error is the one to report
+                    path.unlink()
+                raise
             return path
 
     def event(self, at: datetime, source: Source, state: SlotState, value: float | None) -> None:

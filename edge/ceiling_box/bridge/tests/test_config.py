@@ -98,3 +98,30 @@ def test_an_absolute_data_dir_is_kept(tmp_path):
     path = tmp_path / "config.yaml"
     path.write_text(text.replace("data_dir: ../data", f"data_dir: {photos}"), encoding="utf-8")
     assert load_config(path).data_dir == tmp_path / "photos"
+
+
+@pytest.mark.parametrize(
+    "change, limit, lower",
+    [
+        ({"measure_s": 5}, "10 s", "lower measure_s"),
+        ({"mode": "saver", "report_s": 30}, "25 s", "lower report_s or measure_s"),
+        ({"mode": "saver", "measure_s": 2.5}, "25 s", "lower report_s or measure_s"),
+    ],
+)
+def test_a_period_with_no_room_for_a_missed_report_is_refused(change, limit, lower):
+    with pytest.raises(ValidationError) as error:
+        BridgeConfig(**(VALID | change))
+    assert limit in str(error.value) and lower in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"measure_s": 4.9},
+        {"report_s": 30},  # the demo mode does not wait for report_s
+        {"mode": "saver", "report_s": 10, "measure_s": 2.4},
+        {"mode": "saver", "measure_s": 5, "report_s": 7},
+    ],
+)
+def test_a_period_within_the_configured_mode_s_limit_is_accepted(change):
+    BridgeConfig(**(VALID | change))

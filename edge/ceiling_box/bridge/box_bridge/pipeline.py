@@ -25,15 +25,13 @@ from sp_schemas.mqtt import (
 )
 
 from .camera import CameraReading, ChangeDetector
-from .config import BridgeConfig
+from .config import SILENCE_LIMIT_S, BridgeConfig
 from .sonar import sonar_vote, valid_samples
 from .store import Store
 from .voting import NEEDED, MajorityVoter
 
 log = logging.getLogger(__name__)
 
-#: Silence this long, by the mode the box last reported, means it is lost.
-SILENCE_LIMIT_S = {"demo": 10, "saver": 25}
 HEARTBEAT_S = 5
 #: A confirmed state is sent again this often.
 REPEAT_S = 60
@@ -45,7 +43,8 @@ PHOTO_ASKS = 3
 #: ... and after them one in this long, so a broken camera cannot drain the box.
 PHOTO_ASK_EVERY_S = 60
 LOW_BATTERY_MV = 3400
-BATTERY_WARNING_EVERY_S = 600
+#: A fault that lasts is logged again after this long.
+WARNING_EVERY_S = 600
 
 
 @dataclass(frozen=True)
@@ -74,11 +73,29 @@ class Reply(BaseModel):
 
 
 class Publisher(Protocol):
+    """Sends the messages. It must not raise or block: it is called under the
+    pipeline's lock, in the middle of an update."""
+
     def health(self, node_id: str, message: NodeHealth) -> None: ...
 
     def readings(self, message: SensorReadings) -> None: ...
 
     def slots(self, message: ZoneSlots) -> None: ...
+
+
+class _Occasionally:
+    """Lets a warning through at most once every WARNING_EVERY_S."""
+
+    def __init__(self, clock: Callable[[], float]) -> None:
+        self._clock = clock
+        self._last: float | None = None
+
+    def due(self) -> bool:
+        at = self._clock()
+        if self._last is not None and at - self._last < WARNING_EVERY_S:
+            return False
+        self._last = at
+        return True
 
 
 class _Branch:
@@ -129,7 +146,8 @@ class Pipeline:
         self._beat_at = 0.0
         self._photo_asks = 0
         self._photo_asked_at = 0.0
-        self._battery_warned_at: float | None = None
+        self._battery_warning = _Occasionally(clock)
+        self._disk_warning = _Occasionally(clock)
 
     def handle(self, report: Report) -> Reply:
         with self._lock:
@@ -184,12 +202,15 @@ class Pipeline:
         self._box = None
         self._photo_asks = 0
         at = self._now()
+        # Every branch is reset before anything is sent: nothing of the lost box
+        # may survive into the next contact.
         for branch in self._branches:
-            # No ts, as in the mock and in the last will.
-            self._publisher.health(branch.node_id, NodeHealth(online=False))
             branch.voter.reset()
             branch.value = None
             self._keep(self._store.event, at, branch.source, SlotState.UNKNOWN, None)
+        for branch in self._branches:
+            # No ts, as in the mock and in the last will.
+            self._publisher.health(branch.node_id, NodeHealth(online=False))
 
     def _box_restarted(self) -> None:
         log.info("%s restarted", self._config.box_id)
@@ -200,10 +221,7 @@ class Pipeline:
     def _warn_of_a_low_battery(self, report: Report) -> None:
         if report.battery_mv is None or report.battery_mv >= LOW_BATTERY_MV:
             return
-        at = self._clock()
-        warned = self._battery_warned_at
-        if warned is None or at - warned >= BATTERY_WARNING_EVERY_S:
-            self._battery_warned_at = at
+        if self._battery_warning.due():
             log.warning("%s battery is low: %d mV", report.box_id, report.battery_mv)
 
     # --- the branches -------------------------------------------------------
@@ -238,14 +256,18 @@ class Pipeline:
 
     def _changed(self, branch: _Branch, at: datetime) -> None:
         self._send_state(branch)
-        self._keep(self._store.event, at, branch.source, branch.voter.state, branch.value)
+        state = branch.voter.state
+        # No echo is published as 0 mm, but it is not a measurement to write down.
+        value = None if state is SlotState.UNKNOWN else branch.value
+        self._keep(self._store.event, at, branch.source, state, value)
 
     def _keep(self, write: Callable, *args, **kwargs) -> None:
         """A full disk must not stop the votes or the messages."""
         try:
             write(*args, **kwargs)
         except OSError as error:
-            log.error("could not write to %s: %s", self._config.data_dir, error)
+            if self._disk_warning.due():
+                log.error("could not write to %s: %s", self._config.data_dir, error)
 
     # --- messages -----------------------------------------------------------
 

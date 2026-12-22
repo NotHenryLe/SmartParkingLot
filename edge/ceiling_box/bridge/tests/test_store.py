@@ -1,7 +1,9 @@
 """What the bridge keeps on disk."""
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+import pytest
 from sp_schemas.enums import SlotState, Source
 
 from box_bridge.store import Store
@@ -32,6 +34,39 @@ def test_a_photo_is_named_by_its_time_and_a_number_and_nothing_else(tmp_path):
 def test_a_restarted_bridge_overwrites_no_photo(tmp_path):
     first = Store(tmp_path).photo(b"one", NOW)
     assert Store(tmp_path).photo(b"two", NOW) != first and first.read_bytes() == b"one"
+
+
+class FullDisk:
+    """A file that takes half of what is written and then has no room."""
+
+    def __init__(self, file):
+        self.file = file
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        self.file.close()
+
+    def write(self, data):
+        self.file.write(data[: len(data) // 2])
+        raise OSError(28, "No space left on device")
+
+
+@pytest.mark.parametrize("unlink_fails", [False, True], ids=["removed", "cannot be removed"])
+def test_a_photo_that_cannot_be_written_leaves_no_half_file(tmp_path, monkeypatch, unlink_fails):
+    store = Store(tmp_path)
+    real_open = Path.open
+    monkeypatch.setattr(Path, "open", lambda self, *args: FullDisk(real_open(self, *args)))
+    if unlink_fails:
+
+        def locked(self, missing_ok=False):
+            raise PermissionError(13, "in use")
+
+        monkeypatch.setattr(Path, "unlink", locked)
+    with pytest.raises(OSError, match="No space left"):
+        store.photo(b"jpeg", NOW)
+    assert len(files(tmp_path)) == (1 if unlink_fails else 0)
 
 
 def test_events_have_one_header_after_two_openings(tmp_path):

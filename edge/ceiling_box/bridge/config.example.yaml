@@ -29,6 +29,8 @@ max_brightness: 235
 min_sharpness: 1.5
 
 # demo or saver; the box takes the mode and both intervals from the bridge's reply.
+# The bridge calls the box lost after 10 s of silence in demo, 25 s in saver, and one
+# missed report must fit: demo 2 * measure_s < 10, saver 2 * (report_s + measure_s) < 25.
 mode: demo
 measure_s: 2
 report_s: 10

@@ -2,6 +2,7 @@
 
 import csv
 import logging
+import threading
 from datetime import UTC, datetime
 from unittest.mock import ANY
 
@@ -113,6 +114,15 @@ def test_heartbeats_every_5_s_only_while_the_box_is_heard(box):
     assert box.count_online("zone-c-1") == box.count_online("sonar-c1")
 
 
+def test_reports_alone_keep_the_heartbeat_and_the_repeat_going(box):
+    box.settle(EMPTY_MM)
+    for _ in range(35):  # 70 s of reports and not one tick
+        box.advance(2)
+        box.report(EMPTY_MM)
+    assert box.count_online("sonar-c1") >= 12
+    assert box.states() == [("sonar-c1", "free", 2600)] * 2
+
+
 def test_in_the_saver_mode_tick_keeps_the_heartbeat_going(box):
     box.report(EMPTY_MM, mode="saver")
     for _ in range(10):
@@ -153,6 +163,72 @@ def test_a_silent_box_takes_both_nodes_offline_once(box, mode, limit):
         ("sonar-c1", "free", 2600),
         ("zone-c-1", "free", ANY),
     ]  # confirmed again from scratch
+
+
+def test_a_box_that_only_repeats_a_report_is_not_heard(box):
+    box.report(EMPTY_MM, seq=1, uptime_s=100)
+    for _ in range(5):  # the same report again, up to 10 s
+        box.advance(2)
+        box.report(EMPTY_MM, seq=1, uptime_s=100)
+        box.tick()
+    assert box.count_offline() == 0
+    box.advance(1)
+    box.tick()
+    assert box.count_offline("sonar-c1") == 1
+
+
+def test_a_publisher_that_raises_leaves_no_state_of_the_lost_box(box, monkeypatch):
+    box.settle(CAR_MM, photo=CAR)
+    box.advance(11)
+
+    def broken(node_id, message):
+        raise RuntimeError("broker gone")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(box.published, "health", broken)
+        with pytest.raises(RuntimeError):
+            box.tick()
+    box.published.clear()
+    box.report(CAR_MM)
+    box.pipeline.reconnected("sonar-c1")
+    box.pipeline.reconnected("zone-c-1")
+    assert box.states() == []  # both branches confirm again from scratch
+
+
+@pytest.mark.parametrize("entry", ["handle", "tick", "reconnected"])
+def test_one_thread_at_a_time_is_inside_the_pipeline(box, monkeypatch, entry):
+    inside, release, done = threading.Event(), threading.Event(), threading.Event()
+    publish = box.published.health
+
+    def blocking(node_id, message):
+        if not inside.is_set():  # only the first caller is held
+            inside.set()
+            release.wait(5)
+        publish(node_id, message)
+
+    monkeypatch.setattr(box.published, "health", blocking)
+    calls = {
+        "handle": lambda: box.report(EMPTY_MM),
+        "tick": box.tick,
+        "reconnected": lambda: box.pipeline.reconnected("sonar-c1"),
+    }
+
+    def second():
+        calls[entry]()
+        done.set()
+
+    holder = threading.Thread(target=calls["handle"], daemon=True)
+    intruder = threading.Thread(target=second, daemon=True)
+    holder.start()
+    try:
+        assert inside.wait(5)
+        intruder.start()
+        assert not done.wait(0.5)  # it waits for the first to leave
+    finally:
+        release.set()
+    assert done.wait(5)
+    holder.join(5)
+    assert not holder.is_alive()
 
 
 def test_a_report_after_a_silence_nobody_ticked_through_starts_afresh(box):
@@ -334,6 +410,26 @@ def test_a_full_disk_stops_neither_voting_nor_publishing(box, monkeypatch, caplo
     box.tick()
     assert box.count_offline() == 2
     assert "No space left on device" in caplog.text
+
+
+def test_disk_errors_are_logged_every_10_minutes_at_most(box, monkeypatch, caplog):
+    def full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(Store, "report", full)
+    for _ in range(301):  # 602 s
+        box.report(EMPTY_MM)
+        box.advance(2)
+    assert caplog.text.count("No space left on device") == 2
+
+
+def test_no_echo_is_an_empty_value_in_events(box, config):
+    for _ in range(3):
+        box.report([None] * 5)
+        box.advance(2)
+    [event] = rows(config.data_dir / "events.csv")
+    assert (event["state"], event["value"]) == ("unknown", "")
+    assert box.published.readings_sent[-1].readings[0].distance_mm == 0
 
 
 def test_a_low_battery_is_warned_of_every_10_minutes_at_most(box, caplog):

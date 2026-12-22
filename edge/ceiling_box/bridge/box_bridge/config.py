@@ -10,6 +10,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 #: An echo this much nearer than the floor is a vehicle.
 VEHICLE_CLEARANCE_MM = 500
 
+#: Silence this long, by the box's mode, means it is lost. A configured period
+#: must leave room for one missed report within it.
+SILENCE_LIMIT_S = {"demo": 10, "saver": 25}
+
 #: A polygon coordinate, as a fraction of the photo's width or height.
 Fraction = Annotated[float, Field(ge=0, le=1)]
 
@@ -65,6 +69,23 @@ class BridgeConfig(BaseModel):
             raise ValueError("t_free must be below t_occupied")
         if self.min_brightness >= self.max_brightness:
             raise ValueError("min_brightness must be below max_brightness")
+        return self
+
+    @model_validator(mode="after")
+    def _a_missed_report_is_not_a_lost_box(self) -> "BridgeConfig":
+        """In the demo mode the box reports every measure_s; in the saver mode up to
+        report_s + measure_s apart."""
+        if self.mode == "demo":
+            period, name, lower = self.measure_s, "measure_s", "measure_s"
+        else:
+            period = self.report_s + self.measure_s
+            name, lower = "(report_s + measure_s)", "report_s or measure_s"
+        limit = SILENCE_LIMIT_S[self.mode]
+        if 2 * period >= limit:
+            raise ValueError(
+                f"{self.mode} mode: 2 * {name} must be under the {limit} s silence limit; "
+                f"lower {lower}"
+            )
         return self
 
 
