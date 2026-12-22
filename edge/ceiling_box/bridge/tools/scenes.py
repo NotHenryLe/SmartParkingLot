@@ -24,7 +24,8 @@ def _floor() -> np.ndarray:
 
 def _photo(scene: np.ndarray, seed: int, noise_sigma: float = 3) -> np.ndarray:
     """The scene through the sensor: its noise, then 8 bits."""
-    noise = np.random.default_rng((seed, crc32(scene.tobytes()))).normal(0, noise_sigma, scene.shape)
+    rng = np.random.default_rng((seed, crc32(scene.tobytes())))
+    noise = rng.normal(0, noise_sigma, scene.shape)
     return np.clip(np.rint(scene + noise), 0, 255).astype(np.uint8)
 
 
