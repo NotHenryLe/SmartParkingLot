@@ -19,10 +19,15 @@ class SonarReading(NamedTuple):
     distance_mm: int
 
 
+def valid_samples(samples_mm: Sequence[int | None]) -> list[int]:
+    """The samples that are echoes."""
+    return [mm for mm in samples_mm if mm is not None and MIN_SAMPLE_MM <= mm <= MAX_SAMPLE_MM]
+
+
 def sonar_vote(samples_mm: Sequence[int | None], threshold_mm: int) -> SonarReading:
     """The median of the valid samples against the threshold. An empty bay
     echoes off the floor, so silence is UNKNOWN, never FREE."""
-    valid = [mm for mm in samples_mm if mm is not None and MIN_SAMPLE_MM <= mm <= MAX_SAMPLE_MM]
+    valid = valid_samples(samples_mm)
     if len(valid) < MIN_VALID_SAMPLES:
         return SonarReading(SlotState.UNKNOWN, 0)
     # The low median is a measured value, and a whole number of millimetres.

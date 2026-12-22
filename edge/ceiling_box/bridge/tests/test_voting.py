@@ -43,3 +43,14 @@ def test_reset_forgets_everything():
     v.vote(OCC)
     v.reset()
     assert v.state is None and v.vote(OCC) is False
+
+
+def test_clearing_the_votes_keeps_the_state():
+    v = MajorityVoter(2)
+    v.vote(OCC)
+    v.vote(OCC)
+    v.vote(F)
+    v.clear_votes()
+    assert v.state is OCC
+    assert v.vote(F) is False  # the F from before no longer counts
+    assert v.vote(F) is True

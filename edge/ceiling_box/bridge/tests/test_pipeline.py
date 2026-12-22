@@ -1,0 +1,348 @@
+"""The pipeline: two branches that never look at each other, and an honest offline."""
+
+import csv
+import logging
+from datetime import UTC, datetime
+from unittest.mock import ANY
+
+import pytest
+from fakes import CAR_MM, EMPTY_MM, Box, FakeClock, FakePublisher
+from sp_schemas.enums import Source
+
+from box_bridge.camera import ChangeDetector
+from box_bridge.config import BridgeConfig
+from box_bridge.pipeline import Pipeline
+from box_bridge.store import Store
+from tools import scenes
+
+CAR = scenes.jpeg(scenes.car(210))
+EMPTY = scenes.jpeg(scenes.empty())
+
+
+@pytest.fixture(scope="module")
+def config_values():
+    polygon = [(0.1, 0.15), (0.9, 0.15), (0.9, 0.95), (0.1, 0.95)]
+    return {"height_mm": 2600, "polygon": polygon}
+
+
+@pytest.fixture
+def config(config_values, tmp_path):
+    return BridgeConfig(**config_values, data_dir=tmp_path)
+
+
+def make_box(config, detector):
+    clock, published = FakeClock(), FakePublisher()
+    store = Store(config.data_dir)
+    pipeline = Pipeline(config, published, detector, store, clock, clock.now)
+    return Box(pipeline, published, clock)
+
+
+@pytest.fixture
+def box(config):
+    references = [scenes.empty(gain, seed=1) for gain in (1.0, 0.6, 1.4)]
+    return make_box(config, ChangeDetector(references, config))
+
+
+@pytest.fixture
+def box_without_detector(config):
+    return make_box(config, None)
+
+
+def rows(path):
+    with path.open(newline="", encoding="utf-8") as file:
+        return list(csv.DictReader(file))
+
+
+def test_two_reports_confirm_and_publish_both_sources(box):
+    box.report(CAR_MM, photo=CAR)
+    assert box.states() == []
+    box.advance(2)
+    box.report(CAR_MM, photo=CAR)
+    assert box.states() == [("sonar-c1", "occupied", 1150), ("zone-c-1", "occupied", ANY)]
+    sensor, zone = box.published.readings_sent[-1], box.published.slots_sent[-1]
+    assert (sensor.sim, sensor.readings[0].slot_id, sensor.readings[0].sensor_index) == (
+        False,
+        "C1-1",
+        0,
+    )
+    assert (zone.source, zone.slots[0].slot_id, zone.sim) == (Source.CAMERA, "C1-1", False)
+    assert sensor.ts == zone.ts == box.clock.now() and sensor.event_id != zone.event_id
+    assert zone.slots[0].fill_ratio >= 0.45
+
+
+def test_the_branches_do_not_copy_each_other(box):
+    box.settle(CAR_MM, photo=EMPTY)
+    assert box.last("sonar-c1") == "occupied" and box.last("zone-c-1") == "free"
+
+
+def test_a_confirmed_state_is_repeated_every_60_s_and_not_before(box):
+    box.settle(EMPTY_MM, photo=EMPTY)
+    n = len(box.states())
+    box.keep_reporting(58)
+    assert len(box.states()) == n
+    box.keep_reporting(4)
+    assert len(box.states()) == n + 2
+
+
+def test_the_repeat_comes_from_tick_alone(box):
+    box.settle(EMPTY_MM, mode="saver")
+    box.published.clear()
+    for _ in range(6):  # a report every 10 s, a tick every second
+        box.report(EMPTY_MM, mode="saver")
+        for _ in range(10):
+            box.advance(1)
+            box.tick()
+    assert box.states() == [("sonar-c1", "free", 2600)]
+
+
+def test_a_repeat_carries_the_measurement_that_agrees_with_its_state(box):
+    box.settle(CAR_MM)
+    box.advance(2)
+    box.report(EMPTY_MM)  # one stray vote: the state stays occupied
+    box.published.clear()
+    box.pipeline.reconnected("sonar-c1")
+    assert box.states() == [("sonar-c1", "occupied", 1150)]
+
+
+def test_heartbeats_every_5_s_only_while_the_box_is_heard(box):
+    box.tick()
+    assert box.health() == []  # a node is not online before the box is heard
+    box.settle(EMPTY_MM)
+    box.keep_reporting(20)
+    assert 4 <= box.count_online("sonar-c1") <= 5
+    assert box.count_online("zone-c-1") == box.count_online("sonar-c1")
+
+
+def test_in_the_saver_mode_tick_keeps_the_heartbeat_going(box):
+    box.report(EMPTY_MM, mode="saver")
+    for _ in range(10):
+        box.advance(1)
+        box.tick()
+    assert box.count_online("sonar-c1") == 3  # at 0, 5 and 10 s
+
+
+def test_the_first_heartbeat_describes_the_box_and_goes_before_the_states(box):
+    box.settle(EMPTY_MM)
+    assert [kind for kind, _, _ in box.published.log][:3] == ["health", "health", "readings"]
+    first = box.health("sonar-c1")[0]
+    assert (first.node_id, first.online, first.sim, first.ts) == (
+        "sonar-c1",
+        True,
+        False,
+        datetime(2026, 12, 22, 8, 0, tzinfo=UTC),  # when it was first heard
+    )
+    assert (first.rssi, first.uptime_s, first.fw_version) == (-60, 100, "box-0.1")
+
+
+@pytest.mark.parametrize("mode, limit", [("demo", 10), ("saver", 25)])
+def test_a_silent_box_takes_both_nodes_offline_once(box, mode, limit):
+    box.settle(EMPTY_MM, mode=mode, photo=EMPTY)
+    box.advance(limit - 1)
+    box.tick()
+    assert box.count_offline() == 0
+    box.advance(2)
+    box.tick()
+    box.tick()
+    assert box.count_offline("sonar-c1") == box.count_offline("zone-c-1") == 1
+    offline = box.last_health("sonar-c1")
+    assert offline.ts is None and offline.node_id is None  # as the mock and the LWT
+    box.report(EMPTY_MM, photo=EMPTY)
+    box.advance(2)
+    box.report(EMPTY_MM, photo=EMPTY)
+    assert box.last_health("sonar-c1").online and box.states()[-2:] == [
+        ("sonar-c1", "free", 2600),
+        ("zone-c-1", "free", ANY),
+    ]  # confirmed again from scratch
+
+
+def test_a_report_after_a_silence_nobody_ticked_through_starts_afresh(box):
+    box.settle(CAR_MM)
+    box.published.clear()
+    box.advance(30)
+    box.report(CAR_MM)
+    assert box.states() == [] and box.count_offline("sonar-c1") == 1
+    assert box.last_health("sonar-c1").online
+
+
+def test_reconnecting_to_the_broker_republishes_at_once(box):
+    box.settle(CAR_MM, photo=CAR)
+    box.published.clear()
+    box.pipeline.reconnected("sonar-c1")
+    assert box.last_health("sonar-c1").online and box.states() == [("sonar-c1", "occupied", 1150)]
+    box.published.clear()
+    box.pipeline.reconnected("zone-c-1")
+    assert box.nodes_heard() == {"zone-c-1"} and box.last("zone-c-1") == "occupied"
+
+
+@pytest.mark.parametrize("silence", [None, 11], ids=["never heard", "lost, not yet ticked"])
+def test_reconnecting_publishes_nothing_for_a_box_that_is_not_there(box, silence):
+    if silence:
+        box.settle(CAR_MM, photo=CAR)
+        box.advance(silence)
+        box.published.clear()
+    box.pipeline.reconnected("sonar-c1")
+    box.pipeline.reconnected("zone-c-1")
+    assert box.published.log == []
+
+
+def test_a_repeated_seq_is_dropped_but_a_restarted_box_is_heard(box):
+    box.report(CAR_MM, seq=7, uptime_s=70)
+    box.report(CAR_MM, seq=7, uptime_s=70)
+    assert box.states() == []  # one vote, not two
+    box.report(CAR_MM, seq=0, uptime_s=1)
+    box.report(CAR_MM, seq=1, uptime_s=3)
+    assert box.last("sonar-c1") == "occupied"
+
+
+def test_a_restarted_box_votes_anew_but_keeps_its_states(box):
+    box.report(CAR_MM, seq=7, uptime_s=70)
+    box.report(CAR_MM, seq=0, uptime_s=1)
+    assert box.states() == []  # the vote from before the restart is gone
+    box.report(CAR_MM, seq=1, uptime_s=3)
+    box.published.clear()
+    box.report(EMPTY_MM, seq=0, uptime_s=2)
+    box.pipeline.reconnected("sonar-c1")
+    assert box.states() == [("sonar-c1", "occupied", 1150)]
+
+
+def test_the_reply_carries_the_config(box):
+    reply = box.report(EMPTY_MM, mode="saver")
+    assert reply.model_dump() == {
+        "mode": "demo",  # the config's, not the box's
+        "measure_s": 2.0,
+        "report_s": 10.0,
+        "threshold_mm": 2100,
+        "want_photo": True,
+    }
+
+
+def test_the_reply_asks_for_photos_until_the_camera_has_a_state(box):
+    assert box.report(EMPTY_MM, photo=None).want_photo is True
+    box.settle(EMPTY_MM, photo=EMPTY)
+    assert box.report(EMPTY_MM, photo=None).want_photo is False
+
+
+def wanted(box, seconds, photo=None):
+    """The seconds, of the next `seconds`, whose reply asks for a photo."""
+    found = []
+    for second in range(0, seconds, 2):
+        if box.report(EMPTY_MM, photo=photo).want_photo:
+            found.append(second)
+        box.advance(2)
+    return found
+
+
+@pytest.mark.parametrize(
+    "photo",
+    [None, scenes.jpeg(scenes.car(210))],
+    ids=["no photos", "dead zone"],
+)
+def test_a_camera_without_a_state_does_not_drain_the_box(box, monkeypatch, photo):
+    monkeypatch.setattr(ChangeDetector, "_fill_ratio", lambda self, image: 0.35)
+    assert wanted(box, 130, photo) == [0, 2, 4, 64, 124]
+
+
+def test_a_lost_box_is_asked_for_photos_afresh(box):
+    wanted(box, 10)
+    box.advance(30)
+    assert wanted(box, 10) == [0, 2, 4]
+
+
+def test_a_restarted_box_is_asked_for_photos_afresh(box):
+    wanted(box, 10)
+    replies = [box.report(EMPTY_MM, uptime_s=uptime).want_photo for uptime in (1, 3, 5, 7)]
+    assert replies == [True, True, True, False]
+
+
+def test_a_broken_photo_does_not_stop_the_sonar(box):
+    box.settle(CAR_MM, photo=b"\xff\xd8broken")
+    assert box.last("sonar-c1") == "occupied" and box.last("zone-c-1") == "unknown"
+    assert box.published.slots_sent[-1].slots[0].fill_ratio is None
+
+
+def test_no_echo_is_published_as_unknown_with_zero_distance(box):
+    for _ in range(3):
+        box.report([None] * 5)
+        box.advance(2)
+    assert box.states() == [("sonar-c1", "unknown", 0)]
+
+
+def test_without_references_the_zone_node_stays_silent(box_without_detector):
+    box = box_without_detector
+    box.settle(CAR_MM, photo=CAR)
+    assert box.nodes_heard() == {"sonar-c1"}
+    assert box.report(CAR_MM).want_photo is False
+    box.advance(11)
+    box.tick()
+    box.pipeline.reconnected("zone-c-1")
+    assert box.nodes_heard() == {"sonar-c1"}
+
+
+def test_without_references_photos_are_still_kept(box_without_detector, config):
+    box_without_detector.report(EMPTY_MM, photo=EMPTY)  # where references come from
+    [photo] = config.data_dir.glob("photos/2026-12-22/*.jpg")
+    assert photo.read_bytes() == EMPTY
+
+
+def test_events_record_changes_and_losses_not_repeats(box, config):
+    box.settle(CAR_MM, photo=CAR)
+    box.keep_reporting(62)
+    box.advance(11)
+    box.tick()
+    events = rows(config.data_dir / "events.csv")
+    assert [(row["source"], row["state"], row["value"] != "") for row in events] == [
+        ("ultrasonic", "occupied", True),
+        ("camera", "occupied", True),
+        ("ultrasonic", "unknown", False),
+        ("camera", "unknown", False),
+    ]
+
+
+def test_every_accepted_report_is_written_down(box, config):
+    box.report(CAR_MM, photo=CAR, seq=4, uptime_s=50)
+    box.report(CAR_MM, photo=CAR, seq=4, uptime_s=50)  # a duplicate
+    box.advance(2)
+    box.report([None, None, 1150, None, None], mode="saver", battery_mv=None)
+    first, second = rows(config.data_dir / "reports-2026-12-22.csv")
+    assert first == {
+        "ts": "2026-12-22T08:00:00+00:00",
+        "seq": "4",
+        "mode": "demo",
+        "median_mm": "1150",
+        "valid_samples": "5",
+        "battery_mv": "3900",
+        "rssi": "-60",
+        "uptime_s": "50",
+        "fill_ratio": first["fill_ratio"],
+        "camera_reason": "ok",
+    }
+    assert float(first["fill_ratio"]) >= 0.45
+    assert [second[name] for name in ("median_mm", "valid_samples", "battery_mv")] == ["", "1", ""]
+    assert (second["fill_ratio"], second["camera_reason"], second["mode"]) == ("", "", "saver")
+    assert len(list(config.data_dir.glob("photos/*/*.jpg"))) == 1
+
+
+def test_a_full_disk_stops_neither_voting_nor_publishing(box, monkeypatch, caplog):
+    def full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    for name in ("photo", "event", "report"):
+        monkeypatch.setattr(Store, name, full)
+    box.settle(CAR_MM, photo=CAR)
+    assert box.states() == [("sonar-c1", "occupied", 1150), ("zone-c-1", "occupied", ANY)]
+    box.advance(11)
+    box.tick()
+    assert box.count_offline() == 2
+    assert "No space left on device" in caplog.text
+
+
+def test_a_low_battery_is_warned_of_every_10_minutes_at_most(box, caplog):
+    caplog.set_level(logging.WARNING, logger="box_bridge.pipeline")
+    for _ in range(301):  # 602 s
+        box.report(EMPTY_MM, battery_mv=3399)
+        box.advance(2)
+    assert caplog.text.count("battery") == 2
+    caplog.clear()
+    box.advance(600)
+    box.report(EMPTY_MM, battery_mv=3400)
+    assert "battery" not in caplog.text

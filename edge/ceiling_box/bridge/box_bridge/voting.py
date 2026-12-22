@@ -31,6 +31,10 @@ class MajorityVoter:
         self.state = state
         return True
 
-    def reset(self) -> None:
+    def clear_votes(self) -> None:
+        """Forget the votes and keep the confirmed state."""
         self._votes.clear()
+
+    def reset(self) -> None:
+        self.clear_votes()
         self.state = None
