@@ -17,7 +17,7 @@
 #define RETRY_MAX_S 30
 
 #define TIMEOUT_MS 3000
-/* The bridge gives up on a body after 3 s as well. */
+/* The bridge waits a little longer for a body: 4 s, BODY_TIMEOUT_S in its server.py. */
 #define UPLOAD_US (TIMEOUT_MS * INT64_C(1000))
 #define CHUNK 4096
 /* The bridge refuses a larger photo. */

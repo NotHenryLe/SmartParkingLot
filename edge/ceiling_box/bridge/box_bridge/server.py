@@ -32,8 +32,9 @@ MAX_SAMPLES = 20
 MAX_SAMPLES_TEXT = 500
 MAX_FW_VERSION = 64
 #: The longest a body may take to arrive. The box starts no write later than 3 s after
-#: its headers (firmware/main/net.c), so it gives up on a slow upload first. Only a
-#: last write that then stalls altogether can keep it sending for longer than this.
+#: its headers (firmware/main/net.c), so as a rule it gives up on a slow upload first.
+#: What it has by then handed to its own send buffer can still arrive later than this,
+#: over a slow link or after a last write that stalls.
 BODY_TIMEOUT_S = 4.0
 
 #: A whole number, short enough to convert. No sign for counts.
