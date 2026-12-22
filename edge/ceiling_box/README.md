@@ -51,7 +51,8 @@ thử lần nào**: phần mềm mới chạy với một hộp giả, còn số
 
 ## 2. Linh kiện và dụng cụ
 
-Lấy từ mục 5 của thiết kế. Giá là ước tính.
+Dòng 1–7 lấy từ mục 5 của thiết kế; dòng 8 chỉ để đo dòng điện ở [mục 7.3](#73-dòng-điện-ở-chế-độ-tiết-kiệm). Giá là ước
+tính.
 
 | # | Linh kiện | SL | USD |
 |---|---|---|---|
@@ -61,11 +62,13 @@ Lấy từ mục 5 của thiết kế. Giá là ước tính.
 | 4 | Khay pin song song và mạch sạc TP4056 **có bảo vệ** (có chân OUT+ và OUT−) | 1 | 2 |
 | 5 | Mạch nâng áp MT3608 | 1 | 1 |
 | 6 | Tụ 470 µF/10 V, điện trở 2 × 100 kΩ, công tắc, dây | 1 bộ | 2 |
-| 7 | Vỏ in 3D khoảng 130 × 80 × 50 mm và đế gắn trần | 1 | 4 |
-| | **Tổng** | | **khoảng 31** |
+| 7 | Vỏ in 3D khoảng 130 × 80 × 50 mm và đế gắn trần, **bạn tự thiết kế** ([mục 6.1](#61-vỏ-hộp)) | 1 | 4 |
+| 8 | Điện trở 1 Ω (1 %, 1 W), 47 kΩ và 220 Ω (¼ W), thêm một tụ 470 µF/10 V **mới** | 1 bộ | 1 |
+| | **Tổng** | | **khoảng 32** |
 
 Dụng cụ: mỏ hàn, đồng hồ đo điện, tua vít nhỏ, ống co nhiệt, dây an toàn, thước dây, cáp USB **có dây dữ
-liệu** (cáp chỉ sạc thì PC không thấy bo), băng dính sáng màu để đánh dấu sàn. Để đo dòng: mô-đun INA219.
+liệu** (cáp chỉ sạc thì PC không thấy bo), băng dính sáng màu để đánh dấu sàn, nhiệt kế đo không khí. Đồng hồ
+phải có thang mV một chiều.
 
 ## 3. Chuẩn bị PC
 
@@ -109,20 +112,32 @@ phải có `-p spl-box` và **cả hai** tệp `-f`; thiếu tệp thứ hai th�
    `D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\.env`. Bấm ô **C1-1**: khung bên trái hiện riêng
    *Camera* và *Ultrasonic*. 59 ô còn lại luôn là `unknown`, vì không có cảm biến.
 
-### 3.2 Xóa dữ liệu của hộp giả
+### 3.2 Dọn dữ liệu của hộp giả
 
-Trước hộp thật, phần mềm được thử bằng một **hộp giả** gửi ảnh vẽ bằng máy. Phải xóa ảnh đó **trước lần chạy
-đầu tiên của camera thật**. Nếu không, camera thật bị đem so với ảnh vẽ và gần như lúc nào cũng báo có xe.
+Trước hộp thật, phần mềm được thử bằng một **hộp giả** gửi ảnh vẽ bằng máy. Phải dọn ảnh đó đi **trước lần
+chạy đầu tiên của camera thật**. Nếu không, camera thật bị đem so với ảnh vẽ và gần như lúc nào cũng báo có xe.
 
-Làm một lần duy nhất, khi cầu nối chưa chạy. Từ khi có ảnh thật thì **không** chạy lại hai lệnh này.
+Làm trước khi hộp thật gửi bản tin đầu tiên, lúc cầu nối chưa chạy.
 
-1. Xóa ảnh và số liệu trên đĩa. Gõ `Y` khi được hỏi. Báo không tìm thấy thư mục nghĩa là đã sạch:
+1. Cất ảnh và số liệu của hộp giả sang bên cạnh. Lệnh đổi tên thư mục `data` thành `data-gia-<ngày giờ>`, không xóa gì.
+   Báo `does not exist` nghĩa là chưa có dữ liệu nào:
 
    ```powershell
-   Remove-Item -Recurse -Confirm D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\data
+   Rename-Item D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\data "data-gia-$(Get-Date -Format yyyyMMdd-HHmmss)"
    ```
 
-2. Xóa lịch sử trạng thái trong cơ sở dữ liệu của `spl-box`, nếu không trang Comparison sẽ tính cả hộp giả:
+   Lỡ chạy lại khi đã có ảnh thật cũng không mất gì: ảnh thật nằm trong thư mục `data-gia-...` mới nhất. Dừng cầu nối rồi đổi
+   tên nó về `data` (nếu đã có thư mục `data` mới thì đổi tên thư mục mới đó đi trước).
+
+   Khi không cần dữ liệu giả nữa, xóa cả thư mục bằng một lệnh. Mở thư mục ra xem cho chắc, rồi thay tên trong lệnh bằng tên
+   thật:
+
+   ```powershell
+   Remove-Item -Recurse D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\data-gia-20261223-010000
+   ```
+
+2. Xóa lịch sử trạng thái trong cơ sở dữ liệu của `spl-box`, nếu không trang Comparison sẽ tính cả hộp giả. Lệnh này **xóa
+   hẳn**, kể cả các lượt đo đã gửi, nên không chạy lại khi đã có số liệu thật:
 
    ```powershell
    docker exec spl-box-db-1 sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -c ''TRUNCATE slot_events'''
@@ -174,8 +189,12 @@ Cầu nối đọc `config.yaml` và `.env` trong thư mục `bridge`. Hai tệp
    Phải thấy `MQTT sonar-c1: connected`, `MQTT zone-c-1: connected` và `listening on 0.0.0.0:8090`. Dòng
    `no reference photos ... running with the sonar only` là bình thường khi chưa hiệu chuẩn. Dừng bằng `Ctrl+C`.
 
-   Nếu Windows hỏi có cho Python dùng mạng không, chọn **cho phép mạng Private** và bỏ chọn Public. Bấm Cancel sẽ
-   tạo một quy tắc chặn, mạnh hơn quy tắc vừa mở.
+   Nếu Windows hỏi có cho Python dùng mạng không: chỉ chọn *Private networks*, bỏ *Public networks*, rồi bấm *Allow*. Đừng
+   bấm Cancel, vì Windows sẽ tạo quy tắc **chặn** Python, và quy tắc chặn thắng quy tắc của cổng 8090.
+
+   *Allow* ở đây mở **mọi cổng** mà chương trình Python này dùng, không chỉ 8090, cho các máy trong mạng Private. Chỉ làm vậy
+   ở mạng bạn tin. Khi không dùng hộp nữa, xóa các quy tắc `Python` vừa có thêm trong `wf.msc` (*Inbound Rules*), với quyền
+   quản trị.
 
 2. Lấy điện thoại nối **cùng Wi-Fi mà hộp sẽ dùng**, mở `http://<địa chỉ PC>:8090/box/v1/report`. Thấy dòng
    `a Content-Length of at most 320000 is required` là **tốt**: điện thoại đã tới được cầu nối. Nếu trang quay mãi,
@@ -288,6 +307,10 @@ Get-Item ..\firmware\build\ceiling_box.bin
 
    Ảnh phải xám, nét, không cháy sáng. Ảnh mờ: lau ống kính, xem đã bóc miếng nhựa chưa.
 
+   Lúc này lệnh in `brightness` (độ sáng), `sharpness` (độ nét) và `no references yet, so no vote`. Khi đã có ảnh nền (mục 8.4),
+   nó in thêm `fill_ratio`: tỉ lệ ô vuông trong ô đỗ trông khác lúc trống. Tới 0,25 là `vote free`, từ 0,45 là
+   `vote occupied`. Ở giữa là `vote none (dead_zone)`: camera chưa chắc nên không bỏ phiếu, trạng thái cũ được giữ.
+
 Cổng COM chỉ một chương trình dùng được: thoát log trước khi nạp lại. Nạp lại là làm lại bước 3 của mục 4.3.
 
 ## 5. Làm phần nguồn
@@ -342,6 +365,21 @@ Các bước:
    2,1 V. Có gì nóng hoặc sai số thì tắt và tháo pin.
 5. Đặt vào vỏ: siêu âm nhìn **thẳng xuống**; camera nghiêng **20°**, cạnh dài của ảnh theo chiều dài xe; dây không bị
    kẹp; có lỗ luồn dây an toàn.
+
+### 6.1 Vỏ hộp
+
+Kho này **không có mô hình 3D**: bạn tự vẽ và in. Mục 7 chưa cần vỏ, mục 8 thì cần. Những chỗ quan trọng:
+
+- **Kích thước ngoài** khoảng 130 × 80 × 50 mm. Thứ to nhất là khay hai pin, khoảng 77 × 41 × 20 mm.
+- **Siêu âm:** hai lỗ tròn khoảng 16 mm, tâm cách nhau khoảng 26 mm, mặt này song song với sàn. Hai đầu siêu âm phải ngang mặt vỏ
+  hoặc nhô ra; thụt vào trong thì sóng dội ngay ở mép lỗ.
+- **Camera:** mặt gắn nghiêng 20°, tốt nhất là khớp chỉnh được 0–30°. Lỗ loe rộng ra ngoài, hơn góc nhìn 54° × 42°, để viền vỏ
+  không lọt vào ảnh.
+- **Khe** cho công tắc và cổng sạc của TP4056, với tới được khi hộp đã đóng.
+- **Dây an toàn** luồn qua thân vỏ, không buộc vào nắp. Nắp bắt vít, vì phải mở ra để cắm bo vào đế nạp khi cần xem log.
+- Đừng để pin hay tấm kim loại sát ăng-ten của bo.
+
+Kích thước mô-đun ở trên là số thường gặp. **Đo linh kiện của bạn trước khi in.**
 
 ## 7. Thử trên bàn
 
@@ -413,13 +451,17 @@ Các dòng vô hại:
 ### 7.2 Sai số siêu âm và góc nhìn camera
 
 1. Hướng siêu âm vuông góc vào tường phẳng, hộp cách sàn và vật xung quanh ít nhất 0,8 m. Đo bằng thước từ **mặt đầu
-   siêu âm** tới tường: 1000 mm.
-2. Để yên ít nhất 40 giây (20 bản tin ở demo), rồi chạy. Sai số cần **trong 20 mm**:
+   siêu âm** tới tường: 1000 mm. Đọc nhiệt độ không khí cạnh hộp.
+2. Để yên ít nhất 40 giây (20 bản tin ở demo), rồi chạy, thay 28 bằng nhiệt độ vừa đọc (°C, số lẻ dùng dấu chấm). Sai số
+   **đã hiệu chỉnh** cần **trong 20 mm**:
 
    ```powershell
-   D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.calibrate sonar --true-mm 1000
+   D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.calibrate sonar --true-mm 1000 --air-c 28
    ```
 
+   Hộp tính khoảng cách với vận tốc âm cố định 343 m/s, đúng ở khoảng 19 °C; trời nóng hơn thì âm đi nhanh hơn và hộp đọc
+   **ngắn** đi, ở 28 °C là 15, 23 và 39 mm cho 1000, 1500 và 2600 mm. Việc báo có xe hay trống không bị ảnh hưởng, vì khoảng hở
+   là 500 mm.
 3. Làm lại với `--true-mm 1500` và `--true-mm 2600`. Có cảnh báo `the distances differ a lot` thì để yên thêm rồi chạy lại.
 4. Dán thước nằm ngang lên tường, camera vuông góc và cách tường đúng 1,00 m. Chạy `calibrate preview`, đọc trên ảnh bề
    ngang nhìn thấy W (mét); làm tương tự với chiều dọc. Góc nhìn = 2 × arctan(W / 2). Thiết kế giả định 54° × 42°, tức
@@ -429,18 +471,43 @@ Các dòng vô hại:
 
 Thử sớm, vì chưa ai biết ngủ nhẹ có chạy được với camera trên bo này không.
 
-1. Chạy bằng **pin**. Mắc INA219 nối tiếp trên dây 5 V giữa MT3608 và bo. Dùng đồng hồ thường cũng được, nhưng dòng nhảy
-   liên tục nên khó lấy trung bình, và sụt áp qua đồng hồ có thể làm bo khởi động lại.
-2. Trong `config.yaml` đổi thành `mode: saver`, rồi dừng (`Ctrl+C`) và chạy lại cầu nối ở cửa sổ A:
+Dòng nhảy liên tục nên đồng hồ không đọc thẳng được. Vì vậy cho dòng chạy qua một điện trở 1 Ω, để một tụ lấy trung bình điện
+áp trên nó, rồi đọc tụ: **1 mV là 1 mA**.
+
+Chỉ chạy bằng **pin** trong cả mục này. **Không cắm USB** vào bo hay đế nạp: điện từ USB không qua điện trở, nên số đo sai.
+
+1. Tắt công tắc, tháo pin. Gỡ dây 5 V của bo khỏi `VOUT+` của MT3608, rồi hàn mạch đo:
+   - điện trở 1 Ω vào `VOUT+`. Đầu này gọi là **A**, đầu kia là **B**;
+   - từ A qua điện trở 47 kΩ tới **cực dương** của tụ 470 µF mới;
+   - **cực âm** của tụ (vạch trắng) vào B.
+
+   Hàn 47 kΩ và tụ sát hai chân của điện trở 1 Ω. Tụ ở chân 5V của bo vẫn để nguyên.
+2. **Thử mạch đo trước khi nối bo.** Nối tạm 220 Ω giữa B và `VOUT−`, lắp pin, bật công tắc, chờ ba phút. Đồng hồ ở thang mV một
+   chiều, que đỏ vào cực dương của tụ, que đen vào cực âm: phải được **21–24 mV**. Đo thẳng trên điện trở 1 Ω, que đỏ ở A: hai số
+   không được chênh quá 1 mV.
+
+   Số trên tụ thấp hơn là tụ bị rò, hoặc đồng hồ kéo điện áp xuống (loại rẻ có điện trở vào 1 MΩ, đọc thấp khoảng 4,5 %). Thay tụ
+   khác. Vẫn thấp thì lấy số trên điện trở chia số trên tụ, và nhân mọi số đo sau này với tỉ lệ đó.
+3. Tắt công tắc, tháo pin. Gỡ 220 Ω, nối dây 5 V của bo vào B.
+4. Trong `config.yaml` đổi thành `mode: saver`, rồi dừng (`Ctrl+C`) và chạy lại cầu nối ở cửa sổ A:
 
    ```powershell
    notepad config.yaml
    ```
 
-3. Chờ một phút, lấy trung bình trong 10 phút. Đạt: **≤ 22 mA**, và camera vẫn chụp sau ít nhất 5 lần đưa vật vào ra.
-4. Không đạt: trong `firmware\main\app_main.c`, hàm `set_sleep`, thay `.light_sleep_enable = mode == BOX_SAVER` bằng
+5. Lắp pin, bật công tắc, ghi giờ. Để đồng hồ nối suốt vào tụ và không động vào gì dưới hộp. Chờ **ba phút** kể từ khi cột `mode`
+   (lệnh ở [mục 7](#7-thử-trên-bàn)) là `saver`, rồi ghi số mV **mỗi phút một lần trong mười phút** và lấy trung bình. Một số vọt
+   lên là lúc hộp chụp ảnh định kỳ: **vẫn tính**.
+6. Xem lại cột `uptime_s` bằng lệnh đó. Số ở dòng cuối phải gần bằng số giây từ lúc bật công tắc. Nhỏ hơn hẳn là hộp đã khởi động
+   lại giữa chừng, và lần đo này bỏ. Điện trở 1 Ω lấy mất 0,3–0,4 V lúc hộp ăn dòng mạnh nhất; bo còn khoảng 4,6 V, tính ra vẫn đủ.
+7. Đạt: trung bình **≤ 22 mV**, và camera vẫn chụp sau ít nhất năm lần đưa vật vào ra (dòng 7 của [mục 7.1](#71-đọc-log)). Trung
+   bình từ 20 đến 24 mV là sát ngưỡng: đọc thêm mười phút nữa, vì ảnh chụp định kỳ có thể làm lệch 1–2 mV.
+8. Không đạt: trong `firmware\main\app_main.c`, hàm `set_sleep`, thay `.light_sleep_enable = mode == BOX_SAVER` bằng
    `.light_sleep_enable = false`, dịch và nạp lại, đo lần nữa. Dự kiến khoảng 33 mA. Ghi rõ trong bảng kết quả.
-5. Đổi lại `mode: demo` và chạy lại cầu nối.
+9. Xong thì đổi lại `mode: demo` và chạy lại cầu nối. Tắt công tắc, tháo pin, **gỡ điện trở 1 Ω và mạch lọc**, hàn dây 5 V của bo
+   trở lại `VOUT+`.
+
+Ai có sẵn INA219 thì mắc nó vào chỗ điện trở 1 Ω; mô-đun này không có màn hình, phải có thêm một bo khác đọc nó.
 
 ### 7.4 Nối với dashboard
 
@@ -459,12 +526,13 @@ Cần ô có trần 2,4–2,8 m, được phép gắn hộp, và đang **trống
    hơn −75). Yếu hơn thì đặt thêm bộ phát Wi-Fi trước khi gắn.
 2. Buộc **dây an toàn** trước, rồi mới gắn hộp: giữa ô, cách mép ô 2,5 m, cách hai vạch bên 1,25 m. Siêu âm thẳng xuống,
    camera nghiêng 20° về phía **tường trong**. Kéo thử cả đế lẫn dây.
-3. Đo từ mặt siêu âm xuống sàn bằng thước, ghi số milimét vào `height_mm` trong `config.yaml` (2000–4000). Dừng rồi chạy lại
-   cầu nối: nó chỉ đọc tệp này lúc khởi động. Ngưỡng có xe tự tính là `height_mm − 500`, không cần nạp lại hộp.
-4. Kiểm tra bằng siêu âm, thay 2600 bằng số vừa đo:
+3. Đo từ mặt siêu âm xuống sàn bằng thước, ghi số milimét vào `height_mm` trong `config.yaml` (2000–4000). Ghi đúng số
+   trên thước, **không** hiệu chỉnh nhiệt độ. Dừng rồi chạy lại cầu nối: nó chỉ đọc tệp này lúc khởi động. Ngưỡng có xe
+   tự tính là `height_mm − 500`, không cần nạp lại hộp.
+4. Kiểm tra bằng siêu âm, thay 2600 bằng số vừa đo và 28 bằng nhiệt độ không khí dưới trần:
 
    ```powershell
-   D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.calibrate sonar --true-mm 2600
+   D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.calibrate sonar --true-mm 2600 --air-c 28
    ```
 
 ### 8.2 Đánh dấu sàn
@@ -496,49 +564,53 @@ mục 8.4 cho biết đã đủ chưa.
 
 ### 8.4 Chụp ảnh nền của ô trống
 
-1. Cầu nối đang chạy, ô trống. Trong **hai phút**, đổi mức sáng vài lần: đủ đèn, bớt đèn, thêm đèn pha hoặc đèn pin rọi
-   từ ngoài. Người đứng **ngoài khung ảnh**.
-2. Ngay sau đó, lấy 60 ảnh mới nhất, tức hai phút vừa rồi:
+1. Chạy `calibrate preview` khi đủ đèn và xem số `sharpness`. Mức `min_sharpness: 1.5` trong `config.yaml` lấy từ ảnh vẽ, nên ảnh
+   thật có thể thấp hơn. Khi đó ảnh nhìn rõ mà vẫn bị báo `blurred`, và bước 3 sẽ từ chối mọi ảnh. Nếu vậy, tạm đặt
+   `min_sharpness` bằng một nửa số vừa đọc; mục 8.5 sẽ đặt lại cho đúng.
+2. Cầu nối đang chạy, ô trống. Trong **hai phút**, đổi mức sáng vài lần, **giữ mỗi mức ít nhất 20 giây**: đủ đèn, bớt đèn, thêm
+   đèn pha hoặc đèn pin rọi từ ngoài. Người đứng **ngoài khung ảnh**.
+3. Ngay sau đó, lấy 20 ảnh rải đều trong 60 ảnh mới nhất, tức hai phút vừa rồi:
 
    ```powershell
-   D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.calibrate references --count 60 --replace
+   D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.calibrate references --count 20 --last 60 --replace
    ```
 
-   - Nếu ánh sáng không đổi thì 15 ảnh là đủ: bỏ `--count 60`.
+   - Không đổi được ánh sáng thì bỏ `--count 20 --last 60`: lệnh lấy 15 ảnh mới nhất.
+   - Đừng lấy quá 20 ảnh. Cầu nối so với ảnh nền **giống nhất**, nên thêm ảnh chỉ làm xe dễ bị bỏ sót.
    - Ảnh tối, cháy sáng, mờ hoặc hỏng bị bỏ qua và được đếm. Dưới 10 ảnh dùng được thì lệnh từ chối.
    - `--replace` chuyển ảnh nền cũ sang thư mục `references-<ngày giờ>` bên cạnh, không xóa.
-3. Đọc ba thứ trong kết quả:
+4. Đọc ba thứ trong kết quả:
    - `taken from ... to ...` phải đúng là khoảng thời gian vừa rồi, khi ô trống;
    - `texture_share` từ 0,50 trở lên. Có `WARNING` thì quay lại [mục 8.2](#82-đánh-dấu-sàn);
    - `lowest sharpness`: ghi lại, dùng ở mục 8.5.
-4. Mở thư mục và **xem từng ảnh**. Ảnh nào có xe, người hoặc đồ vật thì xóa:
+5. Mở thư mục và **xem từng ảnh**. Ảnh nào có xe, người hoặc đồ vật thì xóa:
 
    ```powershell
    Invoke-Item ..\data\references
    ```
 
-5. Dừng và chạy lại cầu nối. Dòng `running with the sonar only` phải **không còn**. Chạy `calibrate preview`: phải ra
+6. Dừng và chạy lại cầu nối. Dòng `running with the sonar only` phải **không còn**. Chạy `calibrate preview`: phải ra
    `vote free`, gần như không có ô đỏ.
 
 ### 8.5 Thử che ống kính và tắt đèn
 
 1. Che ống kính bằng một tờ giấy trắng mỏng, đủ sáng. Chờ vài giây rồi chạy `calibrate preview` và ghi số
    `sharpness`. (`preview` in sẵn số này, nên không có lệnh riêng cho ống kính.)
-2. Mức `min_sharpness: 1.5` trong `config.yaml` lấy từ ảnh vẽ, chưa thử với ảnh thật. Đặt lại vào **giữa** hai số: lúc che
-   và `lowest sharpness` của ảnh nền. Chạy lại cầu nối, rồi che ống kính lần nữa: `calibrate preview` phải ra `vote unknown`
-   với `blurred` hoặc `too_dark`. Bỏ giấy ra: lại `vote free`.
+2. Đặt `min_sharpness` trong `config.yaml` vào **giữa** hai số: lúc che và `lowest sharpness` của ảnh nền. Chạy lại cầu nối,
+   rồi che ống kính lần nữa: `calibrate preview` phải ra `vote unknown` với `blurred` hoặc `too_dark`. Bỏ giấy ra: lại `vote free`.
 3. Tắt đèn trong bãi: `calibrate preview` phải ra `too_dark`, và *Camera* trên dashboard thành `unknown`. Vẫn báo `free` hay
    `occupied` thì tăng `min_brightness` lên trên số `brightness` lúc tắt đèn, rồi chạy lại cầu nối.
 
 ### 8.6 Để ô trống một giờ
 
-Ghi giờ bắt đầu, để ô trống một giờ rồi xem các lần đổi trạng thái:
+Mỗi dòng của `events.csv` là một lần đổi trạng thái của một nguồn. Xem hai dòng cuối và chép lại, hoặc chụp màn hình:
 
 ```powershell
-Get-Content ..\data\events.csv -Tail 10
+Get-Content ..\data\events.csv -Tail 2
 ```
 
-Đạt khi trong giờ đó **không có dòng nào mới**. Mỗi dòng là một lần đổi trạng thái của một nguồn.
+Để ô trống một giờ, không dừng cầu nối, rồi chạy lại đúng lệnh đó. Đạt khi **hai dòng y hệt lúc đầu**. So dòng, đừng so với đồng
+hồ của bạn: giờ trong tệp là UTC, tức giờ Việt Nam trừ 7.
 
 ## 9. Đo với xe thật
 
@@ -548,7 +620,8 @@ Get-Content ..\data\events.csv -Tail 10
 Công cụ đo phải chạy trên **chính PC đang chạy cầu nối**, để hai bên dùng chung một đồng hồ. PC ở xa ô thì một người đứng ở
 ô gọi điện báo đúng lúc, người kia nhấn Enter.
 
-1. Có số liệu thử từ trước thì cất đi để bắt đầu loạt mới. Tên mới phải chưa có trong thư mục:
+1. Có số liệu thử từ trước thì cất đi để bắt đầu loạt mới. Tên mới phải chưa có trong thư mục. Các lượt thử đã gửi vẫn còn ở nền
+   tảng:
 
    ```powershell
    Rename-Item ..\data\trials.csv trials-thu.csv
@@ -567,6 +640,8 @@ Công cụ đo phải chạy trên **chính PC đang chạy cầu nối**, để
    - Giữ nguyên xe và ô tới khi hiện kết quả của hai nguồn, tức 10 giây sau lần Enter đầu.
    - Báo `the platform did not take it` nghĩa là lượt đo **vẫn được lưu**, chỉ nền tảng chưa nhận. Nhấn Enter để gửi lại,
      hoặc `s` để bỏ qua.
+   - Dòng `WARNING: no report from the box` hoặc `the camera judged no photo`: hộp, cầu nối hoặc nhánh camera không chạy, nhưng
+     lượt đo vẫn bị chấm theo trạng thái cũ. Sửa lỗi, xóa dòng của lượt đó trong `..\data\trials.csv` bằng Notepad, rồi đo lại.
 4. Gõ `q` để dừng. Chạy lại lệnh bất cứ lúc nào để đo tiếp vào cùng tệp.
 5. Xem kết quả, không cần đăng nhập:
 
@@ -579,13 +654,14 @@ Công cụ đo phải chạy trên **chính PC đang chạy cầu nối**, để
 
 **Đọc số nào.**
 
-- **Độ trễ chỉ lấy từ `trial report`.** Nó tính từ lúc bạn nhấn Enter tới lúc cầu nối xác nhận trạng thái. Với hộp giả, dữ
-  liệu tới backend muộn hơn khoảng 0,1 giây.
+- **Tỉ lệ đúng và độ trễ đều chỉ lấy từ `trial report`.** Độ trễ tính từ lúc bạn nhấn Enter tới lúc cầu nối xác
+  nhận trạng thái. Với hộp giả, dữ liệu tới backend muộn hơn khoảng 0,1 giây.
 - **Không dùng độ trễ trên trang Comparison của nền tảng.** Công cụ cố ý gửi trạng thái thật muộn 10 giây để nền tảng so với
   trạng thái đã ổn định. Vì vậy trang đó bỏ lỡ lần đổi thật và bắt vào một bản tin về sau. Thử với hộp giả: đổi thật mất
   2,5–3,8 giây, trang đó ghi 12–42 giây.
-- Tỉ lệ đúng trên trang Comparison dùng được, nhưng trang đó **bỏ qua** `unknown`, còn `trial report` tính `unknown` là sai.
-- `before` là nguồn đã báo đúng trước khi bạn nhấn Enter, vì nó thấy xe từ lúc đang lăn bánh. `never` là nguồn không báo
+- **Tỉ lệ đúng trên trang đó cũng chỉ để tham khảo.** Nó bỏ qua `unknown`, còn `trial report` tính `unknown` là sai. Nó gồm cả các
+  lượt bạn thử trước khi đo thật. Một lượt gửi lại sau khi nền tảng trả lời chậm cũng có thể bị tính hai lần.
+- `before` là nguồn đã báo đúng lúc bạn nhấn Enter và giữ nguyên, vì nó thấy xe từ lúc đang lăn bánh. `never` là nguồn không báo
   đúng trước lượt sau. Cả hai không nằm trong p95, nên hãy ghi kèm số lượt `timed`.
 
 ## 10. Tình huống khó và pin
@@ -625,9 +701,10 @@ Chép bảng sang tệp mới `edge/ceiling_box/RESULTS.md` rồi điền. **Ghi
 
 | Bước | Đo gì | Đạt khi | Đo được | Đạt? | Ngày, ghi chú |
 |---|---|---|---|---|---|
-| 1. Trên bàn (7.2) | Sai số siêu âm ở 1000 mm | ≤ 20 mm | | | |
-| | Sai số siêu âm ở 1500 mm | ≤ 20 mm | | | |
-| | Sai số siêu âm ở 2600 mm | ≤ 20 mm | | | |
+| 1. Trên bàn (7.2) | Nhiệt độ không khí lúc đo | Ghi lại | | | |
+| | Sai số siêu âm ở 1000 mm, đã hiệu chỉnh nhiệt độ | ≤ 20 mm | | | |
+| | Sai số siêu âm ở 1500 mm, đã hiệu chỉnh nhiệt độ | ≤ 20 mm | | | |
+| | Sai số siêu âm ở 2600 mm, đã hiệu chỉnh nhiệt độ | ≤ 20 mm | | | |
 | | Góc nhìn thật, ngang × dọc | Ghi lại, thay cho 54° × 42° | | | |
 | 2. Ngủ nhẹ (7.3) | Dòng ở 5 V, tiết kiệm, trung bình 10 phút | ≤ 22 mA | | | |
 | | Camera chụp được sau số lần bật tắt | ≥ 5 | | | |
@@ -675,6 +752,8 @@ Chép bảng sang tệp mới `edge/ceiling_box/RESULTS.md` rồi điền. **Ghi
 | Log toàn ký tự lạ | Sai tốc độ: phải là 115200 |
 | Log im lặng khi mở miniterm | Thường do thiếu `--rts 0 --dtr 0`: đế nạp giữ bo ở trạng thái reset. Thêm vào rồi bấm RST |
 | `raw=no_echo` mãi | Đảo TRIG với ECHO, mất 3V3, hoặc hướng vào vật nghiêng, vật mềm |
+| `calibrate sonar` báo `NOT within`, sai số tăng đều theo khoảng cách | Nhiệt độ không khí, không phải cảm biến hỏng. Thêm `--air-c`, xem mục 7.2 |
+| `calibrate sonar` báo `NOT within`, sai số gần như nhau ở mọi khoảng cách | Đo sai mốc: thước phải tính từ mặt đầu siêu âm |
 | `no photo (...)` hoặc `no PSRAM` | Cáp camera lỏng: tắt điện, mở chốt, cắm lại. `no PSRAM`: đổi bo |
 | Cầu nối: `running with the sonar only` | Chưa có ảnh nền (mục 8.4), hoặc sàn quá trơn (mục 8.2) |
 | Cầu nối: `cannot listen on port 8090` | Một cầu nối khác đang chạy. Đóng cửa sổ kia |
@@ -683,6 +762,8 @@ Chép bảng sang tệp mới `edge/ceiling_box/RESULTS.md` rồi điền. **Ghi
 | Cầu nối: `has sent no photo for over ...` | Camera hỏng, siêu âm vẫn chạy. Xem dòng `no photo (...)` trong log của hộp |
 | Hộp gửi được nhưng C1-1 vẫn `unknown` | Nền tảng chưa chạy, hoặc cầu nối không có dòng `MQTT ...: connected`. Xem mục 3.1. Vừa khởi động lại Mosquitto thì chờ một phút |
 | Camera luôn báo có xe | Ảnh nền là của hộp giả (mục 3.2), hoặc hộp đã xê dịch: chụp lại ảnh nền |
+| `calibrate references` từ chối, gần như mọi ảnh là `blurred` | `min_sharpness` cao hơn ảnh thật. Xem bước 1 của mục 8.4 |
+| `trial run`: `WARNING: ...` | Một nguồn không xét gì nên lượt đo không có giá trị cho nguồn đó. Xem mục 9 |
 | Camera báo trống khi có xe | Sàn trơn hoặc ảnh nền có lẫn xe. Xem lại mục 8.2 và 8.4 |
 | `trial run`: `wrong user name or password` | Dùng `ADMIN_USERNAME`, `ADMIN_PASSWORD` trong `platform\.env` của kho này, không phải của `smartparkinglot` |
 
@@ -705,8 +786,19 @@ docker compose -p spl-box -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\pl
 **Ảnh** chỉ nằm trên PC, trong `..\data\photos`, và tự xóa sau 30 ngày. Ảnh nền không bị xóa. Ảnh có thể có người: không đưa
 lên mạng.
 
-**Thử không cần hộp thật:** hộp giả nói chuyện với cầu nối y như hộp thật. Chỉ dùng khi **chưa
-có số liệu thật**, vì ảnh vẽ sẽ lẫn vào `..\data`; dùng xong thì làm lại mục 3.2. Các kịch bản: `park`, `leave`, `dark`, `silent`.
+**Trước khi xóa thư mục kho này** (một git worktree), chép dữ liệu ra ngoài. `data` và `config.yaml` không nằm trong git, nên xóa
+worktree là mất hết ảnh, lượt đo và số hiệu chuẩn. Thư mục đích phải chưa có:
+
+```powershell
+Copy-Item -Recurse D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\data D:\ceiling-box-data
+```
+
+```powershell
+Copy-Item D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\bridge\config.yaml D:\ceiling-box-data
+```
+
+**Thử không cần hộp thật:** hộp giả nói chuyện với cầu nối y như hộp thật. Chỉ dùng khi **chưa có số liệu thật**, vì ảnh vẽ sẽ
+lẫn vào `..\data`; dùng xong thì làm lại mục 3.2. Các kịch bản: `park`, `leave`, `dark`, `silent`.
 
 ```powershell
 D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.fake_box --scenario park --seconds 30
@@ -727,15 +819,16 @@ D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.fake_box --scenari
 2. `edge\ceiling_box\bridge\.env`: chép từ `.env.example`. `BOX_TOKEN` là chuỗi ngẫu nhiên từ 16 ký tự. Hai mật khẩu MQTT chép từ
    `sonar-c1` và `zone-c-1` trong `MQTT_USERS` của tệp trên.
 3. `edge\ceiling_box\bridge\config.yaml`: chép từ `config.example.yaml`.
-4. Tạo môi trường Python, từ gốc kho, rồi dùng `edge\ceiling_box\bridge\.venv\Scripts\python.exe` thay cho đường dẫn Python trong
-   hướng dẫn:
+4. Tạo môi trường Python (3.12 trở lên), cũng trong thư mục `bridge` của mục 3:
 
    ```powershell
-   python -m venv edge\ceiling_box\bridge\.venv
+   python -m venv .venv
    ```
 
    ```powershell
-   edge\ceiling_box\bridge\.venv\Scripts\python.exe -m pip install .\platform\shared\sp_schemas .\edge\ceiling_box\bridge
+   .venv\Scripts\python.exe -m pip install ..\..\..\platform\shared\sp_schemas .
    ```
+
+   Từ đó dùng `.venv\Scripts\python.exe` thay cho `D:\SmartParkingLot\platform\.venv\Scripts\python.exe` trong mọi lệnh.
 
 5. Lần bật nền tảng đầu tiên, thêm `--build` vào sau `up -d`.

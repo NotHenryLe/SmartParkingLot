@@ -30,8 +30,10 @@ platform/frontend/tsconfig.tsbuildinfo
 
 # The ceiling box: its photos, its secrets and the firmware build
 edge/ceiling_box/data/
+edge/ceiling_box/data-*/
 edge/ceiling_box/bridge/.env
 edge/ceiling_box/bridge/config.yaml
+edge/ceiling_box/bridge/build/
 edge/ceiling_box/firmware/build/
 edge/ceiling_box/firmware/managed_components/
 edge/ceiling_box/firmware/sdkconfig

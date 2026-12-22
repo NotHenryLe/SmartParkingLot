@@ -294,7 +294,7 @@ Mức 4,9 s chỉ vừa đủ NFR-1. Nếu đo thật ở bước 5 vượt 5 s 
 
 | Bước | Làm | Đạt khi |
 |---|---|---|
-| 1. Trên bàn | Nối siêu âm và camera, đo góc nhìn thật của ống kính | Sai số khoảng cách ≤ 2 cm ở 1,0 / 1,5 / 2,6 m; biết góc nhìn thật; dòng trung bình ở chế độ tiết kiệm ≤ 22 mA ở 5 V, đo bằng mô-đun INA219 hoặc đồng hồ nối tiếp |
+| 1. Trên bàn | Nối siêu âm và camera, đo góc nhìn thật của ống kính | Sai số khoảng cách, sau khi hiệu chỉnh theo nhiệt độ không khí, ≤ 2 cm ở 1,0 / 1,5 / 2,6 m; biết góc nhìn thật; dòng trung bình ở chế độ tiết kiệm ≤ 22 mA ở 5 V, đo bằng đồng hồ vạn năng qua điện trở 1 Ω và bộ lọc, hoặc bằng INA219 kèm một bo đọc nó |
 | 2. Cầu nối | Chạy với bản tin giả, chưa cần hộp | Bản tin gửi ra hợp lệ theo `sp_schemas`; test cho ngưỡng, bỏ phiếu, mất liên lạc |
 | 3. Nối nền tảng | Hộp trên bàn, dùng tấm bìa thay nóc xe | C1-1 đổi trạng thái trên dashboard; rút pin thì thành `UNKNOWN` trong 30 s (demo) và 45 s (tiết kiệm) |
 | 4. Lắp trần | Đo H, chụp ảnh ô trống, vẽ đa giác | Ô trống ổn định 1 giờ, không đổi trạng thái sai |

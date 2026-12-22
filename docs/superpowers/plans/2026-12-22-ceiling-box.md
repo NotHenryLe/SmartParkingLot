@@ -578,7 +578,7 @@ rồi trong `firmware/build`: `..\.venv\Scripts\python.exe -m esptool --chip esp
 
 Bạn làm phần tay, Claude đọc log và tính số. Kết quả ghi vào `edge/ceiling_box/RESULTS.md`, **ghi số đo được, kể cả khi không đạt**.
 
-- [ ] **Step 1: Trên bàn.** Nối siêu âm trước, camera sau. Sai số ≤ 2 cm ở 1,0 / 1,5 / 2,6 m (`calibrate sonar`). Chụp thước để tính góc nhìn thật, thay cho 54° × 42°.
+- [ ] **Step 1: Trên bàn.** Nối siêu âm trước, camera sau. Sai số, sau khi hiệu chỉnh theo nhiệt độ không khí, ≤ 2 cm ở 1,0 / 1,5 / 2,6 m (`calibrate sonar --air-c`). Chụp thước để tính góc nhìn thật, thay cho 54° × 42°.
 - [ ] **Step 2: Thử ngủ nhẹ sớm.** Chuyển sang chế độ tiết kiệm, đo dòng ở đường 5 V trong 10 phút. Đạt: ≤ 22 mA, và camera vẫn chụp được sau ít nhất 5 lần bật tắt. Không đạt: tắt `light_sleep_enable`, giữ `WIFI_PS_MIN_MODEM`, đo lại (dự kiến khoảng 33 mA), ghi rõ trong kết quả và sửa bảng pin của spec.
 - [ ] **Step 3: Nối nền tảng.** Hộp trên bàn, bìa cứng thay nóc xe: C1-1 đổi trạng thái; rút pin thì `UNKNOWN` trong 30 s (demo) và 45 s (tiết kiệm).
 - [ ] **Step 4: Lắp trần.** Cần ô có trần 2,4–2,8 m, được phép gắn, `rssi` tốt hơn −75 dBm. Gắn dây an toàn trước. Đo H, sửa `height_mm`, chụp 10–20 ảnh nền ở nhiều mức sáng, vẽ đa giác. Đạt: ô trống 1 giờ không đổi trạng thái sai.
