@@ -37,4 +37,5 @@ edge/ceiling_box/bridge/build/
 edge/ceiling_box/firmware/build/
 edge/ceiling_box/firmware/managed_components/
 edge/ceiling_box/firmware/sdkconfig
+edge/ceiling_box/firmware/sdkconfig.old
 edge/ceiling_box/firmware/main/secrets.h

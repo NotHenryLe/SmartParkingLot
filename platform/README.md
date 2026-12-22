@@ -131,7 +131,7 @@ editor's git-ignored `sim/unity/Library`, `Temp`, `Logs` and `UserSettings`.
 | `schemas-tests` | the contract package's tests |
 | `backend-tests` | the backend's tests; the `db` tests skip themselves here |
 | `recognizer-tests` | the recognizer package's tests (`recognizer/tests`): plate text, colour, the model manifest, the models' pre- and post-processing and the body-type heads |
-| `bridge-tests` | the ceiling box's PC bridge (`../edge/ceiling_box/bridge/tests`): its config, the sonar vote and the majority rule |
+| `bridge-tests` | the ceiling box's PC bridge (`../edge/ceiling_box/bridge/tests`): its config, the sonar and camera votes, the messages to the platform, the box's HTTP reports and what is kept on disk, and its tools: calibration, the trials with a car and the fake box |
 | `contract` | the JSON Schemas and `frontend/src/types/api.d.ts`, regenerated into a temporary folder, and the Unity DTOs, the Unity lot data (`generate_lot_data.py --check`) and the broker ACL, rendered in memory by their own `--check`; each is compared with what is committed |
 | `frontend` | `tsc --noEmit`, then the node tests in `frontend/tests/` |
 | `build` | `next build` |
