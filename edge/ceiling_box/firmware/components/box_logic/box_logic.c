@@ -17,6 +17,8 @@
 #define PHOTO_EVERY_MS 600000
 #define BATTERY_EVERY_MS 1800000
 #define BATTERY_LATEST_MS 2100000
+#define CAMERA_FIRST_RETRY_MS 20000
+#define CAMERA_RETRY_MS 60000
 #define BACKOFF_MAX_S 30
 /* 2^5 s is already past the longest wait. */
 #define FAILS_MAX 5
@@ -146,6 +148,19 @@ void box_sent(box_state_t *s, bool ok, bool want_photo, int64_t now_ms)
     if (want_photo && s->confirm_left == 0) {
         s->confirm_left = BURST;
     }
+}
+
+bool box_camera_due(const box_camera_t *c, int64_t now_ms)
+{
+    return now_ms >= c->next_try_ms;
+}
+
+void box_camera_tried(box_camera_t *c, bool ok, int64_t now_ms)
+{
+    if (!ok) {
+        c->next_try_ms = now_ms + (c->failed ? CAMERA_RETRY_MS : CAMERA_FIRST_RETRY_MS);
+    }
+    c->failed = !ok;
 }
 
 bool box_battery_due(const box_state_t *s, int64_t since_ms)

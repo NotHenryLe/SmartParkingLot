@@ -13,7 +13,8 @@
  *     }
  *
  * A failed camera does not hold back the report: it goes without a photo. That
- * step has still used one photo of the burst and restarted the 600 s timer.
+ * step has still used one photo of the burst and restarted the 600 s timer. When the
+ * camera is tried again is box_camera_due's decision, not box_step's.
  *
  * now_ms is any monotonic clock that keeps counting while the box sleeps, and
  * `state` and `params` must be kept over the sleep too. */
@@ -44,6 +45,12 @@ typedef struct {
 typedef struct {
     bool send, photo;
 } box_action_t;
+
+/* All zeros is a camera that has not failed: box_camera_t camera = {0}; */
+typedef struct {
+    bool failed; /* the last try gave no photo */
+    int64_t next_try_ms;
+} box_camera_t;
 
 typedef struct {
     const char *box_id, *fw_version;
@@ -86,6 +93,16 @@ box_action_t box_step(box_state_t *s, const box_params_t *p, int64_t now_ms, box
  * readable reply; `want_photo` is the reply's and is ignored when not ok. Pass the
  * now_ms that box_step was given. */
 void box_sent(box_state_t *s, bool ok, bool want_photo, int64_t now_ms);
+
+/* Whether to try for a photo now. A camera that fails can hold a loop up for many
+ * seconds, and the distances must not wait for it every time. */
+bool box_camera_due(const box_camera_t *c, int64_t now_ms);
+
+/* After a try: `ok` says that it gave a photo. After a first failure the next try is
+ * due 20 s after this one: the bridge gives the camera up after 30 s without a photo,
+ * and one bad photo should not get that far. After each further failure in a row it is
+ * 60 s. Pass the now_ms that box_camera_due was given. */
+void box_camera_tried(box_camera_t *c, bool ok, int64_t now_ms);
 
 /* After a send: whether to read the battery now, `since_ms` after the last time. That
  * takes Wi-Fi down for a few seconds, so it waits for the end of a burst; but not for

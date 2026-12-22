@@ -15,6 +15,13 @@
 #define JPEG_BUFFER_BYTES (128 * 1024)
 /* At most one buffered frame and one already under way are older than the call. */
 #define TRIES 3
+/* Dropped after power-up, while the automatic exposure still settles. In the saver mode
+ * most photos are the first one after it. By calculation 80 ms each, 0.64 s in all: the
+ * sensor makes 25 frames a second here (VGA from its SVGA mode, 20 MHz), and with one
+ * buffer the driver catches every second one. */
+#define WARM_UP_FRAMES 8
+/* When frames come slowly, because most arrive spoilt, the distances must not wait. */
+#define WARM_UP_MAX_US 2000000
 
 static const char *TAG = "camera";
 
@@ -86,13 +93,15 @@ esp_err_t camera_on(void)
     if (sensor->set_special_effect(sensor, EFFECT_GREY) != 0) {
         ESP_LOGW(TAG, "the photos stay in colour");
     }
-    /* The first frame has the wrong exposure. */
-    camera_fb_t *first = esp_camera_fb_get();
-    if (first == NULL) {
-        camera_off();
-        return ESP_ERR_TIMEOUT;
+    int64_t on_us = esp_timer_get_time();
+    for (int i = 0; i < WARM_UP_FRAMES && esp_timer_get_time() - on_us < WARM_UP_MAX_US; i++) {
+        camera_fb_t *frame = esp_camera_fb_get(); /* gives up after 4 s */
+        if (frame == NULL) {
+            camera_off();
+            return ESP_ERR_TIMEOUT;
+        }
+        esp_camera_fb_return(frame);
     }
-    esp_camera_fb_return(first);
     return ESP_OK;
 }
 

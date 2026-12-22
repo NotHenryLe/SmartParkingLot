@@ -22,9 +22,6 @@
 #define FW_VERSION "box-0.1.0"
 
 #define SAMPLES 5
-/* A camera that fails can hold a loop up for many seconds, and the distances must not
- * wait for it every time. */
-#define CAMERA_RETRY_MS 60000
 
 /* Longer than a slow loop that is still in order: the pings 0.3 s, the search for a
  * camera whose bus hangs 18 s, two exchanges with the bridge 39 s, the battery 1 s, the
@@ -117,19 +114,19 @@ static void log_memory(box_mode_t mode)
 /* False leaves the camera off and *jpeg alone: the report goes without a photo. */
 static bool take_photo(int64_t at_ms, const uint8_t **jpeg, size_t *len)
 {
-    static int64_t retry_ms;
-    if (at_ms < retry_ms) {
+    static box_camera_t camera;
+    if (!box_camera_due(&camera, at_ms)) {
         return false;
     }
     esp_err_t err = camera_on();
     if (err == ESP_OK) {
         err = camera_shot(jpeg, len);
     }
+    box_camera_tried(&camera, err == ESP_OK, at_ms);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "no photo (%s), next try in %d s", esp_err_to_name(err),
-                 CAMERA_RETRY_MS / 1000);
+                 (int)((camera.next_try_ms - at_ms) / 1000));
         camera_off();
-        retry_ms = at_ms + CAMERA_RETRY_MS;
     }
     return err == ESP_OK;
 }

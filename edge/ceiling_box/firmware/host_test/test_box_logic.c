@@ -460,11 +460,64 @@ static void test_battery_due(void)
     assert(read_ms > 0);
 }
 
+/* The next try is due exactly `wait_ms` after the one at `now`, and not before. */
+static void expect_camera_wait(const box_camera_t *c, int64_t now, int64_t wait_ms)
+{
+    assert(c->next_try_ms == now + wait_ms);
+    assert(!box_camera_due(c, now + wait_ms - 1));
+    assert(box_camera_due(c, now + wait_ms));
+}
+
+static void test_camera_retry(void)
+{
+    for (size_t i = 0; i < N_STARTS; i++) {
+        int64_t now = STARTS[i];
+        box_camera_t c = {0};
+        assert(box_camera_due(&c, now));
+        /* One failure: 20 s. A photo then ends it. */
+        box_camera_tried(&c, false, now);
+        expect_camera_wait(&c, now, 20000);
+        now += 20000;
+        box_camera_tried(&c, true, now);
+        assert(box_camera_due(&c, now));
+        /* The next failure is a first one again, and each further one in a row 60 s. */
+        now += 2000;
+        box_camera_tried(&c, false, now);
+        expect_camera_wait(&c, now, 20000);
+        now += 20000;
+        for (int again = 0; again < 1000; again++) {
+            box_camera_tried(&c, false, now);
+            expect_camera_wait(&c, now, 60000);
+            now += 60000;
+        }
+        box_camera_tried(&c, true, now);
+        now += 2000;
+        box_camera_tried(&c, false, now);
+        expect_camera_wait(&c, now, 20000);
+    }
+}
+
+/* What the 20 s are for: the bridge gives the camera up when no photo has come for
+ * 30 s (PHOTO_LIMIT_S in its config.py), and one bad photo must not get that far. */
+static void test_one_bad_photo_does_not_expire_the_camera(void)
+{
+    box_camera_t c = {0};
+    int64_t photo_ms = 0, now = 2000;
+    box_camera_tried(&c, true, photo_ms);
+    box_camera_tried(&c, false, now); /* 4 s until the driver gives up */
+    for (now += 4300; !box_camera_due(&c, now); now += 2000) {
+    }
+    /* Then the pings, the camera's start and its warm-up, and the upload. */
+    assert(now + 3000 - photo_ms < 30000);
+}
+
 int main(int argc, char **argv)
 {
     test_echo_distance();
     test_next_start();
     test_battery_due();
+    test_camera_retry();
+    test_one_bad_photo_does_not_expire_the_camera();
     test_median_and_class();
     test_demo();
     test_saver_start();
