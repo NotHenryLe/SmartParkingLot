@@ -15,6 +15,8 @@
 #define BURST 3
 /* Saver mode: a photo at least this often. */
 #define PHOTO_EVERY_MS 600000
+#define BATTERY_EVERY_MS 1800000
+#define BATTERY_LATEST_MS 2100000
 #define BACKOFF_MAX_S 30
 /* 2^5 s is already past the longest wait. */
 #define FAILS_MAX 5
@@ -144,6 +146,11 @@ void box_sent(box_state_t *s, bool ok, bool want_photo, int64_t now_ms)
     if (want_photo && s->confirm_left == 0) {
         s->confirm_left = BURST;
     }
+}
+
+bool box_battery_due(const box_state_t *s, int64_t since_ms)
+{
+    return since_ms >= (s->confirm_left > 0 ? BATTERY_LATEST_MS : BATTERY_EVERY_MS);
 }
 
 typedef struct {

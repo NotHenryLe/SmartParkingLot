@@ -87,6 +87,11 @@ box_action_t box_step(box_state_t *s, const box_params_t *p, int64_t now_ms, box
  * now_ms that box_step was given. */
 void box_sent(box_state_t *s, bool ok, bool want_photo, int64_t now_ms);
 
+/* After a send: whether to read the battery now, `since_ms` after the last time. That
+ * takes Wi-Fi down for a few seconds, so it waits for the end of a burst; but not for
+ * ever, as a box whose reports fail is always in one. */
+bool box_battery_due(const box_state_t *s, int64_t since_ms);
+
 /* The multipart/form-data body of a report, without the outer headers. Writes a
  * NUL-terminated string into buf and returns its length, or -1 when it does not fit
  * in cap or a text holds CR, LF or a double quote. 2048 bytes are enough for 20

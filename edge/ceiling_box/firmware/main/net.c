@@ -29,8 +29,9 @@
 static const char *TAG = "net";
 
 /* Written by the event task and read by the caller's, or the other way round. */
-static volatile bool s_wanted, s_online;
+static volatile bool s_wanted, s_joined, s_online;
 static bool s_started;
+static box_mode_t s_mode;
 static esp_timer_handle_t s_retry;
 static int s_retry_s = 1;
 
@@ -82,7 +83,10 @@ static void on_event(void *unused, esp_event_base_t base, int32_t id, void *data
         esp_timer_stop(s_retry);
         s_retry_s = 1;
         connect_now(NULL);
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
+        s_joined = true;
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        s_joined = false;
         s_online = false;
         if (s_wanted) {
             const wifi_event_sta_disconnected_t *lost = data;
@@ -90,6 +94,7 @@ static void on_event(void *unused, esp_event_base_t base, int32_t id, void *data
             retry_later();
         }
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_STOP) {
+        s_joined = false;
         s_online = false;
     }
 }
@@ -111,7 +116,12 @@ static void init_wifi(void)
     ESP_ERROR_CHECK(esp_timer_create(&retry, &s_retry));
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    wifi_config_t config = {.sta = {.ssid = WIFI_SSID, .password = WIFI_PASSWORD}};
+    /* Of several access points with this name the strongest, not the first one found.
+     * That takes a scan of all channels, some 2.4 s, at each connect. */
+    wifi_config_t config = {.sta = {.ssid = WIFI_SSID,
+                                    .password = WIFI_PASSWORD,
+                                    .scan_method = WIFI_ALL_CHANNEL_SCAN,
+                                    .sort_method = WIFI_CONNECT_AP_BY_SIGNAL}};
     /* Without a restart: the same secrets.h would fail again. */
     worked(esp_wifi_set_config(WIFI_IF_STA, &config), "WIFI_SSID or WIFI_PASSWORD in secrets.h");
 }
@@ -156,7 +166,7 @@ void net_start(box_mode_t mode)
         init_http();
     }
     s_wanted = true;
-    /* If this fails, net_post tries again. */
+    /* If this fails, net_ready tries again. */
     s_started = worked(esp_wifi_start(), "Wi-Fi start");
     net_set_mode(mode);
 }
@@ -175,6 +185,7 @@ void net_stop(void)
 
 void net_set_mode(box_mode_t mode)
 {
+    s_mode = mode;
     worked(esp_wifi_set_ps(mode == BOX_SAVER ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE),
            "Wi-Fi power saving");
 }
@@ -293,12 +304,30 @@ static bool read_reply(box_reply_t *reply)
     return true;
 }
 
+bool net_ready(void)
+{
+    static const char *logged;
+    if (!s_started) {
+        net_start(s_mode);
+    }
+    const char *missing = NULL;
+    if (s_client == NULL) {
+        missing = "BRIDGE_URL in secrets.h is not a usable http:// address";
+    } else if (!s_joined) {
+        missing = "Wi-Fi is not connected";
+    } else if (!s_online) {
+        missing = "Wi-Fi is connected, but the router has not given the box an address";
+    }
+    if (missing != NULL && missing != logged) {
+        ESP_LOGW(TAG, "nothing can be sent: %s", missing);
+    }
+    logged = missing;
+    return missing == NULL;
+}
+
 bool net_post(const box_report_t *report, const uint8_t *jpeg, size_t len, box_reply_t *reply)
 {
-    if (!s_started) {
-        net_start(report->mode);
-    }
-    if (!s_online || s_client == NULL) {
+    if (!net_ready()) {
         return false;
     }
     if (jpeg != NULL && len > PHOTO_MAX_BYTES) {

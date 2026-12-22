@@ -432,10 +432,39 @@ static void test_next_start(void)
     assert(box_next_start_ms(INT64_C(1) << 40, 500, 0) == (INT64_C(1) << 40) + 500);
 }
 
+static void test_battery_due(void)
+{
+    box_state_t s = {0};
+    assert(!box_battery_due(&s, 1799999));
+    assert(box_battery_due(&s, 1800000));
+    /* Not in the middle of a burst, unless there is no end to it. */
+    s.confirm_left = 1;
+    assert(!box_battery_due(&s, 1800000));
+    assert(!box_battery_due(&s, 2099999));
+    assert(box_battery_due(&s, 2100000));
+
+    /* A box whose reports all fail is never out of a burst. */
+    box_params_t p = params(BOX_DEMO);
+    box_state_t failing = {0};
+    int64_t read_ms = 0;
+    for (int64_t now = 0; now <= 7200000; now += 2000) {
+        if (box_step(&failing, &p, now, BOX_RAW_FREE).send) {
+            box_sent(&failing, false, false, now);
+            assert(failing.confirm_left > 0);
+            if (box_battery_due(&failing, now - read_ms)) {
+                read_ms = now;
+            }
+        }
+        assert(now - read_ms <= 2100000 + 30000);
+    }
+    assert(read_ms > 0);
+}
+
 int main(int argc, char **argv)
 {
     test_echo_distance();
     test_next_start();
+    test_battery_due();
     test_median_and_class();
     test_demo();
     test_saver_start();

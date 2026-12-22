@@ -22,14 +22,15 @@
 #define FW_VERSION "box-0.1.0"
 
 #define SAMPLES 5
-#define BATTERY_EVERY_MS (30 * 60 * 1000)
 /* A camera that fails can hold a loop up for many seconds, and the distances must not
  * wait for it every time. */
 #define CAMERA_RETRY_MS 60000
 
-/* Longer than the slowest loop that is still in order, all at its worst: the pings
- * 0.3 s, a camera bus that hangs 18 s, two exchanges with the bridge 39 s, the battery
- * 1 s, the wait 10 s. */
+/* Longer than a slow loop that is still in order: the pings 0.3 s, the search for a
+ * camera whose bus hangs 18 s, two exchanges with the bridge 39 s, the battery 1 s, the
+ * wait 10 s. The camera's 18 s are not its worst case: a bus that hangs only after the
+ * camera was found costs up to a second for each access while it is set up. A loop that
+ * takes longer than this, for whatever reason, ends in a reboot. */
 #define HANG_MS 90000
 
 static const char *TAG = "box";
@@ -89,17 +90,28 @@ static void set_sleep(box_mode_t mode)
     }
 }
 
-/* Logs the memory too: a leak would show over days. The camera needs a block of 32 kB
- * for its DMA each time it is switched on. */
+static const char *mode_name(box_mode_t mode)
+{
+    return mode == BOX_SAVER ? "saver" : "demo";
+}
+
 static int read_battery(void)
 {
     int mv = battery_read_mv();
-    ESP_LOGI(TAG, "battery_mv=%d heap=%u dma_block=%u psram=%u stack_left=%u", mv,
-             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+    ESP_LOGI(TAG, "battery_mv=%d", mv);
+    return mv;
+}
+
+/* A leak shows over days, in lines of the same mode: the demo mode keeps the camera's
+ * buffers. In the saver mode dma_block must hold the 32 kB that the camera needs each
+ * time it is switched on. */
+static void log_memory(box_mode_t mode)
+{
+    ESP_LOGI(TAG, "memory: mode=%s heap=%u dma_block=%u psram=%u stack_left=%u",
+             mode_name(mode), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
              (unsigned)uxTaskGetStackHighWaterMark(NULL));
-    return mv;
 }
 
 /* False leaves the camera off and *jpeg alone: the report goes without a photo. */
@@ -166,38 +178,44 @@ static void box_task(void *unused)
         size_t jpeg_len = 0;
         bool ok = false;
         if (action.send) {
-            if (action.photo) {
-                take_photo(start_ms, &jpeg, &jpeg_len);
-            }
-            const box_report_t report = {
-                .box_id = BOX_ID,
-                .fw_version = FW_VERSION,
-                .seq = seq++,
-                .uptime_s = (uint32_t)(now_ms() / 1000),
-                .mode = params.mode,
-                .samples_mm = samples,
-                .n_samples = SAMPLES,
-                .battery_mv = battery_mv,
-                .rssi = net_rssi(),
-            };
             box_reply_t reply = {.mode = params.mode,
                                  .measure_s = NAN,
                                  .report_s = NAN,
                                  .threshold_mm = params.threshold_mm};
-            ok = net_post(&report, jpeg, jpeg_len, &reply);
+            /* Without a network it is a failed send, but costs no photo. */
+            if (net_ready()) {
+                if (action.photo) {
+                    take_photo(start_ms, &jpeg, &jpeg_len);
+                }
+                const box_report_t report = {
+                    .box_id = BOX_ID,
+                    .fw_version = FW_VERSION,
+                    .seq = seq++,
+                    .uptime_s = (uint32_t)(now_ms() / 1000),
+                    .mode = params.mode,
+                    .samples_mm = samples,
+                    .n_samples = SAMPLES,
+                    .battery_mv = battery_mv,
+                    .rssi = net_rssi(),
+                };
+                ok = net_post(&report, jpeg, jpeg_len, &reply);
+            }
             box_sent(&state, ok, reply.want_photo, start_ms);
             if (ok) {
+                box_mode_t before = params.mode;
                 box_params_apply(&params, reply.mode, reply.measure_s, reply.report_s,
                                  reply.threshold_mm);
-            }
-            if (params.mode != report.mode) {
-                ESP_LOGI(TAG, "mode %s", params.mode == BOX_SAVER ? "saver" : "demo");
-                net_set_mode(params.mode);
-                set_sleep(params.mode);
+                if (params.mode != before) {
+                    ESP_LOGI(TAG, "mode %s", mode_name(params.mode));
+                    net_set_mode(params.mode);
+                    set_sleep(params.mode);
+                }
             }
         }
-        /* On between the photos of a burst, but not while waiting to send again. */
-        if (params.mode == BOX_DEMO || (ok && state.confirm_left > 0)) {
+        /* On for the next photo, if that is due at the next measurement. Off after a
+         * failed send, in the demo mode too: every box starts in it, and may have to
+         * wait for the bridge for days. */
+        if (ok && (params.mode == BOX_DEMO || state.confirm_left > 0)) {
             camera_release();
         } else {
             camera_off();
@@ -206,7 +224,8 @@ static void box_task(void *unused)
                  median_mm, action.send, jpeg != NULL, ok, (int)(now_ms() - start_ms));
 
         /* Right after a report, so that Wi-Fi has until the next one to come back. */
-        if (action.send && start_ms - battery_ms >= BATTERY_EVERY_MS) {
+        if (action.send && box_battery_due(&state, start_ms - battery_ms)) {
+            log_memory(params.mode); /* always here, so that the lines compare */
             net_stop();
             battery_mv = read_battery();
             battery_ms = start_ms;
