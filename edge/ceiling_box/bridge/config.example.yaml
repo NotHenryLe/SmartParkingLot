@@ -1,0 +1,39 @@
+# The bridge's configuration. Copy to config.yaml (git-ignored) and measure your own
+# height_mm and polygon. An unknown key is an error.
+
+box_id: box-1
+slot_code: C1-1
+zone_id: 6
+sonar_node_id: sonar-c1
+sonar_index: 0
+zone_node_id: zone-c-1
+
+# From the sensor to the floor, 2000-4000 mm. An echo nearer than height_mm - 500
+# is a vehicle.
+height_mm: 2600
+# The bay in the photo: at least three [x, y] corners, as fractions (0-1) of the
+# photo's width and height.
+polygon:
+  - [0.10, 0.15]
+  - [0.90, 0.15]
+  - [0.90, 0.95]
+  - [0.10, 0.95]
+
+# Camera: up to t_free is empty, from t_occupied a vehicle, between them no vote.
+t_free: 0.25
+t_occupied: 0.45
+min_brightness: 20
+max_brightness: 235
+min_sharpness: 10
+
+# demo or saver; the box takes the mode and both intervals from the bridge's reply.
+mode: demo
+measure_s: 2
+report_s: 10
+
+mqtt_host: 127.0.0.1
+mqtt_port: 1893
+http_port: 8090
+# Photos, references and events.csv (git-ignored). Relative to the directory the
+# bridge is run in, which is this one.
+data_dir: ../data

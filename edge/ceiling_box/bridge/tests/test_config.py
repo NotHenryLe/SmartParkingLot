@@ -1,0 +1,63 @@
+"""The bridge's configuration file and secrets."""
+
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from box_bridge.config import BridgeConfig, Secrets, load_config
+
+BRIDGE = Path(__file__).resolve().parents[1]
+VALID = {
+    "height_mm": 2600,
+    "polygon": [(0.1, 0.1), (0.9, 0.1), (0.5, 0.9)],
+    "data_dir": "data",
+}
+SECRETS = {
+    "box_token": "t" * 16,
+    "mqtt_password_sonar": "sonar-password",
+    "mqtt_password_zone": "zone-password",
+}
+
+
+def test_threshold_is_half_a_metre_above_the_floor():
+    assert BridgeConfig(**VALID).threshold_mm == 2100
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"heigth_mm": 2600},  # unknown key
+        {"height_mm": 1999},
+        {"height_mm": 4001},
+        {"polygon": [(0.1, 0.1), (0.9, 0.9)]},
+        {"polygon": [(0.1, 0.1), (1.2, 0.1), (0.5, 0.9)]},
+        {"polygon": [(0.1, -0.1), (0.9, 0.1), (0.5, 0.9)]},
+        {"t_free": 0.45},  # not below t_occupied
+        {"min_brightness": 235.0},  # not below max_brightness
+        {"mode": "turbo"},
+    ],
+)
+def test_a_wrong_config_is_refused(change):
+    with pytest.raises(ValidationError):
+        BridgeConfig(**(VALID | change))
+
+
+def test_the_example_config_loads():
+    config = load_config(BRIDGE / "config.example.yaml")
+    assert (config.slot_code, config.threshold_mm, config.mqtt_port) == ("C1-1", 2100, 1893)
+
+
+def test_secrets_are_read_from_dot_env(tmp_path, monkeypatch):
+    for name in SECRETS:
+        monkeypatch.delenv(name.upper(), raising=False)
+    lines = [f"{name.upper()}={value}" for name, value in SECRETS.items()]
+    (tmp_path / ".env").write_text("\n".join(lines), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert Secrets().model_dump() == SECRETS
+
+
+def test_a_short_token_is_refused_without_being_printed():
+    with pytest.raises(ValidationError) as error:
+        Secrets(_env_file=None, **(SECRETS | {"box_token": "abcd1234"}))
+    assert "box_token" in str(error.value) and "abcd1234" not in str(error.value)
