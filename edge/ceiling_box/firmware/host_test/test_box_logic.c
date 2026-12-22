@@ -411,8 +411,31 @@ static void test_multipart(bool write)
     assert(strstr(body, "4294967295"));
 }
 
+static void test_echo_distance(void)
+{
+    assert(box_echo_mm(0) == 0);
+    assert(box_echo_mm(5831) == 1000);  /* 2 m there and back at 343 m/s */
+    assert(box_echo_mm(15160) == 2600); /* the floor */
+    assert(box_echo_mm(23324) == 4000);
+    assert(box_echo_mm(25000) == 4288); /* the time-out is past what box_median takes */
+}
+
+static void test_next_start(void)
+{
+    /* In time: one period after the last start, however long the work took. */
+    assert(box_next_start_ms(10000, 2000, 10300) == 12000);
+    assert(box_next_start_ms(10000, 2000, 11999) == 12000);
+    /* Late: at once, and counted from there. */
+    assert(box_next_start_ms(10000, 2000, 12000) == 12000);
+    assert(box_next_start_ms(10000, 2000, 17500) == 17500);
+    assert(box_next_start_ms(17500, 2000, 17800) == 19500);
+    assert(box_next_start_ms(INT64_C(1) << 40, 500, 0) == (INT64_C(1) << 40) + 500);
+}
+
 int main(int argc, char **argv)
 {
+    test_echo_distance();
+    test_next_start();
     test_median_and_class();
     test_demo();
     test_saver_start();

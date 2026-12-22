@@ -49,6 +49,17 @@ void box_params_apply(box_params_t *p, box_mode_t mode, double measure_s, double
     p->threshold_mm = clamp(threshold_mm, 500, 3900);
 }
 
+int32_t box_echo_mm(int64_t echo_us)
+{
+    return (int32_t)((echo_us * 343 + 1000) / 2000);
+}
+
+int64_t box_next_start_ms(int64_t start_ms, int period_ms, int64_t now_ms)
+{
+    int64_t next_ms = start_ms + period_ms;
+    return next_ms > now_ms ? next_ms : now_ms;
+}
+
 static bool is_echo(int32_t mm)
 {
     return mm >= MIN_SAMPLE_MM && mm <= MAX_SAMPLE_MM;

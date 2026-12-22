@@ -63,6 +63,15 @@ box_params_t box_params_default(void);
 void box_params_apply(box_params_t *p, box_mode_t mode, double measure_s, double report_s,
                       int threshold_mm);
 
+/* How far away the echo's surface is: the echo lasts for the way there and back, at
+ * 343 m/s. */
+int32_t box_echo_mm(int64_t echo_us);
+
+/* When the next measurement starts: a period after the last start, whatever the work
+ * in between took. When that has passed it is now, once: the lost ones are not made
+ * up for. */
+int64_t box_next_start_ms(int64_t start_ms, int period_ms, int64_t now_ms);
+
 /* The lower median of the samples within 50-4000 mm, or -1 (no echo) when there
  * are fewer than three. `valid` gets how many there are. */
 int box_median(const int32_t *mm, int n, int *valid);
