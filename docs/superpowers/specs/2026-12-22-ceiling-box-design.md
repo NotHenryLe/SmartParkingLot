@@ -117,17 +117,18 @@ flowchart LR
 | 1 | ESP32-CAM AI-Thinker (OV2640) kèm đế nạp ESP32-CAM-MB | 1 | 10 |
 | 2 | HC-SR04**P** (bản chạy 3–5,5 V) | 2 (1 dự phòng) | 4 |
 | 3 | Pin 18650 3000 mAh có thương hiệu, cùng loại, cùng tuổi | 2 | 8 |
-| 4 | Khay pin song song và mạch sạc TP4056 **có bảo vệ** | 1 | 2 |
+| 4 | Khay pin có dây riêng cho từng viên và mạch sạc TP4056 **có bảo vệ** | 1 | 2 |
 | 5 | Mạch nâng áp MT3608, chỉnh 5,0 V trước khi nối | 1 | 1 |
 | 6 | Tụ 470 µF/10 V, điện trở 2 × 100 kΩ, công tắc, dây | 1 bộ | 2 |
 | 7 | Vỏ in 3D khoảng 130 × 80 × 50 mm và đế gắn trần | 1 | 4 |
-| | **Tổng** | | **khoảng 31** |
+| 8 | Cầu chì 2 A và đế cầu chì, một bộ cho mỗi viên pin | 2 | 2 |
+| | **Tổng** | | **khoảng 33** |
 
 ### Nối dây
 
 ```mermaid
 flowchart LR
-  B["Pin 18650 song song 3,0-4,2 V"] --> C["TP4056 có bảo vệ"]
+  B["Hai pin 18650 song song 3,0-4,2 V"] -- "mỗi viên một cầu chì 2 A" --> C["TP4056 có bảo vệ"]
   C -- "OUT+" --> S["Công tắc"]
   S --> M["MT3608 ra 5,0 V"]
   M -- "5V và GND" --> E["ESP32-CAM"]
@@ -150,7 +151,7 @@ flowchart LR
 
 Không dùng khe thẻ nhớ, vì nó chung chân 13, 14, 15. Nếu chỉ mua được HC-SR04 thường (5 V) thì **bắt buộc** thêm cầu chia áp 1 kΩ/2 kΩ ở ECHO.
 
-**An toàn pin.** Hai pin phải cùng mức điện áp trước khi mắc song song. Tháo hộp xuống để sạc, không sạc trên trần. Hộp phải có dây an toàn chống rơi trúng xe.
+**An toàn pin.** Hai pin phải cùng mức điện áp trước khi mắc song song, và luôn lắp cùng chiều. Một viên ngược là hai viên chập vào nhau ở phía trước mạch bảo vệ của TP4056, nên mỗi viên có cầu chì riêng. Tháo hộp xuống để sạc, không sạc trên trần. Hộp phải có dây an toàn chống rơi trúng xe.
 
 ### Pin dùng được bao lâu (ước tính)
 
@@ -193,7 +194,8 @@ flowchart TD
 - Giữ một kết nối HTTP mở (keep-alive), không bắt tay lại ở mỗi bản tin.
 - Nhịp đo, nhịp báo và chế độ là tham số cầu nối trả về, không cần nạp lại firmware.
 - Mất Wi-Fi: thử lại sau 1, 2, 4… tối đa 30 s. Không lưu ảnh cũ để gửi bù.
-- Ảnh VGA (640 × 480), JPEG, bật hiệu ứng thang xám của cảm biến để không phải nén lại bằng phần mềm. Bỏ khung hình đầu sau khi bật camera để phơi sáng ổn định.
+- Ảnh VGA (640 × 480), JPEG, bật hiệu ứng thang xám của cảm biến để không phải nén lại bằng phần mềm. Bỏ 8 khung hình đầu sau khi bật camera để phơi sáng ổn định (khoảng 0,65 s, số tính).
+- Camera lỗi thì bản tin vẫn đi, không có ảnh. Chụp lại sau 20 s; hỏng liên tiếp thì mỗi 60 s một lần.
 - Tên Wi-Fi, mật khẩu, địa chỉ PC và mã hộp nằm trong `secrets.h`, không đưa vào git.
 
 ### Bản tin hộp → cầu nối
