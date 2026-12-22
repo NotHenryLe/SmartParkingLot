@@ -24,8 +24,9 @@ t_free: 0.25
 t_occupied: 0.45
 min_brightness: 20
 max_brightness: 235
-# Least sharpness of a usable photo; a covered lens gives less. From synthetic photos:
-# check it against a real photo through a covered lens.
+# Least sharpness of a usable photo. From synthetic photos: set it above that of a real
+# photo through a covered lens and well below that of a real car, which hides the floor
+# and is far less sharp than the empty bay (README, 8.5). 0 turns the check off.
 min_sharpness: 1.5
 
 # demo or saver; the box takes the mode and both intervals from the bridge's reply.

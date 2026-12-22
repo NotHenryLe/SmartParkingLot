@@ -17,7 +17,7 @@ thử lần nào**: phần mềm mới chạy với một hộp giả, còn số
 | [5](#5-làm-phần-nguồn) | Làm phần nguồn | Pin, mỏ hàn, đồng hồ đo |
 | [6](#6-nối-dây) | Nối dây | |
 | [7](#7-thử-trên-bàn) | Thử trên bàn | Cả hộp |
-| [8](#8-lắp-lên-trần-và-hiệu-chuẩn) | Lắp trần, hiệu chuẩn | Ô thật, đang trống |
+| [8](#8-lắp-lên-trần-và-hiệu-chuẩn) | Lắp trần, hiệu chuẩn | Ô thật, đang trống; một ô tô ở mục 8.5 |
 | [9](#9-đo-với-xe-thật) | Đo với xe thật | Ít nhất hai loại xe |
 | [10](#10-tình-huống-khó-và-pin) | Tình huống khó, pin | |
 | [11](#11-bảng-kết-quả) | Bảng kết quả để điền | |
@@ -32,6 +32,10 @@ thử lần nào**: phần mềm mới chạy với một hộp giả, còn số
 - Trước khi mắc song song, đo từng viên. Hai viên phải **cùng mức điện áp**, chênh không quá 0,05 V. Chênh
   nhiều thì viên cao xả ồ ạt sang viên thấp. Sạc riêng từng viên cho bằng nhau rồi mới lắp.
 - Đánh dấu **cực dương và cực âm** trên khay trước khi hàn, đo lại bằng đồng hồ. Đấu ngược là hỏng mạch ngay.
+- **Hai viên pin luôn phải lắp cùng chiều: một viên ngược là hai viên chập thẳng vào nhau qua khay.** Dòng lên tới hàng chục
+  ampe (số tính). Mạch bảo vệ của TP4056 nằm sau khay nên không ngắt được dòng này; chỉ cầu chì của từng viên ngắt được.
+- **Mỗi lần lắp pin:** công tắc tắt, nhìn dấu + trên pin và trên khay, lắp **từng viên một**. Có viên nào ấm lên, xì hoặc có
+  mùi thì **lấy pin ra ngay**, tìm ra lỗi rồi mới lắp lại. Cầu chì đứt cũng vậy: tìm ra lỗi rồi mới thay.
 - **Tháo pin ra khỏi khay trước mỗi lần hàn** hoặc sửa dây.
 - **Tháo hộp xuống để sạc, không sạc trên trần.** Khi sạc: tắt công tắc của hộp, đặt trên mặt không cháy, có
   người ở gần. Thấy nóng, phồng hoặc có mùi thì rút sạc và mang ra chỗ thoáng.
@@ -51,7 +55,7 @@ thử lần nào**: phần mềm mới chạy với một hộp giả, còn số
 
 ## 2. Linh kiện và dụng cụ
 
-Dòng 1–7 lấy từ mục 5 của thiết kế; dòng 8 chỉ để đo dòng điện ở [mục 7.3](#73-dòng-điện-ở-chế-độ-tiết-kiệm). Giá là ước
+Dòng 1–8 lấy từ mục 5 của thiết kế; dòng 9 chỉ để đo dòng điện ở [mục 7.3](#73-dòng-điện-ở-chế-độ-tiết-kiệm). Giá là ước
 tính.
 
 | # | Linh kiện | SL | USD |
@@ -59,12 +63,17 @@ tính.
 | 1 | ESP32-CAM AI-Thinker (camera OV2640) kèm đế nạp ESP32-CAM-MB | 1 | 10 |
 | 2 | HC-SR04**P** (bản chạy 3–5,5 V) | 2 (1 dự phòng) | 4 |
 | 3 | Pin 18650 3000 mAh có thương hiệu, cùng loại, cùng tuổi | 2 | 8 |
-| 4 | Khay pin song song và mạch sạc TP4056 **có bảo vệ** (có chân OUT+ và OUT−) | 1 | 2 |
+| 4 | Khay pin 18650 có **dây riêng cho từng viên** (hoặc hai khay đơn), và mạch sạc TP4056 **có bảo vệ** (có chân OUT+ và OUT−) | 1 bộ | 2 |
 | 5 | Mạch nâng áp MT3608 | 1 | 1 |
 | 6 | Tụ 470 µF/10 V, điện trở 2 × 100 kΩ, công tắc, dây | 1 bộ | 2 |
 | 7 | Vỏ in 3D khoảng 130 × 80 × 50 mm và đế gắn trần, **bạn tự thiết kế** ([mục 6.1](#61-vỏ-hộp)) | 1 | 4 |
-| 8 | Điện trở 1 Ω (1 %, 1 W), 47 kΩ và 220 Ω (¼ W), thêm một tụ 470 µF/10 V **mới** | 1 bộ | 1 |
-| | **Tổng** | | **khoảng 32** |
+| 8 | Cầu chì ô tô loại *mini* **2 A** (trên vỏ ghi 32 V) và đế cầu chì có sẵn dây | 2 bộ, thêm 3 cầu chì dự phòng | 2 |
+| 9 | Điện trở 1 Ω (1 %, 1 W), 47 kΩ và 220 Ω (¼ W), thêm một tụ 470 µF/10 V **mới** | 1 bộ | 1 |
+| | **Tổng** | | **khoảng 34** |
+
+**Vì sao 2 A** (số tính). Mỗi cầu chì phải chịu được cả dòng của hộp, phòng khi chỉ còn một viên: TP4056 sạc tối đa 1 A, và lúc
+Wi-Fi phát hộp lấy từ pin cũng khoảng 1 A. 2 A là gấp đôi mức đó. Khi một viên lắp ngược, dòng hàng chục ampe đi qua cả hai cầu
+chì và làm chúng đứt trong vài phần trăm giây. Không mua được loại 2 A thì dùng 3 A. Đừng dùng loại lớn hơn, đừng nối tắt.
 
 Dụng cụ: mỏ hàn, đồng hồ đo điện, tua vít nhỏ, ống co nhiệt, dây an toàn, thước dây, cáp USB **có dây dữ
 liệu** (cáp chỉ sạc thì PC không thấy bo), băng dính sáng màu để đánh dấu sàn, nhiệt kế đo không khí. Đồng hồ
@@ -74,6 +83,11 @@ phải có thang mV một chiều.
 
 Mọi lệnh dùng cho PowerShell. Kho mã nằm ở `D:\SmartParkingLot\.claude\worktrees\ceiling-box`; nếu của bạn ở
 chỗ khác, thay cả cụm đó trong các lệnh.
+
+**Hộp phải có một worktree hoặc một bản clone riêng. Không bao giờ dùng `D:\SmartParkingLot`**, kể cả sau khi nhánh này đã gộp
+vào `main`. `platform\.env` ở đó là của hệ thống `smartparkinglot` đang chạy: cổng sẽ trùng nhau, cơ sở dữ liệu của `spl-box`
+không nhận mật khẩu, và ghi đè tệp đó là mất bản duy nhất chứa các mật khẩu của hệ thống kia. Vì vậy, khi gộp nhánh hãy **giữ lại
+worktree này**. Hướng dẫn chỉ mượn chương trình Python đã cài ở `D:\SmartParkingLot\platform\.venv`.
 
 Mở **hai cửa sổ PowerShell**, cả hai đều vào thư mục cầu nối:
 
@@ -89,26 +103,35 @@ cd D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\bridge
 Hộp dùng một nền tảng riêng tên `spl-box`, không đụng tới `smartparkinglot` đang chạy. Lệnh nào của nó cũng
 phải có `-p spl-box` và **cả hai** tệp `-f`; thiếu tệp thứ hai thì backend không chạy được.
 
-1. Mở Docker Desktop, rồi bật nền tảng:
+1. Kiểm tra đúng kho. Lệnh phải in đúng `ENVIRONMENT=ceiling-box`:
+
+   ```powershell
+   (Select-String -Path D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\.env -Pattern '^ENVIRONMENT=').Line
+   ```
+
+   In ra tên khác thì **dừng lại, đừng chạy lệnh nào tiếp**: đó là tệp của một hệ thống khác. Báo không tìm thấy tệp thì làm phần
+   *Dựng trên máy khác* ở [mục 13](#13-tắt-bật-lại-dựng-trên-máy-khác) trước.
+
+2. Mở Docker Desktop, rồi bật nền tảng:
 
    ```powershell
    docker compose -p spl-box -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\docker-compose.yml -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\compose.box.yml up -d mosquitto db redis backend frontend
    ```
 
-2. Chờ tới khi cả năm dòng đều `healthy`:
+3. Chờ tới khi cả năm dòng đều `healthy`:
 
    ```powershell
    docker compose -p spl-box -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\docker-compose.yml -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\compose.box.yml ps
    ```
 
-3. Tạo khu và ô, đặt C1-1 theo siêu âm. Chạy lại nhiều lần cũng được. Kết quả phải là
+4. Tạo khu và ô, đặt C1-1 theo siêu âm. Chạy lại nhiều lần cũng được. Kết quả phải là
    `7 zones, 60 bays, C1-1 primary=ultrasonic`:
 
    ```powershell
    Get-Content D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\prepare_stack.py | docker compose -p spl-box -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\docker-compose.yml -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\compose.box.yml exec -T backend python -
    ```
 
-4. Mở http://localhost:3100/admin, đăng nhập bằng `ADMIN_USERNAME` và `ADMIN_PASSWORD` trong
+5. Mở http://localhost:3100/admin, đăng nhập bằng `ADMIN_USERNAME` và `ADMIN_PASSWORD` trong
    `D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\.env`. Bấm ô **C1-1**: khung bên trái hiện riêng
    *Camera* và *Ultrasonic*. 59 ô còn lại luôn là `unknown`, vì không có cảm biến.
 
@@ -226,7 +249,7 @@ Làm khi bo **còn trần**, cắm trên đế ESP32-CAM-MB, chưa nối pin hay
 
    | Dòng | Điền |
    |---|---|
-   | `WIFI_SSID`, `WIFI_PASSWORD` | Wi-Fi **2,4 GHz**, cùng mạng với PC. ESP32 không bắt được 5 GHz. Tên hoặc mật khẩu có `"` hay `\` thì viết `\"`, `\\` |
+   | `WIFI_SSID`, `WIFI_PASSWORD` | Wi-Fi **2,4 GHz**, cùng mạng với PC. ESP32 không bắt được 5 GHz. Chỉ dùng Wi-Fi bạn quản lý, vì đường truyền không mã hóa ([mục 13](#13-tắt-bật-lại-dựng-trên-máy-khác)). Tên hoặc mật khẩu có `"` hay `\` thì viết `\"`, `\\` |
    | `BRIDGE_URL` | `http://<địa chỉ PC>:8090/box/v1/report`, dùng địa chỉ số, không dùng tên máy |
    | `BOX_TOKEN` | Chép đúng giá trị `BOX_TOKEN` trong `.env` |
    | `BOX_ID` | `box-1`, giống `box_id` trong `config.yaml` |
@@ -318,20 +341,28 @@ Cổng COM chỉ một chương trình dùng được: thoát log trước khi n
 Pin ngoài khay mỗi khi hàn. Chưa nối bo ở mục này.
 
 1. Đo hai viên pin: mỗi viên 3,0–4,2 V, chênh nhau không quá 0,05 V.
-2. Hàn khay pin (hai viên **song song**) vào TP4056: cực dương vào `B+`, cực âm vào `B−`.
-3. Lắp pin, đo giữa `OUT+` và `OUT−`: phải 3,0–4,2 V và **đúng dấu**. Nếu bằng 0, cắm sạc USB vào TP4056 vài giây để
-   mạch bảo vệ mở ra, rồi đo lại. Tháo pin.
-4. Hàn `OUT+` → công tắc → `VIN+` của MT3608, và `OUT−` → `VIN−`.
-5. **Chỉnh MT3608, đầu ra để hở.** Lắp pin, bật công tắc, đo `VOUT+` và `VOUT−`. Xoay biến trở tới khi được **5,0 V**
-   (4,95–5,05 V). Biến trở có nhiều vòng; có thể phải xoay hơn chục vòng số đo mới đổi.
-6. Tắt rồi bật công tắc, đo lại lần nữa. Vẫn 5,0 V thì cố định biến trở bằng một giọt keo.
-7. Tắt công tắc, **tháo pin**.
+2. Làm phần khay, **chưa nối TP4056**. Hai viên mắc **song song**, mỗi viên có cầu chì riêng:
+   - dây dương của mỗi viên đi qua **một cầu chì**, rồi đầu ra của hai cầu chì nối chung thành **dây dương chung**;
+   - hai dây âm nối chung thành **dây âm chung**.
+
+   Khay đôi chỉ có hai dây ra là đã nối sẵn bên trong, không gắn cầu chì riêng được. Dùng khay có bốn dây hoặc hai khay đơn.
+3. **Thử chiều từng ngăn.** Lắp **một viên** vào ngăn thứ nhất, đo giữa dây dương chung và dây âm chung: phải 3,0–4,2 V, **đúng
+   dấu**. Tháo ra rồi làm lại với ngăn thứ hai, cũng chỉ một viên. Bằng 0 là cầu chì đứt hoặc hở mạch. Sai dấu là ngăn đó hàn
+   ngược: sửa lại trước khi làm tiếp. Tháo pin.
+4. Hàn dây dương chung vào `B+`, dây âm chung vào `B−` của TP4056.
+5. Lắp pin (**cùng chiều, từng viên một**), đo giữa `OUT+` và `OUT−`: phải 3,0–4,2 V và **đúng dấu**. Nếu bằng 0, cắm sạc USB
+   vào TP4056 vài giây để mạch bảo vệ mở ra, rồi đo lại. Tháo pin.
+6. Hàn `OUT+` → công tắc → `VIN+` của MT3608, và `OUT−` → `VIN−`.
+7. **Chỉnh MT3608, đầu ra để hở.** Lắp pin (**cùng chiều, từng viên một**), bật công tắc, đo `VOUT+` và `VOUT−`. Xoay biến trở
+   tới khi được **5,0 V** (4,95–5,05 V). Biến trở có nhiều vòng; có thể phải xoay hơn chục vòng số đo mới đổi.
+8. Tắt rồi bật công tắc, đo lại lần nữa. Vẫn 5,0 V thì cố định biến trở bằng một giọt keo.
+9. Tắt công tắc, **tháo pin**.
 
 ## 6. Nối dây
 
 ```mermaid
 flowchart LR
-  B["Pin 18650 song song 3,0-4,2 V"] --> C["TP4056 có bảo vệ"]
+  B["Hai pin 18650 song song 3,0-4,2 V"] -- "mỗi viên một cầu chì 2 A" --> C["TP4056 có bảo vệ"]
   C -- "OUT+" --> S["Công tắc"]
   S --> M["MT3608 ra 5,0 V"]
   M -- "5V và GND" --> E["ESP32-CAM"]
@@ -361,8 +392,8 @@ Các bước:
 2. Hàn theo bảng trên, bọc ống co nhiệt từng mối.
 3. **Trước khi lắp pin**, đo thông mạch: 5V–GND, 3V3–GND và `OUT+`–`OUT−` đều không được chập.
    Đồng hồ kêu một tiếng ngắn rồi thôi là do tụ đang nạp, không phải chập.
-4. Lắp pin, bật công tắc. Đo ngay: chân 5V được 5,0 V; chân 3V3 được 3,3 V; GPIO15 bằng nửa điện áp pin, không quá
-   2,1 V. Có gì nóng hoặc sai số thì tắt và tháo pin.
+4. Lắp pin (**cùng chiều, từng viên một**), bật công tắc. Đo ngay: chân 5V được 5,0 V; chân 3V3 được 3,3 V;
+   GPIO15 bằng nửa điện áp pin, không quá 2,1 V. Có gì nóng hoặc sai số thì tắt và tháo pin.
 5. Đặt vào vỏ: siêu âm nhìn **thẳng xuống**; camera nghiêng **20°**, cạnh dài của ảnh theo chiều dài xe; dây không bị
    kẹp; có lỗ luồn dây an toàn.
 
@@ -376,6 +407,7 @@ Kho này **không có mô hình 3D**: bạn tự vẽ và in. Mục 7 chưa cầ
 - **Camera:** mặt gắn nghiêng 20°, tốt nhất là khớp chỉnh được 0–30°. Lỗ loe rộng ra ngoài, hơn góc nhìn 54° × 42°, để viền vỏ
   không lọt vào ảnh.
 - **Khe** cho công tắc và cổng sạc của TP4056, với tới được khi hộp đã đóng.
+- **Chừa chỗ cho hai đế cầu chì**, với tới được khi mở nắp. Dấu + của từng ngăn pin phải nhìn thấy được khi lắp pin.
 - **Dây an toàn** luồn qua thân vỏ, không buộc vào nắp. Nắp bắt vít, vì phải mở ra để cắm bo vào đế nạp khi cần xem log.
 - Đừng để pin hay tấm kim loại sát ăng-ten của bo.
 
@@ -418,12 +450,15 @@ Kiểm tra theo đúng thứ tự này:
    - `ok` chỉ có nghĩa ở dòng `send=1`. `send=0 photo=0 ok=0` là chưa tới lượt gửi: ở chế độ tiết kiệm là giữa hai bản
      tin; ở demo là hộp đang chờ 1 đến 30 giây sau một lần gửi hỏng.
    - `raw=no_echo`: đảo ECHO với TRIG, mất 3V3, hoặc vật nằm nghiêng.
-   - `photo=0 ok=1` kèm `no photo (...)`: cáp camera lỏng hoặc thiếu điện. Hộp thử lại sau 60 giây.
+   - `photo=0 ok=1` kèm `no photo (...)`: cáp camera lỏng hoặc thiếu điện. Hộp thử lại sau 20 giây; hỏng liên tiếp thì mỗi 60
+     giây một lần. Chụp được một ảnh là tính lại từ đầu. Ở demo, hỏng một lần thì camera vẫn giữ trạng thái; hỏng hai lần liền
+     thì quá 30 giây không có ảnh và cầu nối báo camera `unknown`.
    - `send=1 ok=0`: một dòng `net:` nói lý do. `nothing can be sent: ...` chỉ in một lần khi lý do đổi, nên có thể nằm
      phía trên: Wi-Fi chưa nối, router chưa cấp địa chỉ, hoặc `BRIDGE_URL` sai. Các lý do khác in mỗi lần: `401` sai
      mã, `404` sai `BOX_ID` hoặc đường dẫn, `no answer from <URL>` sai địa chỉ, tường lửa hoặc cầu nối chưa chạy.
-6. Xem ảnh bằng `calibrate preview`: xám, nét, sáng vừa. Hộp chỉ bỏ khung hình đầu sau khi bật camera; ảnh đầu của
-   một loạt quá sáng hoặc quá tối là dấu hiệu camera cần nhiều khung hơn để chỉnh sáng. Ghi lại nếu gặp.
+6. Xem ảnh bằng `calibrate preview`: xám, nét, sáng vừa. Mỗi lần bật camera, hộp bỏ 8 khung hình đầu để camera tự chỉnh sáng,
+   mất khoảng 0,65 giây (số tính), nên `ms=` của lượt đó lớn hơn các lượt sau. Nếu ảnh đầu của một loạt vẫn sáng hơn hoặc tối hơn
+   hẳn các ảnh sau thì ghi lại, và tăng `WARM_UP_FRAMES` trong `firmware\main\camera.c` lên 16, dịch và nạp lại.
 7. Chuyển sang tiết kiệm ([mục 7.3](#73-dòng-điện-ở-chế-độ-tiết-kiệm)): một dòng `mode saver`, rồi `send=1 photo=0` mỗi
    10 giây và `send=0` ở giữa. Việc chuyển không tự sinh ra ảnh. Đưa một vật vào dưới hộp: ba dòng có `photo=1` rồi
    hết. Lặp lại ít nhất **năm lần**.
@@ -474,7 +509,8 @@ Thử sớm, vì chưa ai biết ngủ nhẹ có chạy được với camera tr
 Dòng nhảy liên tục nên đồng hồ không đọc thẳng được. Vì vậy cho dòng chạy qua một điện trở 1 Ω, để một tụ lấy trung bình điện
 áp trên nó, rồi đọc tụ: **1 mV là 1 mA**.
 
-Chỉ chạy bằng **pin** trong cả mục này. **Không cắm USB** vào bo hay đế nạp: điện từ USB không qua điện trở, nên số đo sai.
+Chỉ chạy bằng **pin** trong cả mục này. **Không cắm USB** vào bo hay đế nạp: điện từ USB không qua điện trở, nên số đo sai. Chỉ có
+một ngoại lệ là nạp lại firmware ở bước 8: tắt công tắc, **tháo pin**, cắm USB, nạp, rồi **rút USB** trước khi lắp pin.
 
 1. Tắt công tắc, tháo pin. Gỡ dây 5 V của bo khỏi `VOUT+` của MT3608, rồi hàn mạch đo:
    - điện trở 1 Ω vào `VOUT+`. Đầu này gọi là **A**, đầu kia là **B**;
@@ -482,12 +518,13 @@ Chỉ chạy bằng **pin** trong cả mục này. **Không cắm USB** vào bo 
    - **cực âm** của tụ (vạch trắng) vào B.
 
    Hàn 47 kΩ và tụ sát hai chân của điện trở 1 Ω. Tụ ở chân 5V của bo vẫn để nguyên.
-2. **Thử mạch đo trước khi nối bo.** Nối tạm 220 Ω giữa B và `VOUT−`, lắp pin, bật công tắc, chờ ba phút. Đồng hồ ở thang mV một
-   chiều, que đỏ vào cực dương của tụ, que đen vào cực âm: phải được **21–24 mV**. Đo thẳng trên điện trở 1 Ω, que đỏ ở A: hai số
-   không được chênh quá 1 mV.
+2. **Thử mạch đo trước khi nối bo.** Nối tạm 220 Ω giữa B và `VOUT−`. Đồng hồ ở thang mV một chiều, que đỏ vào cực dương của tụ,
+   que đen vào cực âm. Lắp pin (**cùng chiều, từng viên một**), bật công tắc, **để đồng hồ nối suốt ba phút** rồi mới đọc: phải được
+   **21–24 mV**. Sau đó đo thẳng trên điện trở 1 Ω, cùng thang đo, que đỏ ở A: hai số không được chênh quá **0,5 mV**.
 
-   Số trên tụ thấp hơn là tụ bị rò, hoặc đồng hồ kéo điện áp xuống (loại rẻ có điện trở vào 1 MΩ, đọc thấp khoảng 4,5 %). Thay tụ
-   khác. Vẫn thấp thì lấy số trên điện trở chia số trên tụ, và nhân mọi số đo sau này với tỉ lệ đó.
+   Phải nối suốt, vì đồng hồ rẻ có điện trở vào 1 MΩ kéo điện áp của tụ xuống từ từ, tổng cộng khoảng 4,5 %, tức 1 mV (số tính).
+   Chạm que vào rồi đọc ngay thì không thấy lỗi này. Tụ bị rò cũng cho số thấp hơn: thay tụ khác. Vẫn thấp thì lấy số trên điện trở
+   chia số trên tụ, và nhân mọi số đo sau này với tỉ lệ đó.
 3. Tắt công tắc, tháo pin. Gỡ 220 Ω, nối dây 5 V của bo vào B.
 4. Trong `config.yaml` đổi thành `mode: saver`, rồi dừng (`Ctrl+C`) và chạy lại cầu nối ở cửa sổ A:
 
@@ -495,15 +532,16 @@ Chỉ chạy bằng **pin** trong cả mục này. **Không cắm USB** vào bo 
    notepad config.yaml
    ```
 
-5. Lắp pin, bật công tắc, ghi giờ. Để đồng hồ nối suốt vào tụ và không động vào gì dưới hộp. Chờ **ba phút** kể từ khi cột `mode`
-   (lệnh ở [mục 7](#7-thử-trên-bàn)) là `saver`, rồi ghi số mV **mỗi phút một lần trong mười phút** và lấy trung bình. Một số vọt
-   lên là lúc hộp chụp ảnh định kỳ: **vẫn tính**.
+5. Lắp pin (**cùng chiều, từng viên một**), bật công tắc, ghi giờ. Để đồng hồ nối suốt vào tụ và không động vào gì dưới hộp. Chờ
+   **ba phút** kể từ khi cột `mode` (lệnh ở [mục 7](#7-thử-trên-bàn)) là `saver`, rồi ghi số mV **mỗi phút một lần trong mười phút**
+   và lấy trung bình. Một số vọt lên là lúc hộp chụp ảnh định kỳ: **vẫn tính**.
 6. Xem lại cột `uptime_s` bằng lệnh đó. Số ở dòng cuối phải gần bằng số giây từ lúc bật công tắc. Nhỏ hơn hẳn là hộp đã khởi động
    lại giữa chừng, và lần đo này bỏ. Điện trở 1 Ω lấy mất 0,3–0,4 V lúc hộp ăn dòng mạnh nhất; bo còn khoảng 4,6 V, tính ra vẫn đủ.
 7. Đạt: trung bình **≤ 22 mV**, và camera vẫn chụp sau ít nhất năm lần đưa vật vào ra (dòng 7 của [mục 7.1](#71-đọc-log)). Trung
    bình từ 20 đến 24 mV là sát ngưỡng: đọc thêm mười phút nữa, vì ảnh chụp định kỳ có thể làm lệch 1–2 mV.
 8. Không đạt: trong `firmware\main\app_main.c`, hàm `set_sleep`, thay `.light_sleep_enable = mode == BOX_SAVER` bằng
-   `.light_sleep_enable = false`, dịch và nạp lại, đo lần nữa. Dự kiến khoảng 33 mA. Ghi rõ trong bảng kết quả.
+   `.light_sleep_enable = false`. Dịch, nạp lại đúng như ngoại lệ ở đầu mục này, rồi đo lần nữa từ bước 5. Dự kiến khoảng 33 mA.
+   Ghi rõ trong bảng kết quả.
 9. Xong thì đổi lại `mode: demo` và chạy lại cầu nối. Tắt công tắc, tháo pin, **gỡ điện trở 1 Ω và mạch lọc**, hàn dây 5 V của bo
    trở lại `VOUT+`.
 
@@ -511,14 +549,14 @@ Ai có sẵn INA219 thì mắc nó vào chỗ điện trở 1 Ω; mô-đun này 
 
 ### 7.4 Nối với dashboard
 
-1. Đặt hộp nằm ngang, hướng vào tường cách 2,6 m, giữa hai bên trống. Mở C1-1 trên dashboard: *Ultrasonic* là `free`.
-   *Camera* còn là `unknown` cho tới khi có ảnh nền (mục 8).
+1. Lắp pin (**cùng chiều, từng viên một**), bật công tắc. Đặt hộp nằm ngang, hướng vào tường cách 2,6 m, giữa hai bên trống. Mở
+   C1-1 trên dashboard: *Ultrasonic* là `free`. *Camera* còn là `unknown` cho tới khi có ảnh nền (mục 8).
 2. Giữ tấm bìa cứng to cách siêu âm khoảng 1,15 m, thay cho nóc xe: vài giây sau C1-1 thành `occupied`. Bỏ bìa ra: `free`.
 3. Tắt công tắc: C1-1 phải thành `unknown` trong 30 giây. Làm lại ở chế độ tiết kiệm: trong 45 giây.
 
 ## 8. Lắp lên trần và hiệu chuẩn
 
-Cần ô có trần 2,4–2,8 m, được phép gắn hộp, và đang **trống**. Dùng `mode: demo`.
+Cần ô có trần 2,4–2,8 m, được phép gắn hộp, và đang **trống**. Mục 8.5 cần thêm một ô tô thật. Dùng `mode: demo`.
 
 ### 8.1 Gắn hộp
 
@@ -581,8 +619,10 @@ mục 8.4 cho biết đã đủ chưa.
    - `--replace` chuyển ảnh nền cũ sang thư mục `references-<ngày giờ>` bên cạnh, không xóa.
 4. Đọc ba thứ trong kết quả:
    - `taken from ... to ...` phải đúng là khoảng thời gian vừa rồi, khi ô trống;
-   - `texture_share` từ 0,50 trở lên. Có `WARNING` thì quay lại [mục 8.2](#82-đánh-dấu-sàn);
-   - `lowest sharpness`: ghi lại, dùng ở mục 8.5.
+   - `texture_share`: cố đạt **0,70**. Dưới 0,50 thì có `WARNING` và cầu nối tắt camera. Xe cùng màu sàn chỉ làm đổi những ô vuông
+     có hoa văn, nên ngay trên 0,50 nó vẫn dễ rơi vào khoảng `dead_zone`. Chưa tới 0,70 thì dán thêm ở
+     [mục 8.2](#82-đánh-dấu-sàn);
+   - `lowest sharpness`: ghi vào bảng kết quả.
 5. Mở thư mục và **xem từng ảnh**. Ảnh nào có xe, người hoặc đồ vật thì xóa:
 
    ```powershell
@@ -592,14 +632,38 @@ mục 8.4 cho biết đã đủ chưa.
 6. Dừng và chạy lại cầu nối. Dòng `running with the sonar only` phải **không còn**. Chạy `calibrate preview`: phải ra
    `vote free`, gần như không có ô đỏ.
 
-### 8.5 Thử che ống kính và tắt đèn
+### 8.5 Che ống kính, tắt đèn, rồi cho một xe vào
 
-1. Che ống kính bằng một tờ giấy trắng mỏng, đủ sáng. Chờ vài giây rồi chạy `calibrate preview` và ghi số
-   `sharpness`. (`preview` in sẵn số này, nên không có lệnh riêng cho ống kính.)
-2. Đặt `min_sharpness` trong `config.yaml` vào **giữa** hai số: lúc che và `lowest sharpness` của ảnh nền. Chạy lại cầu nối,
-   rồi che ống kính lần nữa: `calibrate preview` phải ra `vote unknown` với `blurred` hoặc `too_dark`. Bỏ giấy ra: lại `vote free`.
-3. Tắt đèn trong bãi: `calibrate preview` phải ra `too_dark`, và *Camera* trên dashboard thành `unknown`. Vẫn báo `free` hay
-   `occupied` thì tăng `min_brightness` lên trên số `brightness` lúc tắt đèn, rồi chạy lại cầu nối.
+`min_sharpness` là để nhận ra ống kính bị che. Xe che mất sàn, nên ảnh có xe kém nét hơn ảnh ô trống **rất nhiều**. Vì vậy đừng lấy
+ảnh ô trống làm mốc: đặt cao quá thì cứ có xe là camera báo `unknown (blurred)`. Phải đo cả với xe thật. Chọn xe **sẫm màu, nóc
+trơn** (không cửa sổ trời, không giá nóc), vì đó là loại khó nhất.
+
+Sau mỗi thay đổi, chờ vài giây rồi chạy lệnh này. Nó đọc lại `config.yaml` mỗi lần chạy, nên cầu nối chưa cần khởi động lại:
+
+```powershell
+D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.calibrate preview
+```
+
+1. **Che ống kính** bằng một tờ giấy trắng mỏng, đủ sáng. Ghi `sharpness`. Bỏ giấy ra.
+2. **Tắt đèn** trong bãi, ô vẫn trống. Ghi `brightness` và `sharpness`. Phải ra `vote unknown (too_dark)`. Nếu không, đặt
+   `min_brightness` trong `config.yaml` cao hơn số `brightness` này một chút rồi thử lại. Độ sáng được xét trước độ nét, nên ảnh đã
+   `too_dark` thì `sharpness` của nó không ảnh hưởng gì. Bật đèn lại.
+3. **Cho xe vào ô**, đủ đèn. Ghi `sharpness` và loại xe. Có nhiều xe thì thử từng chiếc, lấy số **thấp nhất**.
+4. Đặt `min_sharpness` trong `config.yaml`, viết dấu chấm, không viết dấu phẩy:
+   - bình thường: **gấp đôi số lúc che ống kính**, miễn là không quá **một nửa** số thấp nhất của xe. Ví dụ che được 0,05 và xe
+     được 4 thì đặt `0.1`. Che mà in ra 0.00 thì lấy `0.02`;
+   - gấp đôi số lúc che đã vượt một nửa số của xe là hai loại ảnh gần như **chồng lên nhau**. Khi đó ưu tiên xe: đặt bằng một nửa
+     số của xe, và ghi điều này vào bảng kết quả. Nhỏ nhất là `0`, tức là tắt hẳn phép kiểm tra này.
+5. Xe vẫn trong ô, chạy lại `calibrate preview`: **phải ra `vote occupied`. Chưa được thì chưa sang mục 9.**
+   - `blurred`: hạ `min_sharpness`.
+   - `too_dark`: hạ `min_brightness`, nhưng vẫn cao hơn số lúc tắt đèn.
+   - `vote free` hoặc `dead_zone`: thêm dấu trên sàn ([mục 8.2](#82-đánh-dấu-sàn)) rồi chụp lại ảnh nền.
+6. Dừng rồi chạy lại cầu nối. Khi *Camera* trên dashboard đã là `occupied`, cho xe ra: phải về `free`. Tắt đèn lần nữa: *Camera* phải
+   thành `unknown`. Che ống kính lần nữa: `calibrate preview` phải ra `vote unknown (blurred)`, trừ khi hai loại ảnh chồng lên nhau.
+
+**Giới hạn.** Nóc xe trơn một màu, chiếm hết khung ảnh, trông y như ống kính bị che. Phép kiểm tra này không phân biệt được hai thứ
+đó, dù đặt số nào. Vì vậy có thể có lúc ống kính bị che mà cầu nối không biết: khi ấy *Camera* báo `occupied` trong khi
+*Ultrasonic* báo `free`. Thấy như vậy ở ô trống thì đi xem ống kính.
 
 ### 8.6 Để ô trống một giờ
 
@@ -617,8 +681,14 @@ hồ của bạn: giờ trong tệp là UTC, tức giờ Việt Nam trừ 7.
 20 lượt vào và 20 lượt ra, ít nhất hai loại xe, `mode: demo`. Chế độ tiết kiệm không dùng để so hai nguồn được, vì ở đó ảnh
 được chụp *do* siêu âm đổi.
 
+**Chỉ bắt đầu khi `calibrate preview` đã ra `vote occupied` với một xe thật** ([mục 8.5](#85-che-ống-kính-tắt-đèn-rồi-cho-một-xe-vào)).
+
 Công cụ đo phải chạy trên **chính PC đang chạy cầu nối**, để hai bên dùng chung một đồng hồ. PC ở xa ô thì một người đứng ở
 ô gọi điện báo đúng lúc, người kia nhấn Enter.
+
+**Lúc hộp đọc pin.** Cứ 30 phút kể từ khi bật, hộp tắt Wi-Fi vài giây để đọc pin. Xe dừng đúng lúc đó thì xác nhận chậm tới khoảng
+8,5 giây, hoặc 12,5 giây nếu Wi-Fi nối lại chậm (số tính). Để tránh, tắt rồi bật lại hộp **ngay trước mỗi loạt đo**, chờ C1-1 hiện lại
+đúng trạng thái, và đo xong loạt đó trong 25 phút. 40 lượt thì chia thành vài loạt.
 
 1. Có số liệu thử từ trước thì cất đi để bắt đầu loạt mới. Tên mới phải chưa có trong thư mục. Các lượt thử đã gửi vẫn còn ở nền
    tảng:
@@ -642,12 +712,25 @@ Công cụ đo phải chạy trên **chính PC đang chạy cầu nối**, để
      hoặc `s` để bỏ qua.
    - Dòng `WARNING: no report from the box` hoặc `the camera judged no photo`: hộp, cầu nối hoặc nhánh camera không chạy, nhưng
      lượt đo vẫn bị chấm theo trạng thái cũ. Sửa lỗi, xóa dòng của lượt đó trong `..\data\trials.csv` bằng Notepad, rồi đo lại.
+   - Kết quả có `camera unknown (blurred)`: camera có ảnh nhưng không xét được, và lượt đó bị tính là sai. Trong ngoặc là lý do.
+     Gặp `blurred` hoặc `too_dark` khi có xe thì dừng lại, làm lại bước 3 đến 6 của mục 8.5 với xe này, rồi đo lại từ đầu.
 4. Gõ `q` để dừng. Chạy lại lệnh bất cứ lúc nào để đo tiếp vào cùng tệp.
 5. Xem kết quả, không cần đăng nhập:
 
    ```powershell
    D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.trial report
    ```
+
+6. Lượt nào chậm bất thường thì xem có rơi vào lúc đọc pin không. Lệnh này in những khoảng hộp im quá 3 giây trong tệp mới nhất,
+   theo giờ địa phương như `trial report`:
+
+   ```powershell
+   $old = $null; Import-Csv (Get-ChildItem ..\data\reports-*.csv | Select-Object -Last 1).FullName | ForEach-Object { $t = [datetime]$_.ts; if ($old -and ($t - $old).TotalSeconds -gt 3) { '{0:HH:mm:ss} - {1:HH:mm:ss}' -f $old, $t }; $old = $t }
+   ```
+
+   Nếu giờ của lượt đó nằm trong một khoảng như vậy, hoặc trước nó vài giây, thì hộp đã im đúng lúc xe dừng. Khoảng im do đọc pin đến
+   sau khi bật hộp, hoặc sau lần đọc trước, 30 đến 35 phút. **Giữ nguyên lượt đo**, ghi số thứ tự (cột `#`) và nguyên nhân vào bảng
+   kết quả.
 
 Đạt khi mỗi nguồn đúng **≥ 38/40**, p95 **< 5 giây**, dài nhất **≤ 10 giây**. Nếu p95 vượt 5 giây, giảm `measure_s` xuống
 1–1,5 trong `config.yaml`, chạy lại cầu nối và đo lại từ đầu.
@@ -689,8 +772,18 @@ Các số này là **tính ra, chưa đo**. Giả định: 6000 mAh dùng đư�
    Import-Csv (Get-ChildItem ..\data\reports-*.csv | Select-Object -Last 1).FullName | Select-Object -Last 1
    ```
 
-4. Ghi số thật vào [bảng kết quả](#11-bảng-kết-quả), rồi thay vào bảng pin ở mục 5 của
+4. **Sạc lại ngay trong ngày hộp cạn**, vì pin để cạn sẽ hỏng. Tắt công tắc, tháo pin, để yên một giờ rồi đo từng viên:
+   - dưới khoảng **2,5 V**: bỏ viên đó, đừng sạc nữa. Pin cạn quá mức có thể chập bên trong khi sạc;
+   - hai viên chênh nhau quá 0,05 V: sạc riêng từng viên cho bằng nhau rồi mới lắp chung, **cùng chiều, từng viên một**.
+5. Ghi số thật vào [bảng kết quả](#11-bảng-kết-quả), rồi thay vào bảng pin ở mục 5 của
    [thiết kế](../../docs/superpowers/specs/2026-12-22-ceiling-box-design.md).
+
+**Chỗ trên đĩa** (số tính). Ở demo, `measure_s: 2`, hộp gửi 43 200 ảnh mỗi ngày. Với 15 KB một ảnh như thiết kế giả định, đó là
+khoảng 0,65 GB mỗi ngày, và khoảng 20 GB khi đủ 30 ngày được giữ lại. Lệnh này cho số ảnh, cỡ trung bình và tổng, tính bằng byte:
+
+```powershell
+Get-ChildItem ..\data\photos -Recurse -File | Measure-Object Length -Average -Sum | Format-List Count, Average, Sum
+```
 
 **Tắt hộp khi tắt PC.** Hộp nào cũng khởi động ở chế độ demo, và chỉ cầu nối mới chuyển được nó sang tiết kiệm. Nếu hộp khởi
 động lại lúc PC đang tắt, nó tốn điện gần như ở demo cho tới khi cầu nối trả lời.
@@ -714,18 +807,23 @@ Chép bảng sang tệp mới `edge/ceiling_box/RESULTS.md` rồi điền. **Ghi
 | | Tắt hộp tới khi `unknown`, tiết kiệm | ≤ 45 s | | | |
 | 4. Lắp trần (mục 8) | Độ cao H | 2,4–2,8 m | | | |
 | | `rssi` tại ô | > −75 dBm | | | |
-| | `texture_share` | ≥ 0,50 | | | |
+| | `texture_share` | ≥ 0,50, nên ≥ 0,70 | | | |
 | | `sharpness` thấp nhất của ảnh nền | Ghi lại | | | |
 | | `sharpness` khi che ống kính | Ghi lại | | | |
-| | `min_sharpness` chọn | Ở giữa hai số trên | | | |
+| | `brightness` và `sharpness` khi tắt đèn | `too_dark` | | | |
+| | `sharpness` thấp nhất khi có xe, loại xe | Ghi lại | | | |
+| | `min_sharpness` chọn | Trên số lúc che, dưới một nửa số khi có xe. Chồng lên nhau thì ghi rõ | | | |
+| | `calibrate preview` khi có xe | `vote occupied` | | | |
 | | Ô trống một giờ | 0 lần đổi trạng thái sai | | | |
 | 5. Xe thật (mục 9) | Số lượt vào và ra, các loại xe | 20 + 20, ≥ 2 loại | | | |
 | | Siêu âm đúng | ≥ 38/40 | | | |
 | | Camera đúng | ≥ 38/40 | | | |
 | | Siêu âm: p95, dài nhất, số lượt `timed` | < 5 s, ≤ 10 s | | | |
 | | Camera: p95, dài nhất, số lượt `timed` | < 5 s, ≤ 10 s | | | |
+| | Các lượt rơi vào lúc đọc pin (cột `#`) | Ghi lại | | | |
 | 6. Pin (10.2) | Demo tới khi cạn | Có số thật | | | |
 | | Tiết kiệm tới khi cạn | Có số thật | | | |
+| | Điện áp từng viên sau khi cạn, để yên một giờ | ≥ 2,5 V | | | |
 
 | Tình huống khó (10.1) | Siêu âm báo | Camera báo | Ghi chú |
 |---|---|---|---|
@@ -744,6 +842,8 @@ Chép bảng sang tệp mới `edge/ceiling_box/RESULTS.md` rồi điền. **Ghi
 | Log: `404` | `BOX_ID` khác `box_id` trong `config.yaml`, hoặc `BRIDGE_URL` không kết thúc bằng `/box/v1/report` |
 | Log: `no answer from http://...` | Làm lại phép thử bằng điện thoại ở mục 3.4. **Điện thoại cũng không vào được**: cầu nối chưa chạy, mạng PC là Public, thiếu quy tắc tường lửa, hoặc có quy tắc chặn Python (xem dưới bảng). **Điện thoại vào được**: `BRIDGE_URL` sai, thường do địa chỉ PC đã đổi |
 | Điện thoại và PC cùng mạng mà vẫn không thấy nhau | Router bật cách ly thiết bị (*AP isolation*), hoặc hộp ở mạng khách. Dùng Wi-Fi chính |
+| Bật nền tảng báo `port is already allocated`, hoặc backend không vào được cơ sở dữ liệu | Có thể đang dùng `platform\.env` của hệ thống khác. Dừng lại, xem đầu mục 3 và bước 1 của mục 3.1 |
+| Hai viên pin chênh nhau quá 0,05 V sau khi chạy chung | Một cầu chì đã đứt, nên hộp chỉ chạy bằng một viên, hoặc khay tiếp xúc kém. Tháo pin, đo thông mạch từng cầu chì, tìm lỗi rồi mới thay |
 | Hộp khởi động lại khi Wi-Fi phát, `reset reason 9` | Sụt áp. Tụ 470 µF phải sát chân 5V–GND và đúng cực; dây 5 V ngắn và to hơn; đo lại 5,0 V khi hộp đang chạy; sạc pin |
 | `Wi-Fi: not connected, reason 201` | Sai tên mạng, hoặc mạng chỉ có 5 GHz |
 | `Wi-Fi: not connected, reason 15`, `202` hoặc `204` | Thường là sai mật khẩu Wi-Fi |
@@ -761,7 +861,8 @@ Chép bảng sang tệp mới `edge/ceiling_box/RESULTS.md` rồi điền. **Ghi
 | Cầu nối: `could not write to ...` | Tệp CSV đang mở trong Excel, hoặc hết chỗ trên đĩa |
 | Cầu nối: `has sent no photo for over ...` | Camera hỏng, siêu âm vẫn chạy. Xem dòng `no photo (...)` trong log của hộp |
 | Hộp gửi được nhưng C1-1 vẫn `unknown` | Nền tảng chưa chạy, hoặc cầu nối không có dòng `MQTT ...: connected`. Xem mục 3.1. Vừa khởi động lại Mosquitto thì chờ một phút |
-| Camera luôn báo có xe | Ảnh nền là của hộp giả (mục 3.2), hoặc hộp đã xê dịch: chụp lại ảnh nền |
+| Camera luôn báo có xe | Ảnh nền là của hộp giả (mục 3.2), hoặc hộp đã xê dịch: chụp lại ảnh nền. Siêu âm báo `free` thì xem cả ống kính có bị che không (mục 8.5) |
+| Có xe mà camera báo `unknown`, lý do `blurred` | `min_sharpness` cao hơn ảnh có xe. Làm lại bước 3 đến 6 của mục 8.5 |
 | `calibrate references` từ chối, gần như mọi ảnh là `blurred` | `min_sharpness` cao hơn ảnh thật. Xem bước 1 của mục 8.4 |
 | `trial run`: `WARNING: ...` | Một nguồn không xét gì nên lượt đo không có giá trị cho nguồn đó. Xem mục 9 |
 | Camera báo trống khi có xe | Sàn trơn hoặc ảnh nền có lẫn xe. Xem lại mục 8.2 và 8.4 |
@@ -781,13 +882,19 @@ Get-NetFirewallRule -DisplayName 'Python*' | Format-Table DisplayName, Action, P
 docker compose -p spl-box -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\docker-compose.yml -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\compose.box.yml stop
 ```
 
-**Bật lại:** nền tảng (mục 3.1, bước 1 và 2), cầu nối (mục 3.4), hộp sau cùng.
+**Bật lại:** nền tảng (mục 3.1, bước 1 đến 3), cầu nối (mục 3.4), hộp sau cùng.
 
 **Ảnh** chỉ nằm trên PC, trong `..\data\photos`, và tự xóa sau 30 ngày. Ảnh nền không bị xóa. Ảnh có thể có người: không đưa
 lên mạng.
 
-**Trước khi xóa thư mục kho này** (một git worktree), chép dữ liệu ra ngoài. `data` và `config.yaml` không nằm trong git, nên xóa
-worktree là mất hết ảnh, lượt đo và số hiệu chuẩn. Thư mục đích phải chưa có:
+**Mạng.** Đường truyền từ hộp tới PC **không mã hóa**. Ai ở cùng Wi-Fi cũng có thể xem ảnh, đọc `BOX_TOKEN` rồi gửi bản tin giả.
+Nền tảng `spl-box` cũng mở MQTT (1893), cơ sở dữ liệu (5442), API (8100) và dashboard (3100) cho mọi máy trong mạng. Vì vậy chỉ dùng
+Wi-Fi mà bạn quản lý, không dùng Wi-Fi khách hay Wi-Fi công cộng. Nghi mã bị lộ thì đổi `BOX_TOKEN` ở **cả hai chỗ**, `.env` của cầu
+nối và `firmware\main\secrets.h`, chạy lại cầu nối, rồi dịch và nạp lại hộp ([mục 4](#4-nạp-firmware)).
+
+**Giữ lại thư mục kho này** (một git worktree) khi nhánh được gộp vào `main`: hộp luôn chạy từ đây, không chạy từ
+`D:\SmartParkingLot` ([mục 3](#3-chuẩn-bị-pc)). Chỉ xóa khi không dùng hộp nữa, và chép dữ liệu ra ngoài trước. `data` và `config.yaml`
+không nằm trong git, nên xóa worktree là mất hết ảnh, lượt đo và số hiệu chuẩn. Thư mục đích phải chưa có:
 
 ```powershell
 Copy-Item -Recurse D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\data D:\ceiling-box-data
@@ -804,9 +911,17 @@ lẫn vào `..\data`; dùng xong thì làm lại mục 3.2. Các kịch bản: `
 D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.fake_box --scenario park --seconds 30
 ```
 
-**Dựng trên máy khác.** Các tệp sau không nằm trong git, phải tạo lại trong kho vừa tải về (`secrets.h` đã có ở mục 4.1):
+**Dựng trên máy khác.** Dùng một bản clone hoặc worktree **chỉ dành cho hộp**, không bao giờ là `D:\SmartParkingLot`. Các tệp sau
+không nằm trong git, phải tạo lại trong đó (`secrets.h` đã có ở mục 4.1). Lệnh nào in `STOP` là tệp đã có sẵn và lệnh không chép gì.
+Với `platform\.env` thì **dừng hẳn lại**: tệp đó có thể là bản duy nhất chứa mật khẩu của một hệ thống khác.
 
-1. `platform\.env`: chép từ `platform\.env.example`, thay mọi `CHANGEME` như README ở gốc kho, và đổi các dòng sau:
+1. Tạo `platform\.env`:
+
+   ```powershell
+   if (Test-Path D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\.env) { 'STOP: platform\.env already exists, nothing was copied' } else { Copy-Item D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\.env.example D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\.env }
+   ```
+
+   Mở tệp vừa tạo, thay mọi `CHANGEME` như README ở gốc kho, và đổi các dòng sau:
 
    | Dòng | Giá trị |
    |---|---|
@@ -816,9 +931,19 @@ D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.fake_box --scenari
    | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` | `http://localhost:8100`, `ws://localhost:8100` |
    | `CORS_ORIGINS` | `http://localhost:3100` |
 
-2. `edge\ceiling_box\bridge\.env`: chép từ `.env.example`. `BOX_TOKEN` là chuỗi ngẫu nhiên từ 16 ký tự. Hai mật khẩu MQTT chép từ
-   `sonar-c1` và `zone-c-1` trong `MQTT_USERS` của tệp trên.
-3. `edge\ceiling_box\bridge\config.yaml`: chép từ `config.example.yaml`.
+2. Trong thư mục `bridge` của mục 3, tạo `.env` của cầu nối. `BOX_TOKEN` là chuỗi ngẫu nhiên từ 16 ký tự. Hai mật khẩu MQTT chép từ
+   `sonar-c1` và `zone-c-1` trong `MQTT_USERS` của tệp trên:
+
+   ```powershell
+   if (Test-Path .env) { 'STOP: .env already exists, nothing was copied' } else { Copy-Item .env.example .env }
+   ```
+
+3. Tạo `config.yaml`, cũng ở đó:
+
+   ```powershell
+   if (Test-Path config.yaml) { 'STOP: config.yaml already exists, nothing was copied' } else { Copy-Item config.example.yaml config.yaml }
+   ```
+
 4. Tạo môi trường Python (3.12 trở lên), cũng trong thư mục `bridge` của mục 3:
 
    ```powershell
@@ -831,4 +956,4 @@ D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.fake_box --scenari
 
    Từ đó dùng `.venv\Scripts\python.exe` thay cho `D:\SmartParkingLot\platform\.venv\Scripts\python.exe` trong mọi lệnh.
 
-5. Lần bật nền tảng đầu tiên, thêm `--build` vào sau `up -d`.
+5. Làm mục 3.1 từ bước 1: `ENVIRONMENT` phải là `ceiling-box`. Lần bật nền tảng đầu tiên, thêm `--build` vào sau `up -d`.
