@@ -1,11 +1,13 @@
 """The HTTP side: who gets in, what is accepted, and what the box is told."""
 
 import logging
+import re
 import select
 import socket
 import threading
 import time
 from contextlib import contextmanager
+from pathlib import Path
 
 import httpx
 import pytest
@@ -376,6 +378,16 @@ def test_a_stalled_upload_is_given_up(app, pipeline, monkeypatch, token, status)
         while sock.recv(4096):  # ends only if the server closes the connection
             pass
     assert pipeline.reports == []
+
+
+def test_the_box_gives_up_on_an_upload_before_the_bridge_does():
+    """Otherwise a slow upload that the box would still finish is answered with 408.
+    The firmware's own limit is read from its source."""
+    net_c = (Path(__file__).parents[2] / "firmware/main/net.c").read_text(encoding="utf-8")
+    assert "#define UPLOAD_US (TIMEOUT_MS * " in net_c
+    box_s = int(re.search(r"#define TIMEOUT_MS (\d+)", net_c)[1]) / 1000
+    # Half a second at least for what the box has written and the bridge has not seen.
+    assert box_s + 0.5 <= server.BODY_TIMEOUT_S < SHUTDOWN_GRACE_S
 
 
 def test_shutting_down_during_a_stalled_upload_prints_no_traceback(app, monkeypatch, caplog):

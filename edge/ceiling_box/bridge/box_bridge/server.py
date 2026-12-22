@@ -31,8 +31,10 @@ MAX_BODY_BYTES = MAX_PHOTO_BYTES + 20_000
 MAX_SAMPLES = 20
 MAX_SAMPLES_TEXT = 500
 MAX_FW_VERSION = 64
-#: The longest a body may take to arrive. The box itself gives up after 3 s.
-BODY_TIMEOUT_S = 3.0
+#: The longest a body may take to arrive. The box starts no write later than 3 s after
+#: its headers (firmware/main/net.c), so it gives up on a slow upload first. Only a
+#: last write that then stalls altogether can keep it sending for longer than this.
+BODY_TIMEOUT_S = 4.0
 
 #: A whole number, short enough to convert. No sign for counts.
 _COUNT = re.compile(r"[0-9]{1,10}")
