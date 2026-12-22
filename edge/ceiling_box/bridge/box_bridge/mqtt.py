@@ -83,21 +83,33 @@ class MqttPublisher:
     def stop(self) -> None:
         """Say offline for both nodes and disconnect; a clean disconnect makes the
         broker drop the last will. Nothing is published afterwards."""
-        sent = []
+        sent: list[tuple[str, paho.MQTTMessageInfo]] = []
         with self._lock:
             self._stopping = True
             for node in self._nodes.values():
-                if node.connected:
-                    topic = topics.node_health(node.node_id)
-                    sent.append(node.client.publish(topic, OFFLINE, qos=1, retain=True))
+                if not node.connected:
+                    continue
+                topic = topics.node_health(node.node_id)
+                try:
+                    info = node.client.publish(topic, OFFLINE, qos=1, retain=True)
+                except Exception:  # the other node still has to be told
+                    log.exception("MQTT %s: could not say offline", node.node_id)
+                else:
+                    sent.append((node.node_id, info))
         deadline = time.monotonic() + STOP_WAIT_S
-        for info in sent:
+        for node_id, info in sent:
             try:
                 info.wait_for_publish(max(0.0, deadline - time.monotonic()))
-            except (RuntimeError, ValueError) as error:  # the connection went
-                log.warning("an offline message was not sent: %s", error)
+                confirmed = info.is_published()
+            except (RuntimeError, ValueError):  # the connection went
+                confirmed = False
+            if not confirmed:
+                log.warning("MQTT %s: the offline message was not confirmed", node_id)
         for node in self._nodes.values():
-            node.client.disconnect()
+            try:
+                node.client.disconnect()
+            except Exception:
+                log.exception("MQTT %s: could not disconnect", node.node_id)
         # loop_stop joins paho's thread without a limit, and that thread may be in
         # the middle of trying a broker that does not answer. It is a daemon.
         stoppers = [

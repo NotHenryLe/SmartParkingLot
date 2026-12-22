@@ -1,9 +1,12 @@
 """The box's side: one POST per report, over the LAN.
 
-The token and the declared length are judged before the body is read, so a
-stranger cannot make the PC take a large upload. Nothing that was sent is echoed
-back or logged."""
+The declared length is judged before the body is read, so nobody can make the PC
+take a large upload. A body within the cap is then read here, under a time limit,
+before anything is answered: an answer sent while the box is still sending reaches
+it as a connection reset. A stranger's body is thrown away as it arrives, never
+parsed. Nothing that was sent is echoed back or logged."""
 
+import asyncio
 import hmac
 import json
 import logging
@@ -13,6 +16,7 @@ import time
 from fastapi import FastAPI, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData, UploadFile
+from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
 from .config import BridgeConfig
@@ -27,55 +31,100 @@ MAX_BODY_BYTES = MAX_PHOTO_BYTES + 20_000
 MAX_SAMPLES = 20
 MAX_SAMPLES_TEXT = 500
 MAX_FW_VERSION = 64
+#: The longest a body may take to arrive. The box itself gives up after 3 s.
+BODY_TIMEOUT_S = 3.0
 
 #: A whole number, short enough to convert. No sign for counts.
 _COUNT = re.compile(r"[0-9]{1,10}")
 _SIGNED = re.compile(r"-?[0-9]{1,10}")
 
 
-class _Rejections:
-    """A wrong box would be refused every few seconds: each status is logged once
-    in a while."""
+class _Log:
+    """A wrong box would be refused every few seconds: each kind of trouble is
+    logged once in a while."""
 
     def __init__(self) -> None:
-        self._limits: dict[int, Occasionally] = {}
+        self._limits: dict[object, Occasionally] = {}
 
-    def response(self, status: int, detail: str, headers: dict | None = None) -> JSONResponse:
-        if self._limits.setdefault(status, Occasionally(time.monotonic)).due():
-            log.warning("rejected a report with %d: %s", status, detail)
+    def warning(self, kind: object, message: str, *args: object) -> None:
+        if self._limits.setdefault(kind, Occasionally(time.monotonic)).due():
+            log.warning(message, *args)
+
+    def rejection(self, status: int, detail: str, headers: dict | None = None) -> JSONResponse:
+        self.warning(status, "rejected a report with %d: %s", status, detail)
         return JSONResponse({"detail": detail}, status, headers=headers)
 
 
-class _Doorman:
-    """ASGI middleware: what can be refused from the headers alone."""
+class _Dropped(Exception):
+    """The sender went away in the middle of its body."""
 
-    def __init__(self, app, token: str, rejections: _Rejections) -> None:
+
+async def _read(receive, keep: bool) -> bytes:
+    """The whole body, or nothing of it unless `keep`."""
+    body = bytearray()
+    while True:
+        message = await receive()
+        if message["type"] == "http.disconnect":
+            raise _Dropped
+        if keep:
+            body += message.get("body", b"")
+        if not message.get("more_body", False):
+            return bytes(body)
+
+
+class _Doorman:
+    """ASGI middleware: refuses what the headers give away, and hands the app a
+    body that has already arrived."""
+
+    def __init__(self, app, token: str, rejections: _Log) -> None:
         self._app = app
         self._token = token.encode()
-        self._rejections = rejections
+        self._log = rejections
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] == "http" and scope["path"] == PATH:
-            refusal = self._refusal(scope["headers"])
-            if refusal is not None:
-                # The body stays unread, so the connection cannot be used again.
-                response = self._rejections.response(*refusal, headers={"connection": "close"})
-                await response(scope, receive, send)
-                return
-        await self._app(scope, receive, send)
-
-    def _refusal(self, headers: list[tuple[bytes, bytes]]) -> tuple[int, str] | None:
-        named = dict(headers)
-        if not hmac.compare_digest(named.get(b"x-box-token", b""), self._token):
-            return 401, "wrong or missing X-Box-Token"
-        length = named.get(b"content-length", b"")
+        if scope["type"] != "http" or scope["path"] != PATH:
+            await self._app(scope, receive, send)
+            return
+        headers = dict(scope["headers"])
+        length = headers.get(b"content-length", b"")
         if (
-            b"transfer-encoding" in named
+            b"transfer-encoding" in headers
             or not re.fullmatch(rb"[0-9]{1,9}", length)
             or int(length) > MAX_BODY_BYTES
         ):
-            return 413, f"a Content-Length of at most {MAX_BODY_BYTES} is required"
-        return None
+            detail = f"a Content-Length of at most {MAX_BODY_BYTES} is required"
+            await self._refuse(413, detail, scope, receive, send)
+            return
+        known = hmac.compare_digest(headers.get(b"x-box-token", b""), self._token)
+        try:
+            body = await asyncio.wait_for(_read(receive, keep=known), BODY_TIMEOUT_S)
+        except _Dropped:
+            self._log.warning("dropped", "a sender dropped the connection during an upload")
+            return
+        except TimeoutError:
+            body = None
+        if not known:
+            await self._refuse(401, "wrong or missing X-Box-Token", scope, receive, send)
+        elif body is None:
+            detail = f"the body did not arrive within {BODY_TIMEOUT_S:g} s"
+            await self._refuse(408, detail, scope, receive, send)
+        else:
+            await self._app(scope, _replay(body, receive), send)
+
+    async def _refuse(self, status: int, detail: str, scope, receive, send) -> None:
+        # Some of the body may be unread, so the connection cannot be used again.
+        response = self._log.rejection(status, detail, headers={"connection": "close"})
+        await response(scope, receive, send)
+
+
+def _replay(body: bytes, receive):
+    """A receive() that gives the body once, then whatever comes after it."""
+    messages = [{"type": "http.request", "body": body, "more_body": False}]
+
+    async def replay():
+        return messages.pop() if messages else await receive()
+
+    return replay
 
 
 class _BadField(Exception):
@@ -138,23 +187,25 @@ async def _report(form: FormData, box_id: str) -> Report:
 
 def create_app(pipeline: Pipeline, config: BridgeConfig, token: str) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    rejections = _Rejections()
+    rejections = _Log()
     app.add_middleware(_Doorman, token=token, rejections=rejections)
 
     # The form is taken apart by hand: FastAPI's own validation errors repeat
     # what was sent.
     @app.post(PATH)
     async def report(request: Request):
-        async with request.form() as form:
-            try:
+        try:
+            async with request.form() as form:
                 box_id = _text(form, "box_id")
                 if box_id != config.box_id:
-                    return rejections.response(404, "unknown box_id")
+                    return rejections.rejection(404, "unknown box_id")
                 received = await _report(form, box_id)
-            except _BadField as bad:
-                return rejections.response(422, f"bad or missing field: {bad}")
+        except _BadField as bad:
+            return rejections.rejection(422, f"bad or missing field: {bad}")
+        except HTTPException:  # the parser's message is not passed on
+            return rejections.rejection(400, "malformed multipart body")
         if received.photo is not None and len(received.photo) > MAX_PHOTO_BYTES:
-            return rejections.response(413, f"a photo has at most {MAX_PHOTO_BYTES} bytes")
+            return rejections.rejection(413, f"a photo has at most {MAX_PHOTO_BYTES} bytes")
         try:
             # It runs the detector and writes files under a lock.
             return await run_in_threadpool(pipeline.handle, received)

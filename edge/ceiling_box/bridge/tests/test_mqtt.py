@@ -39,6 +39,9 @@ class FakeInfo:
     def wait_for_publish(self, timeout=None):
         self.client.calls.append(("wait", timeout))
 
+    def is_published(self):
+        return self.client.confirms
+
 
 class FakeClient:
     """What MqttPublisher uses of paho.Client, writing down every call."""
@@ -48,6 +51,7 @@ class FakeClient:
         self.calls = []
         self.published = []
         self.login = self.will = self.address = None
+        self.confirms = True
 
     def username_pw_set(self, username, password=None):
         self.login = (username, password)
@@ -272,3 +276,26 @@ def test_stop_without_a_broker_publishes_nothing_and_still_ends(broker):
     for client in broker.clients.values():
         assert client.published == []
         assert client.calls == ["loop_start", "disconnect", "loop_stop"]
+
+
+def test_a_publish_that_raises_at_stop_does_not_cost_the_other_node(broker, caplog):
+    broker.connect()
+
+    def fail(*args, **kwargs):
+        raise OSError("gone")
+
+    broker.clients[SONAR].publish = fail
+    broker.publisher.stop()
+    topic = f"spl/v1/node/{ZONE}/health"
+    assert broker.clients[ZONE].published == [(topic, {"online": False}, 1, True)]
+    for client in broker.clients.values():
+        assert client.calls[-2:] == ["disconnect", "loop_stop"]
+    assert SONAR in caplog.text
+
+
+def test_an_offline_message_that_is_not_confirmed_is_logged(broker, caplog):
+    broker.connect()
+    broker.clients[ZONE].confirms = False
+    broker.publisher.stop()
+    (record,) = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert ZONE in record.message and "not confirmed" in record.message

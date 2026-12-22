@@ -26,10 +26,13 @@ log = logging.getLogger("box_bridge")
 
 TICK_S = 1.0
 PURGE_EVERY_S = 24 * 60 * 60
+PURGE_RETRY_S = 60 * 60
 #: Longer than the box ever stays quiet, so it keeps one connection.
 KEEP_ALIVE_S = 30
-#: What uvicorn gives a request still running at shutdown.
-SHUTDOWN_GRACE_S = 2
+#: What uvicorn gives a request still running at shutdown: longer than a body may
+#: take (server.BODY_TIMEOUT_S), so a stalled upload ends by itself and is not
+#: cancelled with a traceback.
+SHUTDOWN_GRACE_S = 5
 
 
 class StartupError(Exception):
@@ -101,18 +104,24 @@ def run_ticks(
     clock: Callable[[], float] = time.monotonic,
     every_s: float = TICK_S,
 ) -> None:
-    """Until `stop`: tick the pipeline every second, and purge now and daily. A
-    fault is logged and the next round goes on."""
-    failures = Occasionally(clock)
-    purged_at = None
+    """Until `stop`: tick the pipeline every second, and purge now and daily, or
+    in an hour after a purge that failed. A fault is logged and the next round
+    goes on."""
+    tick_failures, purge_failures = Occasionally(clock), Occasionally(clock)
+    purge_at = clock()
     while not stop.is_set():
-        try:
-            if purged_at is None or clock() - purged_at >= PURGE_EVERY_S:
-                purged_at = clock()
+        if clock() >= purge_at:
+            try:
                 store.purge(_utc_now())
+                purge_at = clock() + PURGE_EVERY_S
+            except Exception:
+                purge_at = clock() + PURGE_RETRY_S
+                if purge_failures.due():
+                    log.exception("could not purge old data; trying again in an hour")
+        try:
             pipeline.tick()
         except Exception:
-            if failures.due():
+            if tick_failures.due():
                 log.exception("the timer failed; it goes on")
         stop.wait(every_s)
 
@@ -132,6 +141,20 @@ def _listen(port: int) -> socket.socket:
     return sock
 
 
+def server_for(app) -> uvicorn.Server:
+    return uvicorn.Server(
+        uvicorn.Config(
+            app,
+            lifespan="off",
+            log_config=None,
+            log_level="warning",
+            access_log=False,
+            timeout_keep_alive=KEEP_ALIVE_S,
+            timeout_graceful_shutdown=SHUTDOWN_GRACE_S,
+        )
+    )
+
+
 def _serve(config: BridgeConfig) -> None:
     """Run until Ctrl+C."""
     secrets = _secrets()
@@ -143,17 +166,7 @@ def _serve(config: BridgeConfig) -> None:
     sock = _listen(config.http_port)
     publisher = MqttPublisher(config, secrets, lambda node_id: pipeline.reconnected(node_id))
     pipeline = Pipeline(config, publisher, detector, store, time.monotonic, _utc_now)
-    server = uvicorn.Server(
-        uvicorn.Config(
-            create_app(pipeline, config, secrets.box_token),
-            lifespan="off",
-            log_config=None,
-            log_level="warning",
-            access_log=False,
-            timeout_keep_alive=KEEP_ALIVE_S,
-            timeout_graceful_shutdown=SHUTDOWN_GRACE_S,
-        )
-    )
+    server = server_for(create_app(pipeline, config, secrets.box_token))
     stop = threading.Event()
     ticker = threading.Thread(target=run_ticks, args=(pipeline, store, stop), daemon=True)
     # uvicorn raises the signal again once it has shut down. These two would then
@@ -191,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.getLogger("python_multipart").setLevel(logging.ERROR)
     try:
         _serve(_config(args.config))
+    except KeyboardInterrupt:  # while starting, or a second one while stopping
+        pass
     except StartupError as error:
         print(f"box_bridge: {error}", file=sys.stderr)
         return 2
