@@ -484,7 +484,7 @@ int  box_multipart_head(char *buf, size_t cap, const char *boundary, const box_r
 - [ ] **Step 2: Chạy, thấy thất bại**
 
 ```powershell
-docker run --rm -v D:/SmartParkingLot/.claude/worktrees/ceiling-box/edge/ceiling_box/firmware:/fw -w /fw python:3.12 sh -c "cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Icomponents/box_logic/include host_test/test_box_logic.c components/box_logic/box_logic.c -lm -o /tmp/t && /tmp/t"
+docker run --rm -v D:/SmartParkingLot/.claude/worktrees/ceiling-box/edge/ceiling_box/firmware:/fw -w /fw python:3.12 sh -c "cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all -Icomponents/box_logic/include host_test/test_box_logic.c components/box_logic/box_logic.c -lm -o /tmp/t && /tmp/t"
 ```
 
 Expected: lỗi biên dịch, chưa có `box_logic.c`. (Image `python:3.12` đã có trên máy và có sẵn `cc`.)

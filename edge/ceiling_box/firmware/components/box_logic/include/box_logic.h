@@ -7,10 +7,13 @@
  *     raw    = box_classify(median, valid, params.threshold_mm);
  *     action = box_step(&state, &params, now_ms, raw);
  *     if (action.send) {
- *         take the photo if action.photo, send, then
+ *         take the photo if action.photo, send (without it if the camera fails), then
  *         box_sent(&state, ok, want_photo, now_ms);
  *         if (ok) box_params_apply(&params, ...the reply...);
  *     }
+ *
+ * A failed camera does not hold back the report: it goes without a photo. That
+ * step has still used one photo of the burst and restarted the 600 s timer.
  *
  * now_ms is any monotonic clock that keeps counting while the box sleeps, and
  * `state` and `params` must be kept over the sleep too. */
@@ -80,6 +83,7 @@ void box_sent(box_state_t *s, bool ok, bool want_photo, int64_t now_ms);
  * in cap or a text holds CR, LF or a double quote. 2048 bytes are enough for 20
  * samples, a 64-character fw_version and a short box_id.
  *
+ * `photo` says that a JPEG is really there, not that action.photo asked for one.
  * With photo false this is the whole body. With photo true it ends where the JPEG
  * starts: send it, the JPEG bytes, then "\r\n--<boundary>--\r\n", so that
  * Content-Length = the returned length + the JPEG's + strlen(boundary) + 8.

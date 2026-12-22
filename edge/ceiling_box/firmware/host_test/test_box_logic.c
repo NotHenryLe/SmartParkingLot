@@ -45,15 +45,25 @@ static box_params_t params(box_mode_t mode)
     return p;
 }
 
-/* A box past its start-up burst, whose last report went out at 4 s. */
-static box_state_t settled(const box_params_t *p)
+/* A box past its start-up burst, whose last report went out at start + 4 s. */
+static box_state_t settled_at(const box_params_t *p, int64_t start)
 {
     box_state_t s = {0};
     for (int64_t now = 0; now <= 4000; now += 2000) {
-        step(&s, p, now, BOX_RAW_FREE, false);
+        step(&s, p, start + now, BOX_RAW_FREE, false);
     }
     return s;
 }
+
+static box_state_t settled(const box_params_t *p)
+{
+    return settled_at(p, 0);
+}
+
+/* Clocks: just started, about to pass 2^31 ms and 2^32 ms, and far beyond. */
+static const int64_t STARTS[] = {0, (INT64_C(1) << 31) - 300000, (INT64_C(1) << 32) - 300000,
+                                 INT64_C(1) << 40};
+#define N_STARTS (sizeof STARTS / sizeof STARTS[0])
 
 /* Three photos from `start`, then nothing. */
 static void expect_burst(box_state_t *s, const box_params_t *p, int64_t start, box_raw_t raw)
@@ -97,6 +107,12 @@ static void test_median_and_class(void)
         }
         assert(memcmp(mm, cases[i].mm, sizeof mm) == 0);
     }
+    /* The threshold is the caller's, not the default. */
+    assert(box_classify(1499, 5, 1500) == BOX_RAW_OCCUPIED);
+    assert(box_classify(1500, 5, 1500) == BOX_RAW_FREE);
+    assert(box_classify(2999, 5, 3000) == BOX_RAW_OCCUPIED);
+    assert(box_classify(3000, 5, 3000) == BOX_RAW_FREE);
+
     int valid = -7;
     assert(box_median((const int32_t[]){1150, -1, 1152}, 3, &valid) == -1 && valid == 2);
     assert(box_median(NULL, 0, &valid) == -1 && valid == 0);
@@ -120,17 +136,63 @@ static void test_saver_start(void)
     expect_burst(&s, &p, 0, BOX_RAW_FREE);
 }
 
-static void test_saver_standing(void)
+static void saver_standing(int64_t start)
 {
     box_params_t p = params(BOX_SAVER);
-    box_state_t s = settled(&p);
+    box_state_t s = settled_at(&p, start);
     for (int64_t now = 6000; now < 700000; now += 2000) {
-        box_action_t action = step(&s, &p, now, BOX_RAW_FREE, false);
+        box_action_t action = step(&s, &p, start + now, BOX_RAW_FREE, false);
         /* Every 10 s from the last report; a photo 600 s after the one at 4 s,
          * and the 10 s are counted from it too. */
         bool send = (now - 4000) % 10000 == 0;
         expect(__LINE__, action, send, now == 604000);
     }
+}
+
+static void test_saver_standing(void)
+{
+    for (size_t i = 0; i < N_STARTS; i++) {
+        saver_standing(STARTS[i]);
+    }
+    /* A step 2^32 ms after the last photo is long overdue, not 2 s after it. */
+    box_params_t p = params(BOX_SAVER);
+    box_state_t s = settled(&p);
+    EXPECT(step(&s, &p, 4000 + (INT64_C(1) << 32) + 2000, BOX_RAW_FREE, false), SEND_PHOTO);
+}
+
+static void test_report_period(void)
+{
+    box_params_t p = params(BOX_SAVER);
+    p.report_ms = 4000;
+    box_state_t s = settled(&p);
+    for (int64_t now = 6000; now < 30000; now += 2000) {
+        expect(__LINE__, step(&s, &p, now, BOX_RAW_FREE, false), now % 4000 == 0, false);
+    }
+}
+
+static void test_mode_switch(void)
+{
+    box_params_t p = params(BOX_SAVER);
+    box_state_t s = settled(&p);
+    EXPECT(step(&s, &p, 6000, BOX_RAW_FREE, false), NOTHING);
+    p.mode = BOX_DEMO;
+    EXPECT(step(&s, &p, 8000, BOX_RAW_FREE, false), SEND_PHOTO);
+    EXPECT(step(&s, &p, 10000, BOX_RAW_FREE, false), SEND_PHOTO);
+    /* Back: no burst is left over, and both periods count from demo's last send. */
+    p.mode = BOX_SAVER;
+    for (int64_t now = 12000; now <= 610000; now += 2000) {
+        box_action_t action = step(&s, &p, now, BOX_RAW_FREE, false);
+        expect(__LINE__, action, now % 10000 == 0, now == 610000);
+    }
+
+    /* Demo's photos are the burst's: one left after two of them. */
+    p.mode = BOX_DEMO;
+    box_state_t fresh = {0};
+    EXPECT(step(&fresh, &p, 0, BOX_RAW_FREE, false), SEND_PHOTO);
+    EXPECT(step(&fresh, &p, 2000, BOX_RAW_FREE, false), SEND_PHOTO);
+    p.mode = BOX_SAVER;
+    EXPECT(step(&fresh, &p, 4000, BOX_RAW_FREE, false), SEND_PHOTO);
+    EXPECT(step(&fresh, &p, 6000, BOX_RAW_FREE, false), NOTHING);
 }
 
 static void test_saver_change(void)
@@ -142,12 +204,12 @@ static void test_saver_change(void)
     expect_burst(&s, &p, 22000, BOX_RAW_FREE);
 }
 
-static void test_back_off(void)
+static void back_off(int64_t start)
 {
     box_params_t p = params(BOX_DEMO);
-    box_state_t s = settled(&p);
+    box_state_t s = settled_at(&p, start);
     static const int gaps[] = {1, 2, 4, 8, 16, 30, 30};
-    int64_t now = 6000;
+    int64_t now = start + 6000;
     EXPECT(box_step(&s, &p, now, BOX_RAW_FREE), SEND_PHOTO);
     box_sent(&s, false, false, now);
     for (size_t i = 0; i < sizeof gaps / sizeof gaps[0]; i++) {
@@ -159,17 +221,27 @@ static void test_back_off(void)
         EXPECT(box_step(&s, &p, now, BOX_RAW_FREE), SEND_PHOTO);
         box_sent(&s, false, false, now);
     }
-    /* Days of failures: still 30 s. */
+    /* Days of failures: the wait is right after each one. */
+    s = settled_at(&p, start);
     for (int i = 0; i < 100000; i++) {
         box_sent(&s, false, false, now);
+        int64_t wait = i < 5 ? 1000 << i : 30000;
+        box_state_t probe = s;
+        EXPECT(box_step(&probe, &p, now + wait - 1, BOX_RAW_FREE), NOTHING);
+        EXPECT(box_step(&probe, &p, now + wait, BOX_RAW_FREE), SEND_PHOTO);
     }
-    EXPECT(box_step(&s, &p, now + 29999, BOX_RAW_FREE), NOTHING);
-    EXPECT(box_step(&s, &p, now + 30000, BOX_RAW_FREE), SEND_PHOTO);
     /* A success starts the back-off again from 1 s. */
     box_sent(&s, true, false, now + 30000);
     box_sent(&s, false, false, now + 40000);
     EXPECT(box_step(&s, &p, now + 40999, BOX_RAW_FREE), NOTHING);
     EXPECT(box_step(&s, &p, now + 41000, BOX_RAW_FREE), SEND_PHOTO);
+}
+
+static void test_back_off(void)
+{
+    for (size_t i = 0; i < N_STARTS; i++) {
+        back_off(STARTS[i]);
+    }
 }
 
 static void test_photos_after_a_failure(void)
@@ -317,6 +389,8 @@ static void test_multipart(bool write)
         broken = a_report();
         broken.fw_version = bad[i];
         assert(box_multipart_head(body, sizeof body, BOUNDARY, &broken, false) == -1);
+        broken = a_report();
+        assert(box_multipart_head(body, sizeof body, bad[i], &broken, false) == -1);
     }
 
     /* The largest report fits in 2048 bytes, with the longest boundary allowed. */
@@ -344,6 +418,8 @@ int main(int argc, char **argv)
     test_saver_start();
     test_saver_standing();
     test_saver_change();
+    test_report_period();
+    test_mode_switch();
     test_back_off();
     test_photos_after_a_failure();
     test_change_during_back_off();

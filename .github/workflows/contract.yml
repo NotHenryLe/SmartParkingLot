@@ -188,7 +188,7 @@ jobs:
 
       - name: Build and run the host tests
         working-directory: edge/ceiling_box/firmware
-        run: cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Icomponents/box_logic/include host_test/test_box_logic.c components/box_logic/box_logic.c -lm -o /tmp/t && /tmp/t
+        run: cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all -Icomponents/box_logic/include host_test/test_box_logic.c components/box_logic/box_logic.c -lm -o /tmp/t && /tmp/t
 
   frontend:
     name: TypeScript, node tests and the production build
