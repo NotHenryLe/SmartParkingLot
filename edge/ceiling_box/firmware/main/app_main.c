@@ -240,6 +240,7 @@ static void box_task(void *unused)
 void app_main(void)
 {
     flash_led_off();
+    camera_power_down();
     ESP_LOGI(TAG, "firmware %s, %s, reset reason %d", FW_VERSION, BOX_ID,
              (int)esp_reset_reason());
     if (!esp_psram_is_initialized()) {

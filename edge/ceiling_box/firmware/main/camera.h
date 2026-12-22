@@ -6,6 +6,10 @@
 
 #include "esp_err.h"
 
+/* Switches the camera off until camera_on. Once at boot: without a network the first
+ * photo may be days away, and nothing else would switch it off. */
+void camera_power_down(void);
+
 /* Powers the camera up, if it is off. While it is on the chip neither sleeps nor
  * changes its clocks, because the camera's clock is made from them. After an error it
  * is off. */

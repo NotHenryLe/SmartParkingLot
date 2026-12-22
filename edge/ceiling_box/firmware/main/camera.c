@@ -53,12 +53,12 @@ static bool s_on;
 
 /* The driver leaves the camera powered. The hold keeps it off through light sleep and
  * a reset, until camera_on ends it. */
-static void power_down(void)
+void camera_power_down(void)
 {
     gpio_set_level(PIN_CAM_PWDN, 1);
-    gpio_set_direction(PIN_CAM_PWDN, GPIO_MODE_OUTPUT);
+    const gpio_config_t pwdn = {.pin_bit_mask = BIT64(PIN_CAM_PWDN), .mode = GPIO_MODE_OUTPUT};
+    gpio_config(&pwdn);
     gpio_hold_en(PIN_CAM_PWDN);
-    esp_pm_lock_release(s_steady);
 }
 
 esp_err_t camera_on(void)
@@ -76,7 +76,8 @@ esp_err_t camera_on(void)
     gpio_hold_dis(PIN_CAM_PWDN);
     esp_err_t err = esp_camera_init(&CONFIG);
     if (err != ESP_OK) {
-        power_down();
+        camera_power_down();
+        esp_pm_lock_release(s_steady);
         return err;
     }
     s_on = true;
@@ -142,5 +143,6 @@ void camera_off(void)
         ESP_LOGW(TAG, "deinit: %s", esp_err_to_name(err));
     }
     s_on = false;
-    power_down();
+    camera_power_down();
+    esp_pm_lock_release(s_steady);
 }
