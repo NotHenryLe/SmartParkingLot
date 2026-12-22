@@ -1,0 +1,355 @@
+/* The box's decisions, tested on the PC. Run from the firmware directory: the
+ * fixtures are found from there. With --write it writes the two multipart
+ * fixtures instead of comparing them; the bridge's tests post them to its app. */
+#undef NDEBUG
+#include <assert.h>
+#include <limits.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "box_logic.h"
+
+#define SEND_PHOTO true, true
+#define SEND true, false
+#define NOTHING false, false
+
+/* Variadic, so that SEND_PHOTO and its kin expand into two arguments. */
+#define EXPECT(...) expect(__LINE__, __VA_ARGS__)
+
+static void expect(int line, box_action_t got, bool send, bool photo)
+{
+    if (got.send != send || got.photo != photo) {
+        fprintf(stderr, "%s:%d: got {%d,%d}, expected {%d,%d}\n", __FILE__, line, got.send,
+                got.photo, send, photo);
+        exit(1);
+    }
+}
+
+/* One measurement whose report, if any, gets through. */
+static box_action_t step(box_state_t *s, const box_params_t *p, int64_t now, box_raw_t raw,
+                         bool want_photo)
+{
+    box_action_t action = box_step(s, p, now, raw);
+    if (action.send) {
+        box_sent(s, true, want_photo, now);
+    }
+    return action;
+}
+
+static box_params_t params(box_mode_t mode)
+{
+    box_params_t p = box_params_default();
+    p.mode = mode;
+    return p;
+}
+
+/* A box past its start-up burst, whose last report went out at 4 s. */
+static box_state_t settled(const box_params_t *p)
+{
+    box_state_t s = {0};
+    for (int64_t now = 0; now <= 4000; now += 2000) {
+        step(&s, p, now, BOX_RAW_FREE, false);
+    }
+    return s;
+}
+
+/* Three photos from `start`, then nothing. */
+static void expect_burst(box_state_t *s, const box_params_t *p, int64_t start, box_raw_t raw)
+{
+    for (int i = 0; i < 3; i++) {
+        EXPECT(step(s, p, start + 2000 * i, raw, false), SEND_PHOTO);
+    }
+    EXPECT(step(s, p, start + 6000, raw, false), NOTHING);
+}
+
+static void test_median_and_class(void)
+{
+    static const struct {
+        int32_t mm[5];
+        int n;
+        box_raw_t raw;
+        int median;
+    } cases[] = {
+        {{2600, 2598, 2601, 2599, 2600}, 5, BOX_RAW_FREE, 2600},
+        {{1150, 1148, 1152, 1150, 1149}, 5, BOX_RAW_OCCUPIED, 1150},
+        {{1150, -1, 1152, -1, 1149}, 5, BOX_RAW_OCCUPIED, 1150},
+        {{1150, -1, 1152, -1, -1}, 5, BOX_RAW_NO_ECHO, -1},
+        {{-1, -1, -1, -1, -1}, 5, BOX_RAW_NO_ECHO, -1},
+        {{10, 4500, 2600, 2600, 2600}, 5, BOX_RAW_FREE, 2600},
+        {{2100, 2100, 2100, 2100, 2100}, 5, BOX_RAW_FREE, 2100},
+        {{50, 50, 50}, 3, BOX_RAW_OCCUPIED, 50},
+        {{4000, 4000, 4000}, 3, BOX_RAW_FREE, 4000},
+        {{49, 4001, 2600, 2600}, 4, BOX_RAW_NO_ECHO, -1},
+        {{2000, 2099, 2101, 2200}, 4, BOX_RAW_OCCUPIED, 2099},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        int32_t mm[5];
+        memcpy(mm, cases[i].mm, sizeof mm);
+        int valid = -7;
+        int median = box_median(mm, cases[i].n, &valid);
+        box_raw_t raw = box_classify(median, valid, 2100);
+        if (median != cases[i].median || raw != cases[i].raw) {
+            fprintf(stderr, "%s:%d: case %zu: median %d, raw %d\n", __FILE__, __LINE__, i, median,
+                    (int)raw);
+            exit(1);
+        }
+        assert(memcmp(mm, cases[i].mm, sizeof mm) == 0);
+    }
+    int valid = -7;
+    assert(box_median((const int32_t[]){1150, -1, 1152}, 3, &valid) == -1 && valid == 2);
+    assert(box_median(NULL, 0, &valid) == -1 && valid == 0);
+}
+
+static void test_demo(void)
+{
+    box_params_t p = box_params_default();
+    assert(p.mode == BOX_DEMO && p.measure_ms == 2000 && p.report_ms == 10000 &&
+           p.threshold_mm == 2100);
+    box_state_t s = {0};
+    for (int64_t now = 0; now < 20000; now += 2000) {
+        EXPECT(step(&s, &p, now, BOX_RAW_FREE, false), SEND_PHOTO);
+    }
+}
+
+static void test_saver_start(void)
+{
+    box_params_t p = params(BOX_SAVER);
+    box_state_t s = {0};
+    expect_burst(&s, &p, 0, BOX_RAW_FREE);
+}
+
+static void test_saver_standing(void)
+{
+    box_params_t p = params(BOX_SAVER);
+    box_state_t s = settled(&p);
+    for (int64_t now = 6000; now < 700000; now += 2000) {
+        box_action_t action = step(&s, &p, now, BOX_RAW_FREE, false);
+        /* Every 10 s from the last report; a photo 600 s after the one at 4 s,
+         * and the 10 s are counted from it too. */
+        bool send = (now - 4000) % 10000 == 0;
+        expect(__LINE__, action, send, now == 604000);
+    }
+}
+
+static void test_saver_change(void)
+{
+    box_params_t p = params(BOX_SAVER);
+    box_state_t s = settled(&p);
+    expect_burst(&s, &p, 6000, BOX_RAW_OCCUPIED);
+    expect_burst(&s, &p, 14000, BOX_RAW_NO_ECHO);
+    expect_burst(&s, &p, 22000, BOX_RAW_FREE);
+}
+
+static void test_back_off(void)
+{
+    box_params_t p = params(BOX_DEMO);
+    box_state_t s = settled(&p);
+    static const int gaps[] = {1, 2, 4, 8, 16, 30, 30};
+    int64_t now = 6000;
+    EXPECT(box_step(&s, &p, now, BOX_RAW_FREE), SEND_PHOTO);
+    box_sent(&s, false, false, now);
+    for (size_t i = 0; i < sizeof gaps / sizeof gaps[0]; i++) {
+        for (int wait = 1; wait < gaps[i]; wait++) {
+            EXPECT(box_step(&s, &p, now + 1000 * wait, BOX_RAW_FREE), NOTHING);
+        }
+        EXPECT(box_step(&s, &p, now + 1000 * gaps[i] - 1, BOX_RAW_FREE), NOTHING);
+        now += 1000 * gaps[i];
+        EXPECT(box_step(&s, &p, now, BOX_RAW_FREE), SEND_PHOTO);
+        box_sent(&s, false, false, now);
+    }
+    /* Days of failures: still 30 s. */
+    for (int i = 0; i < 100000; i++) {
+        box_sent(&s, false, false, now);
+    }
+    EXPECT(box_step(&s, &p, now + 29999, BOX_RAW_FREE), NOTHING);
+    EXPECT(box_step(&s, &p, now + 30000, BOX_RAW_FREE), SEND_PHOTO);
+    /* A success starts the back-off again from 1 s. */
+    box_sent(&s, true, false, now + 30000);
+    box_sent(&s, false, false, now + 40000);
+    EXPECT(box_step(&s, &p, now + 40999, BOX_RAW_FREE), NOTHING);
+    EXPECT(box_step(&s, &p, now + 41000, BOX_RAW_FREE), SEND_PHOTO);
+}
+
+static void test_photos_after_a_failure(void)
+{
+    box_params_t p = params(BOX_SAVER);
+    box_state_t s = settled(&p);
+    EXPECT(box_step(&s, &p, 14000, BOX_RAW_FREE), SEND);
+    box_sent(&s, false, false, 14000);
+    expect_burst(&s, &p, 16000, BOX_RAW_FREE);
+}
+
+static void test_change_during_back_off(void)
+{
+    box_params_t p = params(BOX_SAVER);
+    box_state_t s = settled(&p);
+    for (int i = 0; i < 6; i++) {
+        box_sent(&s, false, false, 14000); /* nothing until 44 s */
+    }
+    EXPECT(box_step(&s, &p, 16000, BOX_RAW_OCCUPIED), NOTHING);
+    EXPECT(box_step(&s, &p, 42000, BOX_RAW_OCCUPIED), NOTHING);
+    expect_burst(&s, &p, 44000, BOX_RAW_OCCUPIED);
+}
+
+static void test_want_photo(void)
+{
+    box_params_t p = params(BOX_SAVER);
+    box_state_t s = settled(&p);
+    EXPECT(step(&s, &p, 14000, BOX_RAW_FREE, true), SEND);
+    EXPECT(step(&s, &p, 16000, BOX_RAW_FREE, true), SEND_PHOTO);
+    EXPECT(step(&s, &p, 18000, BOX_RAW_FREE, true), SEND_PHOTO);
+    /* Asked twice inside the burst: no longer than three. */
+    EXPECT(step(&s, &p, 20000, BOX_RAW_FREE, false), SEND_PHOTO);
+    EXPECT(step(&s, &p, 22000, BOX_RAW_FREE, false), NOTHING);
+
+    /* Asked in the reply to a burst's last photo: another three. */
+    s = settled(&p);
+    EXPECT(step(&s, &p, 6000, BOX_RAW_OCCUPIED, false), SEND_PHOTO);
+    EXPECT(step(&s, &p, 8000, BOX_RAW_OCCUPIED, false), SEND_PHOTO);
+    EXPECT(step(&s, &p, 10000, BOX_RAW_OCCUPIED, true), SEND_PHOTO);
+    expect_burst(&s, &p, 12000, BOX_RAW_OCCUPIED);
+}
+
+static void test_params(void)
+{
+    box_params_t p = box_params_default();
+    box_params_apply(&p, BOX_SAVER, 0, 0, 0);
+    assert(p.mode == BOX_SAVER && p.measure_ms == 500 && p.report_ms == 2000 &&
+           p.threshold_mm == 500);
+    box_params_apply(&p, BOX_DEMO, 999, 999, 99999);
+    assert(p.mode == BOX_DEMO && p.measure_ms == 10000 && p.report_ms == 60000 &&
+           p.threshold_mm == 3900);
+    box_params_apply(&p, BOX_DEMO, 0.1, 0.1, INT_MIN);
+    assert(p.measure_ms == 500 && p.report_ms == 2000 && p.threshold_mm == 500);
+    box_params_apply(&p, BOX_DEMO, 1e308, 1e308, INT_MAX);
+    assert(p.measure_ms == 10000 && p.report_ms == 60000 && p.threshold_mm == 3900);
+    box_params_apply(&p, BOX_DEMO, -1e308, -1e308, 2100);
+    assert(p.measure_ms == 500 && p.report_ms == 2000 && p.threshold_mm == 2100);
+    box_params_apply(&p, BOX_DEMO, 2.3, 7.5, 2100);
+    assert(p.measure_ms == 2300 && p.report_ms == 7500);
+    static const double not_numbers[] = {NAN, INFINITY, -INFINITY};
+    for (int i = 0; i < 3; i++) {
+        box_params_apply(&p, BOX_DEMO, not_numbers[i], not_numbers[i], 2100);
+        assert(p.measure_ms == 2300 && p.report_ms == 7500);
+    }
+}
+
+#define BOUNDARY "spl-box-fixture"
+static const char TAIL[] = "\r\n--" BOUNDARY "--\r\n";
+static const char JPEG[] = "\xff\xd8photo\xff\xd9"; /* stands in for the camera's */
+static const int32_t SAMPLES[] = {2600, -1, 2598, 2601, 2599};
+
+static box_report_t a_report(void)
+{
+    return (box_report_t){.box_id = "box-1", .fw_version = "box-0.1", .seq = 7, .uptime_s = 120,
+                          .mode = BOX_DEMO, .samples_mm = SAMPLES, .n_samples = 5,
+                          .battery_mv = 3900, .rssi = -61};
+}
+
+static void fixture(const char *path, const box_report_t *r, bool photo, bool write)
+{
+    char body[2048], saved[2048];
+    int head = box_multipart_head(body, sizeof body, BOUNDARY, r, photo);
+    assert(head > 0 && (size_t)head == strlen(body));
+    size_t len = (size_t)head;
+    if (photo) {
+        memcpy(body + len, JPEG, strlen(JPEG));
+        len += strlen(JPEG);
+        memcpy(body + len, TAIL, strlen(TAIL));
+        len += strlen(TAIL);
+    }
+    FILE *file = fopen(path, write ? "wb" : "rb");
+    if (file == NULL) {
+        perror(path);
+        exit(1);
+    }
+    if (write) {
+        assert(fwrite(body, 1, len, file) == len);
+    } else {
+        size_t got = fread(saved, 1, sizeof saved, file);
+        if (got != len || memcmp(saved, body, len) != 0) {
+            fprintf(stderr, "%s:%d: %s differs; rewrite it with --write\n", __FILE__, __LINE__,
+                    path);
+            exit(1);
+        }
+    }
+    assert(fclose(file) == 0);
+}
+
+static void test_multipart(bool write)
+{
+    box_report_t r = a_report();
+    fixture("host_test/fixtures/report_photo.multipart", &r, true, write);
+    r.mode = BOX_SAVER;
+    r.battery_mv = -1;
+    fixture("host_test/fixtures/report.multipart", &r, false, write);
+
+    char body[2048];
+    assert(box_multipart_head(body, sizeof body, BOUNDARY, &r, false) > 0);
+    assert(strstr(body, "name=\"samples_mm\"\r\n\r\n[2600,null,2598,2601,2599]\r\n"));
+    assert(strstr(body, "name=\"mode\"\r\n\r\nsaver\r\n"));
+    assert(!strstr(body, "battery_mv") && !strstr(body, "photo"));
+    assert(strcmp(body + strlen(body) - strlen(TAIL), TAIL) == 0);
+
+    /* Every buffer too small is refused; its exact size lets ASan see a byte
+     * written past it. */
+    r = a_report();
+    for (int photo = 0; photo < 2; photo++) {
+        int len = box_multipart_head(body, sizeof body, BOUNDARY, &r, photo);
+        assert(len > 0);
+        for (size_t cap = 0; cap <= (size_t)len + 1; cap++) {
+            char *small = malloc(cap ? cap : 1);
+            assert(small);
+            int got = box_multipart_head(small, cap, BOUNDARY, &r, photo);
+            assert(got == (cap > (size_t)len ? len : -1));
+            free(small);
+        }
+    }
+
+    /* A value that would break out of its part. */
+    static const char *const bad[] = {"a\rb", "a\nb", "a\"b"};
+    for (int i = 0; i < 3; i++) {
+        box_report_t broken = a_report();
+        broken.box_id = bad[i];
+        assert(box_multipart_head(body, sizeof body, BOUNDARY, &broken, false) == -1);
+        broken = a_report();
+        broken.fw_version = bad[i];
+        assert(box_multipart_head(body, sizeof body, BOUNDARY, &broken, false) == -1);
+    }
+
+    /* The largest report fits in 2048 bytes, with the longest boundary allowed. */
+    int32_t many[20];
+    for (int i = 0; i < 20; i++) {
+        many[i] = INT32_MAX;
+    }
+    char long_text[71];
+    memset(long_text, 'x', 70);
+    long_text[70] = '\0';
+    r = a_report();
+    r.seq = r.uptime_s = UINT32_MAX;
+    r.battery_mv = r.rssi = INT_MAX;
+    r.fw_version = long_text + 6; /* 64, the bridge's limit */
+    r.samples_mm = many;
+    r.n_samples = 20;
+    assert(box_multipart_head(body, sizeof body, long_text, &r, true) > 0);
+    assert(strstr(body, "4294967295"));
+}
+
+int main(int argc, char **argv)
+{
+    test_median_and_class();
+    test_demo();
+    test_saver_start();
+    test_saver_standing();
+    test_saver_change();
+    test_back_off();
+    test_photos_after_a_failure();
+    test_change_during_back_off();
+    test_want_photo();
+    test_params();
+    test_multipart(argc > 1 && strcmp(argv[1], "--write") == 0);
+    puts("box_logic: all tests passed");
+    return 0;
+}

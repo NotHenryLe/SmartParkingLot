@@ -6,7 +6,8 @@
 # platform/check.py runs the same checks on a developer's machine, and this
 # workflow mirrors its gates except two: `unity`, which needs a licensed Unity
 # editor, and `ml`, which needs the GPU environment in ml/.venv (the lint job
-# still checks ml/). A gate added to one is added to the other.
+# still checks ml/). A gate added to one is added to the other. `firmware-logic`
+# is only here: it needs a C compiler, which a developer's Windows PC may lack.
 
 name: contract
 
@@ -178,6 +179,16 @@ jobs:
       - name: Bridge tests
         working-directory: edge/ceiling_box/bridge
         run: pytest tests -q
+
+  firmware-logic:
+    name: Ceiling box firmware decisions, off the board
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run the host tests
+        working-directory: edge/ceiling_box/firmware
+        run: cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Icomponents/box_logic/include host_test/test_box_logic.c components/box_logic/box_logic.c -lm -o /tmp/t && /tmp/t
 
   frontend:
     name: TypeScript, node tests and the production build

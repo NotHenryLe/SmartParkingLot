@@ -17,3 +17,5 @@ platform/** text=auto eol=lf
 
 # edge/ is built in Linux containers (the box firmware) and follows platform/ (the bridge).
 edge/** text=auto eol=lf
+# Multipart bodies the firmware writes: their CRLFs are part of the format.
+edge/ceiling_box/firmware/host_test/fixtures/* -text
