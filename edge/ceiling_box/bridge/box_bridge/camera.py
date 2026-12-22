@@ -42,6 +42,18 @@ class CameraReading(NamedTuple):
     reason: str
 
 
+class Inspection(NamedTuple):
+    """A photo by itself, before it is compared with anything."""
+
+    #: In grey. None, like the two figures, for an unreadable photo.
+    image: np.ndarray | None
+    #: The mean grey level inside the polygon.
+    brightness: float | None
+    sharpness: float | None
+    #: Why the camera cannot judge the photo; None when it can.
+    fault: str | None
+
+
 def _decode(jpeg: bytes) -> np.ndarray | None:
     """The photo in grey, or None. OpenCV decodes a cut-off JPEG without an
     error, so the end marker is checked first."""
@@ -92,6 +104,39 @@ def _changed(photo: np.ndarray, reference: np.ndarray) -> np.ndarray:
     )
 
 
+class Bay:
+    """Where the polygon lies on a photo shrunk to WIDTH x HEIGHT."""
+
+    def __init__(self, config: BridgeConfig) -> None:
+        polygon = np.rint(np.array(config.polygon) * (WIDTH, HEIGHT)).astype(np.int32)
+        mask = np.zeros((HEIGHT, WIDTH), np.uint8)
+        cv2.fillPoly(mask, [polygon], 1)
+        #: The pixels inside the polygon.
+        self.mask = mask.astype(bool)
+        #: The tiles (rows, columns) at least half inside it.
+        self.tiles = _tiles(self.mask).mean((2, 3)) >= 0.5
+        if not self.tiles.any():
+            raise ValueError("the polygon is too small: it covers half of no tile")
+
+
+def inspect(jpeg: bytes, bay: Bay, config: BridgeConfig) -> Inspection:
+    """Whether the photo is good enough to be judged, or to be a reference."""
+    image = _decode(jpeg)
+    if image is None:
+        return Inspection(None, None, None, "unreadable")
+    brightness = float(_shrink(image)[bay.mask].mean())
+    detail = sharpness(image)
+    fault = None
+    # Brightness before sharpness, so that lights off reads too_dark.
+    if brightness < config.min_brightness:
+        fault = "too_dark"
+    elif brightness > config.max_brightness:
+        fault = "too_bright"
+    elif detail < config.min_sharpness:
+        fault = "blurred"
+    return Inspection(image, brightness, detail, fault)
+
+
 class ChangeDetector:
     """One bay, judged against photos of it empty in different light. The
     reference that explains the photo best wins."""
@@ -100,14 +145,7 @@ class ChangeDetector:
         if not references:
             raise ValueError("at least one reference photo of the empty bay is needed")
         self._config = config
-        polygon = np.rint(np.array(config.polygon) * (WIDTH, HEIGHT)).astype(np.int32)
-        mask = np.zeros((HEIGHT, WIDTH), np.uint8)
-        cv2.fillPoly(mask, [polygon], 1)
-        self._mask = mask.astype(bool)
-        #: The tiles at least half inside the polygon.
-        self._bay = _tiles(self._mask).mean((2, 3)) >= 0.5
-        if not self._bay.any():
-            raise ValueError("the polygon is too small: it covers half of no tile")
+        self._bay = Bay(config)
         self._references = [self._bay_tiles(reference) for reference in references]
         self._texture_share = float(
             min((tiles.std((1, 2)) >= MIN_TEXTURE).mean() for tiles in self._references)
@@ -121,30 +159,31 @@ class ChangeDetector:
         return self._texture_share
 
     def observe(self, jpeg: bytes) -> CameraReading:
-        image = _decode(jpeg)
-        if image is None:
-            return CameraReading(SlotState.UNKNOWN, None, "unreadable")
-        # Brightness before sharpness, so that lights off reads too_dark.
-        brightness = float(_shrink(image)[self._mask].mean())
-        if brightness < self._config.min_brightness:
-            return CameraReading(SlotState.UNKNOWN, None, "too_dark")
-        if brightness > self._config.max_brightness:
-            return CameraReading(SlotState.UNKNOWN, None, "too_bright")
-        if sharpness(image) < self._config.min_sharpness:
-            return CameraReading(SlotState.UNKNOWN, None, "blurred")
-        ratio = self._fill_ratio(image)
+        photo = inspect(jpeg, self._bay, self._config)
+        if photo.fault is not None:
+            return CameraReading(SlotState.UNKNOWN, None, photo.fault)
+        ratio = self._fill_ratio(photo.image)
         if ratio <= self._config.t_free:
             return CameraReading(SlotState.FREE, ratio, "ok")
         if ratio >= self._config.t_occupied:
             return CameraReading(SlotState.OCCUPIED, ratio, "ok")
         return CameraReading(None, ratio, "dead_zone")
 
+    def changed_tiles(self, image: np.ndarray) -> np.ndarray:
+        """The tiles (rows, columns) of a grey photo that differ from the reference
+        that explains it best."""
+        tiles = self._bay_tiles(image)
+        changed = np.zeros_like(self._bay.tiles)
+        changed[self._bay.tiles] = min(
+            (_changed(tiles, reference) for reference in self._references), key=np.mean
+        )
+        return changed
+
     def _bay_tiles(self, image: np.ndarray) -> np.ndarray:
-        return _tiles(_normalised(image, self._mask))[self._bay]
+        return _tiles(_normalised(image, self._bay.mask))[self._bay.tiles]
 
     def _fill_ratio(self, image: np.ndarray) -> float:
-        tiles = self._bay_tiles(image)
-        return float(min(_changed(tiles, reference).mean() for reference in self._references))
+        return float(self.changed_tiles(image)[self._bay.tiles].mean())
 
 
 def load_references(folder: Path) -> list[np.ndarray]:

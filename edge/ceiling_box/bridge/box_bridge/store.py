@@ -34,7 +34,7 @@ REPORT_COLUMNS = (
 _REPORT_FILE = re.compile(r"reports-(\d{4}-\d{2}-\d{2})\.csv")
 
 
-def _append(path: Path, columns: tuple[str, ...], row: tuple) -> None:
+def append_row(path: Path, columns: tuple[str, ...], row: tuple) -> None:
     """Add a row, under a header if the file is new. None is an empty cell."""
     with path.open("a", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
@@ -90,7 +90,7 @@ class Store:
     def event(self, at: datetime, source: Source, state: SlotState, value: float | None) -> None:
         """A state change; value is the distance in mm or the fill ratio."""
         row = (at.astimezone(UTC).isoformat(), source.value, state.value, value)
-        _append(self._root / "events.csv", EVENT_COLUMNS, row)
+        append_row(self._root / "events.csv", EVENT_COLUMNS, row)
 
     def report(
         self,
@@ -120,7 +120,7 @@ class Store:
             fill_ratio,
             camera_reason,
         )
-        _append(self._root / f"reports-{at:%Y-%m-%d}.csv", REPORT_COLUMNS, row)
+        append_row(self._root / f"reports-{at:%Y-%m-%d}.csv", REPORT_COLUMNS, row)
 
     def purge(self, at: datetime) -> int:
         """Delete the photos and report files of the days more than KEEP ago, and

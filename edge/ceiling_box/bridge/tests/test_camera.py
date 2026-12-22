@@ -80,6 +80,11 @@ def test_observe_judges_blur_by_the_public_sharpness(config):
         assert detector.observe(data).reason == reason
 
 
+def test_the_reference_that_explains_the_photo_best_wins(config):
+    detector = ChangeDetector([scenes.car(210), scenes.empty(seed=1)], config)
+    assert detector.observe(scenes.jpeg(scenes.empty())).vote is SlotState.FREE
+
+
 def test_the_usual_floor_has_texture_enough(detector):
     assert detector.texture_share > camera.MIN_TEXTURE_SHARE
 
@@ -181,3 +186,33 @@ def test_brightness_is_measured_inside_the_polygon_only(config, outside, limits)
     photo[~bay] = outside
     detector = ChangeDetector(REFS, config.model_copy(update=limits))
     assert detector.observe(scenes.jpeg(photo)).reason == "ok"
+
+
+# --- what the calibration tool sees -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "image, fault",
+    [(scenes.empty(), None), (scenes.dark(), "too_dark"), (scenes.covered(110, 3), "blurred")],
+)
+def test_a_photo_is_inspected_by_the_rules_the_votes_use(detector, config, image, fault):
+    data = scenes.jpeg(image)
+    seen = camera.inspect(data, camera.Bay(config), config)
+    assert seen.fault == fault
+    assert detector.observe(data).reason == (fault or "ok")
+    assert seen.sharpness == camera.sharpness(seen.image)
+    assert abs(seen.brightness - image[72:456, 64:576].mean()) < 1
+
+
+def test_an_unreadable_photo_has_no_figures(config):
+    seen = camera.inspect(b"not a jpeg", camera.Bay(config), config)
+    assert seen == (None, None, None, "unreadable")
+
+
+def test_the_changed_tiles_are_the_fill_ratio(detector, config):
+    data = scenes.jpeg(scenes.car(210))
+    bay = camera.Bay(config)
+    changed = detector.changed_tiles(camera.inspect(data, bay, config).image)
+    assert changed.shape == bay.tiles.shape == (15, 20)
+    assert not changed[~bay.tiles].any()
+    assert changed[bay.tiles].mean() == detector.observe(data).fill_ratio
