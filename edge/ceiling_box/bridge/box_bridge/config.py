@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 #: An echo this much nearer than the floor is a vehicle.
@@ -12,6 +12,9 @@ VEHICLE_CLEARANCE_MM = 500
 
 #: A polygon coordinate, as a fraction of the photo's width or height.
 Fraction = Annotated[float, Field(ge=0, le=1)]
+
+#: A TCP port.
+Port = Annotated[int, Field(ge=1, le=65535)]
 
 
 class BridgeConfig(BaseModel):
@@ -32,18 +35,19 @@ class BridgeConfig(BaseModel):
     polygon: list[tuple[Fraction, Fraction]] = Field(min_length=3)
     #: A fill ratio up to t_free is an empty bay, from t_occupied a vehicle, and
     #: between them the camera abstains.
-    t_free: float = 0.25
-    t_occupied: float = 0.45
+    t_free: Fraction = 0.25
+    t_occupied: Fraction = 0.45
     #: Mean grey level outside which a photo says nothing.
     min_brightness: float = 20.0
     max_brightness: float = 235.0
     min_sharpness: float = 10.0
     mode: Literal["demo", "saver"] = "demo"
-    measure_s: float = 2.0
-    report_s: float = 10.0
+    #: The box sleeps this long between measurements and reports; zero would drain it.
+    measure_s: float = Field(default=2.0, gt=0)
+    report_s: float = Field(default=10.0, gt=0)
     mqtt_host: str = "127.0.0.1"
-    mqtt_port: int = 1893
-    http_port: int = 8090
+    mqtt_port: Port = 1893
+    http_port: Port = 8090
     #: Photos, references and events.csv; a relative path starts at the working directory.
     data_dir: Path
 
@@ -63,16 +67,25 @@ class BridgeConfig(BaseModel):
 
 class Secrets(BaseSettings):
     """Read from the environment and from .env in the working directory. A
-    validation error names the field and never prints the value."""
+    validation error names the field and never prints the value, and neither
+    does repr."""
 
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", hide_input_in_errors=True
     )
 
     #: What the box sends with every report.
-    box_token: str = Field(min_length=16)
-    mqtt_password_sonar: str
-    mqtt_password_zone: str
+    box_token: str = Field(min_length=16, repr=False)
+    mqtt_password_sonar: str = Field(min_length=1, repr=False)
+    mqtt_password_zone: str = Field(min_length=1, repr=False)
+
+    @field_validator("mqtt_password_sonar", "mqtt_password_zone")
+    @classmethod
+    def _not_the_placeholder(cls, value: str) -> str:
+        """The broker would only refuse it at connect time."""
+        if value.startswith("CHANGEME"):
+            raise ValueError("replace the CHANGEME placeholder")
+        return value
 
 
 def load_config(path: Path) -> BridgeConfig:

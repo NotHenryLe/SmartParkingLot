@@ -36,6 +36,14 @@ def test_threshold_is_half_a_metre_above_the_floor():
         {"t_free": 0.45},  # not below t_occupied
         {"min_brightness": 235.0},  # not below max_brightness
         {"mode": "turbo"},
+        {"t_free": -0.1},  # a fill ratio is 0 to 1
+        {"t_occupied": 1.1},
+        {"measure_s": 0},  # the box would never sleep
+        {"report_s": -1},
+        {"mqtt_port": 0},
+        {"mqtt_port": 65536},
+        {"http_port": 0},
+        {"http_port": 65536},
     ],
 )
 def test_a_wrong_config_is_refused(change):
@@ -61,3 +69,15 @@ def test_a_short_token_is_refused_without_being_printed():
     with pytest.raises(ValidationError) as error:
         Secrets(_env_file=None, **(SECRETS | {"box_token": "abcd1234"}))
     assert "box_token" in str(error.value) and "abcd1234" not in str(error.value)
+
+
+@pytest.mark.parametrize("name", ["mqtt_password_sonar", "mqtt_password_zone"])
+@pytest.mark.parametrize("value", ["", "CHANGEME", "CHANGEME_mqtt_sonar_c1"])
+def test_an_unset_broker_password_is_refused(name, value):
+    with pytest.raises(ValidationError, match=name):
+        Secrets(_env_file=None, **(SECRETS | {name: value}))
+
+
+def test_secrets_stay_out_of_repr():
+    shown = repr(Secrets(_env_file=None, **SECRETS))
+    assert not any(value in shown for value in SECRETS.values())
