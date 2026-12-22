@@ -161,11 +161,10 @@ def load_events(path: Path) -> list[Event]:
     )
 
 
-def _judged(data_dir: Path, start: datetime, end: datetime) -> set[Source]:
-    """The sources that judged something after `start` and up to `end`. Every report has
-    a distance or says that there was no echo; the camera gives a reason with each photo
-    it judges."""
-    found = set()
+def _camera_reasons(data_dir: Path, start: datetime, end: datetime) -> list[str]:
+    """What the camera said with each report after `start` and up to `end`, the newest
+    first: ok, or why it did not vote; empty for a report whose photo it did not judge."""
+    found = []
     for row in newest_reports(data_dir):
         try:
             at, reason = _time(row["ts"]), row["camera_reason"]
@@ -174,9 +173,7 @@ def _judged(data_dir: Path, start: datetime, end: datetime) -> set[Source]:
         if at <= start:
             break
         if at <= end:
-            found.add(Source.ULTRASONIC)
-            if reason:
-                found.add(Source.CAMERA)
+            found.append(reason or "")
     return found
 
 
@@ -295,29 +292,35 @@ def _warn_of_silence(
     data_dir: Path, start: datetime, end: datetime, when: str, out: Callable[[str], None]
 ) -> None:
     """events.csv holds changes only, so a source that has stopped judging looks just like
-    one that has nothing new to say."""
+    one that has nothing new to say. Every report has a distance or says that there was
+    no echo."""
     try:
-        judged = _judged(data_dir, start, end)
+        reasons = _camera_reasons(data_dir, start, end)
     except (OSError, ValueError) as error:
         out(f"Whether the sources still judge is not known: {error}")
         return
-    if Source.ULTRASONIC not in judged:
+    if not reasons:
         out(
             f"WARNING: no report from the box {when}: is it on, and is the bridge running? "
             "The score takes the last state of each source, however old."
         )
-    elif Source.CAMERA not in judged:
+    elif not any(reasons):
         out(
             f"WARNING: the camera judged no photo {when}: the bridge's window says why. "
             "The score takes the camera's last state, however old."
         )
 
 
-def _now_shows(trial: Trial, events: list[Event]) -> str:
+def _now_shows(trial: Trial, data_dir: Path) -> str:
+    events = load_events(data_dir / "events.csv")
     shown = []
     for source in SOURCES:
         (verdict,) = judge_all([trial], events, source)
         text = f"{source.value} {verdict.state.value if verdict.state else 'nothing yet'}"
+        if source is Source.CAMERA and verdict.state is SlotState.UNKNOWN:
+            reasons = _camera_reasons(data_dir, trial.at, trial.at + SETTLE)
+            refused = [reason for reason in reasons if reason not in ("", "ok", "dead_zone")]
+            text += f" ({refused[0]})" if refused else ""
         if verdict.latency_s is not None:
             text += f" after {verdict.latency_s:.1f} s"
         shown.append(text)
@@ -361,7 +364,7 @@ def run(
             out(f"Saved: {truth.value}. Leave the car as it is until 10 s after the Enter ...")
             sleep(max(0.0, (at + SETTLE - now()).total_seconds()))
             try:
-                out(_now_shows(trial, load_events(config.data_dir / "events.csv")))
+                out(_now_shows(trial, config.data_dir))
             except (OSError, ValueError) as error:
                 out(f"What the sources show is not known: {error}")
             _warn_of_silence(config.data_dir, at, at + SETTLE, "in the 10 s after the Enter", out)

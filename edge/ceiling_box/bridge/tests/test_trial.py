@@ -429,6 +429,45 @@ def test_reports_that_cannot_be_read_do_not_end_the_run(config, api):
     assert len(api.truths) == 1 and "a line in the reports" in person.screen
 
 
+def camera_says(config, *reasons):
+    """The camera at a trial at T0: unknown from second 4 on, and why, photo by photo."""
+    store = Store(config.data_dir)
+    store.event(at(-60), CAMERA, FREE, 0.0)
+    store.event(at(4), CAMERA, UNKNOWN, None)
+    for n, reason in enumerate(reasons, 1):
+        store.report(
+            at(2 * n), seq=n, mode="demo", median_mm=1150, valid_samples=5, battery_mv=None,
+            rssi=-50, uptime_s=n, fill_ratio=None, camera_reason=reason,
+        )
+
+
+@pytest.mark.parametrize(
+    "reasons, shown",
+    [
+        (["blurred"] * 4, "camera unknown (blurred)"),
+        (["blurred", "blurred", "too_dark"], "camera unknown (too_dark)"),
+        # One photo it could judge does not end the unknown, and is not why.
+        (["blurred", "blurred", "blurred", "ok"], "camera unknown (blurred)"),
+        (["blurred", "blurred", "blurred", "dead_zone"], "camera unknown (blurred)"),
+        # Unknown because no photo came: there is no reason to show.
+        ([None, None, None], "camera unknown"),
+    ],
+)
+def test_an_unknown_camera_is_shown_with_its_reason(config, api, reasons, shown):
+    camera_says(config, *reasons)
+    person = Person("an", "", "v", "", "q")
+    play(config, api, person)
+    assert f"ultrasonic nothing yet, {shown}" in person.printed
+
+
+def test_a_camera_with_an_answer_is_shown_without_a_reason(config, api):
+    Store(config.data_dir).event(at(4), CAMERA, OCCUPIED, 0.7)
+    heard(config, 2, camera="blurred")
+    person = Person("an", "", "v", "", "q")
+    play(config, api, person)
+    assert "ultrasonic nothing yet, camera occupied after 4.0 s" in person.printed
+
+
 # --- the command line -------------------------------------------------------------
 
 
