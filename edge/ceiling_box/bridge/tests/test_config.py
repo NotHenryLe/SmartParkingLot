@@ -81,3 +81,20 @@ def test_an_unset_broker_password_is_refused(name, value):
 def test_secrets_stay_out_of_repr():
     shown = repr(Secrets(_env_file=None, **SECRETS))
     assert not any(value in shown for value in SECRETS.values())
+
+
+def test_a_relative_data_dir_starts_at_the_config_file_s_folder(tmp_path, monkeypatch):
+    folder = tmp_path / "bridge"
+    folder.mkdir()
+    text = (BRIDGE / "config.example.yaml").read_text(encoding="utf-8")
+    (folder / "config.yaml").write_text(text, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert load_config(Path("bridge/config.yaml")).data_dir.resolve() == tmp_path / "data"
+
+
+def test_an_absolute_data_dir_is_kept(tmp_path):
+    text = (BRIDGE / "config.example.yaml").read_text(encoding="utf-8")
+    photos = (tmp_path / "photos").as_posix()
+    path = tmp_path / "config.yaml"
+    path.write_text(text.replace("data_dir: ../data", f"data_dir: {photos}"), encoding="utf-8")
+    assert load_config(path).data_dir == tmp_path / "photos"

@@ -50,7 +50,8 @@ class BridgeConfig(BaseModel):
     mqtt_host: str = "127.0.0.1"
     mqtt_port: Port = 1893
     http_port: Port = 8090
-    #: Photos, references and events.csv; a relative path starts at the working directory.
+    #: Photos, references and the CSV files; load_config resolves a relative path
+    #: against the config file's folder.
     data_dir: Path
 
     @property
@@ -91,4 +92,7 @@ class Secrets(BaseSettings):
 
 
 def load_config(path: Path) -> BridgeConfig:
-    return BridgeConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    """A relative data_dir starts at the config file's folder, so the data does not
+    move with the directory the bridge is run in."""
+    config = BridgeConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    return config.model_copy(update={"data_dir": path.parent / config.data_dir})

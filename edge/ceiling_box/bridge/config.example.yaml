@@ -36,6 +36,6 @@ report_s: 10
 mqtt_host: 127.0.0.1
 mqtt_port: 1893
 http_port: 8090
-# Photos, references and events.csv (git-ignored). Relative to the directory the
-# bridge is run in, which is this one.
+# Photos, references and the CSV files (git-ignored). A relative path starts at this
+# file's folder.
 data_dir: ../data
