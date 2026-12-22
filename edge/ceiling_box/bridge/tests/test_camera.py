@@ -10,7 +10,8 @@ from box_bridge.camera import CameraReading, ChangeDetector, load_references
 from box_bridge.config import BridgeConfig
 from tools import scenes
 
-REFS = [scenes.empty(1.0), scenes.empty(0.6), scenes.empty(1.4)]
+#: Their own sensor noise: a reference is never the very photo being judged.
+REFS = [scenes.empty(gain, seed=1) for gain in (1.0, 0.6, 1.4)]
 
 
 @pytest.fixture
@@ -155,3 +156,28 @@ def test_a_broken_reference_is_named(tmp_path):
     (tmp_path / "half.jpg").write_bytes(scenes.jpeg(scenes.empty())[:400])
     with pytest.raises(ValueError, match="half.jpg"):
         load_references(tmp_path)
+
+
+def test_a_scene_depends_only_on_its_arguments():
+    first = scenes.empty()
+    scenes.car(25)  # other photos taken in between change nothing
+    assert np.array_equal(scenes.empty(), first)
+    assert not np.array_equal(scenes.empty(seed=1), first)
+
+
+def test_different_scenes_have_different_noise():
+    a, b = scenes.covered(110, 3), scenes.covered(120, 3)
+    assert not np.array_equal(a.astype(int) - 110, b.astype(int) - 120)
+
+
+@pytest.mark.parametrize(
+    "outside, limits", [(0, {"min_brightness": 90}), (255, {"max_brightness": 150})]
+)
+def test_brightness_is_measured_inside_the_polygon_only(config, outside, limits):
+    # The whole photo's mean is beyond the limit; the bay's is well inside it.
+    photo = scenes.empty()
+    bay = np.zeros(photo.shape, bool)
+    bay[72:456, 64:576] = True  # the fixture's polygon at 640x480
+    photo[~bay] = outside
+    detector = ChangeDetector(REFS, config.model_copy(update=limits))
+    assert detector.observe(scenes.jpeg(photo)).reason == "ok"
