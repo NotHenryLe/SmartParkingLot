@@ -169,10 +169,17 @@ static void put_field(out_t *out, const char *boundary, const char *name, const 
     put(out, "\r\n\r\n%s\r\n", value);
 }
 
-static void put_number(out_t *out, const char *boundary, const char *name, int64_t value)
+/* No 64-bit formats: newlib's "nano" printf does not have them. */
+static void put_count(out_t *out, const char *boundary, const char *name, uint32_t value)
 {
     put_part(out, boundary, name);
-    put(out, "\r\n\r\n%" PRId64 "\r\n", value);
+    put(out, "\r\n\r\n%" PRIu32 "\r\n", value);
+}
+
+static void put_int(out_t *out, const char *boundary, const char *name, int value)
+{
+    put_part(out, boundary, name);
+    put(out, "\r\n\r\n%d\r\n", value);
 }
 
 static bool is_safe(const char *text)
@@ -188,7 +195,7 @@ int box_multipart_head(char *buf, size_t cap, const char *boundary, const box_re
     }
     out_t out = {.buf = buf, .cap = cap};
     put_field(&out, boundary, "box_id", r->box_id);
-    put_number(&out, boundary, "seq", r->seq);
+    put_count(&out, boundary, "seq", r->seq);
     put_field(&out, boundary, "mode", r->mode == BOX_SAVER ? "saver" : "demo");
 
     put_part(&out, boundary, "samples_mm");
@@ -204,10 +211,10 @@ int box_multipart_head(char *buf, size_t cap, const char *boundary, const box_re
     put(&out, "]\r\n");
 
     if (r->battery_mv >= 0) {
-        put_number(&out, boundary, "battery_mv", r->battery_mv);
+        put_int(&out, boundary, "battery_mv", r->battery_mv);
     }
-    put_number(&out, boundary, "rssi", r->rssi);
-    put_number(&out, boundary, "uptime_s", r->uptime_s);
+    put_int(&out, boundary, "rssi", r->rssi);
+    put_count(&out, boundary, "uptime_s", r->uptime_s);
     put_field(&out, boundary, "fw_version", r->fw_version);
 
     if (photo) {
