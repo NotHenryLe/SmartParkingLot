@@ -28,10 +28,12 @@ import yaml
 from sp_schemas.enums import SlotState, Source
 
 from box_bridge.config import BridgeConfig, load_config
-from box_bridge.store import append_row
+from box_bridge.store import append_row, newest_reports
 
 #: A source is judged on its state this long after the Enter.
 SETTLE = timedelta(seconds=10)
+#: Before the first trial, each source must have judged something in this time.
+RECENT = timedelta(minutes=1)
 SOURCES = (Source.ULTRASONIC, Source.CAMERA)
 TRIAL_COLUMNS = ("at", "truth", "note")
 KEYS = {"v": SlotState.OCCUPIED, "r": SlotState.FREE}
@@ -79,15 +81,20 @@ def judge(trial: Trial, until: datetime | None, events: Sequence[Event]) -> Verd
     """`events` are one source's, in order; `until` is the next trial, whose events
     say nothing about this one.
 
-    A source that was right before the Enter and stayed so has no latency: it saw the
-    car roll in, and what it says later is only a repeat."""
+    A source that was right at the Enter and stayed so until SETTLE has no latency: it
+    saw the car roll in, and what it says later is only a repeat. For any other the
+    latency is to its first event after the Enter with the right state."""
 
     def state_at(moment: datetime) -> SlotState | None:
         before = bisect_right(events, moment, key=attrgetter("at"))
         return events[before - 1].state if before else None
 
     settled = state_at(trial.at + SETTLE)
-    if settled is trial.truth and state_at(trial.at) is trial.truth:
+    if state_at(trial.at) is trial.truth and all(
+        event.state is trial.truth
+        for event in events
+        if trial.at < event.at <= trial.at + SETTLE
+    ):
         return Verdict(settled, None)
     for event in events:
         if until is not None and event.at >= until:
@@ -152,6 +159,25 @@ def load_events(path: Path) -> list[Event]:
     return _rows(
         path, lambda row: Event(_time(row["ts"]), Source(row["source"]), SlotState(row["state"]))
     )
+
+
+def _judged(data_dir: Path, start: datetime, end: datetime) -> set[Source]:
+    """The sources that judged something after `start` and up to `end`. Every report has
+    a distance or says that there was no echo; the camera gives a reason with each photo
+    it judges."""
+    found = set()
+    for row in newest_reports(data_dir):
+        try:
+            at, reason = _time(row["ts"]), row["camera_reason"]
+        except (KeyError, TypeError, ValueError):
+            raise ValueError(f"a line in the reports of {data_dir} is spoilt") from None
+        if at <= start:
+            break
+        if at <= end:
+            found.add(Source.ULTRASONIC)
+            if reason:
+                found.add(Source.CAMERA)
+    return found
 
 
 def save(path: Path, trial: Trial) -> None:
@@ -265,6 +291,28 @@ def _ask_truth(ask: Callable[[str], str]) -> SlotState | None:
             return KEYS[key]
 
 
+def _warn_of_silence(
+    data_dir: Path, start: datetime, end: datetime, when: str, out: Callable[[str], None]
+) -> None:
+    """events.csv holds changes only, so a source that has stopped judging looks just like
+    one that has nothing new to say."""
+    try:
+        judged = _judged(data_dir, start, end)
+    except (OSError, ValueError) as error:
+        out(f"Whether the sources still judge is not known: {error}")
+        return
+    if Source.ULTRASONIC not in judged:
+        out(
+            f"WARNING: no report from the box {when}: is it on, and is the bridge running? "
+            "The score takes the last state of each source, however old."
+        )
+    elif Source.CAMERA not in judged:
+        out(
+            f"WARNING: the camera judged no photo {when}: the bridge's window says why. "
+            "The score takes the camera's last state, however old."
+        )
+
+
 def _now_shows(trial: Trial, events: list[Event]) -> str:
     shown = []
     for source in SOURCES:
@@ -296,6 +344,7 @@ def run(
         signed_in = _persist(platform.sign_in, "Signing in failed", ask, out)
         if not signed_in:
             out("Going on without the platform: trials.csv alone is enough for the report.")
+        _warn_of_silence(config.data_dir, now() - RECENT, now(), "in the last minute", out)
         while True:
             start = "\nEnter when the car has stopped, or its tail has left the line (q = end): "
             if ask(start).strip().lower() == "q":
@@ -315,6 +364,7 @@ def run(
                 out(_now_shows(trial, load_events(config.data_dir / "events.csv")))
             except (OSError, ValueError) as error:
                 out(f"What the sources show is not known: {error}")
+            _warn_of_silence(config.data_dir, at, at + SETTLE, "in the 10 s after the Enter", out)
             if signed_in:
                 _persist(
                     lambda t=trial: platform.ground_truth(config.slot_code, t),
@@ -330,11 +380,12 @@ def run(
 
 ABOUT = """\
 Goal: each source right at least 38 times in 40; p95 under 5 s and no latency over 10 s.
-Right: the source's state 10 s after the Enter was the truth. Unknown is wrong here; the
-platform's Comparison page leaves unknown out, so its accuracy can be higher.
+Right: the source's state 10 s after the Enter was the truth; unknown is wrong. This is
+the valid accuracy, and not the accuracy on the platform's Comparison page: that page
+leaves unknown out, and it keeps practice trials and a truth that was posted twice.
 Latency: from the Enter to the bridge's confirmed state, over the trials in "timed" only.
-"before" is a source that was right already at the Enter; "never" one that showed no
-right state before the next trial. Neither is in p95.
+"before" is a source that was right at the Enter and stayed so; "never" one that showed
+no right state before the next trial. Neither is in p95.
 This is the valid latency, and not the latency on the platform's Comparison page: the
 truth is posted there 10 s late on purpose, so that page misses the change itself and
 finds a later message with the same state, often a minute later."""

@@ -85,6 +85,16 @@ def test_a_change_before_the_enter_is_right_and_has_no_latency():
     assert s == (1, 1, [], None, None)
 
 
+def test_a_source_that_lost_the_car_again_took_until_it_was_back():
+    s = one(sonar((-60, FREE), (-1, OCCUPIED), (3, UNKNOWN), (9, OCCUPIED)))
+    assert s == (1, 1, [9], 9, 9)
+
+
+def test_a_state_said_again_after_the_bridge_restarted_is_no_latency():
+    s = one(sonar((-60, FREE), (-1, OCCUPIED), (5, OCCUPIED)))
+    assert s == (1, 1, [], None, None)
+
+
 def test_a_missed_change_does_not_take_its_latency_from_the_next_car():
     trials = [Trial(at(0), OCCUPIED, ""), Trial(at(60), FREE, ""), Trial(at(120), OCCUPIED, "")]
     s = score(trials, sonar((-60, FREE), (123, OCCUPIED)))[SONAR]
@@ -357,6 +367,68 @@ def test_the_saver_mode_is_warned_about(config, api):
     assert "saver" in person.screen
 
 
+# --- sources that judge nothing ---------------------------------------------------
+
+NO_REPORT, NO_CAMERA = "WARNING: no report from the box", "WARNING: the camera judged no photo"
+
+
+def heard(config, *seconds, camera="ok"):
+    """Reports as the bridge keeps them; the camera's reason is None without a judgement."""
+    store = Store(config.data_dir)
+    for n, second in enumerate(seconds):
+        store.report(
+            at(second), seq=n, mode="demo", median_mm=2600, valid_samples=5, battery_mv=None,
+            rssi=-50, uptime_s=n, fill_ratio=None, camera_reason=camera,
+        )
+
+
+def test_two_sources_that_judge_are_not_warned_about(config, api):
+    heard(config, *range(-10, 11, 2))
+    person = Person("an", "", "v", "", "q")
+    play(config, api, person)
+    assert "WARNING" not in person.screen
+
+
+@pytest.mark.parametrize("seconds", [(), (-61, -300)], ids=["never", "old"])
+def test_a_box_that_is_not_heard_is_warned_about_before_and_after_a_trial(config, api, seconds):
+    heard(config, *sorted(seconds))
+    person = Person("an", "", "v", "", "q")
+    play(config, api, person)
+    first, second = (n for n, line in enumerate(person.printed) if line.startswith(NO_REPORT))
+    enter = next(n for n, line in enumerate(person.printed) if "Enter when the car" in line)
+    assert first < enter < second
+    assert len(api.truths) == 1  # a warning, not a refusal
+
+
+def test_a_camera_that_judges_nothing_is_warned_about_by_itself(config, api):
+    heard(config, *range(-10, 11, 2), camera=None)
+    person = Person("an", "", "v", "", "q")
+    play(config, api, person)
+    assert person.screen.count(NO_CAMERA) == 2 and NO_REPORT not in person.screen
+
+
+def test_a_bridge_that_stopped_just_before_the_enter_is_noticed(config, api):
+    heard(config, -9, -7, -5)
+    person = Person("an", "", "v", "", "q")
+    play(config, api, person)
+    assert person.screen.count(NO_REPORT) == 1
+
+
+def test_a_report_after_the_ten_seconds_does_not_vouch_for_the_trial(config, api):
+    heard(config, -5, 11, 13)
+    person = Person("an", "", "v")
+    person.lines += [person.after(20, "Vios"), "q"]
+    play(config, api, person)
+    assert person.screen.count(NO_REPORT) == 1
+
+
+def test_reports_that_cannot_be_read_do_not_end_the_run(config, api):
+    (config.data_dir / "reports-2026-12-28.csv").write_text("ts,seq\nhalf", encoding="utf-8")
+    person = Person("an", "", "v", "", "q")
+    play(config, api, person)
+    assert len(api.truths) == 1 and "a line in the reports" in person.screen
+
+
 # --- the command line -------------------------------------------------------------
 
 
@@ -384,7 +456,9 @@ def test_the_report_needs_no_sign_in_and_says_which_latency_is_valid(
     out = capsys.readouterr().out
     assert "ultrasonic  2/2" in out and "camera      0/2" in out
     assert "4.0" in out and "12.0" in out and "Vios" in out
-    assert "not the latency on the platform's Comparison page" in " ".join(out.split())
+    said = " ".join(out.split())
+    assert "not the latency on the platform's Comparison page" in said
+    assert "not the accuracy" in said
 
 
 def test_a_report_without_trials_says_so(config_file, capsys):

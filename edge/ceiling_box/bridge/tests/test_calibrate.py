@@ -1,6 +1,8 @@
 """Calibration from what the bridge has kept: references, the polygon, the sonar."""
 
+import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -77,6 +79,32 @@ def test_the_newest_photos_are_copied(box, capsys):
     assert all(p.exists() for p in photos)
     assert len(load_references(box.references)) == 11
     assert "11 photos" in capsys.readouterr().out
+
+
+def test_the_photos_can_be_spread_over_a_longer_time(box, capsys):
+    photos = box.photos(empties(33), start=NIGHT - timedelta(minutes=5))
+    assert box.run("references", "--count", "10", "--last", "28") == 0
+    kept = {p.read_bytes() for p in box.references.glob("*.jpg")}
+    chosen = [n for n, photo in enumerate(photos) if photo.read_bytes() in kept]
+    # Of the newest 28, from the first to the last, one in three.
+    assert chosen == [5, 8, 11, 14, 17, 20, 23, 26, 29, 32]
+    assert "10 photos" in capsys.readouterr().out
+
+
+def test_only_usable_photos_are_spread(box):
+    box.photos([scenes.dark(seed=n) for n in range(5)], start=NIGHT - timedelta(minutes=9))
+    good = box.photos(empties(10), start=NIGHT - timedelta(minutes=5))
+    box.photos([scenes.dark(seed=n) for n in range(5)])
+    assert box.run("references", "--count", "10", "--last", "60") == 0  # there are only 10
+    assert [p.read_bytes() for p in sorted(box.references.glob("*"))] == [
+        p.read_bytes() for p in good
+    ]
+
+
+def test_more_photos_than_there_are_to_choose_from_are_refused(box, capsys):
+    box.photos(empties(12))
+    assert box.run("references", "--count", "12", "--last", "11") == 2
+    assert "--last" in capsys.readouterr().err and not box.references.exists()
 
 
 def test_photos_of_one_second_are_in_the_order_they_came(box):
@@ -238,6 +266,43 @@ def test_a_target_that_moved_meanwhile_is_pointed_out(box, capsys, medians, move
     box.reports(medians)
     assert box.run("sonar", "--true-mm", "1500") == 0
     assert ("moved" in capsys.readouterr().out) == moved
+
+
+def test_the_error_is_judged_after_the_airs_temperature(box, capsys):
+    box.reports([2561] * 20)  # a perfect sensor in air of 28 C, 2600 mm away
+    assert box.run("sonar", "--true-mm", "2600", "--air-c", "28") == 0
+    out = capsys.readouterr().out
+    assert "median 2561 mm" in out and "28 C" in out and "2600 mm" in out
+    assert "error +0 mm" in out and ": within 20 mm" in out
+
+
+def test_without_the_temperature_a_failure_names_the_option(box, capsys):
+    box.reports([2561] * 20)
+    assert box.run("sonar", "--true-mm", "2600") == 0
+    out = capsys.readouterr().out
+    assert "error -39 mm" in out and "NOT within" in out
+    assert "temperature" in out and "--air-c" in out
+
+
+@pytest.mark.parametrize("args", [("2575",), ("2650", "--air-c", "28")], ids=["passes", "given"])
+def test_the_option_is_not_named_when_it_would_not_help(box, capsys, args):
+    box.reports([2561] * 20)
+    assert box.run("sonar", "--true-mm", *args) == 0
+    assert "--air-c" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("degrees", ["-21", "82", "nan", "inf", "warm"])
+def test_a_temperature_that_cannot_be_is_refused(box, capsys, degrees):
+    box.reports([2561] * 20)
+    with pytest.raises(SystemExit) as stop:
+        box.run("sonar", "--true-mm", "2600", "--air-c", degrees)
+    assert stop.value.code == 2 and "argument --air-c" in capsys.readouterr().err
+
+
+def test_the_correction_starts_from_the_boxs_own_speed_of_sound():
+    logic = Path(__file__).parents[2] / "firmware/components/box_logic/box_logic.c"
+    (speed,) = re.findall(r"echo_us \* (\d+)", logic.read_text(encoding="utf-8"))
+    assert int(speed) == calibrate.BOX_SOUND_M_S
 
 
 @pytest.mark.parametrize("medians", [[], [None] * 20], ids=["no reports", "no echo"])

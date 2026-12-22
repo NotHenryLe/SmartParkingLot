@@ -5,6 +5,7 @@ labelled/ and references/ are the user's: nothing here writes or deletes them.""
 import csv
 import logging
 import re
+from collections.abc import Iterator
 from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
@@ -41,6 +42,15 @@ def append_row(path: Path, columns: tuple[str, ...], row: tuple) -> None:
         if file.tell() == 0:
             writer.writerow(columns)
         writer.writerow(row)
+
+
+def newest_reports(root: Path) -> Iterator[dict[str, str]]:
+    """The rows of the report files as text, the newest first. A file is read only when
+    its rows are wanted."""
+    for path in sorted(root.glob("reports-*.csv"), reverse=True):
+        with path.open(newline="", encoding="utf-8") as file:
+            rows = list(csv.DictReader(file))
+        yield from reversed(rows)
 
 
 def _day(text: str) -> date | None:

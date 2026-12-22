@@ -2,13 +2,13 @@
 
     python -m tools.calibrate references    the newest photos become the empty bay's
     python -m tools.calibrate preview       the polygon and the changed tiles on the newest photo
-    python -m tools.calibrate sonar --true-mm 1500    the error over the last 20 reports
+    python -m tools.calibrate sonar --true-mm 1500 --air-c 28
+                                            the error over the last 20 reports
 
 Run it in the bridge's folder. The bridge reads the references and the config only when
 it starts: start it again after a change."""
 
 import argparse
-import csv
 import re
 import sys
 from collections import Counter
@@ -34,6 +34,7 @@ from box_bridge.camera import (
     load_references,
 )
 from box_bridge.config import BridgeConfig, load_config
+from box_bridge.store import newest_reports
 
 #: Fewer photos than this do not show the bay in enough light.
 MIN_PHOTOS = 10
@@ -42,6 +43,11 @@ SONAR_REPORTS = 20
 SONAR_GOAL_MM = 20
 #: Distances further apart than this are not of one target that stands still.
 SONAR_SPREAD_MM = 100
+#: The box turns the echo's time into a distance with this speed of sound, whatever the
+#: air (firmware, box_logic.c).
+BOX_SOUND_M_S = 343
+#: Air outside this is a slip, or degrees Fahrenheit.
+AIR_C = (-20, 50)
 
 _PHOTO = re.compile(r"(\d{6})-(\d+)\.jpg")
 
@@ -88,7 +94,12 @@ def _smooth_floor(detector: ChangeDetector) -> str | None:
 # --- references -------------------------------------------------------------------
 
 
-def references(config: BridgeConfig, count: int, replace: bool) -> None:
+def references(config: BridgeConfig, count: int, last: int | None, replace: bool) -> None:
+    """The newest `count` usable photos, or as many spread evenly over the newest `last`."""
+    if last is None:
+        last = count
+    elif last < count:
+        raise ValueError(f"--last {last} is fewer than the {count} photos to take")
     folder = config.data_dir / "references"
     occupied = folder.exists() and any(folder.iterdir())
     if occupied and not replace:
@@ -100,7 +111,7 @@ def references(config: BridgeConfig, count: int, replace: bool) -> None:
     chosen: list[Photo] = []
     skipped: Counter[str] = Counter()
     for path in _newest_first(config.data_dir):
-        if len(chosen) == count:
+        if len(chosen) == last:
             break
         jpeg = path.read_bytes()
         seen = inspect(jpeg, bay, config)
@@ -122,6 +133,10 @@ def references(config: BridgeConfig, count: int, replace: bool) -> None:
         print(f"moved the old references to {old}")
     folder.mkdir(parents=True, exist_ok=True)
     chosen.reverse()
+    if (found := len(chosen)) > count:
+        # The oldest, the newest and even steps between them.
+        chosen = [chosen[round(n * (found - 1) / (count - 1))] for n in range(count)]
+        skips = f"of the newest {found}, {skips}"
     for photo in chosen:
         (folder / f"{photo.path.parent.name}-{photo.path.name}").write_bytes(photo.jpeg)
 
@@ -207,19 +222,14 @@ def preview(config: BridgeConfig) -> None:
 # --- sonar ------------------------------------------------------------------------
 
 
-def _latest_reports(data_dir: Path) -> list[dict]:
-    """The last SONAR_REPORTS rows, the newest first, over as many days as it takes."""
-
-    def rows():
-        for path in sorted(data_dir.glob("reports-*.csv"), reverse=True):
-            with path.open(newline="", encoding="utf-8") as file:
-                yield from reversed(list(csv.DictReader(file)))
-
-    return list(islice(rows(), SONAR_REPORTS))
+def _sound_m_s(air_c: float) -> float:
+    return 331.3 + 0.606 * air_c
 
 
-def sonar(config: BridgeConfig, true_mm: int) -> None:
-    rows = _latest_reports(config.data_dir)
+def sonar(config: BridgeConfig, true_mm: int, air_c: float | None) -> None:
+    """The goal is for the sensor, so it is judged without what the air's temperature
+    does to the distance: at 28 C a perfect sensor reads 2561 mm for 2600."""
+    rows = list(islice(newest_reports(config.data_dir), SONAR_REPORTS))
     distances = [int(row["median_mm"]) for row in rows if row["median_mm"]]
     if not distances:
         raise ValueError(
@@ -234,15 +244,24 @@ def sonar(config: BridgeConfig, true_mm: int) -> None:
     if len(distances) < len(rows):
         print(f"{len(rows) - len(distances)} without an echo, left out")
     middle = median(distances)
-    error = middle - true_mm
     print(f"median {middle:g} mm, from {min(distances)} to {max(distances)} mm")
+    if air_c is not None:
+        middle = round(middle * _sound_m_s(air_c) / BOX_SOUND_M_S)
+        print(f"corrected for air of {air_c:g} C: {middle} mm")
+    error = middle - true_mm
     if max(distances) - min(distances) > SONAR_SPREAD_MM:
         print(
             "WARNING: the distances differ a lot: the target moved, or the echo is unsure. "
             f"Leave everything still for {SONAR_REPORTS} reports and run this again."
         )
-    verdict = "within" if abs(error) <= SONAR_GOAL_MM else "NOT within"
+    good = abs(error) <= SONAR_GOAL_MM
+    verdict = "within" if good else "NOT within"
     print(f"error {error:+g} mm against {true_mm} mm: {verdict} {SONAR_GOAL_MM} mm")
+    if not good and air_c is None:
+        print(
+            "An error that grows in proportion to the distance is the air's temperature, not "
+            "the sensor: measure the air beside the box and add --air-c, in degrees Celsius."
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -250,6 +269,12 @@ def main(argv: list[str] | None = None) -> int:
         if (number := int(text)) < MIN_PHOTOS:
             raise argparse.ArgumentTypeError(f"at least {MIN_PHOTOS}")
         return number
+
+    def air(text: str) -> float:
+        low, high = AIR_C
+        if not low <= (degrees := float(text)) <= high:  # nan is refused as well
+            raise argparse.ArgumentTypeError(f"from {low} to {high} degrees Celsius")
+        return degrees
 
     parser = argparse.ArgumentParser(
         prog="python -m tools.calibrate",
@@ -262,12 +287,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     task.add_argument("--count", type=photos, default=15, help="how many (default: 15)")
     task.add_argument(
+        "--last",
+        type=int,
+        metavar="N",
+        help="spread them evenly over the newest N usable photos (default: the newest ones)",
+    )
+    task.add_argument(
         "--replace", action="store_true", help="move the references that are there aside first"
     )
     tasks.add_parser("preview", help="draw on the newest photo; writes data_dir/preview.jpg")
     task = tasks.add_parser("sonar", help=f"the error over the last {SONAR_REPORTS} reports")
     task.add_argument(
         "--true-mm", type=int, required=True, help="the measured distance from the sensor"
+    )
+    task.add_argument(
+        "--air-c", type=air, metavar="DEGREES", help="judge the distance corrected for this air"
     )
     for task in tasks.choices.values():
         task.add_argument("--config", type=Path, default=Path("config.yaml"))
@@ -277,11 +311,11 @@ def main(argv: list[str] | None = None) -> int:
         # So that the paths are shown in full.
         config = config.model_copy(update={"data_dir": config.data_dir.resolve()})
         if args.task == "references":
-            references(config, args.count, args.replace)
+            references(config, args.count, args.last, args.replace)
         elif args.task == "preview":
             preview(config)
         else:
-            sonar(config, args.true_mm)
+            sonar(config, args.true_mm, args.air_c)
     except (OSError, ValueError, yaml.YAMLError) as error:
         print(f"calibrate: {error}", file=sys.stderr)
         return 2
