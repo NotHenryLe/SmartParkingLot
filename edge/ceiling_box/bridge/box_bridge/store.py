@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
+from os import SEEK_END
 from pathlib import Path
 
 from sp_schemas.enums import SlotState, Source
@@ -35,12 +36,22 @@ REPORT_COLUMNS = (
 _REPORT_FILE = re.compile(r"reports-(\d{4}-\d{2}-\d{2})\.csv")
 
 
+def _last_byte(path: Path) -> bytes:
+    with path.open("rb") as file:
+        file.seek(-1, SEEK_END)
+        return file.read()
+
+
 def append_row(path: Path, columns: tuple[str, ...], row: tuple) -> None:
-    """Add a row, under a header if the file is new. None is an empty cell."""
+    """Add a row, under a header if the file is new. None is an empty cell. The row gets
+    a line of its own even where a hand edit took the last line break: joined to the
+    line before, it would be lost without an error."""
     with path.open("a", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         if file.tell() == 0:
             writer.writerow(columns)
+        elif _last_byte(path) not in b"\r\n":
+            file.write("\r\n")
         writer.writerow(row)
 
 

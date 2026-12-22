@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from sp_schemas.enums import SlotState, Source
 
-from box_bridge.store import Store
+from box_bridge.store import Store, append_row
 
 NOW = datetime(2026, 12, 22, 8, 30, 5, tzinfo=UTC)
 
@@ -90,6 +90,27 @@ def test_reports_go_into_the_file_of_their_utc_day(tmp_path):
         "2026-12-22T08:30:05+00:00,2,demo,2600,5,,,9,,",
     ]
     assert (tmp_path / "reports-2026-12-23.csv").is_file()
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r\n"], ids=["lf", "crlf"])
+@pytest.mark.parametrize("last", [True, False], ids=["whole", "last line break missing"])
+def test_a_row_gets_its_own_line_after_a_hand_edit(tmp_path, line_break, last):
+    """An editor may leave the file without its last line break."""
+    path = tmp_path / "trials.csv"
+    kept = f"at,note{line_break}1,Vị trí{line_break if last else ''}".encode()
+    path.write_bytes(kept)
+    append_row(path, ("at", "note"), ("2", "Vios"))
+    append_row(path, ("at", "note"), ("3", "Vios"))
+    written = path.read_bytes()
+    assert written.startswith(kept)  # nothing of the person's is touched
+    assert written.decode().splitlines() == ["at,note", "1,Vị trí", "2,Vios", "3,Vios"]
+
+
+def test_an_emptied_file_gets_its_header_again(tmp_path):
+    path = tmp_path / "trials.csv"
+    path.touch()
+    append_row(path, ("at", "note"), ("1", "Vios"))
+    assert path.read_text(encoding="utf-8").splitlines() == ["at,note", "1,Vios"]
 
 
 def test_purge_drops_old_photos_and_reports_and_nothing_else(tmp_path):
