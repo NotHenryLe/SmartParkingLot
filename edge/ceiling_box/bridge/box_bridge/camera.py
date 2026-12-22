@@ -22,6 +22,13 @@ MIN_TEXTURE = 4.0
 MIN_CORRELATION = 0.5
 #: ... and flat ones when their grey levels are further apart than this.
 MAX_FLAT_DIFFERENCE = 25.0
+#: Below this texture_share the camera branch cannot be trusted: on a smooth floor
+#: a car may read FREE, and the remedy is markings on the floor.
+MIN_TEXTURE_SHARE = 0.5
+#: Sharpness is measured this small, and blurred by this sigma, so that the
+#: sensor's noise does not pass for detail.
+SHARPNESS_SIZE = (80, 60)
+SHARPNESS_SIGMA = 1.0
 
 _JPEG_START, _JPEG_END = b"\xff\xd8", b"\xff\xd9"
 
@@ -48,6 +55,14 @@ def _decode(jpeg: bytes) -> np.ndarray | None:
 
 def _shrink(image: np.ndarray) -> np.ndarray:
     return cv2.resize(image, (WIDTH, HEIGHT), interpolation=cv2.INTER_AREA)
+
+
+def sharpness(image: np.ndarray) -> float:
+    """How much detail a grey photo holds: the variance of the Laplacian after
+    shrinking and denoising it. A covered or badly blurred lens gives almost none."""
+    small = cv2.resize(image, SHARPNESS_SIZE, interpolation=cv2.INTER_AREA).astype(np.float32)
+    small = cv2.GaussianBlur(small, (0, 0), SHARPNESS_SIGMA)
+    return float(cv2.Laplacian(small, cv2.CV_32F).var())
 
 
 def _normalised(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
@@ -94,6 +109,16 @@ class ChangeDetector:
         if not self._bay.any():
             raise ValueError("the polygon is too small: it covers half of no tile")
         self._references = [self._bay_tiles(reference) for reference in references]
+        self._texture_share = float(
+            min((tiles.std((1, 2)) >= MIN_TEXTURE).mean() for tiles in self._references)
+        )
+
+    @property
+    def texture_share(self) -> float:
+        """The share of the bay's tiles textured enough to correlate, in the worst
+        reference. A car as smooth as a bare floor cannot be told from it, so
+        below MIN_TEXTURE_SHARE a car may read FREE; paint markings on the floor."""
+        return self._texture_share
 
     def observe(self, jpeg: bytes) -> CameraReading:
         image = _decode(jpeg)
@@ -105,7 +130,7 @@ class ChangeDetector:
             return CameraReading(SlotState.UNKNOWN, None, "too_dark")
         if brightness > self._config.max_brightness:
             return CameraReading(SlotState.UNKNOWN, None, "too_bright")
-        if cv2.Laplacian(image, cv2.CV_64F).var() < self._config.min_sharpness:
+        if sharpness(image) < self._config.min_sharpness:
             return CameraReading(SlotState.UNKNOWN, None, "blurred")
         ratio = self._fill_ratio(image)
         if ratio <= self._config.t_free:

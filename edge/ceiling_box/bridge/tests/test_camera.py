@@ -1,9 +1,11 @@
 """The camera branch, on synthetic photos of one bay."""
 
+import cv2
 import numpy as np
 import pytest
 from sp_schemas.enums import SlotState
 
+from box_bridge import camera
 from box_bridge.camera import CameraReading, ChangeDetector, load_references
 from box_bridge.config import BridgeConfig
 from tools import scenes
@@ -60,6 +62,37 @@ def test_a_car_reads_occupied(detector, level):
 )
 def test_an_unusable_photo_says_unknown_and_why(detector, data, reason):
     assert detector.observe(data) == CameraReading(SlotState.UNKNOWN, None, reason)
+
+
+@pytest.mark.parametrize("noise", [3, 6])
+@pytest.mark.parametrize("level", [40, 90, 160])
+def test_a_covered_lens_is_blurred_despite_sensor_noise(detector, level, noise):
+    data = scenes.jpeg(scenes.covered(level, noise))
+    assert detector.observe(data) == CameraReading(SlotState.UNKNOWN, None, "blurred")
+
+
+def test_observe_judges_blur_by_the_public_sharpness(config):
+    data = scenes.jpeg(scenes.empty())
+    measured = camera.sharpness(cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE))
+    for limit, reason in ((measured * 0.99, "ok"), (measured * 1.01, "blurred")):
+        detector = ChangeDetector(REFS, config.model_copy(update={"min_sharpness": limit}))
+        assert detector.observe(data).reason == reason
+
+
+def test_the_usual_floor_has_texture_enough(detector):
+    assert detector.texture_share > camera.MIN_TEXTURE_SHARE
+
+
+@pytest.mark.parametrize("noise", [3, 6])
+def test_sensor_noise_on_a_smooth_floor_is_not_texture(config, noise):
+    # A covered lens and a floor without markings look the same: flat plus noise.
+    refs = [scenes.covered(level, noise) for level in (110, 66, 154)]
+    assert ChangeDetector(refs, config).texture_share < camera.MIN_TEXTURE_SHARE
+
+
+def test_the_worst_reference_sets_the_texture_share(config):
+    refs = [scenes.empty(), scenes.covered(110, 3)]
+    assert ChangeDetector(refs, config).texture_share < camera.MIN_TEXTURE_SHARE
 
 
 def test_a_header_claiming_a_huge_photo_is_unreadable(detector):

@@ -23,9 +23,9 @@ def _floor() -> np.ndarray:
     return floor
 
 
-def _photo(scene: np.ndarray) -> np.ndarray:
-    """The scene through the sensor: noise of sigma 3, then 8 bits."""
-    noise = np.random.default_rng(next(_noise_seeds)).normal(0, 3, scene.shape)
+def _photo(scene: np.ndarray, noise_sigma: float = 3) -> np.ndarray:
+    """The scene through the sensor: its noise, then 8 bits."""
+    noise = np.random.default_rng(next(_noise_seeds)).normal(0, noise_sigma, scene.shape)
     return np.clip(np.rint(scene + noise), 0, 255).astype(np.uint8)
 
 
@@ -59,6 +59,11 @@ def person() -> np.ndarray:
 def dark() -> np.ndarray:
     """The bay with the lights off."""
     return empty(0.1)
+
+
+def covered(level: int, noise: float) -> np.ndarray:
+    """Something flat of grey `level` over the lens, with sensor noise of sigma `noise`."""
+    return _photo(np.full((HEIGHT, WIDTH), float(level)), noise)
 
 
 def jpeg(image: np.ndarray) -> bytes:

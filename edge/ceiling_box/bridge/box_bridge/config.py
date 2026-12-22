@@ -40,7 +40,9 @@ class BridgeConfig(BaseModel):
     #: Mean grey level outside which a photo says nothing.
     min_brightness: float = 20.0
     max_brightness: float = 235.0
-    min_sharpness: float = 10.0
+    #: Least camera.sharpness() of a usable photo. From synthetic photos only:
+    #: check it against a real photo through a covered lens.
+    min_sharpness: float = 1.5
     mode: Literal["demo", "saver"] = "demo"
     #: The box sleeps this long between measurements and reports; zero would drain it.
     measure_s: float = Field(default=2.0, gt=0)
