@@ -27,25 +27,27 @@ const hintClass = "text-xs text-slate-500 dark:text-slate-400";
 interface Props {
   session: AnswerableSession;
   /** Called after every attempt, with the failure's text when there was one, and what had the
-   * focus when the answer was given. */
-  onDone: (failure: string | null, startedOn: Element | null) => void;
+   * focus when the answer was given. It resolves once the lists have been read again. */
+  onDone: (failure: string | null, startedOn: Element | null) => Promise<unknown>;
+  /** Called as an answer is sent, with a promise that lasts until onDone has finished. */
+  onAnswer?: (work: Promise<void>) => void;
 }
 
 /** It renders nothing for viewers, or when there is nothing to ask. */
-export function ExitAnswer({ session, onDone }: Props) {
+export function ExitAnswer({ session, ...callbacks }: Props) {
   const mode = answerMode(session);
   if (mode === "none" || !can(tokens.user()?.role, "operator")) return null;
   // Keyed, so that a typed note never carries over to another session, or to another question
   // when a second guard answers: a note is what allows opening for a vehicle marked wrong.
-  return <AnswerForm key={`${session.id}-${mode}`} session={session} mode={mode} onDone={onDone} />;
+  return <AnswerForm key={`${session.id}-${mode}`} session={session} mode={mode} {...callbacks} />;
 }
 
-function AnswerForm({ session, mode, onDone }: Props & { mode: AnswerMode }) {
+function AnswerForm({ session, mode, onDone, onAnswer }: Props & { mode: AnswerMode }) {
   const [note, setNote] = useState("");
   const [plateOut, setPlateOut] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function send(action: string, body: object) {
+  async function attempt(action: string, body: object) {
     const startedOn = document.activeElement;
     setBusy(true);
     let failure: string | null = null;
@@ -59,8 +61,12 @@ function AnswerForm({ session, mode, onDone }: Props & { mode: AnswerMode }) {
       failure = exc instanceof Error ? exc.message : "The answer was not saved";
     } finally {
       setBusy(false);
-      onDone(failure, startedOn);
+      await onDone(failure, startedOn);
     }
+  }
+  function send(action: string, body: object) {
+    const work = attempt(action, body);
+    onAnswer?.(work);
   }
   const release = () => send("release", releaseBody(note, plateOut));
   const answer = (verdict: ExitVerdict | null) =>

@@ -23,7 +23,15 @@ import { ExitAnswer, WhyLine } from "@/components/exit-answer";
 import { look } from "@/lib/exit-answer";
 import { holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
 import { reviewBadges } from "@/lib/review-badges";
-import { confirmNote, mayRefocus, nextId, selectCurrent, shortcutApplies } from "@/lib/review-selection";
+import {
+  confirmNote,
+  mayConfirm,
+  mayRefocus,
+  nextId,
+  queueKey,
+  selectCurrent,
+  shortcutApplies,
+} from "@/lib/review-selection";
 import { Badge, Button, Card, ErrorNote, Spinner, inputClass } from "@/components/ui";
 import type { Page, ParkingSession } from "@/lib/types";
 
@@ -54,6 +62,8 @@ export default function ReviewPage() {
 
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  // The answers on their way, from the card below and from the held panel.
+  const [answers, setAnswers] = useState(0);
   const [note, setNote] = useState<string | null>(null);
 
   const items = queue.data?.items ?? [];
@@ -73,6 +83,7 @@ export default function ReviewPage() {
   const current = items.find((item) => item.id === currentId);
   const index = current ? ids.indexOf(current.id) : 0;
   const isHeld = current?.held === true;
+  const canConfirm = mayConfirm(current, { saving: busy, answers });
   const canAnswer = can(tokens.user()?.role, "operator");
 
   // Which mismatch badges to show (spec 2026-10-01 section 5.3). The tag badge
@@ -115,8 +126,7 @@ export default function ReviewPage() {
   }, []);
 
   const confirm = useCallback(async () => {
-    // A held vehicle leaves through its release, not through a confirm (spec 6.6).
-    if (!current || busy || current.held) return;
+    if (!current || !canConfirm) return;
     const startedOn = document.activeElement;
     setBusy(true);
     try {
@@ -138,7 +148,12 @@ export default function ReviewPage() {
       setBusy(false);
       focusPlate(startedOn);
     }
-  }, [current, value, busy, queue, focusPlate]);
+  }, [current, value, canConfirm, queue, focusPlate]);
+
+  const waitForAnswer = (work: Promise<void>) => {
+    setAnswers((n) => n + 1);
+    void work.finally(() => setAnswers((n) => n - 1));
+  };
 
   const answered = async (id: number, failure: string | null, startedOn: Element | null) => {
     setNote(failure && `Session ${id}: ${failure}`);
@@ -151,13 +166,11 @@ export default function ReviewPage() {
       // Enter in another field (a release note, say) or on a button is that control's own.
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (!shortcutApplies(target, PLATE_INPUT_ID)) return;
-      if (event.key === "Enter") {
-        event.preventDefault();
-        void confirm();
-      } else if (event.key === "ArrowDown") {
-        event.preventDefault();
-        advance();
-      }
+      const action = queueKey(event);
+      if (action === null) return;
+      event.preventDefault();
+      if (action === "confirm") void confirm();
+      else advance();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -186,7 +199,7 @@ export default function ReviewPage() {
       </header>
 
       {queue.error && <ErrorNote error={queue.error} />}
-      <HeldVehicles />
+      <HeldVehicles onAnswer={waitForAnswer} />
 
       {items.length === 0 ? (
         <Card>
@@ -253,7 +266,8 @@ export default function ReviewPage() {
                     <DuplicatePlates session={current} />
                     <ExitAnswer
                       session={current}
-                      onDone={(failure, startedOn) => void answered(current.id, failure, startedOn)}
+                      onDone={(failure, startedOn) => answered(current.id, failure, startedOn)}
+                      onAnswer={waitForAnswer}
                     />
                   </>
                 )}
@@ -286,7 +300,7 @@ export default function ReviewPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <Button variant="primary" onClick={confirm} disabled={busy || isHeld}>
+                  <Button variant="primary" onClick={confirm} disabled={!canConfirm}>
                     Confirm and next
                   </Button>
                   <Button

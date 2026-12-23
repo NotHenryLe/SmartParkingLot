@@ -10,8 +10,10 @@ import { test } from "node:test";
 
 import {
   confirmNote,
+  mayConfirm,
   mayRefocus,
   nextId,
+  queueKey,
   selectCurrent,
   shortcutApplies,
 } from "../src/lib/review-selection.ts";
@@ -89,4 +91,29 @@ test("Confirm says resolved only when the session has left the queue", () => {
     "Session 7 saved. It stays here until the vehicle is checked.",
   );
   assert.equal(confirmNote(7, null), "Session 7 saved.", "the queue could not be read again");
+});
+
+test("Confirm waits for an answer that is on its way", () => {
+  // The pressed answer button is disabled, so the next Enter lands on the page itself: it must
+  // not clear the flags of a vehicle that is just being marked wrong.
+  const idle = { saving: false, answers: 0 };
+  assert.equal(mayConfirm({ held: false }, idle), true);
+  assert.equal(mayConfirm({}, idle), true);
+  assert.equal(mayConfirm({ held: false }, { ...idle, answers: 1 }), false);
+  assert.equal(mayConfirm({ held: false }, { ...idle, answers: 2 }), false, "one here, one in the panel");
+  assert.equal(mayConfirm({ held: false }, { ...idle, saving: true }), false);
+});
+
+test("Confirm is not for a held vehicle, nor for an empty queue", () => {
+  const idle = { saving: false, answers: 0 };
+  assert.equal(mayConfirm({ held: true }, idle), false);
+  assert.equal(mayConfirm(undefined, idle), false);
+});
+
+test("Enter confirms once however long it is held down, and ArrowDown repeats", () => {
+  assert.equal(queueKey({ key: "Enter", repeat: false }), "confirm");
+  assert.equal(queueKey({ key: "Enter", repeat: true }), null);
+  assert.equal(queueKey({ key: "ArrowDown", repeat: false }), "next");
+  assert.equal(queueKey({ key: "ArrowDown", repeat: true }), "next");
+  assert.equal(queueKey({ key: "a", repeat: false }), null);
 });

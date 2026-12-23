@@ -51,6 +51,26 @@ export function mayRefocus<T extends KeyTarget>(atStart: T | null, now: T | null
   return now === null || now === atStart || now.tagName.toUpperCase() === "BODY";
 }
 
+/** What a key does to the queue. A held-down Enter confirms once, not every session after it. */
+export function queueKey(event: { key: string; repeat: boolean }): "confirm" | "next" | null {
+  if (event.key === "Enter") return event.repeat ? null : "confirm";
+  return event.key === "ArrowDown" ? "next" : null;
+}
+
+/**
+ * Whether Confirm may save the session on screen. A held vehicle leaves through its release
+ * (spec 6.6). While an answer is on its way, also one from the held panel, the browser has moved
+ * the focus from its disabled button to the page, where Enter is the queue's: it must not clear
+ * the flags of a vehicle that is just being marked wrong. `answers` counts those running, each
+ * until its lists have been read again.
+ */
+export function mayConfirm(
+  session: { held?: boolean } | undefined,
+  { saving, answers }: { saving: boolean; answers: number },
+): boolean {
+  return session !== undefined && !session.held && !saving && answers === 0;
+}
+
 /**
  * What Confirm says once the queue has been read again (plan 5a). A plate that is also on
  * another session keeps this one in the queue until the vehicle is checked. `queued` is the

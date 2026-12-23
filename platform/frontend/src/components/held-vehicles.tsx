@@ -71,11 +71,13 @@ function HeldCard({
   canAnswer,
   now,
   onDone,
+  onAnswer,
 }: {
   session: SessionOut;
   canAnswer: boolean;
   now: Date;
-  onDone: (failure: string | null) => void;
+  onDone: (failure: string | null) => Promise<unknown>;
+  onAnswer?: (work: Promise<void>) => void;
 }) {
   const verdict = VERDICT[session.appearance_verdict ?? "unknown"];
   return (
@@ -124,13 +126,14 @@ function HeldCard({
 
       <WhyLine session={session} />
       <DuplicatePlates session={session} />
-      <ExitAnswer session={session} onDone={onDone} />
+      <ExitAnswer session={session} onDone={onDone} onAnswer={onAnswer} />
     </li>
   );
 }
 
-/** The "Held at exit" panel. It renders nothing while no vehicle is held. */
-export function HeldVehicles() {
+/** The "Held at exit" panel. It renders nothing while no vehicle is held. `onAnswer` is
+ * ExitAnswer's, for a page that has to wait for the answers given here. */
+export function HeldVehicles({ onAnswer }: { onAnswer?: (work: Promise<void>) => void }) {
   // The live events of isHeldEvent invalidate HELD_QUERY_KEY.
   const held = useQuery({
     queryKey: HELD_QUERY_KEY,
@@ -183,8 +186,9 @@ export function HeldVehicles() {
             now={now}
             onDone={(failure) => {
               setNotice(failure ? `Session ${session.id}: ${failure}` : null);
-              void held.refetch();
+              return held.refetch();
             }}
+            onAnswer={onAnswer}
           />
         ))}
       </ul>
