@@ -15,9 +15,11 @@ from sp_schemas import (
     UserRole,
     VehicleClass,
 )
+from sqlalchemy import event
 
-from app.db import WorkerSessionLocal
+from app.db import WorkerSessionLocal, worker_engine
 from app.models import Detection, DuplicatePlateCase, ParkingSession
+from app.services import gate_check_stats
 
 from .db_helpers import CAR, add_lanes, api, auth_headers
 from .test_db_exit_decision import CAR_IN, CAR_OUT, enter, leave
@@ -156,6 +158,45 @@ async def test_db_a_case_follows_its_later_session(fresh_db):
     assert (row["check"], row["vehicle_class"]) == ("duplicate_plate", "motorbike")
     assert counts(row) == (0, 1, 0, 1, 0)
     assert row["outcomes"] == {"copied_plate": 1}
+
+
+async def test_db_simulated_camera_sessions_are_not_read_at_all(fresh_db):
+    """Nearly every row is theirs where the simulators run, and the page would load them all only
+    to drop them."""
+    simulated = [
+        await add_session(
+            sim=True, exit_hold_reason=ExitHoldReason.APPEARANCE_MISMATCH, captured_at=DAY,
+        ),
+        await add_session(sim=True, appearance_verdict=AppearanceVerdict.MISMATCH, origin=None),
+    ]
+    async with WorkerSessionLocal() as db:
+        db.add(
+            DuplicatePlateCase(
+                earlier_session_id=simulated[0], later_session_id=simulated[1], plate="51K12345"
+            )
+        )
+        await db.commit()
+    read: list[int] = []
+
+    def record(connection, cursor, *_) -> None:
+        read.append(cursor.rowcount)
+
+    async def rows_read() -> list[int]:
+        read.clear()
+        async with WorkerSessionLocal() as db:
+            await gate_check_stats.load(db, None, None)
+        return list(read)
+
+    event.listen(worker_engine.sync_engine, "after_cursor_execute", record)
+    try:
+        assert sum(await rows_read()) == 0
+        # A simulated session that came in by an upload is a person's test, and is read.
+        await add_session(
+            sim=True, exit_hold_reason=ExitHoldReason.PLATE_MISMATCH, origin=DetectionOrigin.UPLOAD,
+        )
+        assert sum(await rows_read()) == 2, "the session and its entry"
+    finally:
+        event.remove(worker_engine.sync_engine, "after_cursor_execute", record)
 
 
 async def test_db_dates_are_inclusive_and_signing_in_is_required(fresh_db):

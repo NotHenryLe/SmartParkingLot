@@ -17,7 +17,7 @@ from sp_schemas import (
     VehicleClass,
 )
 from sp_schemas.recognition import GateCheckGroup, GateCheckRow, GateCheckStats
-from sqlalchemy import and_, or_, select
+from sqlalchemy import ColumnElement, Row, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Detection, DuplicatePlateCase, ParkingSession
@@ -94,6 +94,11 @@ def _row(
     )
 
 
+def _check_of(row: HeldRow) -> GateCheck:
+    """Only a warning has no hold reason, and only appearance warns."""
+    return GateCheck.APPEARANCE if row.hold_reason is None else _CHECK_OF[row.hold_reason]
+
+
 def summarise(rows: list[HeldRow], cases: list[CaseRow]) -> GateCheckStats:
     """Both groups, each with one row per check and class that has data, in enum order."""
     groups = []
@@ -105,8 +110,7 @@ def summarise(rows: list[HeldRow], cases: list[CaseRow]) -> GateCheckStats:
                     r
                     for r in rows
                     if (r.origin, r.vehicle_class) == (origin, vehicle_class)
-                    # Only a warning has no hold reason, and only appearance warns.
-                    and _CHECK_OF.get(r.hold_reason, GateCheck.APPEARANCE) is check
+                    and _check_of(r) is check
                 ]
                 my_cases = [
                     c
@@ -120,24 +124,34 @@ def summarise(rows: list[HeldRow], cases: list[CaseRow]) -> GateCheckStats:
     return GateCheckStats(groups=groups)
 
 
-def _origin(entry: Detection | None, sim: bool) -> DetectionOrigin | None:
-    """The group a session belongs to; None for the simulators, for which nobody answers."""
-    if entry is not None and entry.origin is DetectionOrigin.UPLOAD:
+def _origin(entry: DetectionOrigin | None, sim: bool) -> DetectionOrigin | None:
+    """The group a session belongs to; None for the simulators, for which nobody answers.
+    `entry` is where its entry detection came from."""
+    if entry is DetectionOrigin.UPLOAD:
         return DetectionOrigin.UPLOAD
     return None if sim else DetectionOrigin.CAMERA
+
+
+def _in_a_group() -> ColumnElement[bool]:
+    """_origin in SQL, for a query on ParkingSession, so that the simulators' sessions, which are
+    most of them where a simulator runs, are not read only to be dropped."""
+    uploaded = select(Detection.session_id).where(
+        Detection.direction == Direction.ENTRY.value, Detection.origin == DetectionOrigin.UPLOAD
+    )
+    return or_(ParkingSession.sim.is_(False), ParkingSession.id.in_(uploaded))
 
 
 async def load(
     session: AsyncSession, date_from: datetime | None, date_to: datetime | None
 ) -> GateCheckStats:
     """The statistics of the sessions created in the window, in three queries."""
-    window = []
+    scope = [_in_a_group()]
     if date_from:
-        window.append(ParkingSession.created_at >= date_from)
+        scope.append(ParkingSession.created_at >= date_from)
     if date_to:
-        window.append(ParkingSession.created_at <= date_to)
+        scope.append(ParkingSession.created_at <= date_to)
     counted = and_(
-        *window,
+        *scope,
         or_(
             ParkingSession.exit_hold_reason.is_not(None),
             and_(
@@ -148,13 +162,29 @@ async def load(
             ),
         ),
     )
-    sessions = (await session.execute(select(ParkingSession).where(counted))).scalars().all()
+    sessions = (
+        await session.execute(
+            select(
+                ParkingSession.id,
+                ParkingSession.sim,
+                ParkingSession.vehicle_class,
+                ParkingSession.exit_hold_reason,
+                ParkingSession.exit_verdict,
+                ParkingSession.released_at,
+            ).where(counted)
+        )
+    ).all()
     # A case is in the window, and in a group, when its later session is.
     cases = (
         await session.execute(
-            select(DuplicatePlateCase.outcome, ParkingSession)
+            select(
+                DuplicatePlateCase.outcome,
+                ParkingSession.id,
+                ParkingSession.sim,
+                ParkingSession.vehicle_class,
+            )
             .join(ParkingSession, ParkingSession.id == DuplicatePlateCase.later_session_id)
-            .where(*window)
+            .where(*scope)
         )
     ).all()
 
@@ -163,17 +193,22 @@ async def load(
         Detection.session_id.in_(
             select(DuplicatePlateCase.later_session_id)
             .join(ParkingSession, ParkingSession.id == DuplicatePlateCase.later_session_id)
-            .where(*window)
+            .where(*scope)
         ),
     )
-    detections = await session.execute(select(Detection).where(wanted).order_by(Detection.ts))
+    detections = await session.execute(
+        select(Detection.session_id, Detection.direction, Detection.origin, Detection.ts)
+        .where(wanted)
+        .order_by(Detection.ts)
+    )
     # Oldest first, so that the newest of each side stays.
-    newest = {(d.session_id, d.direction): d for d in detections.scalars()}
+    newest = {(d.session_id, d.direction): d for d in detections}
 
-    def origin_of(ps: ParkingSession) -> DetectionOrigin | None:
-        return _origin(newest.get((ps.id, Direction.ENTRY.value)), ps.sim)
+    def origin_of(ps: Row) -> DetectionOrigin | None:
+        entry = newest.get((ps.id, Direction.ENTRY.value))
+        return _origin(entry.origin if entry else None, ps.sim)
 
-    def held_s(ps: ParkingSession) -> float | None:
+    def held_s(ps: Row) -> float | None:
         capture = newest.get((ps.id, Direction.EXIT.value))
         if ps.released_at is None or capture is None:
             return None
@@ -186,8 +221,8 @@ async def load(
             if (origin := origin_of(ps)) is not None
         ],
         [
-            CaseRow(origin, later.vehicle_class, outcome)
-            for outcome, later in cases
-            if (origin := origin_of(later)) is not None
+            CaseRow(origin, case.vehicle_class, case.outcome)
+            for case in cases
+            if (origin := origin_of(case)) is not None
         ],
     )

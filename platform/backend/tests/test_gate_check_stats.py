@@ -11,6 +11,7 @@ from sp_schemas import (
 )
 from sp_schemas.recognition import GateCheckRow
 
+from app.services import gate_check_stats
 from app.services.gate_check_stats import CaseRow, HeldRow, summarise
 from app.services.recognition_rules import wilson
 
@@ -91,6 +92,20 @@ def test_summarise_rows_follow_the_enums_in_each_group():
     # A case nobody has decided gives no share.
     assert (camera.rows[-1].false_share, camera.rows[-1].ci_low) == (None, None)
     assert [(r.check, r.held) for r in upload.rows] == [(GateCheck.PLATE_MISMATCH, 1)]
+
+
+@pytest.mark.parametrize("reason", ExitHoldReason)
+def test_summarise_every_hold_reason_has_its_own_check(reason):
+    row = only_row([held(reason=reason)])
+    assert (row.check, row.held) == (gate_check_stats._CHECK_OF[reason], 1)
+    assert len(set(gate_check_stats._CHECK_OF.values())) == len(ExitHoldReason)
+
+
+def test_summarise_a_hold_reason_without_a_check_is_an_error(monkeypatch):
+    """Not a hold counted under appearance, which would raise that check's false alarms."""
+    monkeypatch.delitem(gate_check_stats._CHECK_OF, ExitHoldReason.PLATE_UNREADABLE)
+    with pytest.raises(KeyError):
+        summarise([held(reason=ExitHoldReason.PLATE_UNREADABLE)], [])
 
 
 def test_summarise_empty_has_both_groups():
