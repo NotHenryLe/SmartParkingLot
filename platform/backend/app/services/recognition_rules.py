@@ -345,7 +345,8 @@ def main_subjects(
     analysis: AnalyzeResult,
 ) -> tuple[VehicleAnalysis | None, PlateAnalysis | None]:
     """The main vehicle (the recognizer lists the largest first) and its main plate, or
-    the main standalone plate when no vehicle was found."""
+    the main standalone plate when no vehicle was found. At a gate the lane chooses instead:
+    see ``gate_subject``."""
     vehicle = analysis.vehicles[0] if analysis.vehicles else None
     found = main_plate(vehicle.plates if vehicle else analysis.standalone_plates)
     return vehicle, found[1] if found else None
@@ -597,7 +598,9 @@ def compare_vehicles(
 ) -> VehicleComparison:
     """Spec 5 section 5.3 with photos on both sides. A weak read that differs is no evidence:
     it is reported, but does not count in the verdict. Nor does a weak body type that agrees;
-    colours that are compatible always count."""
+    colours that are compatible always count. A car against a motorbike is a mismatch whatever
+    the rest says (plan 5b decision 2): an honest driver leaves by the lane of the class that
+    came in."""
     if a is None or b is None:
         return VehicleComparison(AppearanceVerdict.UNKNOWN, reasons=(NO_VEHICLE_REASON,))
 
@@ -616,7 +619,7 @@ def compare_vehicles(
         reasons.append(_type_reason(a.vehicle_type, b.vehicle_type, type_agree, weak_type))
     if not class_agree:
         # A car against a motorbike disagrees on type, whatever the reads.
-        type_agree = type_evidence = False
+        type_agree = False
 
     similarity = cosine(embedding_a, embedding_b)
     if similarity is not None:
@@ -638,10 +641,13 @@ def compare_vehicles(
             motorbikes=motorbikes,
         )
 
-    both_motorbikes = a.vehicle_class == b.vehicle_class == VehicleClass.MOTORBIKE
-    verdict = verdict_for(both_motorbikes and not s.motorbike_similarity_hold)
-    if verdict != verdict_for(False):
-        reasons.append(MOTORBIKE_SIMILARITY_REASON)
+    if class_agree:
+        motorbikes = a.vehicle_class == VehicleClass.MOTORBIKE
+        verdict = verdict_for(motorbikes and not s.motorbike_similarity_hold)
+        if verdict != verdict_for(False):
+            reasons.append(MOTORBIKE_SIMILARITY_REASON)
+    else:
+        verdict = AppearanceVerdict.MISMATCH
     return VehicleComparison(
         verdict,
         similarity,
@@ -660,7 +666,8 @@ def compare_attributes(
     type_b: VehicleType | None,
     color_b: ColorName | None,
 ) -> VehicleComparison:
-    """Spec 5 section 5.3 with no photo on either side: the types and colours in the events."""
+    """Spec 5 section 5.3 with no photo on either side: the types and colours in the events.
+    A car type against a motorbike type is a mismatch, as with photos."""
     if (
         type_a is None
         or color_a is None
@@ -671,10 +678,12 @@ def compare_attributes(
         return VehicleComparison(AppearanceVerdict.UNKNOWN, reasons=(MISSING_ATTRIBUTE_REASON,))
     colour_ok = colours_compatible(color_a, color_b)
     type_agree = type_a == type_b
-    if colour_ok and type_agree:
-        verdict = AppearanceVerdict.MATCH
-    elif not colour_ok and not type_agree:
+    # The classes the types belong to: a card may leave by the other class's lane.
+    class_a, class_b = VEHICLE_TYPE_CLASS[type_a], VEHICLE_TYPE_CLASS[type_b]
+    if class_a != class_b or not (colour_ok or type_agree):
         verdict = AppearanceVerdict.MISMATCH
+    elif colour_ok and type_agree:
+        verdict = AppearanceVerdict.MATCH
     else:
         verdict = AppearanceVerdict.UNCERTAIN
     return VehicleComparison(
@@ -682,8 +691,7 @@ def compare_attributes(
         type_agree=type_agree,
         color_compatible=colour_ok,
         reasons=(
-            # The classes the types belong to: a card may leave by the other class's lane.
-            *_class_reasons(VEHICLE_TYPE_CLASS[type_a], VEHICLE_TYPE_CLASS[type_b]),
+            *_class_reasons(class_a, class_b),
             _colour_reason(color_a, color_b, colour_ok),
             _type_reason(type_a, type_b, type_agree),
         ),

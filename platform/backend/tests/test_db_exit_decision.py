@@ -320,9 +320,14 @@ def unit(index: int) -> list[float]:
 
 
 async def add_recognition(
-    embedding: list[float] | None, *, analysis_doc: dict | None = None, **vehicle
+    embedding: list[float] | None,
+    *,
+    analysis_doc: dict | None = None,
+    subject_vehicle: int | None = 0,
+    **vehicle,
 ) -> int:
-    """A stored upload of one car; `vehicle` overrides its fields."""
+    """A stored photo of one car; `vehicle` overrides its fields. With several vehicles in
+    `analysis_doc`, `embedding` holds their vectors one after another."""
     result = analysis(vehicles=[vehicle_analysis(**vehicle)])
     async with WorkerSessionLocal() as db:
         row = Recognition(
@@ -330,6 +335,7 @@ async def add_recognition(
             model_set="abc123abc123",
             analysis=analysis_doc if analysis_doc is not None else result.model_dump(mode="json"),
             embeddings=struct.pack(f"<{len(embedding)}f", *embedding) if embedding else None,
+            subject_vehicle=subject_vehicle,
             **recognition_store.main_fields(result),
         )
         db.add(row)
@@ -448,15 +454,18 @@ async def test_db_uncertain_appearance_opens_and_is_flagged(fresh_db, events, co
     assert "Similarity 0.80." in row.appearance_reasons
 
 
-@pytest.mark.parametrize("entry_side", ["expired", "unreadable"])
+@pytest.mark.parametrize("entry_side", ["expired", "unreadable", "no-such-vehicle"])
 async def test_db_appearance_is_unknown_without_two_usable_recognitions(
     fresh_db, events, commands, entry_side
 ):
     """Decision 5: an expired entry recognition gives unknown. So does a stored analysis that
-    no longer validates: the appearance never blocks an exit (FR-1.5)."""
+    no longer validates or lacks the chosen vehicle: the appearance never blocks an exit
+    (FR-1.5)."""
     await add_lanes()
     if entry_side == "expired":
         entry_recognition = 999_999
+    elif entry_side == "no-such-vehicle":
+        entry_recognition = await add_recognition(unit(0), subject_vehicle=1)
     else:
         entry_recognition = await add_recognition(unit(0), analysis_doc={"not": "an analysis"})
     exit_recognition = await add_recognition(unit(1), color=ColorName.BLACK)
@@ -536,6 +545,57 @@ async def test_db_one_photo_is_not_compared(fresh_db, events, commands):
     assert row.appearance_reasons == [
         "Only one side has a photo; the vehicles were not compared."
     ]
+
+
+async def test_db_the_chosen_vehicle_is_compared(fresh_db, events, commands):
+    """The entry's picture also shows a larger car: it is not the one that came in."""
+    await add_lanes()
+    seen = analysis(
+        vehicles=[
+            vehicle_analysis(color=BLACK, vehicle_type=SUV),
+            vehicle_analysis(color=WHITE, vehicle_type=SEDAN),
+        ]
+    )
+    entry_view = await add_recognition(
+        unit(1) + unit(0), analysis_doc=seen.model_dump(mode="json"), subject_vehicle=1
+    )
+    exit_view = await add_recognition(unit(0), color=WHITE, vehicle_type=SEDAN)
+    sid = await car_trip("GUEST-1", entry_view, exit_view)
+
+    row = await session_row(sid)
+    assert row.status is SessionStatus.CLOSED, row
+    assert row.appearance_verdict is AppearanceVerdict.MATCH
+    assert row.appearance_score == pytest.approx(1.0)
+
+
+async def test_db_a_photo_with_no_chosen_vehicle_is_not_compared(fresh_db, events, commands):
+    await add_lanes()
+    entry_view = await add_recognition(unit(0), subject_vehicle=None)
+    exit_view = await add_recognition(unit(1), color=BLACK, vehicle_type=SUV)
+    sid = await car_trip("GUEST-1", entry_view, exit_view)
+
+    row = await session_row(sid)
+    assert row.status is SessionStatus.CLOSED, row
+    assert row.appearance_verdict is AppearanceVerdict.UNKNOWN
+    assert row.appearance_reasons == ["No vehicle was found in one of the photos."]
+
+
+async def test_db_a_car_on_a_motorbikes_card_is_held(fresh_db, events, commands):
+    """Each vehicle is its lane's, so an honest driver cannot get here (plan 5b decision 2)."""
+    await add_lanes()
+    entry_view = await add_recognition(
+        unit(0), vehicle_class=VehicleClass.MOTORBIKE, vehicle_type=None
+    )
+    exit_view = await add_recognition(tilted(0.95))
+    sid = await enter("GUEST-1", PLATE, recognition_id=entry_view)
+    await leave("GUEST-1", PLATE, gate=CAR_OUT, recognition_id=exit_view)
+
+    row = await session_row(sid)
+    assert row.status is SessionStatus.OPEN, row
+    assert row.exit_hold_reason is ExitHoldReason.APPEARANCE_MISMATCH
+    assert row.appearance_reasons[0] == "One is a motorbike, the other a car."
+    assert row.appearance_score == pytest.approx(0.95)
+    assert at_exits(commands) == []
 
 
 async def test_db_a_motorbike_is_only_warned_about_until_the_setting_is_on(

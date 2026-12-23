@@ -78,9 +78,8 @@ from .recognition_rules import (
     compare_vehicles,
     entry_facts,
     event_readable,
-    main_subjects,
 )
-from .recognition_store import embedding_at
+from .recognition_store import gate_choice
 from .session_rules import (
     ExitDecision,
     ExitFacts,
@@ -766,7 +765,8 @@ async def _appearance(
     session: AsyncSession, ps: ParkingSession, detection: Detection | None, s: RecognitionSettings
 ) -> VehicleComparison:
     """Whether the vehicle leaving is the one that entered (spec 2026-12-23 section 5.3): by the
-    two photos, or with a photo on neither side by the types and colours in the two events.
+    vehicle each gate chose in its photo, or with a photo on neither side by the types and
+    colours in the two events.
 
     Unknown opens the barrier, so a stored photo that cannot be compared gives unknown instead of
     an error that would leave the arm down (FR-1.5). A database error is not absorbed here: it has
@@ -804,8 +804,7 @@ async def _appearance(
             row = await session.get(Recognition, recognition_id)
             if row is None:
                 return bad_photo
-            vehicle, _ = main_subjects(AnalyzeResult.model_validate(row.analysis))
-            sides += [vehicle, embedding_at(row.embeddings, 0)]
+            sides += gate_choice(row, AnalyzeResult.model_validate(row.analysis))
         return compare_vehicles(*sides, s)
     except Exception:
         log.exception(

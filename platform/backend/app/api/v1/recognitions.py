@@ -325,7 +325,7 @@ async def send_recognition_to_gate(
         row=row,
         analysis=AnalyzeResult.model_validate(row.analysis),
         s=await recognition_settings.load(session),
-        gate_id=body.gate_id,
+        gate=node,
         direction=direction,
         card_uid=body.card_uid,
         snapshot=await ingestor.availability_snapshot(session),

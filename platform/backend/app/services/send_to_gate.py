@@ -6,8 +6,15 @@ event construction and the engine calls.
 """
 
 from datetime import datetime, timedelta
+from uuid import UUID
 
-from sp_schemas.enums import DetectionOrigin, Direction, ExitHoldReason, SessionStatus
+from sp_schemas.enums import (
+    DetectionOrigin,
+    Direction,
+    ExitHoldReason,
+    PlateIssue,
+    SessionStatus,
+)
 from sp_schemas.ids import uuid7
 from sp_schemas.mqtt import CardEvent, GateEvent
 from sp_schemas.recognition import AnalyzeResult, RecognitionSettings, SendToGateOut
@@ -17,7 +24,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import Node, ParkingSession, Recognition
 from ..models.timeseries import Detection
 from . import session_engine
-from .recognition_rules import check_plate, main_subjects, plate_issues_from
+from .gate_subject import GateSubject, all_plates, capture_zone, gate_subject
+from .recognition_rules import check_plate, plate_issues_from
+from .session_rules import lane_class
 
 #: A simulator's camera capture this recent marks its gate as driven (decision 6).
 SIM_WINDOW = timedelta(seconds=300)
@@ -50,27 +59,45 @@ async def simulator_driving(session: AsyncSession, gate_id: str, now: datetime) 
 
 def gate_event_from(
     row: Recognition,
-    analysis: AnalyzeResult,
+    analysis: AnalyzeResult | None,
     s: RecognitionSettings,
-    gate_id: str,
+    gate: Node,
     direction: Direction,
     now: datetime,
+    *,
+    event_id: UUID,
+    sim: bool,
 ) -> GateEvent:
-    """The event a camera at this gate would have sent for the main vehicle and plate."""
-    vehicle, plate = main_subjects(analysis)
-    checks = check_plate(plate, s) if plate is not None else []
+    """The event for this photo at this gate, about the vehicle and plate the gate's lane
+    chooses (plan 5b); the choice is kept on the row, for the comparison at the exit.
+    ``analysis`` is None when the recognizer did not answer."""
+    if analysis is None:
+        subject, vehicle, plate = GateSubject(None, None), None, None
+        issues = [PlateIssue.INFERENCE_FAILED]
+    else:
+        subject = gate_subject(analysis, lane_class(gate.config), capture_zone(gate.config))
+        vehicle = None if subject.vehicle is None else analysis.vehicles[subject.vehicle]
+        plate = None if subject.plate is None else all_plates(analysis)[subject.plate]
+        checks = check_plate(plate, s) if plate is not None else []
+        # The subject's issues come after the plate's own in the enum.
+        issues = plate_issues_from(plate, checks, s) + [
+            issue
+            for issue in subject.issues
+            if s.require_plate_on_vehicle or issue is not PlateIssue.PLATE_NOT_ON_VEHICLE
+        ]
+    row.subject_vehicle, row.subject_plate = subject.vehicle, subject.plate
     return GateEvent(
-        event_id=uuid7(),
-        node_id=gate_id,
+        event_id=event_id,
+        node_id=gate.id,
         ts=now,
-        sim=True,
+        sim=sim,
         direction=direction,
         plate_text=plate.display if plate else None,
         plate_norm=plate.norm if plate else None,
         plate_conf=plate.conf if plate else None,
         plate_line_type=plate.line_type if plate else None,
         plate_bg_class=plate.bg_class if plate else None,
-        plate_issues=plate_issues_from(plate, checks, s),
+        plate_issues=issues,
         vehicle_class=vehicle.vehicle_class if vehicle else None,
         vehicle_type=vehicle.vehicle_type if vehicle else None,
         type_conf=vehicle.type_conf if vehicle else None,
@@ -133,7 +160,7 @@ async def send(
     row: Recognition,
     analysis: AnalyzeResult,
     s: RecognitionSettings,
-    gate_id: str,
+    gate: Node,
     direction: Direction,
     card_uid: str | None,
     snapshot: dict,
@@ -141,10 +168,10 @@ async def send(
 ) -> SendToGateOut:
     """Record the capture (and the card tap, when a UID is given) and describe the outcome.
 
-    The caller audits and makes the final commit. The recognition's `sent_*` marks are set before
-    the engine runs, so they commit with the detection."""
-    event = gate_event_from(row, analysis, s, gate_id, direction, now)
-    row.sent_gate_id = gate_id
+    The caller audits and makes the final commit. The recognition's `sent_*` and `subject_*`
+    marks are set before the engine runs, so they commit with the detection."""
+    event = gate_event_from(row, analysis, s, gate, direction, now, event_id=uuid7(), sim=True)
+    row.sent_gate_id = gate.id
     row.sent_direction = direction.value
     row.sent_event_id = event.event_id
     session_id = await session_engine.on_gate_event(
@@ -156,7 +183,7 @@ async def send(
             session_id = await _open_session_id(session, card_uid)
         tap = CardEvent(
             event_id=uuid7(),
-            node_id=gate_id,
+            node_id=gate.id,
             ts=now,
             sim=True,
             card_uid=card_uid,

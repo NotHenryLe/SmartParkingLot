@@ -234,7 +234,7 @@ def test_compare_car_against_motorbike_is_not_a_match():
         ]
     )
     got = compare_results(1, car, [1.0, 0.0], 2, same_colour, [0.0, 1.0], S)
-    assert got.appearance == AppearanceVerdict.UNCERTAIN
+    assert got.appearance == AppearanceVerdict.MISMATCH
 
 
 def _with_plate(**plate_overrides):

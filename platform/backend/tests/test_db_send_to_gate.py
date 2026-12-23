@@ -16,9 +16,11 @@ from sp_schemas import (
     NodeKind,
     SessionStatus,
     UserRole,
+    VehicleClass,
     VehicleType,
 )
 from sp_schemas.enums import AppearanceVerdict, DetectionOrigin
+from sp_schemas.recognition import RecognitionSettings
 from sqlalchemy import select, update
 
 from app.config import settings
@@ -28,7 +30,7 @@ from app.models.timeseries import Detection
 from app.services import ingestor
 
 from .db_helpers import ROOMY, add_lanes, add_node, api, auth_headers, capture
-from .recognition_fixtures import analysis, vehicle_analysis
+from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
 from .test_db_recognitions_api import stub_analyze, upload
 
 pytestmark = pytest.mark.db
@@ -342,6 +344,87 @@ async def test_db_send_duplicate_card_is_not_accepted(fresh_db, commands, monkey
         f"Card UP-D was not accepted; session {second['session_id']} is pending."
     )
     assert commands == [(IN, GateAction.OPEN, "session_opened", first["session_id"])]
+
+
+# --- the vehicle and the plate the gate's lane chooses (plan 5b) ------------------------------
+
+
+#: Away from the car of the fixtures, whose box ends at 400 x 300.
+BESIDE_THE_CAR = (900.0, 400.0, 1000.0, 440.0)
+
+
+async def recognition_row(recognition_id: int) -> Recognition:
+    async with WorkerSessionLocal() as db:
+        return await db.get(Recognition, recognition_id)
+
+
+async def test_an_upload_is_judged_on_the_lanes_vehicle(fresh_db, monkeypatch):
+    """The recognizer gives the plate of a motorbike in front of a car to the car."""
+    await add_lanes()
+    headers = await auth_headers()
+    car = vehicle_analysis(
+        box=(100, 100, 700, 600),
+        color=ColorName.WHITE,
+        plates=[plate_analysis(box=(350, 500, 450, 540))],
+    )
+    bike = vehicle_analysis(
+        box=(300, 300, 500, 650),
+        vehicle_class=VehicleClass.MOTORBIKE,
+        vehicle_type=None,
+        color=ColorName.RED,
+        plates=[],
+    )
+    rid = await stored(monkeypatch, analysis(vehicles=[car, bike]), headers)
+    response = await send(rid, "gate-moto-in", headers=headers)
+    assert response.status_code == 200, response.text
+
+    row = await recognition_row(rid)
+    assert (row.subject_vehicle, row.subject_plate) == (1, 0)
+    ps = await session_row(response.json()["session_id"])
+    assert (ps.color_name, ps.vehicle_type) == (ColorName.RED, None)
+    assert (ps.plate_in, ps.plate_in_readable, ps.plate_in_issues) == ("51K12345", True, [])
+    assert ps.needs_review is False
+
+
+async def test_a_plate_beside_the_car_is_not_accepted(fresh_db, monkeypatch):
+    await add_lanes()
+    headers = await auth_headers()
+    result = analysis(
+        vehicles=[vehicle_analysis(plates=[])],
+        standalone_plates=[plate_analysis(box=BESIDE_THE_CAR)],
+    )
+    rid = await stored(monkeypatch, result, headers)
+    first = await session_row((await send(rid, IN, headers=headers)).json()["session_id"])
+    assert first.plate_in_readable is False
+    assert first.plate_in_issues == ["plate_not_on_vehicle"]
+
+    off = RecognitionSettings(require_plate_on_vehicle=False).model_dump(mode="json")
+    async with api() as client:
+        saved = await client.put(
+            "/api/v1/settings/recognition", json=off, headers=await auth_headers(UserRole.ADMIN)
+        )
+    assert saved.status_code == 200, saved.text
+    second = await session_row((await send(rid, IN, headers=headers)).json()["session_id"])
+    assert (second.plate_in_readable, second.plate_in_issues) == (True, [])
+    # The setting accepts the plate; it does not make the car beside it the plate's.
+    assert second.color_name is None
+    row = await recognition_row(rid)
+    assert (row.subject_vehicle, row.subject_plate) == (None, 0)
+
+
+async def test_two_plates_hold_the_exit(fresh_db, commands, monkeypatch):
+    await add_lanes()
+    headers = await auth_headers()
+    entry = await stored(monkeypatch, None, headers)
+    second_plate = plate_analysis(box=BESIDE_THE_CAR, norm="30A55501", width_px=150.0)
+    leaving = await stored(monkeypatch, analysis(standalone_plates=[second_plate]), headers)
+    opened = (await send(entry, IN, "UP-7", headers)).json()
+    assert opened["status"] == "open"
+    held = (await send(leaving, OUT, "UP-7", headers)).json()
+    assert (held["held"], held["hold_reason"]) == (True, "plate_unreadable")
+    ps = await session_row(opened["session_id"])
+    assert (ps.plate_out, ps.plate_out_issues) == ("51K12345", ["several_plates"])
+    assert [c for c in commands if c[0] == OUT] == []
 
 
 async def test_db_viewer_cannot_send(fresh_db, monkeypatch):

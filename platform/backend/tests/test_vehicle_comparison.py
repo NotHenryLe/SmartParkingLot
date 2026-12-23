@@ -129,6 +129,10 @@ def compared(a, b, similarity: float, s: RecognitionSettings = S):
             id="views-differ-compatible-colours",
         ),
         pytest.param(V(), M(), 0.50, S, MISMATCH, id="car-and-motorbike"),
+        pytest.param(V(), M(), 0.95, S, MISMATCH, id="car-and-motorbike-that-look-alike"),
+        pytest.param(
+            V(), M(view=VehicleView.REAR), 0.95, S, MISMATCH, id="car-and-motorbike-views-differ"
+        ),
         pytest.param(M(), M(), 0.50, S, UNCERTAIN, id="motorbikes-low-similarity"),
         pytest.param(M(), M(), 0.50, HOLD, MISMATCH, id="motorbikes-with-the-hold-on"),
     ],
@@ -179,10 +183,16 @@ def test_a_class_disagreement_is_the_first_reason():
     assert compared(M(), V(), 0.50).reasons[0] == BIKE_THEN_CAR
 
 
+def test_a_class_disagreement_needs_no_vectors():
+    got = compare_vehicles(V(), None, M(), None, S)
+    assert got.verdict == MISMATCH
+    assert got.reasons == (CAR_THEN_BIKE, "Colours are compatible (white, white).")
+
+
 def test_a_class_disagreement_is_told_from_the_types_without_photos():
     """A card that came in by the motorbike lane can be tapped at the car exit."""
     got = compare_attributes(SEDAN, WHITE, SCOOTER, WHITE)
-    assert got.verdict == UNCERTAIN
+    assert got.verdict == MISMATCH
     assert got.reasons == (
         CAR_THEN_BIKE,
         "Colours are compatible (white, white).",
@@ -214,6 +224,8 @@ def test_weak_reads_that_agree_are_reported_as_agreeing():
         (OTHER, WHITE, PICKUP, RED, UNKNOWN),
         (SEDAN, WHITE, OTHER, RED, UNKNOWN),
         (SCOOTER, RED, UNDERBONE, BLUE, MISMATCH),
+        (SEDAN, WHITE, SCOOTER, WHITE, MISMATCH),
+        (SEDAN, None, SCOOTER, WHITE, UNKNOWN),
     ],
 )
 def test_compare_attributes_rows(type_a, color_a, type_b, color_b, expected):

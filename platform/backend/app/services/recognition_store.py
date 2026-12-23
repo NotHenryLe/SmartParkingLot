@@ -7,24 +7,30 @@ import hashlib
 import struct
 from collections.abc import Callable
 
-from sp_schemas.enums import Direction, RecognitionField
+from sp_schemas.enums import DetectionOrigin, Direction, RecognitionField
 from sp_schemas.recognition import (
     AnalyzeResult,
     FieldResult,
     MeasuredConfidence,
+    PlateAnalysis,
     RecognitionLabel,
     RecognitionOut,
     RecognitionSettings,
     RecognitionSummary,
+    VehicleAnalysis,
 )
 from sqlalchemy import ScalarSelect, select
 
 from ..models import Detection, ParkingSession, Recognition
+from .gate_subject import all_plates
 from .recognition_rules import judge, main_subjects
 
 EMBEDDING_DIM = 768
 EMBEDDING_BYTES = EMBEDDING_DIM * 4
 _VECTOR = struct.Struct(f"<{EMBEDDING_DIM}f")
+
+#: The ``model_set`` of a gate's photo the recognizer did not answer for.
+NOT_ANALYSED = "none"
 
 #: Looks up the measured accuracy of a field at a confidence (Task 9 supplies it).
 Measured = Callable[[RecognitionField, float], MeasuredConfidence | None]
@@ -59,6 +65,29 @@ def embedding_at(blob: bytes | None, index: int) -> list[float] | None:
     return list(_VECTOR.unpack_from(blob, start))
 
 
+def gate_choice(
+    row: Recognition, analysis: AnalyzeResult
+) -> tuple[VehicleAnalysis | None, list[float] | None]:
+    """The vehicle this photo was judged on at a gate, with its own vector; nothing when none
+    was chosen. An index the analysis does not hold raises IndexError."""
+    index = row.subject_vehicle
+    if index is None:
+        return None, None
+    return analysis.vehicles[index], embedding_at(row.embeddings, index)
+
+
+def subjects_of(
+    row: Recognition, analysis: AnalyzeResult
+) -> tuple[VehicleAnalysis | None, PlateAnalysis | None]:
+    """What a stored photo is about: a gate camera's by the choice stored with it, an upload by
+    its main vehicle and plate, also after it was sent to a gate."""
+    if row.origin is not DetectionOrigin.CAMERA:
+        return main_subjects(analysis)
+    vehicle, _ = gate_choice(row, analysis)
+    plate = None if row.subject_plate is None else all_plates(analysis)[row.subject_plate]
+    return vehicle, plate
+
+
 def recognition_of(direction: Direction) -> ScalarSelect[int]:
     """A column for a query on ParkingSession: the recognition id of the session's newest
     detection on one side, if it came from one."""
@@ -79,10 +108,13 @@ def recognition_of(direction: Direction) -> ScalarSelect[int]:
 PLATE_NORM_MAX = 16
 
 
-def main_fields(result: AnalyzeResult) -> dict:
-    """The denormalised columns: the main vehicle's class, type and colour, and its
-    main plate (the highest ``det_conf``), or a standalone plate when no vehicle was found."""
-    vehicle, plate = main_subjects(result)
+def main_fields(
+    result: AnalyzeResult,
+    subjects: tuple[VehicleAnalysis | None, PlateAnalysis | None] | None = None,
+) -> dict:
+    """The denormalised columns: the class, type and colour of the vehicle the photo is about,
+    and its plate. ``subjects`` is that vehicle and plate; left out, they are the main ones."""
+    vehicle, plate = main_subjects(result) if subjects is None else subjects
     norm = plate.norm if plate and len(plate.norm or "") <= PLATE_NORM_MAX else None
     return {
         "plate_norm": norm,
