@@ -35,7 +35,7 @@ from app.main import app
 from app.models import Alert, Card, Node, ParkingSession, Slot, User, Vehicle, Zone
 from app.services import gate_capture, session_engine
 
-from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
+from .recognition_fixtures import analysis
 
 MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
 ROOMY = {
@@ -236,12 +236,6 @@ class Recognizer:
         async with asyncio.timeout(5):
             while len(self.limits) < times:
                 await asyncio.sleep(0.01)
-
-
-def show(recognizer: Recognizer, plate: str, **read) -> None:
-    """From now on the photos show a car with this plate; `read` overrides how it was read."""
-    plates = [plate_analysis(raw=plate, norm=plate, display=plate, **read)]
-    recognizer.result = analysis(vehicles=[vehicle_analysis(plates=plates)])
 
 
 def bearer(gate: str) -> dict[str, str]:

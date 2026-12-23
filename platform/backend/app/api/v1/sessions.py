@@ -23,7 +23,7 @@ from sqlalchemy.orm import aliased
 from ...core import bus
 from ...models import Detection, ParkingSession, Slot, User
 from ...services import duplicate_plates, linker, recognition_settings, session_engine
-from ...services.recognition_store import judged_exit_capture, recognition_of
+from ...services.recognition_store import recognition_of
 from ...services.session_rules import tag_mismatch_at_entry, typed_plate_readable
 from ..deps import CurrentUser, DbSession, RequireOperator, audit
 from ..errors import UNPROCESSABLE
@@ -70,14 +70,28 @@ def _held():
     )
 
 
+def _exit_capture(column):
+    """One column of the session's newest exit capture."""
+    return (
+        select(column)
+        .where(
+            Detection.session_id == ParkingSession.id,
+            Detection.direction == Direction.EXIT.value,
+        )
+        .order_by(Detection.ts.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+
+
 def _held_at():
-    """When the exit capture it was judged on arrived: the moment a held vehicle was stopped. NULL
+    """When the session's newest exit capture arrived: the moment a held vehicle was stopped. NULL
     for one held without a capture, which happens when its plate is already inside and the exit
     camera is down.
 
     _to_out keeps it only for a held session, so a released one shows none.
     """
-    return judged_exit_capture(Detection.ts)
+    return _exit_capture(Detection.ts)
 
 
 def _longest_held_first():
@@ -103,8 +117,8 @@ def session_rows() -> Select:
             recognition_of(Direction.ENTRY),
             recognition_of(Direction.EXIT),
             _held_at(),
-            judged_exit_capture(Detection.vehicle_type),
-            judged_exit_capture(Detection.color_name),
+            _exit_capture(Detection.vehicle_type),
+            _exit_capture(Detection.color_name),
             answerer.username,
         )
         .join(slot, slot.id == ParkingSession.slot_id, isouter=True)

@@ -22,7 +22,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Detection, DuplicatePlateCase, ParkingSession
 from .recognition_rules import wilson
-from .recognition_store import judged_exit_capture
 
 _CHECK_OF = {
     ExitHoldReason.PLATE_MISMATCH: GateCheck.PLATE_MISMATCH,
@@ -172,7 +171,6 @@ async def load(
                 ParkingSession.exit_hold_reason,
                 ParkingSession.exit_verdict,
                 ParkingSession.released_at,
-                judged_exit_capture(Detection.ts).label("stopped_at"),
             ).where(counted)
         )
     ).all()
@@ -198,21 +196,23 @@ async def load(
             .where(*scope)
         ),
     )
-    entries = await session.execute(
-        select(Detection.session_id, Detection.origin)
-        .where(wanted, Detection.direction == Direction.ENTRY.value)
+    detections = await session.execute(
+        select(Detection.session_id, Detection.direction, Detection.origin, Detection.ts)
+        .where(wanted)
         .order_by(Detection.ts)
     )
-    # Oldest first, so that the newest stays.
-    entered_from = {d.session_id: d.origin for d in entries}
+    # Oldest first, so that the newest of each side stays.
+    newest = {(d.session_id, d.direction): d for d in detections}
 
     def origin_of(ps: Row) -> DetectionOrigin | None:
-        return _origin(entered_from.get(ps.id), ps.sim)
+        entry = newest.get((ps.id, Direction.ENTRY.value))
+        return _origin(entry.origin if entry else None, ps.sim)
 
     def held_s(ps: Row) -> float | None:
-        if ps.released_at is None or ps.stopped_at is None:
+        capture = newest.get((ps.id, Direction.EXIT.value))
+        if ps.released_at is None or capture is None:
             return None
-        return (ps.released_at - ps.stopped_at).total_seconds()
+        return (ps.released_at - capture.ts).total_seconds()
 
     return summarise(
         [
