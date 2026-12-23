@@ -5,8 +5,8 @@
 **Builds on:** `2026-11-24-vehicle-recognition-4-design.md` (called "spec 4" here), above all its
 §6.5 to §6.9; doc `02` FR-1.5, FR-4.5, FR-4.11 and FR-4.13; doc `08` §7.
 **Changes:** ruling P4 of spec 4 ("the appearance never holds a barrier"). See §5.4.
-**Status:** draft, waiting for the user's approval. Nothing here is built. A second reader checked it against
-the code on 2026-12-23, and the corrections are in.
+**Status:** approved by the user on 2026-12-23. Nothing here is built yet. A second reader checked it against
+the code before the approval, and the corrections are in. §14 was added after it, while planning 5a.
 
 ---
 
@@ -608,6 +608,29 @@ previous images. The downgrade refuses while a session is held for one of the ne
 - Lock order when two sessions change together, as long as two can never block each other.
 - The wording of alerts and labels, in the style of the existing ones.
 - Where the measuring script lives.
+
+---
+
+## 14. Clarified while planning 5a
+
+Added on 2026-12-23, after the approval. None of these changes a decision of §1.1.
+
+- **Two migrations.** `0008` holds what 5a needs. The `recognitions` columns and the two `PlateIssue` values of
+  §5.8 come with 5b, in `0009`.
+- **A case that was closed as `copied_plate` still holds the vehicle that was marked wrong** (§5.5), so marking
+  it while it is parked stops it at the exit. For the same reason its undo reopens the case.
+- **A `misread` case reopens** if staff change the plate back and the two match again. §5.5's "at most one case,
+  ever" still holds: it is the same case.
+- **Confirming a plate the model could not read also starts the check of §5.5**, since the plate is known only
+  from then on.
+- **A case has no outcome when no person decided**, for example when the simulated guard released both vehicles.
+- **The simulated guard cannot open for a vehicle an operator marked wrong.** The simulator's own 180 s limit
+  clears the lane.
+- **Two guards answering at once:** once a vehicle has been released, "Wrong vehicle" is refused with a message,
+  because the barrier has already opened. Answers after leaving (§5.6) are for vehicles that were only warned about.
+- **Without photos, the two cameras' reads are compared** (§5.3), not a colour or type that staff corrected.
+- **The motorbike rule of §5.3 applies when both vehicles are motorbikes.** A car against a motorbike is a clear
+  difference.
 
 ---
 
