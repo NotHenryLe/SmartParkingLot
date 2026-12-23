@@ -13,6 +13,7 @@ from sp_schemas.recognition import (
     AnalyzeResult,
     CompareIn,
     CompareOut,
+    GateCheckStats,
     ModelSetInfo,
     RecognitionLabelIn,
     RecognitionOut,
@@ -28,6 +29,7 @@ from ...config import settings
 from ...models import Node, Recognition, User
 from ...models.base import utcnow
 from ...services import (
+    gate_check_stats,
     ingestor,
     recognition_images,
     recognition_settings,
@@ -254,6 +256,17 @@ async def recognition_statistics(
 ) -> RecognitionStats:
     s = await recognition_settings.load(session)
     return await _stats(session, s, model_set, date_from, date_to)
+
+
+@router.get("/recognitions/gate-checks", response_model=GateCheckStats)
+async def gate_check_statistics(
+    session: DbSession,
+    user: CurrentUser,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+) -> GateCheckStats:
+    """What the guards answered about each gate check (spec 2026-12-23 section 7.5)."""
+    return await gate_check_stats.load(session, date_from, date_to)
 
 
 @router.post("/recognitions/compare", response_model=CompareOut)

@@ -637,6 +637,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/recognitions/gate-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gate Check Statistics
+         * @description What the guards answered about each gate check (spec 2026-12-23 section 7.5).
+         */
+        get: operations["gate_check_statistics_api_v1_recognitions_gate_checks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recognitions/stats": {
         parameters: {
             query?: never;
@@ -1734,6 +1754,11 @@ export interface components {
             true_positive: number;
         };
         /**
+         * DetectionOrigin
+         * @enum {string}
+         */
+        DetectionOrigin: "camera" | "upload";
+        /**
          * Direction
          * @enum {string}
          */
@@ -2141,6 +2166,56 @@ export interface components {
              * Format: date-time
              */
             ts: string;
+        };
+        /**
+         * GateCheck
+         * @description Plan 5a: which gate check the false-alarm counts are about.
+         * @enum {string}
+         */
+        GateCheck: "plate_mismatch" | "plate_unreadable" | "appearance" | "duplicate_plate";
+        /** GateCheckGroup */
+        GateCheckGroup: {
+            origin: components["schemas"]["DetectionOrigin"];
+            /** Rows */
+            rows: components["schemas"]["GateCheckRow"][];
+        };
+        /**
+         * GateCheckRow
+         * @description How often one check stopped or warned a vehicle, and what people answered.
+         */
+        GateCheckRow: {
+            check: components["schemas"]["GateCheck"];
+            /** Ci High */
+            ci_high: number | null;
+            /** Ci Low */
+            ci_low: number | null;
+            /** False Share */
+            false_share: number | null;
+            /** Held */
+            held: number;
+            /** Median Hold S */
+            median_hold_s: number | null;
+            /**
+             * Outcomes
+             * @default {}
+             */
+            outcomes: {
+                [key: string]: number;
+            };
+            /** Right */
+            right: number;
+            /** Unanswered */
+            unanswered: number;
+            vehicle_class: components["schemas"]["VehicleClass"] | null;
+            /** Warned */
+            warned: number;
+            /** Wrong */
+            wrong: number;
+        };
+        /** GateCheckStats */
+        GateCheckStats: {
+            /** Groups */
+            groups: components["schemas"]["GateCheckGroup"][];
         };
         /**
          * GroundTruthIn
@@ -4786,6 +4861,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompareOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gate_check_statistics_api_v1_recognitions_gate_checks_get: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateCheckStats"];
                 };
             };
             /** @description Validation Error */
