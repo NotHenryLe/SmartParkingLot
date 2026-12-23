@@ -14,7 +14,15 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sp_schemas import CardKind, CardStatus, Direction, SessionStatus, UserRole
+from sp_schemas import (
+    CardKind,
+    CardStatus,
+    ColorName,
+    Direction,
+    SessionStatus,
+    UserRole,
+    VehicleType,
+)
 from sp_schemas.mqtt import NodeHealth
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -577,3 +585,60 @@ async def test_a_class_change_waits_for_a_slot_being_created_in_the_zone(fresh_d
     assert (response.status_code, response.json()["detail"]) == (
         409, "Zone Z9 has 1 active slot; deactivate it first"
     )
+
+
+# --- two entry gates reading one new plate ------------------------------------
+
+
+async def test_two_entries_with_one_new_plate_share_its_vehicle(fresh_db, events):
+    """Photos of two gates are handled at the same time (plan 5b). Both find no vehicle on the
+    plate; the second insert waits for the first, then counts a visit of that vehicle, where a
+    read-then-insert lost its session to a unique violation."""
+    await add_lanes()
+    async with WorkerSessionLocal() as holder:
+        vehicle = Vehicle(plate_norm="59F123456", plate_text="59F1-234.56", visit_count=1)
+        holder.add(vehicle)
+        await holder.flush()
+        vehicle_id = vehicle.id
+        holder_pid = await backend_pid(holder)
+        entry = asyncio.create_task(
+            capture("gate-moto-in", Direction.ENTRY, "59F123456", color=ColorName.RED)
+        )
+        await wait_until_blocked_by(holder_pid)
+        await holder.commit()
+    session_id = await entry
+
+    ps = await session_row(session_id)
+    assert (ps.status, ps.plate_in, ps.vehicle_id) == (
+        SessionStatus.PENDING, "59F123456", vehicle_id,
+    )
+    async with WorkerSessionLocal() as db:
+        [vehicle] = (await db.execute(select(Vehicle))).scalars().all()
+    assert (vehicle.visit_count, vehicle.vehicle_class) == (2, MOTO)
+    assert vehicle.color_name is ColorName.RED
+
+
+async def test_a_new_plate_still_makes_the_vehicle_it_made(fresh_db, events):
+    """What the first entry of a plate writes, field by field."""
+    await add_lanes()
+    session_id = await capture(
+        "gate-car-in", Direction.ENTRY, "51K12345", CAR,
+        vehicle_type=VehicleType.SEDAN, color=ColorName.WHITE,
+    )
+    ps = await session_row(session_id)
+    async with WorkerSessionLocal() as db:
+        [vehicle] = (await db.execute(select(Vehicle))).scalars().all()
+    assert ps.vehicle_id == vehicle.id
+    assert vehicle.first_seen == vehicle.last_seen == ps.created_at
+    assert vehicle.model_dump(exclude={"id", "first_seen", "last_seen"}) == {
+        "plate_norm": "51K12345",
+        "plate_text": "51K12345",
+        "vehicle_type": VehicleType.SEDAN,
+        "vehicle_class": CAR,
+        "color_name": ColorName.WHITE,
+        "color_hex": None,
+        "owner_name": None,
+        "owner_ref": None,
+        "visit_count": 1,
+        "inconsistent": False,
+    }

@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncGenerator
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -37,6 +38,12 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency. One transaction per request."""
     async with SessionLocal() as session:
         yield session
+
+
+def constraint_name(exc: IntegrityError) -> str | None:
+    """The constraint or unique index behind the error. Only asyncpg's own error, which the
+    adapter's is raised from, has it."""
+    return getattr(exc.orig.__cause__, "constraint_name", None)
 
 
 async def dispose_engines() -> None:

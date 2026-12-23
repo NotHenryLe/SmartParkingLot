@@ -14,6 +14,8 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
+from ..db import constraint_name
+
 log = logging.getLogger(__name__)
 
 #: Starlette's name since 0.48 (the backend pins starlette>=1.10). The older
@@ -45,10 +47,9 @@ async def integrity_error(request: Request, exc: IntegrityError) -> JSONResponse
     to end as a 500."""
     if _sqlstate(exc) not in (UNIQUE_VIOLATION, FOREIGN_KEY_VIOLATION):
         raise exc
-    constraint = getattr(exc.orig.__cause__, "constraint_name", None)
     log.warning(
         "a change conflicted with one saved at the same time",
-        extra={"constraint": constraint, "path": request.url.path},
+        extra={"constraint": constraint_name(exc), "path": request.url.path},
     )
     return JSONResponse(status_code=409, content={"detail": CONFLICT_DETAIL})
 

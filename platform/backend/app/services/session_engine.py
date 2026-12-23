@@ -170,31 +170,40 @@ async def _upsert_vehicle(
     data-quality signal for the report, not a fraud alarm: a silver car in
     evening light genuinely reads as grey. A vehicle with no class takes its
     lane's (spec 2026-09-17 section 3.1).
+
+    Photos of two gates are handled at the same time (plan 5b), so another entry
+    can create the same plate after it was looked for: the insert then does
+    nothing, and this entry counts as a further visit.
     """
     plate_norm = normalise_plate(ev.plate_norm or ev.plate_text)
     if not plate_norm:
         return None
 
     now = _utc(ev.ts)
-    vehicle = (
-        await session.execute(select(Vehicle).where(Vehicle.plate_norm == plate_norm))
-    ).scalars().first()
+    by_plate = select(Vehicle).where(Vehicle.plate_norm == plate_norm)
+    vehicle = (await session.execute(by_plate)).scalars().first()
 
     if vehicle is None:
-        vehicle = Vehicle(
-            plate_norm=plate_norm,
-            plate_text=ev.plate_text or format_plate(plate_norm),
-            vehicle_class=lane,
-            vehicle_type=ev.vehicle_type,
-            color_name=ev.color_name,
-            color_hex=ev.color_hex,
-            first_seen=now,
-            last_seen=now,
-            visit_count=1,
+        created = await session.execute(
+            pg_insert(Vehicle.__table__)
+            .values(
+                plate_norm=plate_norm,
+                plate_text=ev.plate_text or format_plate(plate_norm),
+                vehicle_class=lane,
+                vehicle_type=ev.vehicle_type,
+                color_name=ev.color_name,
+                color_hex=ev.color_hex,
+                first_seen=now,
+                last_seen=now,
+                visit_count=1,
+            )
+            .on_conflict_do_nothing(index_elements=["plate_norm"])
+            .returning(Vehicle.__table__.c.id)
         )
-        session.add(vehicle)
-        await session.flush()
-        return vehicle.id
+        vehicle_id = created.scalar_one_or_none()
+        if vehicle_id is not None:
+            return vehicle_id
+        vehicle = (await session.execute(by_plate)).scalars().one()
 
     if ev.direction is Direction.ENTRY:
         vehicle.visit_count += 1

@@ -248,6 +248,46 @@ async def test_a_test_client_does_not_lock_itself_out():
 # --- the body ------------------------------------------------------------------------------------
 
 
+TOO_LARGE = (413, "Image is larger than 15 MB")
+#: The largest body whose length is not refused: a picture at its limit and the form around it.
+LARGEST_BODY = recognition_images.MAX_UPLOAD_BYTES + 64 * 1024
+
+
+def declared(length: str, gate: str = IN) -> dict[str, str]:
+    return {**bearer(gate), "Content-Length": length}
+
+
+async def test_a_body_declared_far_too_large_is_not_read(recognizer):
+    response = await refused(recognizer, headers=declared(str(LARGEST_BODY + 1)))
+    assert answer(response) == TOO_LARGE
+    # Whoever may not send at all is told that, whatever the size.
+    wrong = {**declared(str(LARGEST_BODY + 1)), "Authorization": "Bearer wrong"}
+    assert (await refused(recognizer, headers=wrong)).status_code == 401
+    await capture(IN, Direction.ENTRY, "59X112345", sim=True)
+    response = await refused(recognizer, headers=declared(str(LARGEST_BODY + 1)))
+    assert answer(response) == (409, "Stop the simulation before this gate sends photos")
+
+
+@pytest.mark.parametrize("length", [str(LARGEST_BODY), "", "many", "9" * 5000])
+async def test_any_other_declared_length_changes_nothing(recognizer, length):
+    body = UnreadBody()
+    headers = {**declared(length), "Content-Type": "multipart/form-data; boundary=b"}
+    response = await post(headers=headers, content=body)
+    assert body.read is True
+    assert answer(response) == (422, UNUSABLE_FORM)
+
+
+async def test_a_body_far_too_large_does_not_wait_for_its_turn(recognizer):
+    recognizer.may_answer.clear()
+    first = asyncio.create_task(accepted())
+    await recognizer.asked()
+    async with asyncio.timeout(2):
+        response = await post(headers=declared(str(LARGEST_BODY + 1)), content=UnreadBody())
+    assert answer(response) == TOO_LARGE
+    recognizer.may_answer.set()
+    await first
+
+
 async def test_a_slow_photo_is_dropped_and_the_next_is_taken(recognizer, monkeypatch):
     monkeypatch.setattr(gate_captures, "BODY_LIMIT_S", 0.1)
 
@@ -365,7 +405,7 @@ async def test_sim_is_true_or_false(recognizer):
     [
         (b"not an image", (415, recognition_images.NOT_AN_IMAGE)),
         (b"", (422, "The file is empty")),
-        (b"\0" * (recognition_images.MAX_UPLOAD_BYTES + 1), (413, "Image is larger than 15 MB")),
+        (b"\0" * (recognition_images.MAX_UPLOAD_BYTES + 1), TOO_LARGE),
     ],
     ids=["not a picture", "empty", "too large"],
 )
@@ -537,6 +577,20 @@ async def test_the_recognizer_does_not_answer(recognizer, caplog, error):
     assert len(await rows(Alert, Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE)) == 1
 
 
+@pytest.mark.parametrize("vectors", ["AAAA", "AAAAA"], ids=["too short", "not base64"])
+async def test_vectors_that_cannot_be_read_are_no_analysis(recognizer, caplog, vectors):
+    recognizer.result = analysis(vehicles=[vehicle_analysis(embedding_b64=vectors)])
+    with caplog.at_level(logging.INFO, logger="app.services.gate_capture"):
+        body = await accepted()
+    [ps] = await rows(ParkingSession, ParkingSession.id == body["session_id"])
+    assert (ps.plate_in, ps.plate_in_issues) == (None, ["inference_failed"])
+    [row] = await rows(Recognition)
+    assert (row.model_set, row.embeddings, row.analysis["vehicles"]) == ("none", None, [])
+    [line] = [r for r in caplog.records if r.getMessage() == "gate photo"]
+    assert line.analysed is False
+    assert line.reason.startswith("Recognizer failed: its vectors were not understood")
+
+
 async def test_a_failed_engine_leaves_no_file_and_no_row(monkeypatch):
     async def broken(*_args):
         raise RuntimeError("the engine failed")
@@ -550,6 +604,59 @@ async def test_a_failed_engine_leaves_no_file_and_no_row(monkeypatch):
     assert await rows(Recognition) == [] and await rows(Detection) == []
     # The node sends it again, and nothing of the first try is in the way.
     assert (await accepted(event_id=event_id))["session_id"] is not None
+
+
+async def cancelled(event_id: UUID) -> None:
+    """Send a photo whose handling is cancelled, by the stub the test has put in its way."""
+    sending = asyncio.create_task(photo(event_id=event_id))
+    with pytest.raises(asyncio.CancelledError):
+        await sending
+
+
+async def cancel_here(*_args, **_kwargs) -> None:
+    """Cancels the task that calls it, as a server that stops does, at this very point."""
+    asyncio.current_task().cancel()
+    await asyncio.sleep(0)
+
+
+async def test_a_photo_cancelled_before_it_is_judged_leaves_nothing(monkeypatch):
+    event_id = uuid7()
+    with monkeypatch.context() as patch:
+        patch.setattr(recognizer_client, "analyze", cancel_here)
+        await cancelled(event_id)
+    assert stored_files() == [] and await rows(Recognition) == []
+    assert (await accepted(event_id=event_id))["session_id"] is not None
+
+
+async def test_a_photo_cancelled_after_the_engines_commit_keeps_its_file(recognizer, monkeypatch):
+    """The engine commits, then tells the dashboard. The gate's camera got no answer and sends
+    the photo again: the session made for it is the answer."""
+    event_id = uuid7()
+    with monkeypatch.context() as patch:
+        patch.setattr(bus, "publish", cancel_here)
+        await cancelled(event_id)
+    [ps] = await rows(ParkingSession)
+    [row] = await rows(Recognition)
+    assert row.sent_session_id is None
+    [file] = stored_files()
+    assert file.resolve() == recognition_images.path_of(row.image_ref, Path(settings.media_dir))
+    again = await accepted(event_id=event_id)
+    assert again == {"event_id": str(event_id), "session_id": ps.id}
+    assert len(recognizer.limits) == len(await rows(ParkingSession)) == len(stored_files()) == 1
+
+
+async def test_a_repeat_at_an_exit_answers_no_session_after_the_tap():
+    """The tap gives the exit's detection its session. That is not what the photo made."""
+    await accepted()
+    await tap(IN, Direction.ENTRY, "CARD-3")
+    event_id = uuid7()
+    first = await accepted(OUT, event_id)
+    await tap(OUT, Direction.EXIT, "CARD-3")
+    [det] = await rows(Detection, Detection.gate_id == OUT)
+    assert det.session_id is not None
+    assert await accepted(OUT, event_id) == first == {
+        "event_id": str(event_id), "session_id": None,
+    }
 
 
 async def test_no_transaction_is_open_during_a_slow_step(recognizer, monkeypatch):

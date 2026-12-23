@@ -19,7 +19,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
-from ..models import Node, Recognition
+from ..db import constraint_name
+from ..models import Detection, Node, Recognition
 from ..models.base import utcnow
 from . import (
     ingestor,
@@ -65,18 +66,31 @@ async def take(
     ``gate_taps.capturing``: that is what makes the check for a repeat hold."""
     earlier = (
         await session.execute(
-            select(Recognition.sent_gate_id, Recognition.sent_session_id).where(
+            select(
+                Recognition.id,
+                Recognition.created_at,
+                Recognition.sent_gate_id,
+                Recognition.sent_direction,
+                Recognition.sent_session_id,
+            ).where(
                 Recognition.origin == DetectionOrigin.CAMERA,
                 Recognition.sent_event_id == event_id,
             )
         )
     ).first()
-    # The steps below take seconds: no transaction waits for them.
-    await session.commit()
     if earlier is not None:
         if earlier.sent_gate_id != gate.id:
             raise EventIdTaken
+        if earlier.sent_session_id is None and earlier.sent_direction == Direction.ENTRY.value:
+            # The first try ended between its two commits. The first one stored the detection
+            # with its session. Not so at an exit, where the tap gives the detection a session.
+            entry = select(Detection.session_id).where(
+                Detection.ts == earlier.created_at, Detection.recognition_id == earlier.id
+            )
+            return (await session.execute(entry)).scalar_one_or_none()
         return earlier.sent_session_id
+    # The steps below take seconds: no transaction waits for them.
+    await session.commit()
 
     photo = await run_in_threadpool(recognition_images.prepare, data)
     media_dir = Path(settings.media_dir)
@@ -128,17 +142,23 @@ async def take(
         try:
             await session.flush()
         except IntegrityError as exc:
-            if _constraint(exc) != "uq_recognitions_camera_event":
+            if constraint_name(exc) != "uq_recognitions_camera_event":
                 raise
             # Photos of one gate take turns, so another gate stored it since the check above.
             raise EventIdTaken from None
 
         snapshot = await ingestor.availability_snapshot(session)
+    except BaseException:
+        await run_in_threadpool(recognition_images.discard, ref, media_dir)
+        raise
+    try:
         # Its first commit stores the row together with the detection.
         session_id = await session_engine.on_gate_event(
             session, event, snapshot, origin=DetectionOrigin.CAMERA, recognition_id=row.id
         )
-    except BaseException:
+    except Exception:
+        # Not on a cancellation: it can come during that commit or after it, and a file without
+        # a row is a lesser harm than a row without its file.
         await run_in_threadpool(recognition_images.discard, ref, media_dir)
         raise
 
@@ -160,17 +180,15 @@ async def take(
 
 
 async def _analyse(jpeg: bytes) -> tuple[AnalyzeResult | None, bytes | None, str | None]:
-    """What the recognizer saw and the vehicles' vectors, or why there is no answer: a failed
-    model must not keep a barrier down (FR-1.5), so that is no error here."""
+    """What the recognizer saw and the vehicles' vectors, or why there is no answer to use: a
+    failed model must not keep a barrier down (FR-1.5), so that is no error here."""
     try:
         result = await recognizer_client.analyze(
             jpeg, "photo.jpg", settings.gate_analysis_timeout_s
         )
     except (recognizer_client.RecognizerUnavailable, UploadRejected) as exc:
         return None, None, str(exc)
-    return *recognition_store.split_embeddings(result), None
-
-
-def _constraint(exc: IntegrityError) -> str | None:
-    """The constraint or unique index a database error names."""
-    return getattr(exc.orig.__cause__, "constraint_name", None)
+    try:
+        return *recognition_store.split_embeddings(result), None
+    except ValueError as exc:
+        return None, None, f"Recognizer failed: its vectors were not understood ({exc})"

@@ -24,6 +24,7 @@ JPEG_QUALITY = 92
 FOLDER = "recognitions"
 
 NOT_AN_IMAGE = "Only JPEG, PNG and WebP images are accepted"
+TOO_MANY_BYTES = "Image is larger than 15 MB"
 TOO_MANY_PIXELS = "Image is larger than 50 megapixels"
 
 
@@ -48,7 +49,7 @@ def prepare(data: bytes) -> PreparedImage:
     if not data:
         raise UploadRejected(422, "The file is empty")
     if len(data) > MAX_UPLOAD_BYTES:
-        raise UploadRejected(413, "Image is larger than 15 MB")
+        raise UploadRejected(413, TOO_MANY_BYTES)
     try:
         image = Image.open(io.BytesIO(data))
         if image.format not in FORMATS:

@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.api import errors
+from app.db import constraint_name
 from app.main import app
 
 
@@ -60,6 +61,16 @@ async def test_a_race_answers_409_and_a_lock_timeout_503(error, status, detail):
 )
 async def test_any_other_database_error_is_still_a_500(error):
     assert (await answer(error)).status_code == 500
+
+
+def test_the_constraint_behind_an_error_is_named():
+    """The adapter raises its own error from asyncpg's, which has the name."""
+    plain = DriverError("23505")
+    assert constraint_name(IntegrityError("INSERT", {}, plain)) is None
+    plain.__cause__ = cause = DriverError("23505")
+    assert constraint_name(IntegrityError("INSERT", {}, plain)) is None
+    cause.constraint_name = "uq_something"
+    assert constraint_name(IntegrityError("INSERT", {}, plain)) == "uq_something"
 
 
 def test_the_app_installs_both_handlers():

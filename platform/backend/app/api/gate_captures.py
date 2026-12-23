@@ -20,7 +20,7 @@ from starlette.requests import ClientDisconnect
 from ..models import Node
 from ..models.base import utcnow
 from ..services import gate_capture, gate_taps, send_to_gate
-from ..services.recognition_images import MAX_UPLOAD_BYTES, UploadRejected
+from ..services.recognition_images import MAX_UPLOAD_BYTES, TOO_MANY_BYTES, UploadRejected
 from ..services.session_rules import sends_images
 from .deps import DbSession, bearer
 from .errors import UNPROCESSABLE
@@ -30,6 +30,9 @@ router = APIRouter(prefix="/api/internal", tags=["internal"], include_in_schema=
 #: An upload that takes longer is dropped, so a camera that loses its power halfway does not
 #: hold its gate's photos and taps.
 BODY_LIMIT_S = 10.0
+
+#: What the form may add around the picture, before a body is refused by its declared length.
+FORM_BYTES = 64 * 1024
 
 UNUSABLE_FORM = "Send one image and an event_id"
 
@@ -79,6 +82,8 @@ async def take_gate_photo(gate_id: str, request: Request, session: DbSession) ->
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Stop the simulation before this gate sends photos"
         )
+    if _declared_length(request) > MAX_UPLOAD_BYTES + FORM_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, TOO_MANY_BYTES)
     # Ends the transaction before the upload is waited for. The gate stays usable: a commit does
     # not expire it (db.SessionLocal), a rollback would.
     await session.commit()
@@ -103,6 +108,14 @@ async def take_gate_photo(gate_id: str, request: Request, session: DbSession) ->
                 status.HTTP_409_CONFLICT, "This event_id was used at another gate"
             ) from None
     return GateCaptureOut(event_id=event_id, session_id=session_id)
+
+
+def _declared_length(request: Request) -> int:
+    """The body's Content-Length; 0 when there is none, or none that can be read."""
+    try:
+        return int(request.headers.get("content-length", ""))
+    except ValueError:
+        return 0
 
 
 async def _read_photo(request: Request) -> tuple[bytes, UUID, bool]:
