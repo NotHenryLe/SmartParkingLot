@@ -22,8 +22,9 @@ SCOOTER, UNDERBONE = VehicleType.SCOOTER, VehicleType.UNDERBONE
 WHITE, SILVER, RED, BLUE = ColorName.WHITE, ColorName.SILVER, ColorName.RED, ColorName.BLUE
 
 
-def M():
-    return V(vehicle_class=VehicleClass.MOTORBIKE, vehicle_type=None, type_conf=None)
+def M(**overrides):
+    base = dict(vehicle_class=VehicleClass.MOTORBIKE, vehicle_type=None, type_conf=None)
+    return V(**base, **overrides)
 
 
 def sim(x: float) -> tuple[list[float], list[float]]:
@@ -63,11 +64,69 @@ def compared(a, b, similarity: float, s: RecognitionSettings = S):
             UNCERTAIN,
             id="weak-type-is-no-evidence",
         ),
+        # Both lines themselves count as read, on either side.
+        pytest.param(
+            V(color_conf=0.35, type_conf=0.85),
+            V(color=RED, vehicle_type=PICKUP),
+            0.95,
+            S,
+            MISMATCH,
+            id="exactly-read-on-one-side",
+        ),
+        pytest.param(
+            V(),
+            V(color=RED, color_conf=0.35, vehicle_type=PICKUP, type_conf=0.85),
+            0.95,
+            S,
+            MISMATCH,
+            id="exactly-read-on-the-other",
+        ),
         pytest.param(
             V(), V(color=RED, vehicle_type=OTHER), 0.95, S, UNCERTAIN, id="other-is-no-evidence"
         ),
         pytest.param(
             V(), V(view=VehicleView.REAR), 0.10, S, MATCH, id="views-differ-ignores-similarity"
+        ),
+        # Views that differ leave the similarity out, so a match needs something else to stand on.
+        pytest.param(
+            M(color=RED, color_conf=0.30),
+            M(color=BLUE, color_conf=0.90, view=VehicleView.REAR),
+            0.0,
+            S,
+            UNCERTAIN,
+            id="views-differ-motorbikes-on-a-weak-colour",
+        ),
+        pytest.param(
+            V(color=RED, color_conf=0.30, type_conf=0.84),
+            V(color=BLUE, vehicle_type=PICKUP, view=VehicleView.REAR),
+            0.0,
+            S,
+            UNCERTAIN,
+            id="views-differ-weak-colour-and-weak-type",
+        ),
+        pytest.param(
+            V(color=RED, color_conf=0.30, type_conf=0.84),
+            V(color=BLUE, view=VehicleView.REAR),
+            0.0,
+            S,
+            UNCERTAIN,
+            id="views-differ-weak-types-that-agree",
+        ),
+        pytest.param(
+            V(color=RED, color_conf=0.30, type_conf=0.85),
+            V(color=BLUE, view=VehicleView.REAR),
+            0.0,
+            S,
+            MATCH,
+            id="views-differ-types-that-agree",
+        ),
+        pytest.param(
+            M(color_conf=0.10),
+            M(color=SILVER, color_conf=0.10, view=VehicleView.REAR),
+            0.0,
+            S,
+            MATCH,
+            id="views-differ-compatible-colours",
         ),
         pytest.param(V(), M(), 0.50, S, MISMATCH, id="car-and-motorbike"),
         pytest.param(M(), M(), 0.50, S, UNCERTAIN, id="motorbikes-low-similarity"),
@@ -104,6 +163,32 @@ def test_reasons_say_what_was_not_counted():
         "Motorbikes only warn on similarity.",
     )
     assert "Motorbikes only warn on similarity." not in compared(M(), M(), 0.95).reasons
+
+
+CAR_THEN_BIKE = "One is a car, the other a motorbike."
+BIKE_THEN_CAR = "One is a motorbike, the other a car."
+
+
+def test_a_class_disagreement_is_the_first_reason():
+    # A motorbike has no body type, so nothing else would say why these are different.
+    assert compared(V(), M(), 0.50).reasons == (
+        CAR_THEN_BIKE,
+        "Colours are compatible (white, white).",
+        "Similarity 0.50 (below 0.70).",
+    )
+    assert compared(M(), V(), 0.50).reasons[0] == BIKE_THEN_CAR
+
+
+def test_a_class_disagreement_is_told_from_the_types_without_photos():
+    """A card that came in by the motorbike lane can be tapped at the car exit."""
+    got = compare_attributes(SEDAN, WHITE, SCOOTER, WHITE)
+    assert got.verdict == UNCERTAIN
+    assert got.reasons == (
+        CAR_THEN_BIKE,
+        "Colours are compatible (white, white).",
+        "Body types differ (sedan, scooter).",
+    )
+    assert compare_attributes(SCOOTER, WHITE, SEDAN, RED).reasons[0] == BIKE_THEN_CAR
 
 
 def test_weak_reads_that_agree_are_reported_as_agreeing():

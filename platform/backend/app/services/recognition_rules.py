@@ -9,6 +9,7 @@ import math
 from dataclasses import dataclass
 
 from sp_schemas import (
+    VEHICLE_TYPE_CLASS,
     AppearanceVerdict,
     CheckStatus,
     ColorName,
@@ -512,26 +513,28 @@ def appearance_verdict(
     similarity: float | None,
     view_a: VehicleView,
     view_b: VehicleView,
-    colour_ok: bool,
+    colour_agree: bool | None,
     type_agree: bool | None,
     s: RecognitionSettings,
     *,
     motorbikes: bool = False,
 ) -> AppearanceVerdict:
-    """Spec 6.7, checked in order. ``motorbikes`` turns a low similarity into a warning."""
+    """Spec 6.7, checked in order. Colour and type are None when they are no evidence, for a
+    match or against it. ``motorbikes`` turns a low similarity into a warning."""
     if similarity is None:
         return AppearanceVerdict.UNKNOWN
-    if not colour_ok and type_agree is False:
+    if colour_agree is False and type_agree is False:
         return AppearanceVerdict.MISMATCH
     unknown = VehicleView.UNKNOWN
     if view_a != unknown and view_b != unknown and view_a != view_b:
-        # Embeddings of different views are not comparable: judge on colour and type alone.
-        if colour_ok and type_agree is not False:
+        # Embeddings of different views are not comparable: judge on colour and type alone. One
+        # of them must agree, or nothing at all speaks for a match.
+        if (colour_agree or type_agree) and False not in (colour_agree, type_agree):
             return AppearanceVerdict.MATCH
         return AppearanceVerdict.UNCERTAIN
     if similarity < s.appearance_low:
         return AppearanceVerdict.UNCERTAIN if motorbikes else AppearanceVerdict.MISMATCH
-    if similarity >= s.appearance_high and colour_ok:
+    if similarity >= s.appearance_high and colour_agree is not False:
         return AppearanceVerdict.MATCH
     return AppearanceVerdict.UNCERTAIN
 
@@ -557,6 +560,11 @@ class VehicleComparison:
     view_a: VehicleView | None = None
     view_b: VehicleView | None = None
     reasons: tuple[str, ...] = ()
+
+
+def _class_reasons(a: VehicleClass, b: VehicleClass) -> list[str]:
+    """That the classes disagree. Nothing when they agree, which goes without saying."""
+    return [] if a == b else [f"One is a {a.value}, the other a {b.value}."]
 
 
 def _colour_reason(a: ColorName, b: ColorName, compatible: bool, weak: bool = False) -> str:
@@ -588,20 +596,23 @@ def compare_vehicles(
     s: RecognitionSettings,
 ) -> VehicleComparison:
     """Spec 5 section 5.3 with photos on both sides. A weak read that differs is no evidence:
-    it is reported, but does not count in the verdict."""
+    it is reported, but does not count in the verdict. Nor does a weak body type that agrees;
+    colours that are compatible always count."""
     if a is None or b is None:
         return VehicleComparison(AppearanceVerdict.UNKNOWN, reasons=(NO_VEHICLE_REASON,))
 
     class_agree = a.vehicle_class == b.vehicle_class
     colour_ok = colours_compatible(a.color, b.color)
     weak_colour = min(a.color_conf, b.color_conf) < s.color_read
-    reasons = [_colour_reason(a.color, b.color, colour_ok, weak_colour)]
+    colour_evidence = None if weak_colour and not colour_ok else colour_ok
+    reasons = _class_reasons(a.vehicle_class, b.vehicle_class)
+    reasons.append(_colour_reason(a.color, b.color, colour_ok, weak_colour))
 
     type_agree = type_evidence = None
     if a.vehicle_type is not None and b.vehicle_type is not None:
         type_agree = a.vehicle_type == b.vehicle_type
         weak_type = _weak_type(a, s) or _weak_type(b, s)
-        type_evidence = None if weak_type and not type_agree else type_agree
+        type_evidence = None if weak_type else type_agree
         reasons.append(_type_reason(a.vehicle_type, b.vehicle_type, type_agree, weak_type))
     if not class_agree:
         # A car against a motorbike disagrees on type, whatever the reads.
@@ -621,7 +632,7 @@ def compare_vehicles(
             similarity,
             a.view,
             b.view,
-            colour_ok or weak_colour,
+            colour_evidence,
             type_evidence,
             s,
             motorbikes=motorbikes,
@@ -671,6 +682,8 @@ def compare_attributes(
         type_agree=type_agree,
         color_compatible=colour_ok,
         reasons=(
+            # The classes the types belong to: a card may leave by the other class's lane.
+            *_class_reasons(VEHICLE_TYPE_CLASS[type_a], VEHICLE_TYPE_CLASS[type_b]),
             _colour_reason(color_a, color_b, colour_ok),
             _type_reason(type_a, type_b, type_agree),
         ),

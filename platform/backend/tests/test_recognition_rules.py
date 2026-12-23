@@ -462,7 +462,7 @@ A = AppearanceVerdict
 
 
 @pytest.mark.parametrize(
-    "sim, va, vb, colour_ok, type_agree, expected",
+    "sim, va, vb, colour_agree, type_agree, expected",
     [
         (None, V.FRONT, V.FRONT, True, True, A.UNKNOWN),
         (0.95, V.FRONT, V.FRONT, False, False, A.MISMATCH),
@@ -472,18 +472,22 @@ A = AppearanceVerdict
         (0.95, V.FRONT, V.REAR, True, False, A.UNCERTAIN),
         (0.95, V.FRONT, V.SIDE, False, True, A.UNCERTAIN),
         (0.95, V.FRONT, V.SIDE, False, None, A.UNCERTAIN),
+        (0.95, V.FRONT, V.REAR, None, True, A.MATCH),
+        (0.95, V.FRONT, V.REAR, None, None, A.UNCERTAIN),
+        (0.95, V.FRONT, V.REAR, None, False, A.UNCERTAIN),
         (0.65, V.FRONT, V.FRONT, True, True, A.MISMATCH),
         (0.65, V.UNKNOWN, V.REAR, True, True, A.MISMATCH),
         (0.90, V.FRONT, V.FRONT, True, True, A.MATCH),
         (0.95, V.FRONT, V.FRONT, False, True, A.UNCERTAIN),
+        (0.95, V.FRONT, V.FRONT, None, None, A.MATCH),
         (0.80, V.FRONT, V.FRONT, True, True, A.UNCERTAIN),
         (0.70, V.FRONT, V.FRONT, True, True, A.UNCERTAIN),
         (0.95, V.UNKNOWN, V.UNKNOWN, True, False, A.MATCH),
         (0.95, V.UNKNOWN, V.REAR, True, True, A.MATCH),
     ],
 )
-def test_appearance_verdict_rows(sim, va, vb, colour_ok, type_agree, expected):
-    assert appearance_verdict(sim, va, vb, colour_ok, type_agree, S) == expected
+def test_appearance_verdict_rows(sim, va, vb, colour_agree, type_agree, expected):
+    assert appearance_verdict(sim, va, vb, colour_agree, type_agree, S) == expected
 
 
 # --- Plate issues and event readability (plan 4d) -------------------------------
