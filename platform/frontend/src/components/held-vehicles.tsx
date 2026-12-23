@@ -1,28 +1,31 @@
 "use client";
 
 /**
- * Vehicles held at the exit (spec 2026-11-24 section 7.3): the barrier stays down until an
- * operator releases the vehicle. Both captures sit side by side so the operator can judge
- * them, and a release can carry a note and a typed exit plate.
+ * Vehicles held at the exit (specs 2026-11-24 section 7.3 and 2026-12-23 section 5.6): the barrier
+ * stays down until an operator opens it. Both captures sit side by side, with why the vehicle is
+ * held, and every hold asks the same question: is this the right vehicle?
  */
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { api, can, tokens } from "@/lib/api";
-import { heldFor, holdReasonLabel, plateIssueLabel, releaseBody } from "@/lib/recognition";
+import { look } from "@/lib/exit-answer";
+import { heldFor, holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
 import type { AppearanceVerdict, PlateIssue, SessionOut } from "@/lib/recognition-types";
 import { CaptureImage } from "@/components/capture-image";
-import { Badge, Button, Card, ErrorNote, inputClass } from "@/components/ui";
+import { DuplicatePlates } from "@/components/duplicate-plates";
+import { ExitAnswer } from "@/components/exit-answer";
+import { Badge, Card, ErrorNote } from "@/components/ui";
 
 export const HELD_QUERY_KEY = ["held-sessions"] as const;
 
-/** How long a failed-release notice stays up. */
+/** How long the notice of a refused answer stays up. */
 const NOTICE_TTL_MS = 20_000;
 
 /** Live events after which the held list is stale. */
 export function isHeldEvent(type: string): boolean {
-  return type === "session_held" || type === "session_closed";
+  return ["session_held", "session_closed", "session_answered", "duplicate_plate"].includes(type);
 }
 
 const VERDICT: Record<AppearanceVerdict, { label: string; tone: "green" | "amber" | "red" | "slate" }> = {
@@ -63,71 +66,14 @@ function PlateLine({
   );
 }
 
-function ReleaseForm({
-  session,
-  onDone,
-}: {
-  session: SessionOut;
-  /** Called after every attempt, with the failure's text when there was one. */
-  onDone: (failure: string | null) => void;
-}) {
-  const [note, setNote] = useState("");
-  const [plateOut, setPlateOut] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function release() {
-    setBusy(true);
-    let failure: string | null = null;
-    try {
-      await api.post(`/api/v1/sessions/${session.id}/release`, releaseBody(note, plateOut));
-    } catch (exc) {
-      // A 409 means someone released first: the card goes away on the refetch, so the
-      // panel keeps the reason.
-      failure = exc instanceof Error ? exc.message : "Release failed";
-    } finally {
-      setBusy(false);
-      onDone(failure);
-    }
-  }
-
-  return (
-    <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <input
-          className={inputClass}
-          placeholder="Note (optional)"
-          aria-label={`Release note for session ${session.id}`}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-        <input
-          className={`${inputClass} font-mono tracking-widest`}
-          placeholder="Exit plate, if typed (optional)"
-          aria-label={`Exit plate for session ${session.id}`}
-          value={plateOut}
-          onChange={(e) => setPlateOut(e.target.value.toUpperCase())}
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" onClick={release} disabled={busy}>
-          Release
-        </Button>
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          Opens the barrier. Recorded under your name.
-        </span>
-      </div>
-    </div>
-  );
-}
-
 function HeldCard({
   session,
-  canRelease,
+  canAnswer,
   now,
   onDone,
 }: {
   session: SessionOut;
-  canRelease: boolean;
+  canAnswer: boolean;
   now: Date;
   onDone: (failure: string | null) => void;
 }) {
@@ -141,6 +87,8 @@ function HeldCard({
         {session.exit_gate && <Badge>{session.exit_gate}</Badge>}
         {session.held_at && <Badge tone="amber">Held for {heldFor(session.held_at, now)}</Badge>}
         {session.sim && <Badge tone="violet">simulated</Badge>}
+        {/* ExitAnswer says it to those who can answer, and shows viewers nothing. */}
+        {!canAnswer && session.exit_verdict === "wrong_vehicle" && <Badge tone="red">Wrong vehicle</Badge>}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -149,6 +97,7 @@ function HeldCard({
             label="Entry capture"
             recognitionId={session.recognition_in_id}
             imageRef={session.image_in_ref}
+            fallback={look(session.vehicle_type, session.color_name)}
           />
           <PlateLine
             side="Entry plate"
@@ -162,6 +111,7 @@ function HeldCard({
             label="Exit capture"
             recognitionId={session.recognition_out_id}
             imageRef={session.image_out_ref}
+            fallback={look(session.vehicle_type_out, session.color_name_out)}
           />
           <PlateLine
             side="Exit plate"
@@ -172,22 +122,27 @@ function HeldCard({
         </div>
       </div>
 
-      {canRelease && <ReleaseForm session={session} onDone={onDone} />}
+      {session.appearance_reasons.length > 0 && (
+        <p className="text-sm text-slate-700 dark:text-slate-300">
+          <span className="font-semibold">Why:</span> {session.appearance_reasons.join(" · ")}
+        </p>
+      )}
+      <DuplicatePlates session={session} />
+      <ExitAnswer session={session} onDone={onDone} />
     </li>
   );
 }
 
 /** The "Held at exit" panel. It renders nothing while no vehicle is held. */
 export function HeldVehicles() {
-  // A session_held or session_closed event invalidates HELD_QUERY_KEY (see isHeldEvent).
+  // The live events of isHeldEvent invalidate HELD_QUERY_KEY.
   const held = useQuery({
     queryKey: HELD_QUERY_KEY,
     queryFn: ({ signal }) => api.get<SessionOut[]>("/api/v1/sessions/held", signal),
     refetchInterval: 15_000,
   });
   const [notice, setNotice] = useState<string | null>(null);
-  const [noticeSession, setNoticeSession] = useState<number | null>(null);
-  const canRelease = can(tokens.user()?.role, "operator");
+  const canAnswer = can(tokens.user()?.role, "operator");
   // The "held for" durations tick without a refetch.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -195,22 +150,12 @@ export function HeldVehicles() {
     return () => clearInterval(timer);
   }, []);
   const items = held.data ?? [];
-  // A notice names a session; once that session has left the held list the notice is stale.
-  const noticeId = noticeSession !== null && items.some((s) => s.id === noticeSession) ? noticeSession : null;
-  useEffect(() => {
-    if (noticeSession !== null && held.data && noticeId === null) {
-      setNotice(null);
-      setNoticeSession(null);
-    }
-  }, [noticeSession, noticeId, held.data]);
-  // It also expires, so it cannot outlive a held list that never loads (plan 4e decision 7). A
-  // newer notice restarts the clock.
+  // The notice expires (plan 4e decision 7), and stays until then also when its session leaves the
+  // list: "already released" is the answer to a guard who wanted the barrier kept closed. A newer
+  // notice restarts the clock.
   useEffect(() => {
     if (notice === null) return;
-    const timer = setTimeout(() => {
-      setNotice(null);
-      setNoticeSession(null);
-    }, NOTICE_TTL_MS);
+    const timer = setTimeout(() => setNotice(null), NOTICE_TTL_MS);
     return () => clearTimeout(timer);
   }, [notice]);
 
@@ -238,11 +183,10 @@ export function HeldVehicles() {
           <HeldCard
             key={session.id}
             session={session}
-            canRelease={canRelease}
+            canAnswer={canAnswer}
             now={now}
             onDone={(failure) => {
               setNotice(failure ? `Session ${session.id}: ${failure}` : null);
-              setNoticeSession(failure ? session.id : null);
               void held.refetch();
             }}
           />

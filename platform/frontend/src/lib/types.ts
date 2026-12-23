@@ -8,7 +8,13 @@
  * has been generated.
  */
 
-import type { AppearanceVerdict, ExitHoldReason, PlateIssue } from "@/lib/recognition-types";
+import type {
+  AppearanceVerdict,
+  DuplicateOut,
+  ExitHoldReason,
+  ExitVerdict,
+  PlateIssue,
+} from "@/lib/recognition-types";
 
 export type SlotState = "free" | "occupied" | "unknown";
 export type Source = "camera" | "ultrasonic" | "manual" | "ground_truth";
@@ -154,6 +160,19 @@ export interface ParkingSession {
   released_at?: string | null;
   recognition_in_id?: number | null;
   recognition_out_id?: number | null;
+  // Plan 5a: the gate guard. Optional as above.
+  /** Why the two vehicles were judged as they were, as finished sentences. */
+  appearance_reasons?: string[];
+  /** The guard's answer. */
+  exit_verdict?: ExitVerdict | null;
+  /** A username. */
+  exit_verdict_by?: string | null;
+  exit_verdict_at?: string | null;
+  /** What the exit camera saw; vehicle_type and color_name are the entry's. */
+  vehicle_type_out?: VehicleType | null;
+  color_name_out?: ColorName | null;
+  /** The other sessions on this plate, settled ones too. */
+  duplicates?: DuplicateOut[];
 }
 
 export interface Vehicle {
