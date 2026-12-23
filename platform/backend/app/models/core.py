@@ -364,8 +364,8 @@ class ParkingSession(SQLModel, table=True):
     exit_hold_reason: ExitHoldReason | None = Field(
         default=None, sa_column=sa.Column(enum_column(ExitHoldReason))
     )
-    #: No capture at all at the exit: the barrier opened (FR-1.5) and the
-    #: session is flagged.
+    #: No capture at all at the exit: the session is flagged, and the barrier
+    #: opened (FR-1.5) unless the plate is already inside.
     exit_capture_missing: bool = Field(
         default=False,
         sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false()),

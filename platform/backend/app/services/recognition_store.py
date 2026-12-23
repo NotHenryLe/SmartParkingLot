@@ -1,5 +1,6 @@
 """Turning a recognizer result into a stored row, and a stored row into the shapes
-the API sends - plan 4c, Task 7. No database access here."""
+the API sends - plan 4c, Task 7. Nothing here runs a query; recognition_of builds a column
+for the caller's."""
 
 import base64
 import hashlib

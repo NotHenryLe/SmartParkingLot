@@ -361,7 +361,6 @@ namespace SmartParkingSim.Tests
             config.fleetShare = 1f;
             // A truck is never drawn for a guest, so a copy showing one would be wearing the original's look.
             var member = new FleetVehicle("REG0001", "51K12345", "car", "truck", "red");
-            var other = new FleetVehicle("REG0002", "51K99999", "car", "sedan", "blue");
             Traffic traffic = new Traffic(LotData.Bays.Where(b => b.Code == "C1-1" || b.Code == "C1-2"),
                 new[] { member }, config, new SimRandom(5));
             Journey original = Admit(traffic, "car");
