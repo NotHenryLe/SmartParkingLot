@@ -12,12 +12,17 @@ import { test } from "node:test";
 import {
   type AnswerableSession,
   answerMode,
+  bayLabel,
+  closeBody,
+  insideNotice,
   look,
   markedAt,
   markedBy,
   offeredAnswers,
+  offersClose,
   outcomeLabel,
   settledLabel,
+  whereaboutsLabel,
 } from "../src/lib/exit-answer.ts";
 import { fmtDateTime } from "../src/lib/format.ts";
 import type { DuplicateOut } from "../src/lib/recognition-types.ts";
@@ -131,8 +136,6 @@ test("a parked vehicle already checked in every unsettled case can only be marke
   assert.deepEqual(only([checkedHere, settled]), ["wrong_vehicle"]);
   // A third vehicle came in on the plate: this one is to be checked against it too.
   assert.deepEqual(only([checkedHere, unsettled]), ["right_vehicle", "wrong_vehicle"]);
-  // With no case open, a closed one that still blocks is no reason to say "checked".
-  assert.deepEqual(only([markedWrong]), ["right_vehicle", "wrong_vehicle"]);
 });
 
 test("a vehicle marked wrong is offered no answer: it is undone, or opened for with a note", () => {
@@ -148,6 +151,68 @@ test("after leaving, only the answer that does not stand is offered", () => {
 
 test("nothing is offered where nothing is asked", () => {
   assert.deepEqual(offeredAnswers({ id: 10, status: "open" }), []);
+});
+
+test("only a vehicle that should be parked can be said to be gone, checked or not", () => {
+  const wrong = { exit_verdict: "wrong_vehicle" } as const;
+  assert.equal(offersClose(parked), true);
+  assert.equal(offersClose({ ...parked, duplicates: [checkedHere] }), true);
+  assert.equal(offersClose({ ...parked, ...wrong, duplicates: [markedWrong] }), true);
+  // Held, it stands at the barrier; gone, its session is closed already.
+  assert.equal(offersClose(held), false);
+  assert.equal(offersClose({ ...held, ...wrong }), false);
+  assert.equal(offersClose(left), false);
+  assert.equal(offersClose({ ...parked, duplicates: [settled] }), false);
+});
+
+test("closing a session clears what would keep it in the review queue", () => {
+  assert.deepEqual(closeBody({ mismatch_flag: false }, "  "), {
+    force_close: true,
+    needs_review: false,
+  });
+  // A tag that came in on another vehicle raises this flag at the entry.
+  assert.deepEqual(closeBody({ mismatch_flag: true }, " not in B2-04 "), {
+    force_close: true,
+    needs_review: false,
+    mismatch_flag: false,
+    note: "not in B2-04",
+  });
+});
+
+test("bayLabel says where to look for a parked vehicle", () => {
+  assert.equal(bayLabel({ slot_code: "C1-2" }), "Parked in C1-2");
+  assert.equal(bayLabel({ slot_code: null }), "Bay unknown");
+});
+
+const COMPARE =
+  "Compare with this card's entry photo and check the registration papers.";
+
+test("the notice says whether the other vehicle is still inside", () => {
+  assert.equal(
+    insideNotice([unsettled]),
+    `Another vehicle is inside on this plate. ${COMPARE}`,
+  );
+  const gone = `Another vehicle came in on this plate and has left. ${COMPARE}`;
+  assert.equal(insideNotice([{ ...unsettled, status: "closed" }]), gone);
+  assert.equal(insideNotice([{ ...markedWrong, status: "force_closed" }]), gone);
+  // One of two is enough, but only if its case is one that blocks.
+  const left = { ...unsettled, status: "closed" } as const;
+  assert.equal(
+    insideNotice([left, unsettled]),
+    `Another vehicle is inside on this plate. ${COMPARE}`,
+  );
+  assert.equal(insideNotice([left, checkedHere]), gone);
+});
+
+test("without a case that blocks there is no notice", () => {
+  assert.equal(insideNotice([]), null);
+  assert.equal(insideNotice([checkedHere, settled]), null);
+});
+
+test("whereaboutsLabel says where the other vehicle is", () => {
+  assert.equal(whereaboutsLabel("open"), "Still inside");
+  assert.equal(whereaboutsLabel("closed"), "Has left");
+  assert.equal(whereaboutsLabel("force_closed"), "Closed by staff");
 });
 
 test("markedBy names the guard, or only the answer when the name is gone", () => {
@@ -188,17 +253,28 @@ test("outcomeLabel says how a case ended", () => {
 
 test("settledLabel never blames the other vehicle for what happened to this one", () => {
   // Two outcomes say what became of one side, and the same case is listed on both sessions.
-  assert.equal(settledLabel(markedWrong), "This vehicle had a copied plate");
+  assert.equal(settledLabel(markedWrong, "open"), "This vehicle had a copied plate");
   assert.equal(
-    settledLabel({ ...markedWrong, this_checked: true }),
+    settledLabel({ ...markedWrong, this_checked: true }, "open"),
     "The other vehicle had a copied plate",
   );
-  const stale = { ...settled, outcome: "stale_session", this_checked: false } as const;
-  assert.equal(settledLabel({ ...stale, status: "open" }), "This session was closed as left behind");
-  assert.equal(
-    settledLabel({ ...stale, status: "force_closed" }),
-    "The other session was closed as left behind",
-  );
-  assert.equal(settledLabel(settled), "Both vehicles were right");
-  assert.equal(settledLabel({ ...settled, outcome: null }), "Settled");
+  assert.equal(settledLabel(settled, "open"), "Both vehicles were right");
+  assert.equal(settledLabel({ ...settled, outcome: null }, "open"), "Settled");
+});
+
+test("settledLabel names the session that was left behind, also once both are force-closed", () => {
+  const THIS = "This session was closed as left behind";
+  const OTHER = "The other session was closed as left behind";
+  const neither = { ...settled, outcome: "stale_session", this_checked: false, other_checked: false } as const;
+  assert.equal(settledLabel({ ...neither, status: "open" }, "force_closed"), THIS);
+  assert.equal(settledLabel({ ...neither, status: "closed" }, "force_closed"), THIS);
+  assert.equal(settledLabel({ ...neither, status: "force_closed" }, "open"), OTHER);
+  assert.equal(settledLabel({ ...neither, status: "force_closed" }, "closed"), OTHER);
+
+  // Only the close of an unchecked session ends a case, so a checked one was not left behind.
+  const both = { ...neither, status: "force_closed" } as const;
+  assert.equal(settledLabel({ ...both, other_checked: true }, "force_closed"), THIS);
+  assert.equal(settledLabel({ ...both, this_checked: true }, "force_closed"), OTHER);
+  // With neither checked nothing says which was closed first.
+  assert.equal(settledLabel(both, "force_closed"), "One session was closed as left behind");
 });

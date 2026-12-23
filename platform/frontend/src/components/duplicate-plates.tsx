@@ -8,16 +8,16 @@
 
 import Link from "next/link";
 
-import { look, settledLabel } from "@/lib/exit-answer";
+import { insideNotice, look, settledLabel, whereaboutsLabel } from "@/lib/exit-answer";
 import { fmtDateTime } from "@/lib/format";
 import { isPlainClick } from "@/lib/plain-click";
 import type { DuplicateOut } from "@/lib/recognition-types";
-import type { ParkingSession } from "@/lib/types";
+import type { ParkingSession, SessionStatus } from "@/lib/types";
 import { CaptureImage } from "@/components/capture-image";
 import { Badge } from "@/components/ui";
 
 interface Props {
-  session: Pick<ParkingSession, "duplicates">;
+  session: Pick<ParkingSession, "duplicates" | "status">;
   /** Opens another session in place of following its link; a new tab still uses the link. */
   onOpen?: (sessionId: number) => void;
 }
@@ -26,17 +26,17 @@ interface Props {
 export function DuplicatePlates({ session, onOpen }: Props) {
   const duplicates = session.duplicates ?? [];
   if (duplicates.length === 0) return null;
+  const notice = insideNotice(duplicates);
   return (
     <div className="space-y-2">
-      {duplicates.some((d) => d.blocks) && (
+      {notice && (
         <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-          Another vehicle is inside on this plate. Compare with this card&apos;s entry photo and check
-          the registration papers.
+          {notice}
         </p>
       )}
       <ul className="space-y-2">
         {duplicates.map((d) => (
-          <Duplicate key={d.case_id} duplicate={d} onOpen={onOpen} />
+          <Duplicate key={d.case_id} duplicate={d} status={session.status} onOpen={onOpen} />
         ))}
       </ul>
     </div>
@@ -45,8 +45,13 @@ export function DuplicatePlates({ session, onOpen }: Props) {
 
 function Duplicate({
   duplicate: d,
+  status,
   onOpen,
-}: Pick<Props, "onOpen"> & { duplicate: DuplicateOut }) {
+}: Pick<Props, "onOpen"> & {
+  duplicate: DuplicateOut;
+  /** Of the session the case is shown on; the duplicate has the other one's. */
+  status: SessionStatus;
+}) {
   const vehicle = look(d.vehicle_type, d.color_name);
   return (
     <li className="grid gap-3 rounded-lg border border-slate-200 bg-white p-2 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-900">
@@ -64,7 +69,10 @@ function Duplicate({
           {d.entry_gate && ` at ${d.entry_gate}`}
         </p>
         {vehicle && <p>{vehicle}</p>}
-        {d.closed_at !== null && <Badge>{settledLabel(d)}</Badge>}
+        <p className="flex flex-wrap gap-2">
+          <Badge>{whereaboutsLabel(d.status)}</Badge>
+          {d.closed_at !== null && <Badge>{settledLabel(d, status)}</Badge>}
+        </p>
         <p>
           <Link
             className="font-medium text-sky-700 underline dark:text-sky-400"

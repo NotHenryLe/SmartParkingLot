@@ -36,7 +36,7 @@ from app.models import AuditLog, DuplicatePlateCase, ParkingSession
 from app.services import duplicate_plates, session_engine
 from app.services.session_rules import case_blocks
 
-from .db_helpers import CAR, add_lanes, add_tag, api, auth_headers, capture, data
+from .db_helpers import CAR, add_lanes, add_tag, api, auth_headers, capture, data, tap
 from .test_db_duplicate_plates import (
     BOTH_RIGHT,
     COPIED,
@@ -74,6 +74,7 @@ WHITE, BLACK, RED = ColorName.WHITE, ColorName.BLACK, ColorName.RED
 RELEASE_INSTEAD = "Release the vehicle instead"
 CHECK_INSTEAD = "Mark the vehicle as checked instead"
 RELEASED = "The vehicle was already released"
+CLOSED_BY_STAFF = "This session was closed by staff"
 NOTHING = "There is nothing to answer for this session"
 NO_PLATE = "This session has no plate to check"
 UNDO_FIRST = "This vehicle is marked wrong. Undo that first."
@@ -413,6 +414,24 @@ async def test_db_a_release_waiting_behind_wrong_vehicle_does_not_open(
     assert at_exits(commands) == []
 
 
+async def test_db_a_hold_of_unknown_length_comes_first(fresh_db, events, commands):
+    """With the exit camera down there is no capture to count from, so it may have waited the
+    longest. Both lists agree."""
+    first, second = await two_inside()
+    third = await enter("GUEST-3", PLATE)
+    await leave("GUEST-1", PLATE)
+    await tap(CAR_OUT, Direction.EXIT, "GUEST-2")
+    await assert_held(first)
+    await assert_held(second)
+
+    headers = await auth_headers()
+    held = await read("sessions/held", headers)
+    assert [(item["id"], item["held_at"] is None) for item in held] == [
+        (second, True), (first, False),
+    ]
+    assert await queue(headers) == [second, first, third], "the parked one after both"
+
+
 # --- a parked vehicle whose plate is on another session too ---------------------------------------
 
 
@@ -551,6 +570,17 @@ async def test_db_wrong_vehicle_after_a_release_is_409(fresh_db, events, command
     for verdict in (WRONG, RIGHT, None):
         assert_refused(await answer(session_id, headers, verdict), 409, RELEASED)
     assert (await session_row(session_id)).exit_verdict is RIGHT
+    assert await audits("session.exit_verdict") == []
+
+
+async def test_db_an_answer_after_a_force_close_says_so(fresh_db, events, commands):
+    """Nobody opened the barrier for it, so it was not released."""
+    await add_lanes()
+    session_id = await different_vehicle()
+    headers = await auth_headers()
+    await patch(session_id, headers, force_close=True)
+    for verdict in (WRONG, RIGHT, None):
+        assert_refused(await answer(session_id, headers, verdict), 409, CLOSED_BY_STAFF)
     assert await audits("session.exit_verdict") == []
 
 

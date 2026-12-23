@@ -12,6 +12,7 @@ import {
   checkTone,
   fieldLabel,
   heldFor,
+  heldLabel,
   holdReasonLabel,
   levelTone,
   mainSubject,
@@ -164,4 +165,12 @@ test("heldFor says how long a vehicle has waited", () => {
   assert.equal(heldFor("2026-11-28T08:45:00Z", now), "1 h 15 min");
   assert.equal(heldFor("2026-11-28T08:00:00Z", now), "2 h");
   assert.equal(heldFor("not a time", now), "");
+});
+
+test("heldLabel says so when nobody knows since when", () => {
+  const now = new Date("2026-11-28T10:00:00Z");
+  assert.equal(heldLabel("2026-11-28T09:58:00Z", now), "Held for 2 min");
+  assert.equal(heldLabel(null, now), "Held, time unknown");
+  assert.equal(heldLabel(undefined, now), "Held, time unknown");
+  assert.equal(heldLabel("not a time", now), "Held, time unknown");
 });

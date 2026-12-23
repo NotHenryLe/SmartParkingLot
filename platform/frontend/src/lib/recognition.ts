@@ -130,6 +130,12 @@ export function heldFor(since: string, now: Date): string {
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
+/** A held vehicle's badge. One held while the exit camera is down has no capture to count from. */
+export function heldLabel(since: string | null | undefined, now: Date): string {
+  const waited = since ? heldFor(since, now) : "";
+  return waited ? `Held for ${waited}` : "Held, time unknown";
+}
+
 export function fieldLabel(field: RecognitionField): string {
   return {
     plate: "Plate",

@@ -85,11 +85,19 @@ def _exit_capture(column):
 
 
 def _held_at():
-    """When the session's newest exit capture arrived: the moment a held vehicle was stopped.
+    """When the session's newest exit capture arrived: the moment a held vehicle was stopped. NULL
+    for one held without a capture, which happens when its plate is already inside and the exit
+    camera is down.
 
     _to_out keeps it only for a held session, so a released one shows none.
     """
     return _exit_capture(Detection.ts)
+
+
+def _longest_held_first():
+    """The order of the held vehicles, in every list that has them. An unknown hold time comes
+    first: that vehicle may have waited the longest. NULL for every session that is not held."""
+    return case((_held(), _held_at()), else_=None).asc().nulls_first()
 
 
 def session_rows() -> Select:
@@ -244,7 +252,7 @@ async def review_queue(
         .where(condition)
         .order_by(
             _held().desc(),
-            case((_held(), _held_at()), else_=None).asc().nulls_last(),
+            _longest_held_first(),
             ParkingSession.created_at.asc(),
         )
         .offset((page - 1) * page_size)
@@ -265,7 +273,7 @@ async def held_sessions(session: DbSession, user: CurrentUser) -> list[SessionOu
         session,
         session_rows()
         .where(_held())
-        .order_by(_held_at().asc().nulls_last(), ParkingSession.id.asc()),
+        .order_by(_longest_held_first(), ParkingSession.id.asc()),
     )
 
 
@@ -451,8 +459,12 @@ async def answer_exit_verdict(
     if session_engine.is_held(ps):
         right_instead = "Release the vehicle instead"
     elif ps.exit_hold_reason is not None:
-        # The barrier has opened, so an answer would come too late to keep it closed.
-        raise HTTPException(status.HTTP_409_CONFLICT, "The vehicle was already released")
+        # The hold is over, so an answer would come too late to keep the barrier closed.
+        released = ps.status is SessionStatus.CLOSED
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "The vehicle was already released" if released else "This session was closed by staff",
+        )
     elif ps.status is SessionStatus.OPEN and await duplicate_plates.in_question(session, ps.id):
         right_instead = "Mark the vehicle as checked instead"
     elif ps.status is SessionStatus.CLOSED and ps.appearance_verdict in (

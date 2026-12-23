@@ -6,10 +6,10 @@
  */
 
 import type { DuplicateOut, DuplicateOutcome, ExitVerdict } from "@/lib/recognition-types";
-import type { ColorName, ParkingSession, VehicleType } from "@/lib/types";
+import type { ColorName, ParkingSession, SessionStatus, VehicleType } from "@/lib/types";
 
 import { fmtDateTime, labelise } from "./format.ts";
-import { vehicleTypeLabel } from "./recognition.ts";
+import { releaseBody, vehicleTypeLabel } from "./recognition.ts";
 
 /**
  * Where the vehicle is, and whether it is marked wrong: held at the exit, parked with its plate
@@ -61,6 +61,32 @@ export function offeredAnswers(s: AnswerableSession): ExitVerdict[] {
   }
 }
 
+/** Whether the guard may say that the vehicle is not in the lot, which closes its session. Only
+ * one that should be parked can be missing. */
+export function offersClose(s: AnswerableSession): boolean {
+  const mode = answerMode(s);
+  return mode === "parked" || mode === "parked_wrong";
+}
+
+/** The body of PATCH /sessions/{id} that closes such a session. The guard has decided, so the
+ * flags that would keep it in the review queue are cleared with it. */
+export function closeBody(
+  s: Pick<ParkingSession, "mismatch_flag">,
+  note: string,
+): { force_close: true; needs_review: false; mismatch_flag?: false; note?: string } {
+  return {
+    force_close: true,
+    needs_review: false,
+    ...(s.mismatch_flag && { mismatch_flag: false }),
+    ...releaseBody(note, ""),
+  };
+}
+
+/** Where to look for a parked vehicle. */
+export function bayLabel(s: Partial<Pick<ParkingSession, "slot_code">>): string {
+  return s.slot_code ? `Parked in ${s.slot_code}` : "Bay unknown";
+}
+
 type Answer = Pick<ParkingSession, "exit_verdict" | "exit_verdict_by" | "exit_verdict_at">;
 
 /** The name is gone once the user's account is deleted. */
@@ -89,6 +115,25 @@ export function look(
     .join(" · ");
 }
 
+/**
+ * What a guard is told about a plate that is also on another session, or null when no case holds
+ * this one. The papers are to be checked just as well after the other vehicle has left.
+ */
+export function insideNotice(duplicates: Pick<DuplicateOut, "blocks" | "status">[]): string | null {
+  const blocking = duplicates.filter((d) => d.blocks);
+  if (blocking.length === 0) return null;
+  const what = blocking.some((d) => d.status === "open")
+    ? "Another vehicle is inside on this plate."
+    : "Another vehicle came in on this plate and has left.";
+  return `${what} Compare with this card's entry photo and check the registration papers.`;
+}
+
+/** Where the vehicle of the other session of a case is now. */
+export function whereaboutsLabel(status: SessionStatus): string {
+  if (status === "open") return "Still inside";
+  return status === "force_closed" ? "Closed by staff" : "Has left";
+}
+
 /** How a case of two sessions on one plate ended, seen from the session that was right. */
 export function outcomeLabel(outcome: DuplicateOutcome | null): string {
   if (outcome === null) return "Settled";
@@ -101,15 +146,20 @@ export function outcomeLabel(outcome: DuplicateOutcome | null): string {
 }
 
 /**
- * outcomeLabel for the session the case is listed on. Two of the outcomes are about one side
- * only, and a case is listed on both, so on that side "the other" would name the wrong one.
+ * outcomeLabel for the session the case is listed on, whose own status is `status`. Two of the
+ * outcomes are about one side only, and a case is listed on both, so on that side "the other"
+ * would name the wrong one.
  */
 export function settledLabel(
-  d: Pick<DuplicateOut, "outcome" | "status" | "this_checked">,
+  d: Pick<DuplicateOut, "outcome" | "status" | "this_checked" | "other_checked">,
+  status: SessionStatus,
 ): string {
   if (d.outcome === "copied_plate" && !d.this_checked) return "This vehicle had a copied plate";
-  if (d.outcome === "stale_session" && d.status !== "force_closed") {
-    return "This session was closed as left behind";
-  }
-  return outcomeLabel(d.outcome);
+  if (d.outcome !== "stale_session") return outcomeLabel(d.outcome);
+  // Only a session whose vehicle was unchecked ends a case as it is closed by force, so one that
+  // was checked, or that is not force-closed, is not the one left behind.
+  if (d.other_checked || d.status !== "force_closed") return "This session was closed as left behind";
+  if (d.this_checked || status !== "force_closed") return outcomeLabel(d.outcome);
+  // Both were closed by force, and nothing says which came first.
+  return "One session was closed as left behind";
 }

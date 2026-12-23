@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 
 import { api, can, tokens } from "@/lib/api";
 import { look } from "@/lib/exit-answer";
-import { heldFor, holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
+import { heldLabel, holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
 import type { AppearanceVerdict, PlateIssue, SessionOut } from "@/lib/recognition-types";
 import { CaptureImage } from "@/components/capture-image";
 import { DuplicatePlates } from "@/components/duplicate-plates";
@@ -87,7 +87,7 @@ function HeldCard({
         {session.exit_hold_reason && <Badge tone="red">{holdReasonLabel(session.exit_hold_reason)}</Badge>}
         <Badge tone={verdict.tone}>{verdict.label}</Badge>
         {session.exit_gate && <Badge>{session.exit_gate}</Badge>}
-        {session.held_at && <Badge tone="amber">Held for {heldFor(session.held_at, now)}</Badge>}
+        <Badge tone="amber">{heldLabel(session.held_at, now)}</Badge>
         {session.sim && <Badge tone="violet">simulated</Badge>}
         {/* ExitAnswer says it to those who can answer, and shows viewers nothing. */}
         {!canAnswer && session.exit_verdict === "wrong_vehicle" && <Badge tone="red">Wrong vehicle</Badge>}

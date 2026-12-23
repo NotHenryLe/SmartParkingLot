@@ -4,7 +4,8 @@
  * The one question about a vehicle at the exit: may it leave with this driver (spec 2026-12-23
  * section 5.6)? It is asked while the vehicle is held, while it is parked with its plate also on
  * another session, and after it left with a warning. lib/exit-answer.ts decides which of these
- * a session is in and which answers are still open. Only the release opens a barrier.
+ * a session is in and which answers are still open. Only the release opens a barrier. A parked
+ * vehicle may also turn out to have left long ago: its session is then closed by force.
  */
 
 import { useState } from "react";
@@ -14,8 +15,11 @@ import {
   type AnswerMode,
   type AnswerableSession,
   answerMode,
+  bayLabel,
+  closeBody,
   markedBy,
   offeredAnswers,
+  offersClose,
 } from "@/lib/exit-answer";
 import { releaseBody } from "@/lib/recognition";
 import type { ExitVerdict } from "@/lib/recognition-types";
@@ -23,9 +27,10 @@ import type { ParkingSession } from "@/lib/types";
 import { Badge, Button, inputClass } from "@/components/ui";
 
 const hintClass = "text-xs text-slate-500 dark:text-slate-400";
+const textClass = "text-sm text-slate-700 dark:text-slate-300";
 
 interface Props {
-  session: AnswerableSession;
+  session: AnswerableSession & Pick<ParkingSession, "mismatch_flag"> & Partial<Pick<ParkingSession, "slot_code">>;
   /** Called after every attempt, with the failure's text when there was one, and what had the
    * focus when the answer was given. It resolves once the lists have been read again. */
   onDone: (failure: string | null, startedOn: Element | null) => Promise<unknown>;
@@ -47,12 +52,12 @@ function AnswerForm({ session, mode, onDone, onAnswer }: Props & { mode: AnswerM
   const [plateOut, setPlateOut] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function attempt(action: string, body: object) {
+  async function attempt(request: () => Promise<unknown>) {
     const startedOn = document.activeElement;
     setBusy(true);
     let failure: string | null = null;
     try {
-      await api.post(`/api/v1/sessions/${session.id}/${action}`, body);
+      await request();
       setNote("");
       setPlateOut("");
     } catch (exc) {
@@ -64,14 +69,17 @@ function AnswerForm({ session, mode, onDone, onAnswer }: Props & { mode: AnswerM
       await onDone(failure, startedOn);
     }
   }
-  function send(action: string, body: object) {
-    const work = attempt(action, body);
+  function send(request: () => Promise<unknown>) {
+    const work = attempt(request);
     onAnswer?.(work);
   }
-  const release = () => send("release", releaseBody(note, plateOut));
+  const path = `/api/v1/sessions/${session.id}`;
+  const post = (action: string, body: object) => send(() => api.post(`${path}/${action}`, body));
+  const release = () => post("release", releaseBody(note, plateOut));
   const answer = (verdict: ExitVerdict | null) =>
-    send("exit-verdict", { verdict, ...releaseBody(note, "") });
-  const checked = () => send("duplicate-checked", releaseBody(note, ""));
+    post("exit-verdict", { verdict, ...releaseBody(note, "") });
+  const checked = () => post("duplicate-checked", releaseBody(note, ""));
+  const close = () => send(() => api.patch(path, closeBody(session, note)));
 
   const offered = offeredAnswers(session);
   const marked = markedBy(session);
@@ -96,6 +104,8 @@ function AnswerForm({ session, mode, onDone, onAnswer }: Props & { mode: AnswerM
       Undo
     </Button>
   );
+
+  const bay = <p className={textClass}>{bayLabel(session)}</p>;
 
   return (
     <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
@@ -136,8 +146,9 @@ function AnswerForm({ session, mode, onDone, onAnswer }: Props & { mode: AnswerM
 
       {mode === "parked" && (
         <>
+          {bay}
           {!offered.includes("right_vehicle") && (
-            <p className="text-sm text-slate-700 dark:text-slate-300">
+            <p className={textClass}>
               Checked: right vehicle. The other vehicle is still to be checked.
             </p>
           )}
@@ -156,6 +167,8 @@ function AnswerForm({ session, mode, onDone, onAnswer }: Props & { mode: AnswerM
       {mode === "parked_wrong" && (
         <>
           <Standing verdict="wrong_vehicle" text={`${marked} It will be held at the exit.`} />
+          {bay}
+          {noteInput}
           {undo}
         </>
       )}
@@ -175,6 +188,39 @@ function AnswerForm({ session, mode, onDone, onAnswer }: Props & { mode: AnswerM
           </div>
         </>
       )}
+
+      {offersClose(session) && <CloseSession id={session.id} busy={busy} onClose={close} />}
+    </div>
+  );
+}
+
+/**
+ * Closes the session of a vehicle that is not in the lot (spec section 5.5). It cannot be undone,
+ * so it asks once more. The focus then goes to Cancel, and from there back to the first button:
+ * neither Enter pressed twice nor one held down closes a session.
+ */
+function CloseSession({ id, busy, onClose }: { id: number; busy: boolean; onClose: () => void }) {
+  const [step, setStep] = useState<"start" | "asking" | "cancelled">("start");
+  if (step !== "asking") {
+    return (
+      <Button onClick={() => setStep("asking")} disabled={busy} autoFocus={step === "cancelled"}>
+        Not in the lot: close this session
+      </Button>
+    );
+  }
+  return (
+    <div className="space-y-2 rounded-lg border border-rose-300 p-3 dark:border-rose-800">
+      <p className={textClass}>
+        This ends session {id}, charges its fee and cannot be undone. No barrier opens.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="danger" onClick={onClose} disabled={busy}>
+          Close session {id}
+        </Button>
+        <Button onClick={() => setStep("cancelled")} disabled={busy} autoFocus>
+          Cancel
+        </Button>
+      </div>
     </div>
   );
 }
@@ -184,7 +230,7 @@ export function WhyLine({ session }: { session: Pick<ParkingSession, "appearance
   const reasons = session.appearance_reasons ?? [];
   if (reasons.length === 0) return null;
   return (
-    <p className="text-sm text-slate-700 dark:text-slate-300">
+    <p className={textClass}>
       <span className="font-semibold">Why:</span> {reasons.join(" · ")}
     </p>
   );
