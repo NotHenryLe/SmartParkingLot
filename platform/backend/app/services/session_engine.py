@@ -11,10 +11,10 @@ Two rules dominate this file:
   * A model must never gate the barrier (FR-1.5). Every path where inference
     failed still ends with the arm going up and needs_review set. Since plan 4d
     a plate that was captured but cannot be read holds the exit (R4), while no
-    capture at all still opens it (R9); spec 2026-11-24 section 6.6. A vehicle
-    that is clearly different holds it too, but a comparison that cannot be
-    made never does; and so does a plate that is already inside (spec
-    2026-12-23 section 5.4).
+    capture at all still opens it (R9); spec 2026-11-24 section 6.6. Since plan
+    5a two more things hold it (spec 2026-12-23 section 5.4): a vehicle that is
+    clearly different, though never a comparison that could not be made; and a
+    plate that is already inside, with a capture or without one.
   * The session is created BEFORE the card is read, then bound (AD-8). The card
     UID does not exist at capture time, so a single insert is impossible.
 
@@ -70,7 +70,7 @@ from ..models import (
     Vehicle,
 )
 from . import duplicate_plates, linker, recognition_settings
-from .alerts import raise_alert
+from .alerts import list_message, raise_alert
 from .fee import choose_policy, compute_fee
 from .recognition_rules import (
     VehicleComparison,
@@ -768,8 +768,9 @@ async def _appearance(
     """Whether the vehicle leaving is the one that entered (spec 2026-12-23 section 5.3): by the
     two photos, or with a photo on neither side by the types and colours in the two events.
 
-    Unknown opens the barrier, so whatever goes wrong while comparing gives unknown instead of
-    an error that would leave the arm down (FR-1.5).
+    Unknown opens the barrier, so a stored photo that cannot be compared gives unknown instead of
+    an error that would leave the arm down (FR-1.5). A database error is not absorbed here: it has
+    broken the transaction the rest of the exit needs.
     """
     if detection is None or not _captured(detection.plate_issues):
         return VehicleComparison(AppearanceVerdict.UNKNOWN)
@@ -840,7 +841,9 @@ def _hold_message(ps: ParkingSession, decision: ExitDecision, others: list[int])
             # Staff may have cleared the plate since the case was opened.
             shown = format_plate(decision.expected)
             what = f"plate {shown}" if shown else "its plate"
-            return f"{held} {what} is also on session {', '.join(map(str, others))}"
+            return list_message(
+                f"{held} {what} is also on session ", [str(other) for other in others], ", "
+            )
         case reason:
             raise ValueError(f"No alert message for the hold reason {reason}")
 

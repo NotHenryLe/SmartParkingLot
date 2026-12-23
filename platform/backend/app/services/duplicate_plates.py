@@ -4,8 +4,10 @@ Two open sessions on one plate make a case. While a case blocks a session its ex
 a person has looked at the vehicle. Every function that changes a case works in the caller's
 transaction, on a session row the caller has locked or just created, and commits nothing.
 
-Lock order (decision 3): the caller's own session row, then DUPLICATE_LOCK, then the case rows.
-Nothing here locks another session's row, so two gates cannot wait for each other.
+Lock order (decision 3): the caller's own session row, for an entry also its card's row, then
+DUPLICATE_LOCK, then the case rows. A close locks its card's row after these, which is safe: an
+entry never holds the card of a session that is still open. Nothing here locks another session's
+row, so two gates cannot wait for each other.
 """
 
 from collections.abc import Iterable
@@ -25,9 +27,9 @@ from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import bus
-from ..models import Alert, DuplicatePlateCase, ParkingSession
+from ..models import DuplicatePlateCase, ParkingSession
 from ..models.base import LOT_TZ
-from .alerts import raise_alert
+from .alerts import list_message, raise_alert
 from .recognition_rules import entry_facts
 from .recognition_store import recognition_of
 from .session_rules import case_blocks, expected_exit_plate
@@ -35,8 +37,6 @@ from .session_rules import case_blocks, expected_exit_plate
 #: The key of the transaction advisory lock that every path opening, settling or reopening a case
 #: takes. It is the only advisory lock in this database, so any fixed number will do.
 DUPLICATE_LOCK = 5_005
-
-_MESSAGE_MAX = Alert.__table__.c.message.type.length
 
 
 async def _lock(session: AsyncSession) -> None:
@@ -98,18 +98,13 @@ def _expected(ps: ParkingSession, s: RecognitionSettings) -> str | None:
 
 
 def _inside_message(plate: str, sessions: Iterable[ParkingSession]) -> str:
-    """The entry alert, naming the sessions in the order given; the list is cut where the alert's
-    column ends."""
+    """The entry alert, naming the sessions in the order given."""
     head = f"Plate {format_plate(plate)} is already inside: "
     parts = [
         f"session {ps.id} entered at {ps.entry_gate}, {_entered(ps)[0].astimezone(LOT_TZ):%H:%M}"
         for ps in sessions
     ]
-    message, shown = head + "; ".join(parts), len(parts)
-    while len(message) > _MESSAGE_MAX:
-        shown -= 1
-        message = head + "; ".join([*parts[:shown], f"and {len(parts) - shown} more"])
-    return message
+    return list_message(head, parts, "; ")
 
 
 async def check(

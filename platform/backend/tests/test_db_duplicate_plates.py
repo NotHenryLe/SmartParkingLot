@@ -249,8 +249,8 @@ async def test_db_three_vehicles_make_three_cases(fresh_db, events, commands):
     assert await blocked_by(second) == [first, third]
 
 
-async def test_db_a_long_list_of_sessions_is_cut_to_fit_the_alert(fresh_db, events, commands):
-    """An alert holds 512 characters. An overflow would lose the cases with the alert."""
+async def many_inside(count: int) -> None:
+    """Sessions that came in on the plate an hour ago."""
     await add_lanes()
     earlier = datetime.now(UTC) - timedelta(hours=1)
     async with WorkerSessionLocal() as db:
@@ -259,9 +259,14 @@ async def test_db_a_long_list_of_sessions_is_cut_to_fit_the_alert(fresh_db, even
                 status=SessionStatus.OPEN, sim=True, entry_gate=MOTO_IN, entry_ts=earlier,
                 created_at=earlier, plate_in=PLATE, plate_in_readable=True,
             )
-            for _ in range(14)
+            for _ in range(count)
         )
         await db.commit()
+
+
+async def test_db_a_long_list_of_sessions_is_cut_to_fit_the_alert(fresh_db, events, commands):
+    """An alert holds 512 characters. An overflow would lose the cases with the alert."""
+    await many_inside(14)
     await enter("GUEST-1", PLATE)
 
     assert len(await cases()) == 14
@@ -269,6 +274,24 @@ async def test_db_a_long_list_of_sessions_is_cut_to_fit_the_alert(fresh_db, even
     assert len(alert.message) <= 512
     [rest] = re.findall(r"; and (\d+) more$", alert.message)
     assert alert.message.count(" entered at ") + int(rest) == 15
+
+
+async def test_db_a_long_list_of_sessions_is_cut_to_fit_the_hold_alert(
+    fresh_db, events, commands
+):
+    """An overflow would leave the vehicle at a closed barrier with no alert and no hold."""
+    await many_inside(150)
+    last = await enter("GUEST-1", PLATE)
+    await leave("GUEST-1", PLATE)
+
+    await assert_held(last)
+    alert = (await alerts_of(DUPLICATE))[-1]
+    assert (alert.severity, alert.entity_id) == (AlertSeverity.CRITICAL, str(last))
+    assert len(alert.message) <= 512
+    head = f"Exit held on session {last} at {MOTO_OUT}: plate {SHOWN} is also on session 1, 2, "
+    assert alert.message.startswith(head)
+    [listed, rest] = re.findall(r"on session ([\d, ]+); and (\d+) more$", alert.message)[0]
+    assert len(listed.split(", ")) + int(rest) == 150
 
 
 # --- how a case ends: a correction --------------------------------------------------------------

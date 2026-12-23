@@ -15,6 +15,18 @@ from ..models import Alert
 
 log = logging.getLogger(__name__)
 
+_MESSAGE_MAX = Alert.__table__.c.message.type.length
+
+
+def list_message(head: str, parts: list[str], separator: str) -> str:
+    """A message that ends in a list, which is cut where the alert's column ends: an overflow
+    would undo the transaction the alert is raised in."""
+    message, shown = head + separator.join(parts), len(parts)
+    while len(message) > _MESSAGE_MAX:
+        shown -= 1
+        message = f"{head}{separator.join(parts[:shown])}; and {len(parts) - shown} more"
+    return message
+
 
 async def raise_alert(
     session: AsyncSession,
