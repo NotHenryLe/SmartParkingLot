@@ -328,6 +328,30 @@ async def test_db_changing_the_plate_back_reopens_the_case(fresh_db, events, com
     }
 
 
+async def test_db_a_misread_case_stays_settled_once_the_other_vehicle_has_left(
+    fresh_db, events, commands
+):
+    """No second vehicle is inside on the plate any more, so nothing is left to hold for."""
+    first, second = await two_inside()
+    headers = await auth_headers()
+    await patch(second, headers, plate_in=OTHER)
+    [settled] = await cases()
+    await leave("GUEST-1", PLATE)
+    await assert_left(first)
+    out = await patch(second, headers, plate_in=PLATE, needs_review=False)
+
+    [case] = await cases()
+    assert (case.outcome, case.closed_by, case.closed_at) == (
+        MISREAD, await user_id(), settled.closed_at,
+    )
+    assert out["needs_review"] is False
+    assert len(await alerts_of(DUPLICATE)) == 1
+    assert len(data(events, "duplicate_plate")) == 1
+    await leave("GUEST-2", PLATE, gate=CAR_OUT)
+    await assert_left(second)
+    assert at_exits(commands) == [opened(MOTO_OUT, first), opened(CAR_OUT, second)]
+
+
 async def test_db_confirming_a_settled_plate_opens_nothing_new(fresh_db, events, commands):
     first, second = await two_inside()
     headers = await auth_headers()

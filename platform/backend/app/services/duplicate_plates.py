@@ -102,8 +102,9 @@ async def check(
     session: AsyncSession, ps: ParkingSession, s: RecognitionSettings, user_id: int | None = None
 ) -> list[int]:
     """Compare this session's plate with the others inside, and bring its cases up to date: open
-    ones whose plates no longer match close as misread, misread ones that match again reopen, and
-    every other open session on the plate gets a case.
+    ones whose plates no longer match close as misread, misread ones that match again reopen
+    while the other vehicle is still inside, and every other open session on the plate gets a
+    case.
 
     Returns the other sessions of the cases it opened or reopened, in entry order. For those it
     flags this session and raises one alert. The other sessions' flags are left alone, because
@@ -143,7 +144,11 @@ async def check(
         elif case.closed_at is None:
             if not same:
                 _close(case, DuplicateOutcome.MISREAD, user_id)
-        elif same and case.outcome is DuplicateOutcome.MISREAD:
+        elif (
+            same
+            and case.outcome is DuplicateOutcome.MISREAD
+            and other.status is SessionStatus.OPEN
+        ):
             _reopen(case)
             found.append(other)
     if not found:
