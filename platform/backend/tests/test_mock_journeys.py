@@ -430,7 +430,7 @@ def test_other_look_always_differs_on_both():
     rng = random.Random(1)
     for vehicle_class, vehicle_type, color in itertools.islice(looks, 500):
         other_type, other_color = journeys.other_look(vehicle_class, vehicle_type, color, rng)
-        assert other_type not in (vehicle_type, VehicleType.OTHER)
+        assert other_type not in (vehicle_type, VehicleType.OTHER, VehicleType.TRUCK)
         assert VEHICLE_TYPE_CLASS[other_type] is vehicle_class
         assert other_color is not ColorName.OTHER
         assert not colours_compatible(color, other_color)

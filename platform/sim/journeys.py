@@ -98,10 +98,11 @@ def other_look(
 ) -> tuple[VehicleType, ColorName]:
     """What the exit camera sees of a swapped vehicle: another type of the same
     class and a colour the backend calls incompatible (colours_compatible),
-    neither of them `other`. The type is drawn first, then the colour."""
+    neither of them `other`. The type is drawn first, then the colour. Never a
+    truck: the simulators run light vehicles only (spec 3 section 14)."""
     types = [
         t for t, of_class in VEHICLE_TYPE_CLASS.items()
-        if of_class is vehicle_class and t is not vehicle_type
+        if of_class is vehicle_class and t not in (vehicle_type, VehicleType.TRUCK)
     ]
     colors = [
         c for c in ColorName

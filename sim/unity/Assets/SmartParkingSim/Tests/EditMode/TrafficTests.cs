@@ -285,13 +285,8 @@ namespace SmartParkingSim.Tests
         private static Traffic RoomyTraffic(SimConfig config, params FleetVehicle[] fleet) =>
             new Traffic(LotData.Bays.Where(b => b.ZoneId == 1 || b.Code == "C1-1"), fleet, config, new SimRandom(5));
 
-        // sp_schemas.enums, `other` left out: what a swapped vehicle may be seen as.
-        private static readonly string[] CarTypes =
-            { "sedan", "suv_crossover", "hatchback", "pickup", "van_minibus", "truck" };
-        private static readonly string[] MotorbikeTypes =
-            { "scooter", "underbone", "manual_moto", "big_bike", "electric_moto" };
-        private static readonly string[] Colours =
-            { "white", "black", "silver", "grey", "red", "blue", "green", "yellow", "orange", "brown_beige" };
+        // What a swapped vehicle may be seen as: the demo mixes without `other`.
+        private static string[] Seen(Weighted[] mix) => mix.Select(o => o.Value).Where(v => v != "other").ToArray();
 
         private static bool Compatible(string a, string b) =>
             a == b || LotData.CompatibleColours.Any(p => (p.A == a && p.B == b) || (p.A == b && p.B == a));
@@ -318,7 +313,7 @@ namespace SmartParkingSim.Tests
             Assert.AreEqual(("59F123456", "scooter", "red"), (entry.Plate, entry.VehicleType, entry.ColorName));
             Assert.AreEqual(entry.Plate, exit.Plate);
             Assert.AreNotEqual("scooter", exit.VehicleType);
-            CollectionAssert.Contains(MotorbikeTypes, exit.VehicleType);
+            CollectionAssert.Contains(Seen(LotData.MotorbikeTypeMix), exit.VehicleType);
             Assert.IsFalse(Compatible("red", exit.ColorName), exit.ColorName);
             // The vehicle on screen does not change.
             Assert.AreEqual(("scooter", "red"), (journey.VehicleType, journey.ColorName));
@@ -328,16 +323,17 @@ namespace SmartParkingSim.Tests
         public void Other_look_always_differs_on_both()
         {
             var rng = new SimRandom(1);
-            var classes = new[] { ("car", CarTypes), ("motorbike", MotorbikeTypes) };
+            var classes = new[] { ("car", Seen(LotData.CarTypeMix)), ("motorbike", Seen(LotData.MotorbikeTypeMix)) };
             foreach ((string vehicleClass, string[] types) in classes)
             foreach (string type in types.Append("other"))
-            foreach (string colour in Colours.Append("other"))
+            foreach (string colour in Seen(LotData.ColorMix).Append("other"))
             for (int i = 0; i < 10; i++)
             {
                 (string otherType, string otherColour) = Draws.OtherLook(vehicleClass, type, colour, rng);
                 Assert.AreNotEqual(type, otherType);
                 CollectionAssert.Contains(types, otherType);
-                Assert.AreNotEqual("other", otherColour);
+                Assert.AreNotEqual("truck", otherType, "light vehicles only (spec 3 section 14)");
+                CollectionAssert.Contains(Seen(LotData.ColorMix), otherColour);
                 Assert.IsFalse(Compatible(colour, otherColour), $"{colour} and {otherColour}");
             }
         }
