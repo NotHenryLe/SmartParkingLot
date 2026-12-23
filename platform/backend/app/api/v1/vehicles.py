@@ -8,7 +8,7 @@ from sqlalchemy import func, or_, select
 
 from ...models import Card, ParkingSession, Vehicle
 from ..deps import CurrentUser, DbSession
-from .sessions import row_out, session_rows
+from .sessions import session_rows, sessions_out
 
 router = APIRouter(prefix="/api/v1/vehicles", tags=["vehicles"])
 
@@ -94,17 +94,16 @@ async def vehicle_sessions(
             .where(ParkingSession.vehicle_id == vehicle_id)
         )
     ).scalar_one()
-    rows = (
-        await session.execute(
-            session_rows()
-            .where(ParkingSession.vehicle_id == vehicle_id)
-            .order_by(ParkingSession.created_at.desc())
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        )
-    ).all()
+    items = await sessions_out(
+        session,
+        session_rows()
+        .where(ParkingSession.vehicle_id == vehicle_id)
+        .order_by(ParkingSession.created_at.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size),
+    )
     return Page[SessionOut](
-        items=[row_out(row) for row in rows],
+        items=items,
         total=total,
         page=page,
         page_size=page_size,

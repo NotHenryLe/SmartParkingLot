@@ -138,3 +138,17 @@ def events(monkeypatch) -> list[dict]:
     monkeypatch.setattr(bus, "publish", record)
     monkeypatch.setattr(session_engine, "send_gate_command", no_command)
     return published
+
+
+@pytest.fixture
+def commands(events, monkeypatch) -> list[tuple]:
+    """The gate commands the engine sends, recorded (after `events` has dropped them)."""
+    from app.services import session_engine
+
+    sent: list[tuple] = []
+
+    async def record(gate_id, action, reason, session_id=None) -> None:
+        sent.append((gate_id, action, reason, session_id))
+
+    monkeypatch.setattr(session_engine, "send_gate_command", record)
+    return sent

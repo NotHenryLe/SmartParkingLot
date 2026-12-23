@@ -29,6 +29,7 @@ from sqlalchemy import func, select, text
 
 from ...models import ParkingSession, Slot
 from ...models.base import LOT_TZ
+from ...services import duplicate_plates
 from ..deps import CurrentUser, DbSession
 
 router = APIRouter(prefix="/api/v1/stats", tags=["stats"])
@@ -389,7 +390,10 @@ async def summary(session: DbSession, user: CurrentUser) -> StatsSummary:
     review = (
         await session.execute(
             select(func.count()).select_from(ParkingSession).where(
-                ParkingSession.needs_review.is_(True) | ParkingSession.mismatch_flag.is_(True)
+                # The review queue's condition: a held session always has needs_review.
+                ParkingSession.needs_review.is_(True)
+                | ParkingSession.mismatch_flag.is_(True)
+                | duplicate_plates.blocked_clause()
             )
         )
     ).scalar_one()

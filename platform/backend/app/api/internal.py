@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
+from sp_schemas.enums import ExitVerdict
 from sp_schemas.recognition import SimReleaseIn
 from sqlalchemy import select
 
@@ -86,7 +87,8 @@ class SimReleaseOut(BaseModel):
 async def release_sim_session(body: SimReleaseIn, session: DbSession) -> SimReleaseOut:
     """A simulator releases its own held vehicle (R11): the simulated session this card has at
     this exit gate. The newest one is locked whatever its status, so a release that lost a race
-    with an operator's finds it closed and answers 409, not 404."""
+    with an operator's finds it closed and answers 409, not 404. It cannot open for a vehicle an
+    operator marked wrong (spec 2026-12-23 section 14)."""
     ps = (
         await session.execute(
             select(ParkingSession)
@@ -106,6 +108,11 @@ async def release_sim_session(body: SimReleaseIn, session: DbSession) -> SimRele
     if not session_engine.is_held(ps):
         await session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "Session is not held")
+    if ps.exit_verdict is ExitVerdict.WRONG_VEHICLE:
+        await session.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "An operator marked this as the wrong vehicle"
+        )
     # Added first so it commits with the release, as sim/reset's audit row does.
     await audit(
         session, None, "sim.release", "session", ps.id,

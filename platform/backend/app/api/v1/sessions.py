@@ -5,23 +5,28 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sp_schemas.api import Page, SessionOut, SessionPatch
 from sp_schemas.enums import (
+    AppearanceVerdict,
     ColorName,
     Direction,
+    ExitVerdict,
     PlateSource,
     SessionStatus,
     VehicleClass,
     VehicleType,
 )
 from sp_schemas.plate import format_plate, normalise_plate
-from sp_schemas.recognition import ReleaseIn
+from sp_schemas.recognition import DuplicateCheckedIn, ExitVerdictIn, ReleaseIn
 from sqlalchemy import Select, and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from ...core import bus
 from ...models import Detection, ParkingSession, Slot, User
 from ...services import duplicate_plates, linker, recognition_settings, session_engine
+from ...services.recognition_store import recognition_of
 from ...services.session_rules import tag_mismatch_at_entry, typed_plate_readable
 from ..deps import CurrentUser, DbSession, RequireOperator, audit
+from ..errors import UNPROCESSABLE
 
 router = APIRouter(prefix="/api/v1/sessions", tags=["sessions"])
 
@@ -33,11 +38,17 @@ def _to_out(
     recognition_in_id: int | None = None,
     recognition_out_id: int | None = None,
     held_at: datetime | None = None,
+    vehicle_type_out: VehicleType | None = None,
+    color_name_out: ColorName | None = None,
+    exit_verdict_by: str | None = None,
 ) -> SessionOut:
-    # released_by is a user id on the row and a username in the contract, so the row's
-    # attributes are read by name, not validated whole.
+    # released_by and exit_verdict_by are user ids on the row and usernames in the contract, so
+    # the row's attributes are read by name, not validated whole.
     fields = {name: getattr(ps, name, None) for name in SessionOut.model_fields}
     fields["released_by"] = "simulator" if ps.released_by_sim else released_by
+    fields["exit_verdict_by"] = exit_verdict_by
+    fields["vehicle_type_out"] = vehicle_type_out
+    fields["color_name_out"] = color_name_out
     fields["held"] = session_engine.is_held(ps)
     fields["recognition_in_id"] = recognition_in_id
     fields["recognition_out_id"] = recognition_out_id
@@ -59,14 +70,13 @@ def _held():
     )
 
 
-def _recognition_of(direction: Direction):
-    """The recognition id of the session's newest detection on one side, if it came from one."""
+def _exit_capture(column):
+    """One column of the session's newest exit capture."""
     return (
-        select(Detection.recognition_id)
+        select(column)
         .where(
             Detection.session_id == ParkingSession.id,
-            Detection.direction == direction.value,
-            Detection.recognition_id.is_not(None),
+            Detection.direction == Direction.EXIT.value,
         )
         .order_by(Detection.ts.desc())
         .limit(1)
@@ -79,47 +89,65 @@ def _held_at():
 
     _to_out keeps it only for a held session, so a released one shows none.
     """
-    return (
-        select(Detection.ts)
-        .where(
-            Detection.session_id == ParkingSession.id,
-            Detection.direction == Direction.EXIT.value,
-        )
-        .order_by(Detection.ts.desc())
-        .limit(1)
-        .scalar_subquery()
-    )
+    return _exit_capture(Detection.ts)
 
 
 def session_rows() -> Select:
-    """Sessions with their slot code, the releasing user's name, and their recognitions.
+    """Sessions with their slot code, their recognitions, the exit camera's own type and colour,
+    and the names of the users who released and who answered. In _to_out's order.
 
     A session's card kind and its tag's plate are its own columns, written when
     the card is read at entry (spec 2026-10-01 section 5.1), so an old session
     shows what its exit was checked against, not the tag's registration now.
     """
-    slot = aliased(Slot)
+    slot, releaser, answerer = aliased(Slot), aliased(User), aliased(User)
     return (
         select(
             ParkingSession,
             slot.code,
-            User.username,
-            _recognition_of(Direction.ENTRY),
-            _recognition_of(Direction.EXIT),
+            releaser.username,
+            recognition_of(Direction.ENTRY),
+            recognition_of(Direction.EXIT),
             _held_at(),
+            _exit_capture(Detection.vehicle_type),
+            _exit_capture(Detection.color_name),
+            answerer.username,
         )
         .join(slot, slot.id == ParkingSession.slot_id, isouter=True)
-        .join(User, User.id == ParkingSession.released_by, isouter=True)
+        .join(releaser, releaser.id == ParkingSession.released_by, isouter=True)
+        .join(answerer, answerer.id == ParkingSession.exit_verdict_by, isouter=True)
     )
 
 
-def row_out(row) -> SessionOut:
-    return _to_out(*row)
+async def sessions_out(session: AsyncSession, query: Select) -> list[SessionOut]:
+    """What a session_rows() query finds, in the contract's form with the duplicate plates. The
+    one way to a SessionOut, so that no route can leave those out."""
+    outs = [_to_out(*row) for row in (await session.execute(query)).all()]
+    await duplicate_plates.attach(session, outs)
+    return outs
 
 
-async def session_out(session: AsyncSession, session_id: int) -> SessionOut | None:
-    row = (await session.execute(session_rows().where(ParkingSession.id == session_id))).first()
-    return row_out(row) if row is not None else None
+async def _session_out(session: AsyncSession, session_id: int) -> SessionOut:
+    outs = await sessions_out(session, session_rows().where(ParkingSession.id == session_id))
+    if not outs:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
+    return outs[0]
+
+
+async def _locked(session: AsyncSession, session_id: int) -> ParkingSession:
+    """The session, its row locked before anything is decided or changed (spec 2026-09-26 section
+    4.1): of two changes at once, the second sees what the first one did."""
+    ps = (
+        await session.execute(
+            select(ParkingSession)
+            .where(ParkingSession.id == session_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalars().first()
+    if ps is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
+    return ps
 
 
 @router.get("", response_model=Page[SessionOut])
@@ -175,16 +203,15 @@ async def list_sessions(
         )
     ).scalar_one()
 
-    rows = (
-        await session.execute(
-            stmt.order_by(ParkingSession.created_at.desc())
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        )
-    ).all()
+    items = await sessions_out(
+        session,
+        stmt.order_by(ParkingSession.created_at.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size),
+    )
 
     return Page[SessionOut](
-        items=[row_out(row) for row in rows],
+        items=items,
         total=total,
         page=page,
         page_size=page_size,
@@ -198,32 +225,33 @@ async def review_queue(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=500),
 ) -> Page[SessionOut]:
-    """FR-8.8: only sessions a human still has to look at."""
+    """FR-8.8: only sessions a human still has to look at. A plate that is also on another session
+    keeps both here until it is settled, whatever their flags say."""
     condition = (
         ParkingSession.needs_review.is_(True)
         | ParkingSession.mismatch_flag.is_(True)
         | _held()
+        | duplicate_plates.blocked_clause()
     )
     total = (
         await session.execute(
             select(func.count()).select_from(ParkingSession).where(condition)
         )
     ).scalar_one()
-    rows = (
-        await session.execute(
-            session_rows()
-            .where(condition)
-            .order_by(
-                _held().desc(),
-                case((_held(), _held_at()), else_=None).asc().nulls_last(),
-                ParkingSession.created_at.asc(),
-            )
-            .offset((page - 1) * page_size)
-            .limit(page_size)
+    items = await sessions_out(
+        session,
+        session_rows()
+        .where(condition)
+        .order_by(
+            _held().desc(),
+            case((_held(), _held_at()), else_=None).asc().nulls_last(),
+            ParkingSession.created_at.asc(),
         )
-    ).all()
+        .offset((page - 1) * page_size)
+        .limit(page_size),
+    )
     return Page[SessionOut](
-        items=[row_out(row) for row in rows],
+        items=items,
         total=total,
         page=page,
         page_size=page_size,
@@ -233,22 +261,17 @@ async def review_queue(
 @router.get("/held", response_model=list[SessionOut])
 async def held_sessions(session: DbSession, user: CurrentUser) -> list[SessionOut]:
     """Vehicles waiting at an exit barrier for a release, oldest first (spec 6.6)."""
-    rows = (
-        await session.execute(
-            session_rows()
-            .where(_held())
-            .order_by(_held_at().asc().nulls_last(), ParkingSession.id.asc())
-        )
-    ).all()
-    return [row_out(row) for row in rows]
+    return await sessions_out(
+        session,
+        session_rows()
+        .where(_held())
+        .order_by(_held_at().asc().nulls_last(), ParkingSession.id.asc()),
+    )
 
 
 @router.get("/{session_id}", response_model=SessionOut)
 async def get_session_detail(session_id: int, session: DbSession, user: CurrentUser) -> SessionOut:
-    out = await session_out(session, session_id)
-    if out is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
-    return out
+    return await _session_out(session, session_id)
 
 
 @router.patch("/{session_id}", response_model=SessionOut)
@@ -265,19 +288,9 @@ async def patch_session(
     so "how often was the OCR wrong" stays answerable after the humans have
     tidied up (doc 06 section 7.3).
     """
-    # Locked before anything changes (spec 2026-09-26 section 4.1), so a
-    # force-close and an exit cannot both close the session: whichever comes
-    # second finds it closed, and here answers 409.
-    ps = (
-        await session.execute(
-            select(ParkingSession)
-            .where(ParkingSession.id == session_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).scalars().first()
-    if ps is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
+    # Locked, so a force-close and an exit cannot both close the session: whichever
+    # comes second finds it closed, and here answers 409.
+    ps = await _locked(session, session_id)
 
     held = session_engine.is_held(ps)
     if (
@@ -367,11 +380,7 @@ async def patch_session(
     await session.commit()
     if others:
         await duplicate_plates.announce(ps, s, others, datetime.now(UTC))
-    out = await session_out(session, session_id)
-    if out is None:
-        # There is no delete endpoint, so this cannot happen today (2b follow-up T4).
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
-    return out
+    return await _session_out(session, session_id)
 
 
 @router.post("/{session_id}/release", response_model=SessionOut)
@@ -384,18 +393,13 @@ async def release_session(
 ) -> SessionOut:
     """Open a held exit barrier and close the session (spec 6.6, R4). The operator may type the
     plate the vehicle is leaving with."""
-    ps = (
-        await session.execute(
-            select(ParkingSession)
-            .where(ParkingSession.id == session_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).scalars().first()
-    if ps is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
+    ps = await _locked(session, session_id)
     if not session_engine.is_held(ps):
         raise HTTPException(status.HTTP_409_CONFLICT, "Session is not held")
+    if ps.exit_verdict is ExitVerdict.WRONG_VEHICLE and not (body.note or "").strip():
+        raise HTTPException(
+            UNPROCESSABLE, "A note is required to open for a vehicle marked wrong"
+        )
     # Added first so it commits with the release, not after the barrier opens.
     await audit(
         session,
@@ -415,7 +419,109 @@ async def release_session(
         plate_out=body.plate_out,
         at=datetime.now(UTC),
     )
-    out = await session_out(session, session_id)
-    if out is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found")
-    return out
+    return await _session_out(session, session_id)
+
+
+def _reviewed(ps: ParkingSession) -> None:
+    """A person says this is the right vehicle, so nothing is left to review, unless its entry
+    plate could not be read and is still to be typed (plan 5a decision 10)."""
+    if ps.plate_in_readable is not False:
+        ps.needs_review = False
+
+
+async def _announce_answer(session_id: int, verdict: ExitVerdict | None) -> None:
+    await bus.publish(
+        bus.CH_ADMIN,
+        {"type": "session_answered", "data": {"session_id": session_id, "verdict": verdict}},
+    )
+
+
+@router.post("/{session_id}/exit-verdict", response_model=SessionOut)
+async def answer_exit_verdict(
+    session_id: int,
+    body: ExitVerdictIn,
+    session: DbSession,
+    user: RequireOperator,
+    request: Request,
+) -> SessionOut:
+    """The guard's answer: right or wrong vehicle, or null to undo it (spec 2026-12-23 section
+    5.6). It opens nothing. "Right" for a vehicle that is still inside has its own route: the
+    release at the exit, the check while it is parked."""
+    ps = await _locked(session, session_id)
+    if session_engine.is_held(ps):
+        right_instead = "Release the vehicle instead"
+    elif ps.exit_hold_reason is not None:
+        # The barrier has opened, so an answer would come too late to keep it closed.
+        raise HTTPException(status.HTTP_409_CONFLICT, "The vehicle was already released")
+    elif ps.status is SessionStatus.OPEN and await duplicate_plates.in_question(session, ps.id):
+        right_instead = "Mark the vehicle as checked instead"
+    elif ps.status is SessionStatus.CLOSED and ps.appearance_verdict in (
+        AppearanceVerdict.UNCERTAIN, AppearanceVerdict.MISMATCH,
+    ):
+        right_instead = None
+    else:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "There is nothing to answer for this session"
+        )
+    if right_instead and body.verdict is ExitVerdict.RIGHT_VEHICLE:
+        raise HTTPException(status.HTTP_409_CONFLICT, right_instead)
+
+    before = ps.exit_verdict
+    if body.verdict is not before:
+        ps.exit_verdict = body.verdict
+        ps.exit_verdict_by = user.id if body.verdict else None
+        ps.exit_verdict_at = datetime.now(UTC) if body.verdict else None
+        if ps.status is SessionStatus.OPEN:
+            if body.verdict is ExitVerdict.WRONG_VEHICLE:
+                await duplicate_plates.mark_wrong(session, ps.id, user_id=user.id)
+            else:
+                await duplicate_plates.undo_wrong(session, ps.id)
+        elif body.verdict is ExitVerdict.RIGHT_VEHICLE:
+            _reviewed(ps)
+        else:
+            ps.needs_review = True
+        await audit(
+            session,
+            user,
+            "session.exit_verdict",
+            "session",
+            session_id,
+            {"verdict": body.verdict, "before": before, "note": body.note},
+            request,
+        )
+        await session.commit()
+        await _announce_answer(session_id, body.verdict)
+    return await _session_out(session, session_id)
+
+
+@router.post("/{session_id}/duplicate-checked", response_model=SessionOut)
+async def check_duplicate(
+    session_id: int,
+    body: DuplicateCheckedIn,
+    session: DbSession,
+    user: RequireOperator,
+    request: Request,
+) -> SessionOut:
+    """A guard looked at a parked vehicle whose plate is also on another session, and it is the
+    right one (spec 2026-12-23 section 5.5). It then leaves without a hold; the other vehicle is
+    still to be looked at."""
+    ps = await _locked(session, session_id)
+    if session_engine.is_held(ps):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Release the vehicle instead")
+    if ps.status is not SessionStatus.OPEN or not await duplicate_plates.mark_right(
+        session, ps.id, user_id=user.id
+    ):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This session has no plate to check")
+    _reviewed(ps)
+    await audit(
+        session,
+        user,
+        "session.duplicate_checked",
+        "session",
+        session_id,
+        {"note": body.note},
+        request,
+    )
+    await session.commit()
+    await _announce_answer(session_id, ExitVerdict.RIGHT_VEHICLE)
+    return await _session_out(session, session_id)

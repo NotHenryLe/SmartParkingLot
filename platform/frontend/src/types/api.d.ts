@@ -768,7 +768,8 @@ export interface paths {
         };
         /**
          * Review Queue
-         * @description FR-8.8: only sessions a human still has to look at.
+         * @description FR-8.8: only sessions a human still has to look at. A plate that is also on another session
+         *     keeps both here until it is settled, whatever their flags say.
          */
         get: operations["review_queue_api_v1_sessions_review_get"];
         put?: never;
@@ -802,6 +803,50 @@ export interface paths {
          *     tidied up (doc 06 section 7.3).
          */
         patch: operations["patch_session_api_v1_sessions__session_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/duplicate-checked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Duplicate
+         * @description A guard looked at a parked vehicle whose plate is also on another session, and it is the
+         *     right one (spec 2026-12-23 section 5.5). It then leaves without a hold; the other vehicle is
+         *     still to be looked at.
+         */
+        post: operations["check_duplicate_api_v1_sessions__session_id__duplicate_checked_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{session_id}/exit-verdict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Exit Verdict
+         * @description The guard's answer: right or wrong vehicle, or null to undo it (spec 2026-12-23 section
+         *     5.6). It opens nothing. "Right" for a vehicle that is still inside has its own route: the
+         *     release at the exit, the check while it is parked.
+         */
+        post: operations["answer_exit_verdict_api_v1_sessions__session_id__exit_verdict_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/sessions/{session_id}/release": {
@@ -1723,6 +1768,11 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** DuplicateCheckedIn */
+        DuplicateCheckedIn: {
+            /** Note */
+            note?: string | null;
+        };
         /**
          * DuplicateOut
          * @description One case of two sessions with one plate, seen from one of them (plan 5a).
@@ -1816,6 +1866,12 @@ export interface components {
          * @enum {string}
          */
         ExitVerdict: "right_vehicle" | "wrong_vehicle";
+        /** ExitVerdictIn */
+        ExitVerdictIn: {
+            /** Note */
+            note?: string | null;
+            verdict: components["schemas"]["ExitVerdict"] | null;
+        };
         /**
          * FeeMode
          * @description FLAT charges per visit; BLOCK is the original per-hour model, retained.
@@ -5046,6 +5102,76 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SessionPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_duplicate_api_v1_sessions__session_id__duplicate_checked_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateCheckedIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_exit_verdict_api_v1_sessions__session_id__exit_verdict_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExitVerdictIn"];
             };
         };
         responses: {

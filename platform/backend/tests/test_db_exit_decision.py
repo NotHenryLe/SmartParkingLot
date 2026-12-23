@@ -48,18 +48,6 @@ OUTAGE = AlertKind.EXIT_CAMERA_OUTAGE
 EXIT_GATES = {MOTO_OUT, CAR_OUT}
 
 
-@pytest.fixture
-def commands(events, monkeypatch) -> list[tuple]:
-    """The gate commands the engine sends, recorded (after `events` has dropped them)."""
-    sent: list[tuple] = []
-
-    async def record(gate_id, action, reason, session_id=None) -> None:
-        sent.append((gate_id, action, reason, session_id))
-
-    monkeypatch.setattr(session_engine, "send_gate_command", record)
-    return sent
-
-
 def at_exits(commands: list[tuple]) -> list[tuple]:
     return [command for command in commands if command[0] in EXIT_GATES]
 

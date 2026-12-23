@@ -1,8 +1,8 @@
 """A plate that is already inside (plan 5a, spec 2026-12-23 section 5.5).
 
 Two open sessions on one plate make a case. While a case blocks a session its exit is held, until
-a person has looked at the vehicle. Every function works in the caller's transaction, on a session
-row the caller has locked or just created, and commits nothing.
+a person has looked at the vehicle. Every function that changes a case works in the caller's
+transaction, on a session row the caller has locked or just created, and commits nothing.
 
 Lock order (decision 3): the caller's own session row, then DUPLICATE_LOCK, then the case rows.
 Nothing here locks another session's row, so two gates cannot wait for each other.
@@ -11,10 +11,17 @@ Nothing here locks another session's row, so two gates cannot wait for each othe
 from collections.abc import Iterable
 from datetime import UTC, datetime
 
-from sp_schemas.enums import AlertKind, AlertSeverity, DuplicateOutcome, SessionStatus
+from sp_schemas.api import DuplicateOut, SessionOut
+from sp_schemas.enums import (
+    AlertKind,
+    AlertSeverity,
+    Direction,
+    DuplicateOutcome,
+    SessionStatus,
+)
 from sp_schemas.plate import format_plate, plates_match
 from sp_schemas.recognition import RecognitionSettings
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import bus
@@ -22,6 +29,7 @@ from ..models import Alert, DuplicatePlateCase, ParkingSession
 from ..models.base import LOT_TZ
 from .alerts import raise_alert
 from .recognition_rules import entry_facts
+from .recognition_store import recognition_of
 from .session_rules import case_blocks, expected_exit_plate
 
 #: The key of the transaction advisory lock that every path opening, settling or reopening a case
@@ -62,6 +70,12 @@ def _other(case: DuplicatePlateCase, session_id: int) -> int:
 def _mark(case: DuplicatePlateCase, session_id: int) -> str:
     """The name of this session's own checked mark in the case."""
     return "earlier_checked" if case.earlier_session_id == session_id else "later_checked"
+
+
+def _blocks(case: DuplicatePlateCase, session_id: int) -> bool:
+    """Whether the case holds this session at the exit."""
+    checked = getattr(case, _mark(case, session_id))
+    return case_blocks(checked, case.closed_at is not None, case.outcome)
 
 
 def _close(
@@ -193,10 +207,70 @@ async def blocking(session: AsyncSession, session_id: int) -> list[int]:
     return [
         _other(case, session_id)
         for case in await _cases(session, session_id)
-        if case_blocks(
-            getattr(case, _mark(case, session_id)), case.closed_at is not None, case.outcome
-        )
+        if _blocks(case, session_id)
     ]
+
+
+def blocked_clause() -> ColumnElement[bool]:
+    """case_blocks in SQL, for a query on ParkingSession: a case holds this open session."""
+    case = DuplicatePlateCase
+    unchecked = or_(
+        and_(case.earlier_session_id == ParkingSession.id, case.earlier_checked.is_(False)),
+        and_(case.later_session_id == ParkingSession.id, case.later_checked.is_(False)),
+    )
+    unsettled = or_(case.closed_at.is_(None), case.outcome == DuplicateOutcome.COPIED_PLATE)
+    return and_(
+        ParkingSession.status == SessionStatus.OPEN,
+        exists().where(unchecked, unsettled),
+    )
+
+
+async def attach(session: AsyncSession, outs: list[SessionOut]) -> None:
+    """Fill `duplicates` for a page of sessions with one query: every case of each, settled ones
+    too, in the order the other vehicles entered."""
+    if not outs:
+        return
+    page = {out.id: out for out in outs}
+    earlier, later = DuplicatePlateCase.earlier_session_id, DuplicatePlateCase.later_session_id
+    query = (
+        # A case with both of its sessions on the page comes back twice, once for each.
+        select(DuplicatePlateCase, ParkingSession, recognition_of(Direction.ENTRY))
+        .join(
+            ParkingSession,
+            or_(
+                and_(earlier.in_(list(page)), ParkingSession.id == later),
+                and_(later.in_(list(page)), ParkingSession.id == earlier),
+            ),
+        )
+        .order_by(
+            func.coalesce(ParkingSession.entry_ts, ParkingSession.created_at), ParkingSession.id
+        )
+        .execution_options(populate_existing=True)
+    )
+    for case, other, recognition_id in (await session.execute(query)).all():
+        this = page[_other(case, other.id)]
+        # What was compared: a registered tag's plate stands in for one that was not read.
+        by_tag = other.plate_in_readable is False and other.tag_plate
+        this.duplicates.append(
+            DuplicateOut(
+                case_id=case.id,
+                session_id=other.id,
+                plate=format_plate(other.tag_plate if by_tag else other.plate_in),
+                status=other.status,
+                entry_gate=other.entry_gate,
+                entry_ts=other.entry_ts,
+                vehicle_type=other.vehicle_type,
+                color_name=other.color_name,
+                recognition_in_id=recognition_id,
+                image_in_ref=other.image_in_ref,
+                this_checked=getattr(case, _mark(case, this.id)),
+                other_checked=getattr(case, _mark(case, other.id)),
+                opened_at=case.opened_at,
+                closed_at=case.closed_at,
+                outcome=case.outcome,
+                blocks=this.status is SessionStatus.OPEN and _blocks(case, this.id),
+            )
+        )
 
 
 async def _open_cases(session: AsyncSession, session_id: int) -> list[DuplicatePlateCase]:
@@ -205,14 +279,28 @@ async def _open_cases(session: AsyncSession, session_id: int) -> list[DuplicateP
     return [case for case in await _cases(session, session_id) if case.closed_at is None]
 
 
-async def mark_right(session: AsyncSession, session_id: int, *, user_id: int | None) -> None:
+async def in_question(session: AsyncSession, session_id: int) -> bool:
+    """Whether the session is in a case that is open or that blocks it. Under the lock, so it
+    stays true until the caller commits."""
+    await _lock(session)
+    return any(
+        case.closed_at is None or _blocks(case, session_id)
+        for case in await _cases(session, session_id)
+    )
+
+
+async def mark_right(session: AsyncSession, session_id: int, *, user_id: int | None) -> bool:
     """This is the right vehicle. A case closes once both of its vehicles are checked, with no
-    outcome when no person decided (decision 5)."""
+    outcome when no person decided (decision 5). Returns whether there was anything to check: an
+    open case in which this vehicle was unchecked."""
+    unchecked = False
     for case in await _open_cases(session, session_id):
+        unchecked |= not getattr(case, _mark(case, session_id))
         setattr(case, _mark(case, session_id), True)
         if case.earlier_checked and case.later_checked:
             outcome = DuplicateOutcome.BOTH_RIGHT if user_id is not None else None
             _close(case, outcome, user_id)
+    return unchecked
 
 
 async def mark_wrong(session: AsyncSession, session_id: int, *, user_id: int) -> None:

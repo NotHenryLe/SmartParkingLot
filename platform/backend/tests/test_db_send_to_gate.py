@@ -25,7 +25,7 @@ from app.config import settings
 from app.db import WorkerSessionLocal
 from app.models import AuditLog, Node, ParkingSession, Recognition
 from app.models.timeseries import Detection
-from app.services import ingestor, session_engine
+from app.services import ingestor
 
 from .db_helpers import ROOMY, add_lanes, add_node, api, auth_headers, capture
 from .recognition_fixtures import analysis, vehicle_analysis
@@ -52,18 +52,6 @@ def roomy_lot(monkeypatch):
         return ROOMY
 
     monkeypatch.setattr(ingestor, "availability_snapshot", snapshot)
-
-
-@pytest.fixture
-def commands(events, monkeypatch) -> list[tuple]:
-    """The gate commands the engine sends, recorded (`events` drops them otherwise)."""
-    sent: list[tuple] = []
-
-    async def record(gate_id, action, reason, session_id=None) -> None:
-        sent.append((gate_id, action, reason, session_id))
-
-    monkeypatch.setattr(session_engine, "send_gate_command", record)
-    return sent
 
 
 async def audits() -> list[AuditLog]:

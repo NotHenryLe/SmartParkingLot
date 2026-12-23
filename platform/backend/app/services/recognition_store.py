@@ -6,7 +6,7 @@ import hashlib
 import struct
 from collections.abc import Callable
 
-from sp_schemas.enums import RecognitionField
+from sp_schemas.enums import Direction, RecognitionField
 from sp_schemas.recognition import (
     AnalyzeResult,
     FieldResult,
@@ -16,8 +16,9 @@ from sp_schemas.recognition import (
     RecognitionSettings,
     RecognitionSummary,
 )
+from sqlalchemy import ScalarSelect, select
 
-from ..models import Recognition
+from ..models import Detection, ParkingSession, Recognition
 from .recognition_rules import judge, main_subjects
 
 EMBEDDING_DIM = 768
@@ -55,6 +56,22 @@ def embedding_at(blob: bytes | None, index: int) -> list[float] | None:
     if blob is None or index < 0 or len(blob) < start + EMBEDDING_BYTES:
         return None
     return list(_VECTOR.unpack_from(blob, start))
+
+
+def recognition_of(direction: Direction) -> ScalarSelect[int]:
+    """A column for a query on ParkingSession: the recognition id of the session's newest
+    detection on one side, if it came from one."""
+    return (
+        select(Detection.recognition_id)
+        .where(
+            Detection.session_id == ParkingSession.id,
+            Detection.direction == direction.value,
+            Detection.recognition_id.is_not(None),
+        )
+        .order_by(Detection.ts.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
 
 
 #: The width of the plate_norm column; a longer read stays in the analysis JSON only.

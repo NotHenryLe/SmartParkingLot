@@ -71,18 +71,6 @@ STALE, MISREAD, COPIED, BOTH_RIGHT = (
 )
 
 
-@pytest.fixture
-def commands(events, monkeypatch) -> list[tuple]:
-    """The gate commands the engine sends, recorded (after `events` has dropped them)."""
-    sent: list[tuple] = []
-
-    async def record(gate_id, action, reason, session_id=None) -> None:
-        sent.append((gate_id, action, reason, session_id))
-
-    monkeypatch.setattr(session_engine, "send_gate_command", record)
-    return sent
-
-
 async def cases() -> list[DuplicatePlateCase]:
     async with WorkerSessionLocal() as db:
         query = select(DuplicatePlateCase).order_by(DuplicatePlateCase.id)

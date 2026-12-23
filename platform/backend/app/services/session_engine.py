@@ -39,6 +39,7 @@ from sp_schemas.enums import (
     DetectionOrigin,
     Direction,
     ExitHoldReason,
+    ExitVerdict,
     GateAction,
     PlateIssue,
     PlateSource,
@@ -940,7 +941,11 @@ async def release(
 ) -> None:
     """Open a held barrier (spec 6.6): the session closes with its fee and the gate opens. The
     caller holds the row lock FOR UPDATE; a session that is not held raises NotHeld, untouched.
-    `note` is for the caller's audit row. Like a normal exit, the slot link is left alone."""
+    `note` is for the caller's audit row. Like a normal exit, the slot link is left alone.
+
+    Opening says that this is the right vehicle (spec 2026-12-23 section 5.6), but not after an
+    operator said it is the wrong one: that answer and its cases stay as they are, so a true
+    alarm is not counted as a false one. A simulator's release is nobody's answer."""
     if not is_held(ps):
         raise NotHeld(ps.id)
     if plate_out:
@@ -950,6 +955,11 @@ async def release(
     ps.released_by = user.id if user is not None else None
     ps.released_by_sim = by_sim
     ps.released_at = at
+    if ps.exit_verdict is None:
+        if user is not None:
+            ps.exit_verdict = ExitVerdict.RIGHT_VEHICLE
+            ps.exit_verdict_by, ps.exit_verdict_at = user.id, at
+        await duplicate_plates.mark_right(session, ps.id, user_id=ps.released_by)
     await finalise(session, ps, at, SessionStatus.CLOSED)
     await send_gate_command(ps.exit_gate, GateAction.OPEN, "released", ps.id)
 
