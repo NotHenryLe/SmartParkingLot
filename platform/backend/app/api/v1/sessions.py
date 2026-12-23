@@ -508,6 +508,10 @@ async def check_duplicate(
     ps = await _locked(session, session_id)
     if session_engine.is_held(ps):
         raise HTTPException(status.HTTP_409_CONFLICT, "Release the vehicle instead")
+    if ps.status is SessionStatus.OPEN and ps.exit_verdict is ExitVerdict.WRONG_VEHICLE:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "This vehicle is marked wrong. Undo that first."
+        )
     if ps.status is not SessionStatus.OPEN or not await duplicate_plates.mark_right(
         session, ps.id, user_id=user.id
     ):

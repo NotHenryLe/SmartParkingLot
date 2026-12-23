@@ -959,7 +959,19 @@ async def release(
         if user is not None:
             ps.exit_verdict = ExitVerdict.RIGHT_VEHICLE
             ps.exit_verdict_by, ps.exit_verdict_at = user.id, at
-        await duplicate_plates.mark_right(session, ps.id, user_id=ps.released_by)
+        # Settling its cases never keeps the barrier down (FR-1.5): when that fails they stay
+        # open. The savepoint keeps the release itself, which is flushed before it.
+        await session.flush()
+        session_id = ps.id
+        try:
+            async with session.begin_nested():
+                await duplicate_plates.mark_right(session, session_id, user_id=ps.released_by)
+        except Exception:
+            log.exception(
+                "could not settle the duplicate plate", extra={"session_id": session_id}
+            )
+            # The rollback expired what it had touched: ps cannot be read before this.
+            await session.refresh(ps)
     await finalise(session, ps, at, SessionStatus.CLOSED)
     await send_gate_command(ps.exit_gate, GateAction.OPEN, "released", ps.id)
 

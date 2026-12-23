@@ -6,6 +6,7 @@ cases, on every route that returns a session.
 """
 
 import asyncio
+import logging
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -23,13 +24,16 @@ from sp_schemas import (
     VehicleType,
 )
 from sp_schemas.api import DuplicateOut
-from sqlalchemy import event, select, update
+from sqlalchemy import event, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.api.v1.sessions import session_rows, sessions_out
 from app.config import settings
-from app.db import WorkerSessionLocal, worker_engine
+from app.db import WorkerSessionLocal, get_session, worker_engine
+from app.main import app
 from app.models import AuditLog, DuplicatePlateCase, ParkingSession
-from app.services import duplicate_plates
+from app.services import duplicate_plates, session_engine
 from app.services.session_rules import case_blocks
 
 from .db_helpers import CAR, add_lanes, add_tag, api, auth_headers, capture, data
@@ -72,7 +76,9 @@ CHECK_INSTEAD = "Mark the vehicle as checked instead"
 RELEASED = "The vehicle was already released"
 NOTHING = "There is nothing to answer for this session"
 NO_PLATE = "This session has no plate to check"
+UNDO_FIRST = "This vehicle is marked wrong. Undo that first."
 NOTE_NEEDED = "A note is required to open for a vehicle marked wrong"
+SIM_REFUSED = "An operator marked this as the wrong vehicle"
 
 TOKEN = "exit-answer-test-token-0123456789abcdef"
 
@@ -209,6 +215,71 @@ async def test_db_a_simulators_release_records_no_answer(fresh_db, events, comma
     assert (case.outcome, case.closed_by) == (None, None), "no person decided"
 
 
+async def cannot_mark(session, session_id, *, user_id) -> bool:
+    """mark_right, failing after it has changed the session and written that."""
+    (await session.get(ParkingSession, session_id)).mismatch_flag = True
+    await session.flush()
+    raise RuntimeError("the case broke")
+
+
+@pytest.fixture
+async def impatient_requests():
+    """The API's requests give up on a lock after 500 ms, as they do after 5 s in real use."""
+    engine = create_async_engine(
+        settings.database_url,
+        poolclass=NullPool,
+        connect_args={"server_settings": {"lock_timeout": "500"}},
+    )
+
+    async def session():
+        async with AsyncSession(engine, expire_on_commit=False) as db:
+            yield db
+
+    app.dependency_overrides[get_session] = session
+    yield
+    app.dependency_overrides.pop(get_session)
+    await engine.dispose()
+
+
+@pytest.mark.parametrize("who", ["operator", "simulator"])
+@pytest.mark.parametrize("how", ["raises", "stuck_lock"])
+async def test_db_a_release_opens_even_if_the_duplicate_case_cannot_be_settled(
+    fresh_db, events, commands, impatient_requests, monkeypatch, caplog, how, who
+):
+    """FR-1.5: the bookkeeping never keeps a barrier down. The case just stays open."""
+    first, second = await both_at_the_exit()
+    headers = await auth_headers()
+    if how == "raises":
+        monkeypatch.setattr(duplicate_plates, "mark_right", cannot_mark)
+    async with WorkerSessionLocal() as holder:
+        if how == "stuck_lock":
+            lock = func.pg_advisory_xact_lock(duplicate_plates.DUPLICATE_LOCK)
+            await holder.execute(select(lock))
+        with caplog.at_level(logging.ERROR, logger=session_engine.log.name):
+            if who == "operator":
+                response = await release(first, headers, plate_out=OTHER)
+            else:
+                response = await sim_release(MOTO_OUT, "GUEST-1")
+        await holder.rollback()
+
+    ok(response)
+    row = await session_row(first)
+    assert row.status is SessionStatus.CLOSED and row.released_at is not None
+    assert row.mismatch_flag is False, "what the failed bookkeeping wrote is rolled back"
+    if who == "operator":
+        assert (row.exit_verdict, row.exit_verdict_by, row.exit_verdict_at, row.plate_out) == (
+            RIGHT, row.released_by, row.released_at, OTHER,
+        )
+    else:
+        assert (row.exit_verdict, row.released_by_sim) == (None, True)
+    assert at_exits(commands) == [(MOTO_OUT, GateAction.OPEN, "released", first)]
+    [case] = await cases()
+    assert (checked(case), case.closed_at) == ((False, False), None)
+    await assert_held(second)
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert errors == ["could not settle the duplicate plate"]
+
+
 # --- a held vehicle -------------------------------------------------------------------------------
 
 
@@ -313,9 +384,33 @@ async def test_db_the_simulated_guard_cannot_open_a_vehicle_marked_wrong(
     first, _ = await both_at_the_exit()
     ok(await answer(first, await auth_headers(), WRONG))
     refused = await sim_release(MOTO_OUT, "GUEST-1")
-    assert_refused(refused, 409, "An operator marked this as the wrong vehicle")
+    assert_refused(refused, 409, SIM_REFUSED)
     assert (await assert_held(first)).released_by_sim is False
     assert at_exits(commands) == [] and await audits("sim.release") == []
+
+
+@pytest.mark.parametrize("who", ["operator", "simulator"])
+async def test_db_a_release_waiting_behind_wrong_vehicle_does_not_open(
+    fresh_db, events, commands, who
+):
+    """The answer commits first; the release, which waited for the row, finds it."""
+    await add_lanes()
+    session_id = await different_vehicle()
+    headers = await auth_headers()
+    async with WorkerSessionLocal() as guard:
+        row = await locked(guard, session_id)
+        row.exit_verdict, row.exit_verdict_at = WRONG, datetime.now(UTC)
+        await guard.flush()
+        attempt = asyncio.create_task(
+            release(session_id, headers) if who == "operator" else sim_release(CAR_OUT, "GUEST-1")
+        )
+        await wait_until_blocked_by(await backend_pid(guard))
+        await guard.commit()
+    refused = (422, NOTE_NEEDED) if who == "operator" else (409, SIM_REFUSED)
+    assert_refused(await attempt, *refused)
+    row = await session_row(session_id)
+    assert (row.status, row.exit_verdict, row.released_at) == (SessionStatus.OPEN, WRONG, None)
+    assert at_exits(commands) == []
 
 
 # --- a parked vehicle whose plate is on another session too ---------------------------------------
@@ -373,6 +468,27 @@ async def test_db_a_checked_vehicle_may_still_be_marked_wrong(fresh_db, events, 
     [case] = await cases()
     assert (case.outcome, checked(case)) == (COPIED, (False, True))
     assert (await blocked_by(first), await blocked_by(second)) == ([second], [])
+
+
+async def test_db_a_vehicle_marked_wrong_cannot_be_checked_right(fresh_db, events, commands):
+    """A third vehicle on the plate opens a new case, in which the wrong one is unchecked."""
+    first, second = await two_inside()
+    headers = await auth_headers()
+    ok(await answer(first, headers, WRONG))
+    assert_refused(await check_off(first, headers), 409, UNDO_FIRST)
+    third = await enter("GUEST-3", PLATE)
+    async with WorkerSessionLocal() as db:
+        (await db.get(ParkingSession, first)).needs_review = True
+        await db.commit()
+    assert_refused(await check_off(first, headers), 409, UNDO_FIRST)
+
+    row = await session_row(first)
+    assert (row.exit_verdict, row.needs_review) == (WRONG, True)
+    by_pair = {(c.earlier_session_id, c.later_session_id): c for c in await cases()}
+    assert checked(by_pair[first, third]) == (False, False)
+    assert await blocked_by(first) == [second, third]
+    assert await audits("session.duplicate_checked") == []
+    assert data(events, "session_answered") == [{"session_id": first, "verdict": "wrong_vehicle"}]
 
 
 async def test_db_a_checked_vehicle_with_an_unread_plate_stays_flagged(fresh_db, events, commands):
