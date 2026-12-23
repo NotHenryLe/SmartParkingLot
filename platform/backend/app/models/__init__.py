@@ -17,6 +17,7 @@ from .core import (
     Vehicle,
     Zone,
 )
+from .duplicates import DuplicatePlateCase
 from .recognition import Recognition, RecognitionSettingsRow
 from .timeseries import Detection, NodeHealthRow, SensorReadingRow, SlotEvent
 
@@ -42,6 +43,7 @@ __all__ = [
     "AuditLog",
     "Card",
     "Detection",
+    "DuplicatePlateCase",
     "FeePolicy",
     "GateStatusRow",
     "LotFeature",

@@ -72,12 +72,14 @@ SCHEMA_0001_SQL = MIGRATIONS_DIR / "0001_initial_schema.sql"
 LATER_CREATE_TABLE_MIGRATIONS = [
     MIGRATIONS_DIR / "0003_lot_features.py",
     MIGRATIONS_DIR / "0006_recognitions.py",
+    MIGRATIONS_DIR / "0008_gate_guard.py",
 ]
 
 #: Migrations after 0002 that add columns with a plain op.add_column() (plan 2c-4).
 LATER_ADD_COLUMN_MIGRATIONS = [
     MIGRATIONS_DIR / "0005_node_lifecycle_and_session_card.py",
     MIGRATIONS_DIR / "0007_gate_integration.py",
+    MIGRATIONS_DIR / "0008_gate_guard.py",
 ]
 
 

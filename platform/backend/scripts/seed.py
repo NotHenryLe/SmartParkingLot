@@ -54,6 +54,7 @@ from app.core.security import hash_password
 from app.models import (
     Card,
     Detection,
+    DuplicatePlateCase,
     FeePolicy,
     LotFeature,
     Node,
@@ -174,6 +175,8 @@ def reset(session: Session) -> None:
         "slot_events", "sensor_readings", "detections", "node_health",
     ):
         session.execute(text(f"TRUNCATE TABLE {table}"))
+    # Its rows name sessions without a foreign key, so nothing else would remove them.
+    session.execute(delete(DuplicatePlateCase))
     session.execute(delete(ParkingSession))
     session.execute(delete(SlotStateRow))
     session.execute(delete(Slot))

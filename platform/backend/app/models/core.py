@@ -12,6 +12,7 @@ from sp_schemas.enums import (
     CardStatus,
     ColorName,
     ExitHoldReason,
+    ExitVerdict,
     FeeMode,
     LinkConfidence,
     LotFeatureKind,
@@ -373,6 +374,8 @@ class ParkingSession(SQLModel, table=True):
         default=None, sa_column=sa.Column(enum_column(AppearanceVerdict))
     )
     appearance_score: float | None = Field(default=None, sa_column=sa.Column(sa.Float))
+    #: Plan 5a: why the verdict is what it is.
+    appearance_reasons: list | None = Field(default=None, sa_column=sa.Column(JSONB))
     #: Who released a held barrier: a user, or a simulator (released_by NULL).
     released_by: int | None = Field(
         default=None,
@@ -383,6 +386,15 @@ class ParkingSession(SQLModel, table=True):
         sa_column=sa.Column(sa.Boolean, nullable=False, server_default=sa.false()),
     )
     released_at: datetime | None = Field(default=None, sa_column=sa.Column(TZDateTime))
+    #: Plan 5a: the guard's answer about the vehicle at the exit, who gave it and when.
+    exit_verdict: ExitVerdict | None = Field(
+        default=None, sa_column=sa.Column(enum_column(ExitVerdict))
+    )
+    exit_verdict_by: int | None = Field(
+        default=None,
+        sa_column=sa.Column(sa.Integer, sa.ForeignKey("users.id", ondelete="SET NULL")),
+    )
+    exit_verdict_at: datetime | None = Field(default=None, sa_column=sa.Column(TZDateTime))
     #: Doc 06 section 7.2 shows sim as a session flag; FR-10 excludes simulated
     #: rows from every evaluation query.
     sim: bool = Field(
