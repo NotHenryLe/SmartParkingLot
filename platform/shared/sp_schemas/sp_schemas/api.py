@@ -18,7 +18,9 @@ from .enums import (
     CardStatus,
     ColorName,
     Direction,
+    DuplicateOutcome,
     ExitHoldReason,
+    ExitVerdict,
     FeeMode,
     LinkConfidence,
     LotFeatureKind,
@@ -159,6 +161,29 @@ class PublicAvailability(APIModel):
 # ---------------------------------------------------------------------------
 # Sessions
 # ---------------------------------------------------------------------------
+class DuplicateOut(APIModel):
+    """One case of two sessions with one plate, seen from one of them (plan 5a)."""
+
+    case_id: int
+    #: The other session of the case; the plate, photos and times below are its own.
+    session_id: int
+    plate: str | None
+    status: SessionStatus
+    entry_gate: str | None
+    entry_ts: datetime | None
+    vehicle_type: VehicleType | None
+    color_name: ColorName | None
+    recognition_in_id: int | None
+    image_in_ref: str | None
+    this_checked: bool
+    other_checked: bool
+    opened_at: datetime
+    closed_at: datetime | None
+    outcome: DuplicateOutcome | None
+    #: Whether this case holds the session it is listed on.
+    blocks: bool
+
+
 class SessionOut(APIModel):
     id: int
     card_uid: str | None
@@ -222,11 +247,22 @@ class SessionOut(APIModel):
     recognition_out_id: int | None = None
     #: When the exit capture that holds the vehicle arrived; null unless held.
     held_at: datetime | None = None
+    # Plan 5a: the gate guard. All defaulted, as above.
+    appearance_reasons: list[str] = []
+    exit_verdict: ExitVerdict | None = None
+    #: A username.
+    exit_verdict_by: str | None = None
+    exit_verdict_at: datetime | None = None
+    vehicle_type_out: VehicleType | None = None
+    color_name_out: ColorName | None = None
+    duplicates: list[DuplicateOut] = []
 
-    @field_validator("plate_in_issues", "plate_out_issues", mode="before")
+    @field_validator(
+        "plate_in_issues", "plate_out_issues", "appearance_reasons", "duplicates", mode="before"
+    )
     @classmethod
-    def _no_issues_is_an_empty_list(cls, value):
-        """sessions.plate_*_issues is NULL until a capture is judged."""
+    def _null_is_an_empty_list(cls, value):
+        """These columns are NULL until there is something to list."""
         return [] if value is None else value
 
 

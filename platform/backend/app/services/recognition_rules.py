@@ -10,7 +10,6 @@ import math
 from sp_schemas import (
     AppearanceVerdict,
     CheckStatus,
-    ColorName,
     ConfidenceLevel,
     PlateIssue,
     QualityCheck,
@@ -19,6 +18,7 @@ from sp_schemas import (
     VehicleType,
     VehicleView,
 )
+from sp_schemas.colours import colours_compatible
 from sp_schemas.enums import CardKind, PlateSource
 from sp_schemas.plate import format_plate, is_valid_plate, plates_match
 from sp_schemas.recognition import (
@@ -46,12 +46,6 @@ BUCKETS: tuple[tuple[float, float], ...] = (
     (0.7, 0.85),
     (0.85, 0.95),
     (0.95, 1.0),
-)
-
-_COMPATIBLE_COLOURS = (
-    frozenset({ColorName.WHITE, ColorName.SILVER}),
-    frozenset({ColorName.SILVER, ColorName.GREY}),
-    frozenset({ColorName.GREY, ColorName.BLACK}),
 )
 
 NO_PLATE_REASON = "No plate found."
@@ -487,10 +481,6 @@ def char_accuracy(pred: str | None, truth: str) -> float:
 
 
 # --- Comparison -------------------------------------------------------------------------------
-
-
-def colours_compatible(a: ColorName, b: ColorName) -> bool:
-    return a == b or frozenset({a, b}) in _COMPATIBLE_COLOURS
 
 
 def appearance_verdict(

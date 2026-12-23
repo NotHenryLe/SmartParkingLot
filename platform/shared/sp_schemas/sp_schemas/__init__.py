@@ -12,6 +12,7 @@ propagates outward (doc 06 section 3):
 Never hand-write a duplicate of anything in here.
 """
 
+from .colours import COMPATIBLE_COLOURS, colours_compatible
 from .enums import (
     VEHICLE_TYPE_CLASS,
     AlertKind,
@@ -25,9 +26,12 @@ from .enums import (
     ConfidenceLevel,
     DetectionOrigin,
     Direction,
+    DuplicateOutcome,
     ExitHoldReason,
+    ExitVerdict,
     FeeMode,
     GateAction,
+    GateCheck,
     LinkConfidence,
     LotFeatureKind,
     NightBasis,
@@ -96,9 +100,12 @@ __all__ = [
     "ConfidenceLevel",
     "DetectionOrigin",
     "Direction",
+    "DuplicateOutcome",
     "ExitHoldReason",
+    "ExitVerdict",
     "FeeMode",
     "GateAction",
+    "GateCheck",
     "LinkConfidence",
     "LotFeatureKind",
     "NightBasis",
@@ -138,6 +145,8 @@ __all__ = [
     "ZoneSlots",
     # helpers
     "uuid7",
+    "COMPATIBLE_COLOURS",
+    "colours_compatible",
     "correct_positional",
     "format_plate",
     "is_valid_plate",

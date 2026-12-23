@@ -19,8 +19,12 @@ from .enums import (
     CheckStatus,
     ColorName,
     ConfidenceLevel,
+    DetectionOrigin,
     Direction,
+    DuplicateOutcome,
     ExitHoldReason,
+    ExitVerdict,
+    GateCheck,
     PlateBgClass,
     PlateLineType,
     QualityCheck,
@@ -294,6 +298,46 @@ class SimReleaseIn(APIModel):
     card_uid: str = Field(min_length=1, max_length=32)
 
 
+# --- The gate guard (plan 5a) -----------------------------------------------
+
+
+class ExitVerdictIn(APIModel):
+    #: Required, so an empty body cannot undo an answer by accident; null undoes.
+    verdict: ExitVerdict | None
+    note: str | None = Field(default=None, max_length=256)
+
+
+class DuplicateCheckedIn(APIModel):
+    note: str | None = Field(default=None, max_length=256)
+
+
+class GateCheckRow(APIModel):
+    """How often one check stopped or warned a vehicle, and what people answered."""
+
+    check: GateCheck
+    vehicle_class: VehicleClass | None
+    held: int
+    warned: int
+    right: int
+    wrong: int
+    unanswered: int
+    #: The share of answers that found a false alarm, with its 95 % interval.
+    false_share: float | None
+    ci_low: float | None
+    ci_high: float | None
+    median_hold_s: float | None
+    outcomes: dict[DuplicateOutcome, int] = {}
+
+
+class GateCheckGroup(APIModel):
+    origin: DetectionOrigin
+    rows: list[GateCheckRow]
+
+
+class GateCheckStats(APIModel):
+    groups: list[GateCheckGroup]
+
+
 # --- Statistics -------------------------------------------------------------
 
 
@@ -407,6 +451,8 @@ class RecognitionSettings(APIModel):
     # Appearance comparison.
     appearance_low: Unit = 0.70
     appearance_high: Unit = 0.90
+    #: Off: two motorbikes that only look different are warned, not held (plan 5a).
+    motorbike_similarity_hold: bool = False
 
     # The unreadable streak (used by plan 4d).
     streak_consecutive: int = 3

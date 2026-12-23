@@ -1368,7 +1368,7 @@ export interface components {
          * AlertKind
          * @enum {string}
          */
-        AlertKind: "node_offline" | "camera_degraded" | "duplicate_card" | "card_blocked" | "card_not_returned" | "plate_mismatch" | "rejected_full" | "unknown_card" | "link_ambiguous" | "session_abandoned" | "tag_vehicle_mismatch" | "plate_unreadable" | "entry_plate_unreadable" | "appearance_mismatch" | "exit_camera_outage" | "gate_unreadable_streak";
+        AlertKind: "node_offline" | "camera_degraded" | "duplicate_card" | "card_blocked" | "card_not_returned" | "plate_mismatch" | "rejected_full" | "unknown_card" | "link_ambiguous" | "session_abandoned" | "tag_vehicle_mismatch" | "plate_unreadable" | "entry_plate_unreadable" | "appearance_mismatch" | "exit_camera_outage" | "gate_unreadable_streak" | "duplicate_plate";
         /** AlertOut */
         AlertOut: {
             /** Acknowledged At */
@@ -1723,6 +1723,49 @@ export interface components {
             /** Label */
             label: string;
         };
+        /**
+         * DuplicateOut
+         * @description One case of two sessions with one plate, seen from one of them (plan 5a).
+         */
+        DuplicateOut: {
+            /** Blocks */
+            blocks: boolean;
+            /** Case Id */
+            case_id: number;
+            /** Closed At */
+            closed_at: string | null;
+            color_name: components["schemas"]["ColorName"] | null;
+            /** Entry Gate */
+            entry_gate: string | null;
+            /** Entry Ts */
+            entry_ts: string | null;
+            /** Image In Ref */
+            image_in_ref: string | null;
+            /**
+             * Opened At
+             * Format: date-time
+             */
+            opened_at: string;
+            /** Other Checked */
+            other_checked: boolean;
+            outcome: components["schemas"]["DuplicateOutcome"] | null;
+            /** Plate */
+            plate: string | null;
+            /** Recognition In Id */
+            recognition_in_id: number | null;
+            /** Session Id */
+            session_id: number;
+            status: components["schemas"]["SessionStatus"];
+            /** This Checked */
+            this_checked: boolean;
+            vehicle_type: components["schemas"]["VehicleType"] | null;
+        };
+        /**
+         * DuplicateOutcome
+         * @description Plan 5a: what a person found when settling two sessions with one plate.
+         * @enum {string}
+         */
+        DuplicateOutcome: "stale_session" | "misread" | "copied_plate" | "both_right";
         /** DwellBucket */
         DwellBucket: {
             /** Count */
@@ -1766,7 +1809,13 @@ export interface components {
          * ExitHoldReason
          * @enum {string}
          */
-        ExitHoldReason: "plate_mismatch" | "plate_unreadable";
+        ExitHoldReason: "plate_mismatch" | "plate_unreadable" | "appearance_mismatch" | "duplicate_plate";
+        /**
+         * ExitVerdict
+         * @description Plan 5a: the guard's answer about a vehicle at the exit.
+         * @enum {string}
+         */
+        ExitVerdict: "right_vehicle" | "wrong_vehicle";
         /**
          * FeeMode
          * @description FLAT charges per visit; BLOCK is the original per-hour model, retained.
@@ -2742,6 +2791,11 @@ export interface components {
              */
             dark_warn: number;
             /**
+             * Motorbike Similarity Hold
+             * @default false
+             */
+            motorbike_similarity_hold: boolean;
+            /**
              * Overexposed Fail
              * @default 0.6
              */
@@ -2960,6 +3014,11 @@ export interface components {
         };
         /** SessionOut */
         SessionOut: {
+            /**
+             * Appearance Reasons
+             * @default []
+             */
+            appearance_reasons: string[];
             /** Appearance Score */
             appearance_score?: number | null;
             appearance_verdict?: components["schemas"]["AppearanceVerdict"] | null;
@@ -2969,11 +3028,17 @@ export interface components {
             /** Color Hex */
             color_hex: string | null;
             color_name: components["schemas"]["ColorName"] | null;
+            color_name_out?: components["schemas"]["ColorName"] | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Duplicates
+             * @default []
+             */
+            duplicates: components["schemas"]["DuplicateOut"][];
             /** Duration S */
             duration_s: number | null;
             /** Entry Gate */
@@ -2990,6 +3055,11 @@ export interface components {
             exit_hold_reason?: components["schemas"]["ExitHoldReason"] | null;
             /** Exit Ts */
             exit_ts: string | null;
+            exit_verdict?: components["schemas"]["ExitVerdict"] | null;
+            /** Exit Verdict At */
+            exit_verdict_at?: string | null;
+            /** Exit Verdict By */
+            exit_verdict_by?: string | null;
             /** Fee */
             fee: number | null;
             /**
@@ -3068,6 +3138,7 @@ export interface components {
             /** Vehicle Id */
             vehicle_id: number | null;
             vehicle_type: components["schemas"]["VehicleType"] | null;
+            vehicle_type_out?: components["schemas"]["VehicleType"] | null;
         };
         /**
          * SessionPatch

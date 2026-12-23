@@ -90,7 +90,12 @@ export function plateStyle(bg: PlateBgClass): string {
 }
 
 export function holdReasonLabel(reason: ExitHoldReason): string {
-  return { plate_mismatch: "Plates differ", plate_unreadable: "Plate unreadable" }[reason];
+  return {
+    plate_mismatch: "Plates differ",
+    plate_unreadable: "Plate unreadable",
+    appearance_mismatch: "Vehicle looks different",
+    duplicate_plate: "Plate already inside",
+  }[reason];
 }
 
 export function plateIssueLabel(issue: PlateIssue): string {

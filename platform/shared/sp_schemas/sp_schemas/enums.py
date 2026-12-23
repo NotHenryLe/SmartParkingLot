@@ -236,6 +236,8 @@ class AlertKind(StrEnum):
     APPEARANCE_MISMATCH = "appearance_mismatch"
     EXIT_CAMERA_OUTAGE = "exit_camera_outage"
     GATE_UNREADABLE_STREAK = "gate_unreadable_streak"
+    #: Plan 5a: a plate entered while a session with it is still inside.
+    DUPLICATE_PLATE = "duplicate_plate"
 
 
 class RejectReason(StrEnum):
@@ -307,6 +309,34 @@ class PlateSource(StrEnum):
 class ExitHoldReason(StrEnum):
     PLATE_MISMATCH = "plate_mismatch"
     PLATE_UNREADABLE = "plate_unreadable"
+    #: Plan 5a: the plates match but the vehicle does not.
+    APPEARANCE_MISMATCH = "appearance_mismatch"
+    DUPLICATE_PLATE = "duplicate_plate"
+
+
+class ExitVerdict(StrEnum):
+    """Plan 5a: the guard's answer about a vehicle at the exit."""
+
+    RIGHT_VEHICLE = "right_vehicle"
+    WRONG_VEHICLE = "wrong_vehicle"
+
+
+class DuplicateOutcome(StrEnum):
+    """Plan 5a: what a person found when settling two sessions with one plate."""
+
+    STALE_SESSION = "stale_session"
+    MISREAD = "misread"
+    COPIED_PLATE = "copied_plate"
+    BOTH_RIGHT = "both_right"
+
+
+class GateCheck(StrEnum):
+    """Plan 5a: which gate check the false-alarm counts are about."""
+
+    PLATE_MISMATCH = "plate_mismatch"
+    PLATE_UNREADABLE = "plate_unreadable"
+    APPEARANCE = "appearance"
+    DUPLICATE_PLATE = "duplicate_plate"
 
 
 class DetectionOrigin(StrEnum):

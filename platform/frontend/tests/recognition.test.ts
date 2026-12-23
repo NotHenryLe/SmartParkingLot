@@ -142,6 +142,8 @@ test("fieldLabel names the four fields", () => {
 test("holdReasonLabel names why an exit is held", () => {
   assert.equal(holdReasonLabel("plate_mismatch"), "Plates differ");
   assert.equal(holdReasonLabel("plate_unreadable"), "Plate unreadable");
+  assert.equal(holdReasonLabel("appearance_mismatch"), "Vehicle looks different");
+  assert.equal(holdReasonLabel("duplicate_plate"), "Plate already inside");
 });
 
 test("plateIssueLabel names every plate issue", () => {

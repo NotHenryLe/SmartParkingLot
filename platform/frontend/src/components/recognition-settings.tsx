@@ -16,7 +16,8 @@ import { ApiError, api, can, tokens } from "@/lib/api";
 import { Button, Card, ErrorNote, Field, Spinner, inputClass } from "@/components/ui";
 import type { RecognitionSettings } from "@/lib/recognition-types";
 
-type Key = keyof RecognitionSettings;
+/** The numeric thresholds; the motorbike switch has no field here yet. */
+type Key = Exclude<keyof RecognitionSettings, "motorbike_similarity_hold">;
 type Draft = Record<Key, string>;
 
 const GROUPS: { title: string; note?: string; fields: { key: Key; label: string }[] }[] = [
@@ -131,7 +132,11 @@ export function RecognitionSettingsSection() {
     }
     setSaving(true);
     try {
-      await api.put<RecognitionSettings>("/api/v1/settings/recognition", body);
+      // The PUT replaces the document, so what the form does not edit goes back as read.
+      await api.put<RecognitionSettings>("/api/v1/settings/recognition", {
+        ...settings.data,
+        ...body,
+      });
       await queryClient.invalidateQueries({ queryKey: ["recognition-settings"] });
       setSaved(true);
     } catch (exc) {
