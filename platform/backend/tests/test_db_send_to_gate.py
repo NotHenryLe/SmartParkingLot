@@ -9,12 +9,14 @@ from pathlib import Path
 
 import pytest
 from sp_schemas import (
+    ColorName,
     Direction,
     ExitHoldReason,
     GateAction,
     NodeKind,
     SessionStatus,
     UserRole,
+    VehicleType,
 )
 from sp_schemas.enums import AppearanceVerdict, DetectionOrigin
 from sqlalchemy import select, update
@@ -177,6 +179,26 @@ async def test_db_send_exit_with_card_closes_and_compares_appearance(
     async with api() as client:
         detail = await client.get(f"/api/v1/sessions/{sid}", headers=headers)
     assert (detail.json()["recognition_in_id"], detail.json()["recognition_out_id"]) == (rid, rid)
+
+
+async def test_db_send_a_different_vehicle_at_the_exit_holds(fresh_db, commands, monkeypatch):
+    await add_lanes()
+    headers = await auth_headers()
+    white = analysis(vehicles=[vehicle_analysis()])
+    other = analysis(
+        vehicles=[vehicle_analysis(color=ColorName.BLACK, vehicle_type=VehicleType.PICKUP)]
+    )
+    # Both reach the recognizer with a vector: without one there is no similarity to judge.
+    for result in (white, other):
+        result.vehicles[0].embedding_b64 = vector()
+    entry = await stored(monkeypatch, white, headers)
+    leaving = await stored(monkeypatch, other, headers)
+    await send(entry, IN, "UP-4", headers)
+    held = await send(leaving, OUT, "UP-4", headers)
+    assert held.status_code == 200, held.text
+    body = held.json()
+    assert body["held"] is True and body["hold_reason"] == "appearance_mismatch"
+    assert body["message"] == "Barrier held: the vehicles look different."
 
 
 async def test_db_send_unreadable_entry_then_exit_holds(fresh_db, commands, monkeypatch):

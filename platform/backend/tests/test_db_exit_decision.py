@@ -2,7 +2,8 @@
 
 Every row of 6.6's table, through capture and tap: unreadable or differing plates hold the
 barrier (R4), a missing capture opens it with one outage alert per gate (R9), and a vehicle that
-looks different opens it and is flagged (P4).
+is clearly different holds it too, while one that may be different only warns (spec 2026-12-23
+section 5.4).
 """
 
 import struct
@@ -20,15 +21,17 @@ from sp_schemas import (
     GateAction,
     PlateIssue,
     SessionStatus,
+    UserRole,
     VehicleClass,
     VehicleType,
 )
 from sp_schemas.plate import format_plate
+from sp_schemas.recognition import RecognitionSettings
 from sqlalchemy import select
 
 from app.db import WorkerSessionLocal
-from app.models import Alert, Card, Detection, ParkingSession, Recognition
-from app.services import recognition_store, session_engine
+from app.models import Alert, Card, Detection, ParkingSession, Recognition, User
+from app.services import recognition_settings, recognition_store, session_engine
 
 from .db_helpers import MOTO, add_lanes, add_tag, capture, data, open_session, tap
 from .recognition_fixtures import analysis, vehicle_analysis
@@ -205,6 +208,7 @@ async def test_db_exit_inference_failed_counts_as_no_capture(fresh_db, events, c
         True, True, None,
     )
     assert (row.plate_out_readable, row.plate_out_issues) == (None, ["inference_failed"])
+    assert (row.appearance_verdict, row.appearance_reasons) == (AppearanceVerdict.UNKNOWN, [])
     assert at_exits(commands) == [opened(MOTO_OUT, sid)]
 
     # Another failed inference is no capture either, so the outage stays open.
@@ -318,7 +322,7 @@ async def test_db_a_tag_holders_unreadable_exit_is_held_on_the_exit_side(
     assert (held["expected_plate"], held["card_kind"]) == (format_plate(TAG_PLATE), "registered")
 
 
-# --- rows 5 and 6: appearance flags, and never holds (P4) ------------------------------------
+# --- the appearance: a clear difference holds, a doubt only flags (spec 5 sections 5.3, 5.4) ---
 
 
 def unit(index: int) -> list[float]:
@@ -352,28 +356,40 @@ async def car_trip(uid: str, entry_recognition: int, exit_recognition: int) -> i
     return sid
 
 
-async def test_db_appearance_mismatch_opens_and_flags(fresh_db, events, commands):
-    await add_lanes()
+def looks_message(session_id: int, reasons: list[str]) -> str:
+    what = f"Exit held on session {session_id} at {CAR_OUT}: the vehicles look different."
+    return " ".join([what, *reasons])
+
+
+async def white_sedan_and_black_suv() -> tuple[int, int]:
     white_sedan = await add_recognition(
         unit(0), color=ColorName.WHITE, vehicle_type=VehicleType.SEDAN
     )
     black_suv = await add_recognition(
         unit(1), color=ColorName.BLACK, vehicle_type=VehicleType.SUV_CROSSOVER
     )
-    sid = await car_trip("GUEST-1", white_sedan, black_suv)
+    return white_sedan, black_suv
+
+
+async def test_db_a_clearly_different_vehicle_is_held(fresh_db, events, commands):
+    await add_lanes()
+    sid = await car_trip("GUEST-1", *await white_sedan_and_black_suv())
 
     row = await session_row(sid)
-    assert row.status is SessionStatus.CLOSED and row.exit_hold_reason is None, row
+    assert row.status is SessionStatus.OPEN
+    assert row.exit_hold_reason is ExitHoldReason.APPEARANCE_MISMATCH
     assert row.appearance_verdict is AppearanceVerdict.MISMATCH
     assert row.appearance_score == pytest.approx(0.0)
+    assert "Colours differ (white, black)." in row.appearance_reasons
     assert row.needs_review is True and row.mismatch_flag is False
-    assert at_exits(commands) == [opened(CAR_OUT, sid)]
+    assert at_exits(commands) == [], "a held exit sends no command"
     [alert] = await alerts_of(AlertKind.APPEARANCE_MISMATCH)
-    assert alert.severity is AlertSeverity.WARNING
+    assert alert.severity is AlertSeverity.CRITICAL
     assert (alert.entity, alert.entity_id) == ("session", str(sid))
-    assert alert.message == (
-        f"Exit opened on session {sid} at {CAR_OUT}: the vehicles look different (mismatch)"
-    )
+    assert alert.message == looks_message(sid, row.appearance_reasons)
+    [held] = data(events, "session_held")
+    assert held["reason"] == "appearance_mismatch"
+    assert data(events, "session_mismatch") == []
 
 
 async def test_db_matching_appearance_opens_with_nothing_new(fresh_db, events, commands):
@@ -398,34 +414,30 @@ def tilted(cosine: float) -> list[float]:
     return vector
 
 
-async def test_db_tag_holder_with_a_different_look_opens_and_is_flagged(
+async def test_db_tag_holder_with_a_different_look_is_held(
     fresh_db, events, commands
 ):
-    """Row 5 through a registered tag (ruling R4): the entry read was weak, the tag supplies the
+    """Through a registered tag (ruling R4): the entry read was weak, the tag supplies the
     expected plate, the exit read matches it, and the vehicles look different."""
     await add_lanes()
     await add_tag("REG0001", CAR_PLATE, VehicleClass.CAR)
-    white_sedan = await add_recognition(
-        unit(0), color=ColorName.WHITE, vehicle_type=VehicleType.SEDAN
-    )
-    black_suv = await add_recognition(
-        unit(1), color=ColorName.BLACK, vehicle_type=VehicleType.SUV_CROSSOVER
-    )
+    white_sedan, black_suv = await white_sedan_and_black_suv()
     sid = await enter("REG0001", CAR_PLATE, gate=CAR_IN, conf=0.5, recognition_id=white_sedan)
     assert (await session_row(sid)).plate_in_readable is False
     await leave("REG0001", CAR_PLATE, gate=CAR_OUT, recognition_id=black_suv)
 
     row = await session_row(sid)
-    assert row.status is SessionStatus.CLOSED and row.exit_hold_reason is None, row
+    assert row.status is SessionStatus.OPEN, row
+    assert row.exit_hold_reason is ExitHoldReason.APPEARANCE_MISMATCH
     assert row.appearance_verdict is AppearanceVerdict.MISMATCH and row.needs_review is True
-    assert at_exits(commands) == [opened(CAR_OUT, sid)]
+    assert at_exits(commands) == []
     [alert] = await alerts_of(AlertKind.APPEARANCE_MISMATCH)
-    assert alert.severity is AlertSeverity.WARNING
+    assert alert.severity is AlertSeverity.CRITICAL
 
 
 async def test_db_uncertain_appearance_opens_and_is_flagged(fresh_db, events, commands):
-    """Row 5's other verdict: a similarity between the low and high thresholds is uncertain,
-    which flags the session and opens the barrier like a mismatch."""
+    """A similarity between the low and high thresholds is uncertain, which flags the session
+    and opens the barrier."""
     await add_lanes()
     entry_view = await add_recognition(unit(0))
     exit_view = await add_recognition(tilted(0.8))
@@ -439,6 +451,13 @@ async def test_db_uncertain_appearance_opens_and_is_flagged(fresh_db, events, co
     assert at_exits(commands) == [opened(CAR_OUT, sid)]
     [alert] = await alerts_of(AlertKind.APPEARANCE_MISMATCH)
     assert alert.severity is AlertSeverity.WARNING
+    assert alert.message == " ".join(
+        [
+            f"Exit opened on session {sid} at {CAR_OUT}: the vehicles may be different.",
+            *row.appearance_reasons,
+        ]
+    )
+    assert "Similarity 0.80." in row.appearance_reasons
 
 
 @pytest.mark.parametrize("entry_side", ["expired", "unreadable"])
@@ -458,7 +477,119 @@ async def test_db_appearance_is_unknown_without_two_usable_recognitions(
     row = await session_row(sid)
     assert row.status is SessionStatus.CLOSED
     assert (row.appearance_verdict, row.appearance_score) == (AppearanceVerdict.UNKNOWN, None)
+    assert row.appearance_reasons == ["A stored photo could not be compared."]
     assert at_exits(commands) == [opened(CAR_OUT, sid)]
+
+
+async def test_db_a_failing_comparison_never_keeps_the_barrier_down(
+    fresh_db, events, commands, monkeypatch
+):
+    """FR-1.5: whatever goes wrong while comparing, the verdict is unknown."""
+
+    def broken(*args, **kw):
+        raise RuntimeError("comparison broke")
+
+    monkeypatch.setattr(session_engine, "compare_vehicles", broken)
+    await add_lanes()
+    sid = await car_trip("GUEST-1", *await white_sedan_and_black_suv())
+
+    row = await session_row(sid)
+    assert row.status is SessionStatus.CLOSED
+    assert row.appearance_verdict is AppearanceVerdict.UNKNOWN
+    assert row.appearance_reasons == ["A stored photo could not be compared."]
+    assert at_exits(commands) == [opened(CAR_OUT, sid)]
+
+
+SEDAN, SUV = VehicleType.SEDAN, VehicleType.SUV_CROSSOVER
+WHITE, BLACK = ColorName.WHITE, ColorName.BLACK
+
+
+@pytest.mark.parametrize(
+    ("exit_type", "exit_color", "verdict", "held"),
+    [
+        (SEDAN, WHITE, AppearanceVerdict.MATCH, False),
+        (SUV, BLACK, AppearanceVerdict.MISMATCH, True),
+        (SEDAN, BLACK, AppearanceVerdict.UNCERTAIN, False),
+        (None, BLACK, AppearanceVerdict.UNKNOWN, False),
+    ],
+    ids=["same", "both-differ", "one-differs", "exit-type-missing"],
+)
+async def test_db_without_photos_type_and_colour_decide(
+    fresh_db, events, commands, exit_type, exit_color, verdict, held
+):
+    await add_lanes()
+    sid = await enter("GUEST-1", CAR_PLATE, gate=CAR_IN, vehicle_type=SEDAN, color=WHITE)
+    # The entry's detection is compared, not the session's fields, which staff can correct.
+    async with WorkerSessionLocal() as db:
+        (await db.get(ParkingSession, sid)).color_name = ColorName.RED
+        await db.commit()
+    await leave("GUEST-1", CAR_PLATE, gate=CAR_OUT, vehicle_type=exit_type, color=exit_color)
+
+    row = await session_row(sid)
+    assert row.appearance_verdict is verdict
+    assert row.appearance_score is None
+    assert row.appearance_reasons
+    assert row.status is (SessionStatus.OPEN if held else SessionStatus.CLOSED)
+    assert row.exit_hold_reason is (ExitHoldReason.APPEARANCE_MISMATCH if held else None)
+    flagged = verdict in (AppearanceVerdict.MISMATCH, AppearanceVerdict.UNCERTAIN)
+    assert row.needs_review is flagged
+    assert at_exits(commands) == ([] if held else [opened(CAR_OUT, sid)])
+
+
+async def test_db_one_photo_is_not_compared(fresh_db, events, commands):
+    await add_lanes()
+    photo = await add_recognition(unit(0))
+    sid = await enter("GUEST-1", CAR_PLATE, gate=CAR_IN, recognition_id=photo)
+    await leave("GUEST-1", CAR_PLATE, gate=CAR_OUT, vehicle_type=SUV, color=BLACK)
+
+    row = await session_row(sid)
+    assert row.status is SessionStatus.CLOSED
+    assert row.appearance_verdict is AppearanceVerdict.UNKNOWN
+    assert row.appearance_reasons == [
+        "Only one side has a photo; the vehicles were not compared."
+    ]
+
+
+async def test_db_a_motorbike_is_only_warned_about_until_the_setting_is_on(
+    fresh_db, events, commands
+):
+    await add_lanes()
+    bike = dict(vehicle_class=VehicleClass.MOTORBIKE, vehicle_type=None)
+    entry_view = await add_recognition(unit(0), **bike)
+    exit_view = await add_recognition(unit(1), **bike)
+
+    async def trip(uid: str, plate: str) -> ParkingSession:
+        sid = await enter(uid, plate, recognition_id=entry_view)
+        await leave(uid, plate, recognition_id=exit_view)
+        return await session_row(sid)
+
+    warned = await trip("GUEST-1", PLATE)
+    assert warned.status is SessionStatus.CLOSED and warned.needs_review is True, warned
+    assert warned.appearance_verdict is AppearanceVerdict.UNCERTAIN
+
+    async with WorkerSessionLocal() as db:
+        admin = User(username="admin", password_hash="x", role=UserRole.ADMIN)
+        db.add(admin)
+        await db.flush()
+        await recognition_settings.save(
+            db, RecognitionSettings(motorbike_similarity_hold=True), admin
+        )
+        await db.commit()
+
+    held = await trip("GUEST-2", OTHER)
+    assert held.exit_hold_reason is ExitHoldReason.APPEARANCE_MISMATCH, held
+
+
+async def test_db_the_comparison_is_stored_when_another_row_decides(fresh_db, events, commands):
+    await add_lanes()
+    white_sedan, black_suv = await white_sedan_and_black_suv()
+    sid = await enter("GUEST-1", CAR_PLATE, gate=CAR_IN, recognition_id=white_sedan)
+    await leave("GUEST-1", "30A99999", gate=CAR_OUT, recognition_id=black_suv)
+
+    row = await session_row(sid)
+    assert row.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
+    assert row.appearance_verdict is AppearanceVerdict.MISMATCH
+    assert "Colours differ (white, black)." in row.appearance_reasons
 
 
 # --- what a hold leaves behind -----------------------------------------------------------------

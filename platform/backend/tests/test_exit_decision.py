@@ -38,6 +38,7 @@ MISMATCH = (K.PLATE_MISMATCH, SEV.CRITICAL)
 UNREADABLE = (K.PLATE_UNREADABLE, SEV.CRITICAL)
 OUTAGE = (K.EXIT_CAMERA_OUTAGE, SEV.CRITICAL)
 LOOKS = (K.APPEARANCE_MISMATCH, SEV.WARNING)
+LOOKS_HOLD = (K.APPEARANCE_MISMATCH, SEV.CRITICAL)
 TAG_ENTRY = entry(None, False, None, CardKind.REGISTERED, PLATE)
 MANUAL_ENTRY = entry(PLATE, False, PlateSource.MANUAL)
 NO_CAPTURE = out(captured=False, plate=None, readable=False)
@@ -46,6 +47,7 @@ UNREAD_EXIT = out(plate=None, readable=False)
 HOLD_MISMATCH = (False, H.PLATE_MISMATCH, False, False, PLATE, MISMATCH)
 HOLD_UNREAD = (False, H.PLATE_UNREADABLE, False, False, PLATE, UNREADABLE)
 HOLD_UNREAD_BLIND = (False, H.PLATE_UNREADABLE, False, False, None, UNREADABLE)
+HOLD_LOOKS = (False, H.APPEARANCE_MISMATCH, False, False, PLATE, LOOKS_HOLD)
 OPEN_CLEAN = (True, None, False, False, PLATE, None)
 OPEN_LOOKS = (True, None, True, False, PLATE, LOOKS)
 OPEN_OUTAGE = (True, None, True, True, PLATE, OUTAGE)
@@ -60,15 +62,15 @@ ROWS = [
     ("guest-blind-entry-readable-exit", entry(None, False), out(), A.UNKNOWN, HOLD_UNREAD_BLIND),
     ("unreadable-exit", entry(), UNREAD_EXIT, A.MATCH, HOLD_UNREAD),
     ("both-unreadable", entry(None, False), UNREAD_EXIT, A.UNKNOWN, HOLD_UNREAD_BLIND),
-    ("appearance-mismatch", entry(), out(), A.MISMATCH, OPEN_LOOKS),
+    ("appearance-mismatch", entry(), out(), A.MISMATCH, HOLD_LOOKS),
     ("appearance-uncertain", entry(), out(), A.UNCERTAIN, OPEN_LOOKS),
     ("appearance-match", entry(), out(), A.MATCH, OPEN_CLEAN),
     ("appearance-unknown", entry(), out(), A.UNKNOWN, OPEN_CLEAN),
     ("typed-entry-matches", MANUAL_ENTRY, out(), A.UNKNOWN, OPEN_CLEAN),
     ("typed-entry-differs", MANUAL_ENTRY, out(plate=OTHER), A.UNKNOWN, HOLD_MISMATCH),
-    ("tag-unreadable-entry-matching-exit", TAG_ENTRY, out(), A.MISMATCH, OPEN_LOOKS),
+    ("tag-unreadable-entry-matching-exit", TAG_ENTRY, out(), A.MISMATCH, HOLD_LOOKS),
     ("tag-unreadable-entry-matching-exit-match", TAG_ENTRY, out(), A.MATCH, OPEN_CLEAN),
-    ("typed-entry-appearance-mismatch", MANUAL_ENTRY, out(), A.MISMATCH, OPEN_LOOKS),
+    ("typed-entry-appearance-mismatch", MANUAL_ENTRY, out(), A.MISMATCH, HOLD_LOOKS),
     ("tag-unreadable-entry-other-exit", TAG_ENTRY, out(plate=OTHER), A.UNKNOWN, HOLD_MISMATCH),
 ]
 
@@ -126,8 +128,12 @@ def test_outcome_sentences():
         == "Barrier would hold: plates differ."
     )
     assert (
+        outcome_sentence(_decision(open=False, hold_reason=H.APPEARANCE_MISMATCH))
+        == "Barrier would hold: the vehicles look different."
+    )
+    assert (
         outcome_sentence(_decision(needs_review=True, alert=LOOKS))
-        == "Barrier would open; flagged for review: the vehicles look different."
+        == "Barrier would open; flagged for review: the vehicles may be different."
     )
     # A flag for another reason is not the appearance sentence.
     assert outcome_sentence(_decision(needs_review=True)) == "Barrier would open."

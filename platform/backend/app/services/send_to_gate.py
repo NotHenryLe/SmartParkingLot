@@ -99,6 +99,8 @@ async def _fresh(session: AsyncSession, session_id: int) -> ParkingSession:
 
 
 def _reason_text(reason: ExitHoldReason) -> str:
+    if reason is ExitHoldReason.APPEARANCE_MISMATCH:
+        return "the vehicles look different"
     return reason.value.replace("_", " ")
 
 

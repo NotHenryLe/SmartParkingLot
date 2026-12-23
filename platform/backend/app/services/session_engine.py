@@ -11,7 +11,9 @@ Two rules dominate this file:
   * A model must never gate the barrier (FR-1.5). Every path where inference
     failed still ends with the arm going up and needs_review set. Since plan 4d
     a plate that was captured but cannot be read holds the exit (R4), while no
-    capture at all still opens it (R9); spec 2026-11-24 section 6.6.
+    capture at all still opens it (R9); spec 2026-11-24 section 6.6. A vehicle
+    that is clearly different holds it too, but a comparison that cannot be
+    made never does (spec 2026-12-23 section 5.4).
   * The session is created BEFORE the card is read, then bound (AD-8). The card
     UID does not exist at capture time, so a single insert is impossible.
 
@@ -68,7 +70,13 @@ from ..models import (
 from . import linker, recognition_settings
 from .alerts import raise_alert
 from .fee import choose_policy, compute_fee
-from .recognition_rules import compare_results, event_readable
+from .recognition_rules import (
+    VehicleComparison,
+    compare_attributes,
+    compare_vehicles,
+    event_readable,
+    main_subjects,
+)
 from .recognition_store import embedding_at
 from .session_rules import (
     EntryFacts,
@@ -84,6 +92,9 @@ from .session_rules import (
 )
 
 log = logging.getLogger(__name__)
+
+ONE_PHOTO_REASON = "Only one side has a photo; the vehicles were not compared."
+BAD_PHOTO_REASON = "A stored photo could not be compared."
 
 
 def _utc(ts: datetime | None) -> datetime:
@@ -679,16 +690,18 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
 
     ps.exit_gate = ev.node_id
 
-    # Spec 6.6's table (exit_decision): the plates hold the barrier, a missing
-    # capture opens it (FR-1.5), and the appearance only flags. The entry side is
+    # Spec 6.6's table (exit_decision): the plates and a clearly different vehicle
+    # hold the barrier, and a missing capture opens it (FR-1.5). The entry side is
     # what the entry stored, card facts included (spec 2026-10-01 section 5.1), not
     # the card's registration now.
     exit_facts = _exit_facts(detection, s)
-    verdict, score = await _appearance(session, ps, detection, s)
-    decision = exit_decision(_entry_facts(ps, s), exit_facts, verdict)
+    looks = await _appearance(session, ps, detection, s)
+    decision = exit_decision(_entry_facts(ps, s), exit_facts, looks.verdict)
     ps.plate_out_readable = exit_facts.readable if exit_facts.captured else None
     ps.exit_capture_missing = decision.capture_missing
-    ps.appearance_verdict, ps.appearance_score = verdict, score
+    # Stored whichever row decides, so the guard sees everything found (spec 5 section 5.4).
+    ps.appearance_verdict, ps.appearance_score = looks.verdict, looks.similarity
+    ps.appearance_reasons = list(looks.reasons)
 
     if not decision.open:
         await _hold(session, ps, decision, now)
@@ -701,10 +714,10 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
     elif decision.alert is not None:
         kind, severity = decision.alert
         if kind is AlertKind.APPEARANCE_MISMATCH:
-            message = (
-                f"Exit opened on session {ps.id} at {ps.exit_gate}: the vehicles look different "
-                f"({verdict.value})"
+            opened = (
+                f"Exit opened on session {ps.id} at {ps.exit_gate}: the vehicles may be different."
             )
+            message = " ".join([opened, *ps.appearance_reasons])
         else:
             message = f"Exit opened on session {ps.id} at {ps.exit_gate} ({kind.value})"
         await raise_alert(session, kind, severity, message, "session", str(ps.id))
@@ -747,20 +760,18 @@ def _exit_facts(detection: Detection | None, s: RecognitionSettings) -> ExitFact
 
 async def _appearance(
     session: AsyncSession, ps: ParkingSession, detection: Detection | None, s: RecognitionSettings
-) -> tuple[AppearanceVerdict, float | None]:
-    """Spec 6.7 at the exit (decision 5): the verdict and similarity of compare_results on the
-    entry's and the exit's recognitions, as the compare route calls it. Unknown unless both
-    detections carry a recognition id and both rows still exist.
+) -> VehicleComparison:
+    """Whether the vehicle leaving is the one that entered (spec 2026-12-23 section 5.3): by the
+    two photos, or with a photo on neither side by the types and colours in the two events.
 
-    The appearance never holds a barrier (P4), so a stored analysis that no longer validates
-    gives unknown instead of an error that would leave the arm down (FR-1.5).
+    Unknown opens the barrier, so whatever goes wrong while comparing gives unknown instead of
+    an error that would leave the arm down (FR-1.5).
     """
-    unknown = (AppearanceVerdict.UNKNOWN, None)
-    if detection is None or detection.recognition_id is None:
-        return unknown
-    entry_recognition_id = (
+    if detection is None or not _captured(detection.plate_issues):
+        return VehicleComparison(AppearanceVerdict.UNKNOWN)
+    entry = (
         await session.execute(
-            select(Detection.recognition_id)
+            select(Detection)
             .where(
                 Detection.session_id == ps.id,
                 Detection.direction == Direction.ENTRY.value,
@@ -769,29 +780,59 @@ async def _appearance(
             .limit(1)
         )
     ).scalars().first()
-    if entry_recognition_id is None:
-        return unknown
-    entry_row = await session.get(Recognition, entry_recognition_id)
-    exit_row = await session.get(Recognition, detection.recognition_id)
-    if entry_row is None or exit_row is None:
-        return unknown
-    try:
-        compared = compare_results(
-            entry_row.id,
-            AnalyzeResult.model_validate(entry_row.analysis),
-            embedding_at(entry_row.embeddings, 0),
-            exit_row.id,
-            AnalyzeResult.model_validate(exit_row.analysis),
-            embedding_at(exit_row.embeddings, 0),
-            s,
+    ids = (entry.recognition_id if entry else None, detection.recognition_id)
+    if ids == (None, None):
+        # The detections, not the session's fields, which staff can correct.
+        return compare_attributes(
+            entry.vehicle_type if entry else None,
+            entry.color_name if entry else None,
+            detection.vehicle_type,
+            detection.color_name,
         )
-    except ValueError:  # pydantic's ValidationError is one
+    if None in ids:
+        return VehicleComparison(AppearanceVerdict.UNKNOWN, reasons=(ONE_PHOTO_REASON,))
+
+    bad_photo = VehicleComparison(AppearanceVerdict.UNKNOWN, reasons=(BAD_PHOTO_REASON,))
+    try:
+        sides = []
+        for recognition_id in ids:
+            row = await session.get(Recognition, recognition_id)
+            if row is None:
+                return bad_photo
+            vehicle, _ = main_subjects(AnalyzeResult.model_validate(row.analysis))
+            sides += [vehicle, embedding_at(row.embeddings, 0)]
+        return compare_vehicles(*sides, s)
+    except Exception:
         log.exception(
             "could not compare the entry and exit recognitions",
-            extra={"session_id": ps.id, "recognitions": [entry_row.id, exit_row.id]},
+            extra={"session_id": ps.id, "recognitions": list(ids)},
         )
-        return unknown
-    return compared.appearance, compared.similarity
+        return bad_photo
+
+
+def _hold_message(ps: ParkingSession, decision: ExitDecision) -> str:
+    """The alert's text for each reason a barrier is held."""
+    held = f"Exit held on session {ps.id} at {ps.exit_gate}:"
+    match decision.hold_reason:
+        case ExitHoldReason.PLATE_MISMATCH:
+            # The expected plate is the entry plate unless the entry was unreadable and a
+            # registered tag supplied it (decision 4).
+            source = (
+                "entered as" if decision.expected == ps.plate_in else "its tag is registered to"
+            )
+            return (
+                f"Plate mismatch on session {ps.id}: {source} {format_plate(decision.expected)}, "
+                f"leaving as {format_plate(ps.plate_out)}"
+            )
+        case ExitHoldReason.PLATE_UNREADABLE:
+            # The side follows the expected plate, as in outcome_sentence: with none, the
+            # entry could not be read; with one, the exit could not.
+            side = "entry" if decision.expected is None else "exit"
+            return f"{held} {side} plate unreadable"
+        case ExitHoldReason.APPEARANCE_MISMATCH:
+            return " ".join([f"{held} the vehicles look different.", *ps.appearance_reasons])
+        case reason:
+            raise ValueError(f"No alert message for the hold reason {reason}")
 
 
 async def _hold(
@@ -803,22 +844,12 @@ async def _hold(
     mismatch = decision.hold_reason is ExitHoldReason.PLATE_MISMATCH
     ps.exit_hold_reason = decision.hold_reason
     ps.needs_review = True
-    kind, severity = decision.alert
     if mismatch:
         ps.mismatch_flag = True
-        # The expected plate is the entry plate unless the entry was unreadable and a
-        # registered tag supplied it (decision 4).
-        source = "entered as" if decision.expected == ps.plate_in else "its tag is registered to"
-        message = (
-            f"Plate mismatch on session {ps.id}: {source} {format_plate(decision.expected)}, "
-            f"leaving as {format_plate(ps.plate_out)}"
-        )
-    else:
-        # The side follows the expected plate, as in outcome_sentence: with none, the
-        # entry could not be read; with one, the exit could not.
-        side = "entry" if decision.expected is None else "exit"
-        message = f"Exit held on session {ps.id} at {gate_id}: {side} plate unreadable"
-    await raise_alert(session, kind, severity, message, "session", str(ps.id))
+    kind, severity = decision.alert
+    await raise_alert(
+        session, kind, severity, _hold_message(ps, decision), "session", str(ps.id)
+    )
     await session.commit()
 
     held = {

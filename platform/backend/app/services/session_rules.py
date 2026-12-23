@@ -125,8 +125,9 @@ _UNREADABLE = (AlertKind.PLATE_UNREADABLE, AlertSeverity.CRITICAL)
 def exit_decision(
     entry: EntryFacts, exit: ExitFacts, appearance: AppearanceVerdict
 ) -> ExitDecision:
-    """Spec 6.6's table, rows checked top to bottom. Only the plates hold the barrier; the
-    appearance only flags. A missing capture opens it (FR-1.5)."""
+    """Spec 6.6's table, rows checked top to bottom. The plates hold the barrier, and so does a
+    clearly different vehicle behind a matching plate (spec 2026-12-23 section 5.4, U3); a
+    doubt about the appearance only flags. A missing capture opens it (FR-1.5)."""
     expected = expected_exit_plate(entry)
 
     def decide(
@@ -158,7 +159,13 @@ def exit_decision(
         )
     if expected is None or not exit.readable:
         return decide(False, ExitHoldReason.PLATE_UNREADABLE, alert=_UNREADABLE)
-    if appearance in (AppearanceVerdict.MISMATCH, AppearanceVerdict.UNCERTAIN):
+    if appearance is AppearanceVerdict.MISMATCH:
+        return decide(
+            False,
+            ExitHoldReason.APPEARANCE_MISMATCH,
+            alert=(AlertKind.APPEARANCE_MISMATCH, AlertSeverity.CRITICAL),
+        )
+    if appearance is AppearanceVerdict.UNCERTAIN:
         return decide(
             True,
             needs_review=True,
@@ -177,8 +184,10 @@ def outcome_sentence(decision: ExitDecision) -> str:
     if decision.hold_reason is ExitHoldReason.PLATE_UNREADABLE:
         side = "entry" if decision.expected is None else "exit"
         return f"Barrier would hold: {side} plate unreadable."
+    if decision.hold_reason is ExitHoldReason.APPEARANCE_MISMATCH:
+        return "Barrier would hold: the vehicles look different."
     if decision.alert is not None and decision.alert[0] is AlertKind.APPEARANCE_MISMATCH:
-        return "Barrier would open; flagged for review: the vehicles look different."
+        return "Barrier would open; flagged for review: the vehicles may be different."
     return "Barrier would open."
 
 

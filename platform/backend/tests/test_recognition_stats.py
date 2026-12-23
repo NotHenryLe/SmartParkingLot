@@ -269,7 +269,7 @@ def test_compare_outcome_vehicles_look_different():
         vehicles=[vehicle_analysis(color=ColorName.RED, vehicle_type=VehicleType.PICKUP)]
     )
     got = _outcome(analysis(), other)
-    assert got == "Barrier would open; flagged for review: the vehicles look different."
+    assert got == "Barrier would hold: the vehicles look different."
 
 
 def test_aggregate_plate_without_line_type():

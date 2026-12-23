@@ -9,6 +9,7 @@ from sp_schemas import (
     CardEvent,
     CardKind,
     CardStatus,
+    ColorName,
     DetectionOrigin,
     Direction,
     GateEvent,
@@ -16,6 +17,7 @@ from sp_schemas import (
     SessionStatus,
     UserRole,
     VehicleClass,
+    VehicleType,
     uuid7,
 )
 from sp_schemas.plate import format_plate
@@ -84,6 +86,8 @@ async def capture(
     origin: DetectionOrigin = DetectionOrigin.CAMERA,
     recognition_id: int | None = None,
     image_ref: str | None = None,
+    vehicle_type: VehicleType | None = None,
+    color: ColorName | None = None,
 ) -> int | None:
     """A gate capture; `conf` defaults to 0.95 with a plate. Returns the new session id at an
     entry, else None."""
@@ -93,6 +97,7 @@ async def capture(
         event_id=uuid7(), node_id=gate, ts=datetime.now(UTC), sim=sim,
         direction=direction, plate_norm=plate, plate_text=plate,
         plate_conf=conf, vehicle_class=reported, plate_issues=issues, image_ref=image_ref,
+        vehicle_type=vehicle_type, color_name=color,
     )
     async with WorkerSessionLocal() as db:
         return await session_engine.on_gate_event(
