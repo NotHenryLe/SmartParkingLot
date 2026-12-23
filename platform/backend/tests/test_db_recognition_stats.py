@@ -175,7 +175,10 @@ async def test_db_compare_no_vehicle_and_unreadable_plate(fresh_db, monkeypatch)
     assert body["class_agree"] is None
     assert body["color_compatible"] is None
     assert body["view_b"] is None
-    assert body["reasons"] == ["A plate could not be read on one side."]
+    assert body["reasons"] == [
+        "A plate could not be read on one side.",
+        "No vehicle was found in one of the photos.",
+    ]
 
 
 async def test_db_compare_a_vehicle_without_a_plate(fresh_db, monkeypatch):
