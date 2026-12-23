@@ -19,14 +19,16 @@ import {
 } from "@/lib/exit-answer";
 import { releaseBody } from "@/lib/recognition";
 import type { ExitVerdict } from "@/lib/recognition-types";
+import type { ParkingSession } from "@/lib/types";
 import { Badge, Button, inputClass } from "@/components/ui";
 
 const hintClass = "text-xs text-slate-500 dark:text-slate-400";
 
 interface Props {
   session: AnswerableSession;
-  /** Called after every attempt, with the failure's text when there was one. */
-  onDone: (failure: string | null) => void;
+  /** Called after every attempt, with the failure's text when there was one, and what had the
+   * focus when the answer was given. */
+  onDone: (failure: string | null, startedOn: Element | null) => void;
 }
 
 /** It renders nothing for viewers, or when there is nothing to ask. */
@@ -44,6 +46,7 @@ function AnswerForm({ session, mode, onDone }: Props & { mode: AnswerMode }) {
   const [busy, setBusy] = useState(false);
 
   async function send(action: string, body: object) {
+    const startedOn = document.activeElement;
     setBusy(true);
     let failure: string | null = null;
     try {
@@ -56,7 +59,7 @@ function AnswerForm({ session, mode, onDone }: Props & { mode: AnswerMode }) {
       failure = exc instanceof Error ? exc.message : "The answer was not saved";
     } finally {
       setBusy(false);
-      onDone(failure);
+      onDone(failure, startedOn);
     }
   }
   const release = () => send("release", releaseBody(note, plateOut));
@@ -72,6 +75,7 @@ function AnswerForm({ session, mode, onDone }: Props & { mode: AnswerMode }) {
       className={inputClass}
       placeholder={mode === "held_wrong" ? "Note (required to open)" : "Note (optional)"}
       aria-label={`Note for session ${session.id}`}
+      maxLength={256}
       value={note}
       onChange={(e) => setNote(e.target.value)}
     />
@@ -169,8 +173,19 @@ function AnswerForm({ session, mode, onDone }: Props & { mode: AnswerMode }) {
   );
 }
 
+/** Why the two vehicles were judged as they were. Nothing for a session without reasons. */
+export function WhyLine({ session }: { session: Pick<ParkingSession, "appearance_reasons"> }) {
+  const reasons = session.appearance_reasons ?? [];
+  if (reasons.length === 0) return null;
+  return (
+    <p className="text-sm text-slate-700 dark:text-slate-300">
+      <span className="font-semibold">Why:</span> {reasons.join(" · ")}
+    </p>
+  );
+}
+
 /** The answer that stands, and who gave it. */
-function Standing({ verdict, text }: { verdict: ExitVerdict; text: string }) {
+export function Standing({ verdict, text }: { verdict: ExitVerdict; text: string }) {
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
       {verdict === "wrong_vehicle" ? (

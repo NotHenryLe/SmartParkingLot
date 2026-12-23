@@ -13,7 +13,7 @@ import type { ExitHoldReason } from "@/lib/recognition-types";
 import type { ParkingSession } from "@/lib/types";
 
 type Facts = Pick<ParkingSession, "mismatch_flag" | "tag_mismatch"> &
-  Partial<Pick<ParkingSession, "held" | "exit_hold_reason" | "plate_in_readable">>;
+  Partial<Pick<ParkingSession, "held" | "exit_hold_reason" | "plate_in_readable" | "duplicates">>;
 
 export interface ReviewBadges {
   /** A vehicle is held at the exit barrier until a release (either hold reason). */
@@ -26,6 +26,8 @@ export interface ReviewBadges {
   plainMismatch: boolean;
   /** The entry plate could not be read (plan 4d): an operator types it. */
   entryUnreadable: boolean;
+  /** The plate is also on another session, and that holds this one at the exit (plan 5a). */
+  plateAlreadyInside: boolean;
 }
 
 export function reviewBadges(session: Facts | undefined): ReviewBadges {
@@ -36,6 +38,7 @@ export function reviewBadges(session: Facts | undefined): ReviewBadges {
       tagOnAnotherVehicle: false,
       plainMismatch: false,
       entryUnreadable: false,
+      plateAlreadyInside: false,
     };
   }
   const barrierHeld = session.held === true;
@@ -46,5 +49,6 @@ export function reviewBadges(session: Facts | undefined): ReviewBadges {
     tagOnAnotherVehicle,
     plainMismatch: session.mismatch_flag && !barrierHeld && !tagOnAnotherVehicle,
     entryUnreadable: session.plate_in_readable === false,
+    plateAlreadyInside: session.duplicates?.some((d) => d.blocks) ?? false,
   };
 }

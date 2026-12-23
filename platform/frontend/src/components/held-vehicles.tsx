@@ -15,7 +15,7 @@ import { heldFor, holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
 import type { AppearanceVerdict, PlateIssue, SessionOut } from "@/lib/recognition-types";
 import { CaptureImage } from "@/components/capture-image";
 import { DuplicatePlates } from "@/components/duplicate-plates";
-import { ExitAnswer } from "@/components/exit-answer";
+import { ExitAnswer, WhyLine } from "@/components/exit-answer";
 import { Badge, Card, ErrorNote } from "@/components/ui";
 
 export const HELD_QUERY_KEY = ["held-sessions"] as const;
@@ -122,11 +122,7 @@ function HeldCard({
         </div>
       </div>
 
-      {session.appearance_reasons.length > 0 && (
-        <p className="text-sm text-slate-700 dark:text-slate-300">
-          <span className="font-semibold">Why:</span> {session.appearance_reasons.join(" · ")}
-        </p>
-      )}
+      <WhyLine session={session} />
       <DuplicatePlates session={session} />
       <ExitAnswer session={session} onDone={onDone} />
     </li>

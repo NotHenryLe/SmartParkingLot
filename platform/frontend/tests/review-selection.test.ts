@@ -8,7 +8,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mayRefocus, nextId, selectCurrent, shortcutApplies } from "../src/lib/review-selection.ts";
+import {
+  confirmNote,
+  mayRefocus,
+  nextId,
+  selectCurrent,
+  shortcutApplies,
+} from "../src/lib/review-selection.ts";
 
 test("a session inserted before the current one leaves it current", () => {
   assert.equal(selectCurrent([1, 2, 3], [9, 1, 2, 3], 2), 2);
@@ -73,4 +79,14 @@ test("focus returns to the plate field only if the operator has not moved it mea
   assert.equal(mayRefocus(button, body), true, "the button went away with its row");
   assert.equal(mayRefocus(button, null), true);
   assert.equal(mayRefocus(button, note), false, "the operator moved on to a release note");
+});
+
+test("Confirm says resolved only when the session has left the queue", () => {
+  assert.equal(confirmNote(7, [8, 9]), "Session 7 resolved.");
+  assert.equal(confirmNote(7, []), "Session 7 resolved.");
+  assert.equal(
+    confirmNote(7, [7, 8]),
+    "Session 7 saved. It stays here until the vehicle is checked.",
+  );
+  assert.equal(confirmNote(7, null), "Session 7 saved.", "the queue could not be read again");
 });

@@ -95,6 +95,17 @@ export function fmtPercent(value: number | null | undefined, digits = 1): string
   return `${value.toFixed(digits)} %`;
 }
 
+/** A share between 0 and 1 as a percentage: 0.925 is "92.5 %". */
+export function fmtShare(share: number | null | undefined): string {
+  return fmtPercent(share === null || share === undefined ? null : share * 100);
+}
+
+/** The two ends of a share's interval: "20.8–93.9 %". */
+export function fmtInterval(low: number | null, high: number | null): string {
+  if (low === null || high === null) return "—";
+  return `${(low * 100).toFixed(1)}–${(high * 100).toFixed(1)} %`;
+}
+
 export function fmtRatio(value: number | null | undefined, digits = 3): string {
   if (value === null || value === undefined) return "—";
   return value.toFixed(digits);

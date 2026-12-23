@@ -8,7 +8,7 @@
 import type { DuplicateOut, DuplicateOutcome, ExitVerdict } from "@/lib/recognition-types";
 import type { ColorName, ParkingSession, VehicleType } from "@/lib/types";
 
-import { labelise } from "./format.ts";
+import { fmtDateTime, labelise } from "./format.ts";
 import { vehicleTypeLabel } from "./recognition.ts";
 
 /**
@@ -61,10 +61,22 @@ export function offeredAnswers(s: AnswerableSession): ExitVerdict[] {
   }
 }
 
-/** Who gave the answer that stands. The name is gone once the user's account is deleted. */
-export function markedBy(s: Pick<AnswerableSession, "exit_verdict" | "exit_verdict_by">): string {
-  if (s.exit_verdict_by) return `Marked by ${s.exit_verdict_by}.`;
-  return s.exit_verdict === "right_vehicle" ? "Marked right." : "Marked wrong.";
+type Answer = Pick<ParkingSession, "exit_verdict" | "exit_verdict_by" | "exit_verdict_at">;
+
+/** The name is gone once the user's account is deleted. */
+function marked(s: Answer): string {
+  if (s.exit_verdict_by) return `Marked by ${s.exit_verdict_by}`;
+  return s.exit_verdict === "right_vehicle" ? "Marked right" : "Marked wrong";
+}
+
+/** Who gave the answer that stands. */
+export function markedBy(s: Answer): string {
+  return `${marked(s)}.`;
+}
+
+/** Who gave the answer that stands, and when. */
+export function markedAt(s: Answer): string {
+  return s.exit_verdict_at ? `${marked(s)} at ${fmtDateTime(s.exit_verdict_at)}` : markedBy(s);
 }
 
 /** A vehicle in words, for a side without a photo: "Sedan · black". "" when nothing is known. */

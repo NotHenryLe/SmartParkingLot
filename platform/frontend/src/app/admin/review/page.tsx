@@ -12,14 +12,18 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
-import { api } from "@/lib/api";
+import { api, can, tokens } from "@/lib/api";
 import { useAdminEvents } from "@/lib/live";
+import { changesReviewQueue } from "@/lib/live-events";
 import { HELD_QUERY_KEY, HeldVehicles, isHeldEvent } from "@/components/held-vehicles";
 import { fmtDateTime, labelise } from "@/lib/format";
 import { CaptureImage } from "@/components/capture-image";
+import { DuplicatePlates } from "@/components/duplicate-plates";
+import { ExitAnswer, WhyLine } from "@/components/exit-answer";
+import { look } from "@/lib/exit-answer";
 import { holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
 import { reviewBadges } from "@/lib/review-badges";
-import { mayRefocus, nextId, selectCurrent, shortcutApplies } from "@/lib/review-selection";
+import { confirmNote, mayRefocus, nextId, selectCurrent, shortcutApplies } from "@/lib/review-selection";
 import { Badge, Button, Card, ErrorNote, Spinner, inputClass } from "@/components/ui";
 import type { Page, ParkingSession } from "@/lib/types";
 
@@ -27,16 +31,16 @@ const PLATE_INPUT_ID = "review-plate";
 
 export default function ReviewPage() {
   const queryClient = useQueryClient();
-  // A hold or a close changes the held panel. Only a hold changes the queue under the
-  // operator's cursor (a held session is pinned to the top); a close does not, and this
-  // page's own actions refetch it themselves.
+  // A hold, a close or an answer changes the held panel. Which of them change the queue is
+  // changesReviewQueue's to say; this page's own actions also refetch it themselves.
   useAdminEvents(
     useCallback(
       (event) => {
         if (isHeldEvent(event.type)) {
           void queryClient.invalidateQueries({ queryKey: HELD_QUERY_KEY });
         }
-        if (event.type === "session_held") {
+        const queued = queryClient.getQueryData<Page<ParkingSession>>(["review"])?.items ?? [];
+        if (changesReviewQueue(event, queued.map((item) => item.id))) {
           void queryClient.invalidateQueries({ queryKey: ["review"] });
         }
       },
@@ -69,19 +73,26 @@ export default function ReviewPage() {
   const current = items.find((item) => item.id === currentId);
   const index = current ? ids.indexOf(current.id) : 0;
   const isHeld = current?.held === true;
+  const canAnswer = can(tokens.user()?.role, "operator");
 
   // Which mismatch badges to show (spec 2026-10-01 section 5.3). The tag badge
   // is the engine's stored verdict, not a compare of two display plates.
-  const { barrierHeld, holdReason, tagOnAnotherVehicle, plainMismatch, entryUnreadable } =
-    reviewBadges(current);
+  const {
+    barrierHeld,
+    holdReason,
+    tagOnAnotherVehicle,
+    plainMismatch,
+    entryUnreadable,
+    plateAlreadyInside,
+  } = reviewBadges(current);
 
   // The plate box starts from the OCR guess when the current session changes, and only then:
-  // a refetch must not wipe what the operator is typing.
+  // a refetch must not wipe what the operator is typing. The note below stays: it names its own
+  // session, which the refetch after it has often just taken off the list.
   const [valueFor, setValueFor] = useState<number | null>(null);
   if ((current?.id ?? null) !== valueFor) {
     setValueFor(current?.id ?? null);
     setValue(current?.plate_in ?? "");
-    setNote(null);
   }
 
   // After a queue item, Skip or Confirm is clicked, focus returns to the plate input, so the next
@@ -117,16 +128,23 @@ export default function ReviewPage() {
         mismatch_flag: current.mismatch_flag ? false : undefined,
         note: "resolved from review queue",
       });
-      // The refetch drops this session, and the selection moves to the one after it.
-      await queue.refetch();
-      setNote(`Session ${current.id} resolved.`);
+      // The refetch drops this session, and the selection moves to the one after it. A plate that
+      // is also on another session keeps it here, and on screen.
+      const { data, isSuccess } = await queue.refetch();
+      setNote(confirmNote(current.id, isSuccess ? data.items.map((item) => item.id) : null));
     } catch (exc) {
-      setNote(exc instanceof Error ? exc.message : "Update failed");
+      setNote(`Session ${current.id}: ${exc instanceof Error ? exc.message : "Update failed"}`);
     } finally {
       setBusy(false);
       focusPlate(startedOn);
     }
   }, [current, value, busy, queue, focusPlate]);
+
+  const answered = async (id: number, failure: string | null, startedOn: Element | null) => {
+    setNote(failure && `Session ${id}: ${failure}`);
+    await queue.refetch();
+    focusPlate(startedOn);
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -146,7 +164,15 @@ export default function ReviewPage() {
   }, [confirm, advance]);
 
   if (queue.isLoading) return <Spinner />;
-  if (queue.error) return <ErrorNote error={queue.error} />;
+  // TanStack keeps the last data when a refresh fails: show the error above it, never instead, so
+  // that nothing typed is lost.
+  if (queue.error && !queue.data) return <ErrorNote error={queue.error} />;
+
+  const noteLine = note && (
+    <span role="status" className="text-xs text-slate-500 dark:text-slate-400">
+      {note}
+    </span>
+  );
 
   return (
     <div className="space-y-4">
@@ -159,6 +185,7 @@ export default function ReviewPage() {
         </p>
       </header>
 
+      {queue.error && <ErrorNote error={queue.error} />}
       <HeldVehicles />
 
       {items.length === 0 ? (
@@ -166,6 +193,7 @@ export default function ReviewPage() {
           <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
             Nothing to review. Every plate was read confidently and no exit mismatched.
           </p>
+          {noteLine}
         </Card>
       ) : (
         <div className="grid gap-4 lg:grid-cols-3">
@@ -177,11 +205,13 @@ export default function ReviewPage() {
                     label="Entry capture"
                     recognitionId={current.recognition_in_id}
                     imageRef={current.plate_crop_in_ref ?? current.image_in_ref}
+                    fallback={look(current.vehicle_type, current.color_name)}
                   />
                   <CaptureImage
                     label="Exit capture"
                     recognitionId={current.recognition_out_id}
                     imageRef={current.plate_crop_out_ref ?? current.image_out_ref}
+                    fallback={look(current.vehicle_type_out, current.color_name_out)}
                   />
                 </div>
 
@@ -191,6 +221,14 @@ export default function ReviewPage() {
                     <Badge tone="red">
                       {holdReason ? `${holdReasonLabel(holdReason)} — barrier held` : "barrier held"}
                     </Badge>
+                  )}
+                  {/* The hold's own badge already says it. */}
+                  {plateAlreadyInside && holdReason !== "duplicate_plate" && (
+                    <Badge tone="red">{holdReasonLabel("duplicate_plate")}</Badge>
+                  )}
+                  {/* ExitAnswer says it to those who can answer, and shows viewers nothing. */}
+                  {!canAnswer && current.exit_verdict === "wrong_vehicle" && (
+                    <Badge tone="red">Wrong vehicle</Badge>
                   )}
                   {entryUnreadable && (
                     <Badge
@@ -207,6 +245,18 @@ export default function ReviewPage() {
                   {current.card_kind === "registered" && <Badge tone="violet">registered tag</Badge>}
                   <Badge>{labelise(current.status)}</Badge>
                 </div>
+
+                {/* A held vehicle has all of this in the panel above. */}
+                {!isHeld && (
+                  <>
+                    <WhyLine session={current} />
+                    <DuplicatePlates session={current} />
+                    <ExitAnswer
+                      session={current}
+                      onDone={(failure, startedOn) => void answered(current.id, failure, startedOn)}
+                    />
+                  </>
+                )}
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
@@ -249,10 +299,10 @@ export default function ReviewPage() {
                   </Button>
                   {isHeld && (
                     <span className="text-xs text-rose-700 dark:text-rose-300">
-                      The vehicle is held at the barrier: release it from the Held at exit panel above.
+                      The vehicle is held at the barrier: answer in the Held at exit panel above.
                     </span>
                   )}
-                  {note && <span className="text-xs text-slate-500 dark:text-slate-400">{note}</span>}
+                  {noteLine}
                 </div>
               </div>
             )}

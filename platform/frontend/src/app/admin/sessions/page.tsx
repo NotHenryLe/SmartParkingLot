@@ -9,7 +9,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { api, qs } from "@/lib/api";
 import { fmtDateTime, fmtDuration, fmtFee, labelise } from "@/lib/format";
@@ -46,21 +46,27 @@ export default function SessionsPage() {
   const [exportError, setExportError] = useState<string | null>(null);
   const [lookupNote, setLookupNote] = useState<string | null>(null);
 
+  /** Opens the sheet on a session that is not a row of the table. */
+  const openSession = useCallback((id: number) => {
+    setLookupNote(null);
+    api.get<ParkingSession>(`/api/v1/sessions/${id}`).then(setSelected, () => {
+      // An open sheet covers the note.
+      setSelected(null);
+      setLookupNote(`Session ${id} not found`);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("session");
+      window.history.replaceState(null, "", url);
+    });
+  }, []);
+
   // The Cards page links an open session here as /admin/sessions?card=<uid>.
   useEffect(() => {
     const card = new URLSearchParams(window.location.search).get("card");
     if (card) setFilters((current) => ({ ...current, card }));
     // Send-to-gate links a session here as /admin/sessions?session=<id>, and the sheet opens on it.
     const id = Number(new URLSearchParams(window.location.search).get("session"));
-    if (Number.isInteger(id) && id > 0) {
-      api.get<ParkingSession>(`/api/v1/sessions/${id}`).then(setSelected, () => {
-        setLookupNote(`Session ${id} not found`);
-        const url = new URL(window.location.href);
-        url.searchParams.delete("session");
-        window.history.replaceState(null, "", url);
-      });
-    }
-  }, []);
+    if (Number.isInteger(id) && id > 0) openSession(id);
+  }, [openSession]);
 
   const query = useMemo(
     () => qs({ ...filters, page, page_size: 50 }),
@@ -242,7 +248,7 @@ export default function SessionsPage() {
         )}
       </Card>
 
-      <SessionSheet session={selected} onClose={() => setSelected(null)} />
+      <SessionSheet session={selected} onClose={() => setSelected(null)} onOpen={openSession} />
     </div>
   );
 }

@@ -17,6 +17,7 @@ import { api, can, qs, tokens } from "@/lib/api";
 import { coalesce } from "@/lib/coalesce";
 import { nodeStatus, type NodeStatus } from "@/lib/node-status";
 import { useAdminEvents, useAvailability } from "@/lib/live";
+import { describeEvent, eventTone } from "@/lib/live-events";
 import { ageSeconds, fmtAge, fmtDateTime, fmtDong, fmtTime, labelise } from "@/lib/format";
 import {
   Badge,
@@ -32,8 +33,6 @@ import {
 import { HELD_QUERY_KEY, HeldVehicles, isHeldEvent } from "@/components/held-vehicles";
 import { LotPlan } from "@/components/lot-plan";
 import { useTheme } from "@/components/theme-toggle";
-import { holdReasonLabel, heldFor } from "@/lib/recognition";
-import type { ExitHoldReason } from "@/lib/recognition-types";
 import type {
   Alert,
   GateStatus,
@@ -106,7 +105,7 @@ export default function OverviewPage() {
   const onEvent = useCallback(
     (event: LiveEvent) => {
       if (LIVE_EVENT_TYPES.has(event.type)) liveRefetch.trigger();
-      if (event.type.startsWith("session_") || event.type === "gate_reject") {
+      if (event.type.startsWith("session_") || ["gate_reject", "duplicate_plate"].includes(event.type)) {
         void queryClient.invalidateQueries({ queryKey: ["summary"] });
         setTicker((current) => [event, ...current].slice(0, 20));
       }
@@ -444,21 +443,9 @@ export default function OverviewPage() {
               <ul className="space-y-1.5">
                 {ticker.map((event, index) => (
                   <li key={index} className="flex items-start gap-2 text-xs">
-                    <Badge
-                      tone={
-                        event.type === "session_mismatch" ||
-                        event.type === "session_held" ||
-                        event.type === "gate_reject"
-                          ? "red"
-                          : event.type === "alert"
-                            ? "amber"
-                            : "sky"
-                      }
-                    >
-                      {labelise(event.type)}
-                    </Badge>
+                    <Badge tone={eventTone(event.type)}>{labelise(event.type)}</Badge>
                     <span className="min-w-0 flex-1 text-slate-600 dark:text-slate-300">
-                      {describe(event)}
+                      {describeEvent(event)}
                     </span>
                   </li>
                 ))}
@@ -471,40 +458,6 @@ export default function OverviewPage() {
       <SlotSheet slot={selected} onClose={() => setSelected(null)} />
     </div>
   );
-}
-
-/** " · motorbike, registered tag", from what the event carries. */
-function tags(data: Record<string, unknown>): string {
-  const parts = [
-    typeof data.vehicle_class === "string" ? data.vehicle_class : null,
-    data.card_kind === "registered" ? "registered tag" : null,
-  ].filter(Boolean);
-  return parts.length ? ` · ${parts.join(", ")}` : "";
-}
-
-function describe(event: LiveEvent): string {
-  const data = (event.data ?? {}) as Record<string, unknown>;
-  switch (event.type) {
-    case "session_pending":
-      return `Capture at ${data.gate_id}: ${data.plate ?? "UNKNOWN plate"}${tags(data)}`;
-    case "session_open":
-      return `Session ${data.session_id} opened with card ${data.card_uid}${tags(data)}`;
-    case "session_closed":
-      return `Session ${data.session_id} closed · fee ${data.fee ?? "—"}${tags(data)}`;
-    case "session_mismatch":
-      return `Plate mismatch: expected ${data.expected_plate ?? data.plate_in}, out ${data.plate_out} — barrier held${tags(data)}`;
-    case "session_held": {
-      const reason = holdReasonLabel(data.reason as ExitHoldReason) ?? data.reason;
-      const since = typeof data.ts === "string" ? heldFor(data.ts, new Date()) : "";
-      return `Exit held at ${data.gate_id} (session ${data.session_id}): ${reason}${since ? ` · held ${since}` : ""}${tags(data)}`;
-    }
-    case "gate_reject":
-      return `Rejected at ${data.gate_id}: ${data.reason}`;
-    case "alert":
-      return String(data.message ?? "");
-    default:
-      return JSON.stringify(data).slice(0, 120);
-  }
 }
 
 function SlotSheet({ slot, onClose }: { slot: Slot | null; onClose: () => void }) {

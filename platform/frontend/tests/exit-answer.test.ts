@@ -13,11 +13,13 @@ import {
   type AnswerableSession,
   answerMode,
   look,
+  markedAt,
   markedBy,
   offeredAnswers,
   outcomeLabel,
   settledLabel,
 } from "../src/lib/exit-answer.ts";
+import { fmtDateTime } from "../src/lib/format.ts";
 import type { DuplicateOut } from "../src/lib/recognition-types.ts";
 
 /** A case nobody has looked at yet. */
@@ -154,6 +156,18 @@ test("markedBy names the guard, or only the answer when the name is gone", () =>
   assert.equal(markedBy({ ...wrong, exit_verdict_by: null }), "Marked wrong.");
   assert.equal(markedBy(wrong), "Marked wrong.");
   assert.equal(markedBy({ exit_verdict: "right_vehicle", exit_verdict_by: null }), "Marked right.");
+});
+
+test("markedAt adds the time to markedBy's words", () => {
+  const at = "2026-12-23T03:00:00Z";
+  const wrong = { exit_verdict: "wrong_vehicle", exit_verdict_at: at } as const;
+  assert.equal(markedAt({ ...wrong, exit_verdict_by: "lan" }), `Marked by lan at ${fmtDateTime(at)}`);
+  assert.equal(markedAt({ ...wrong, exit_verdict_by: null }), `Marked wrong at ${fmtDateTime(at)}`);
+  assert.equal(
+    markedAt({ exit_verdict: "right_vehicle", exit_verdict_at: at }),
+    `Marked right at ${fmtDateTime(at)}`,
+  );
+  assert.equal(markedAt({ ...wrong, exit_verdict_by: "lan", exit_verdict_at: null }), "Marked by lan.");
 });
 
 test("look puts type and colour in one line, and leaves out what is not known", () => {

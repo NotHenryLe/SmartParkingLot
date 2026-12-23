@@ -5,14 +5,11 @@ import clsx from "clsx";
 import { useState } from "react";
 
 import { api, qs } from "@/lib/api";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtInterval, fmtShare } from "@/lib/format";
 import { checkTone, fieldLabel } from "@/lib/recognition";
 import type { RecognitionConfusion, RecognitionStats } from "@/lib/recognition-types";
+import { GateChecks } from "@/components/recognition/gate-checks";
 import { Badge, Card, ErrorNote, Spinner, Table, inputClass } from "@/components/ui";
-
-const pct = (x: number | null | undefined) => (x === null || x === undefined ? "—" : `${(x * 100).toFixed(1)} %`);
-const ci = (low: number | null, high: number | null) =>
-  low === null || high === null ? "—" : `${(low * 100).toFixed(1)}–${(high * 100).toFixed(1)} %`;
 
 /** "YYYY-MM-DD" to the next calendar day, or "" when there is no date. */
 function dayAfter(day: string): string {
@@ -74,7 +71,8 @@ function Confusion({ matrix }: { matrix: RecognitionConfusion }) {
 export function EvaluateView() {
   const [filters, setFilters] = useState({ model_set: "", date_from: "", date_to: "" });
   // A date filter is a day; the end day is included, so the upper bound is the start of the next one.
-  const query = qs({ ...filters, date_to: dayAfter(filters.date_to) });
+  const dates = { date_from: filters.date_from, date_to: dayAfter(filters.date_to) };
+  const query = qs({ model_set: filters.model_set, ...dates });
   const stats = useQuery({
     queryKey: ["recognition-stats", query],
     queryFn: ({ signal }) => api.get<RecognitionStats>(`/api/v1/recognitions/stats${query}`, signal),
@@ -85,8 +83,8 @@ export function EvaluateView() {
   return (
     <div className="space-y-4">
       <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-        These figures come from uploaded photos (phones and laptops), not from gate cameras. FR-3.1&apos;s 92 % target is
-        about gate images and is not measured here.
+        The accuracy figures come from uploaded photos (phones and laptops), not from gate cameras. FR-3.1&apos;s 92 %
+        target is about gate images and is not measured here.
       </p>
 
       <Card title="Filters">
@@ -150,8 +148,8 @@ export function EvaluateView() {
                   <td className="px-3 py-2">{fieldLabel(f.field)}</td>
                   <td className="px-3 py-2 tabular-nums">{f.n}</td>
                   <td className="px-3 py-2 tabular-nums">{f.correct}</td>
-                  <td className="px-3 py-2 tabular-nums">{pct(f.accuracy)}</td>
-                  <td className="px-3 py-2 tabular-nums">{ci(f.ci_low, f.ci_high)}</td>
+                  <td className="px-3 py-2 tabular-nums">{fmtShare(f.accuracy)}</td>
+                  <td className="px-3 py-2 tabular-nums">{fmtInterval(f.ci_low, f.ci_high)}</td>
                 </tr>
               ))}
             </Table>
@@ -167,8 +165,8 @@ export function EvaluateView() {
                   <td className="px-3 py-2">{p.line_type ? `${p.line_type} line` : "No plate (labelled)"}</td>
                   <td className="px-3 py-2 tabular-nums">{p.n}</td>
                   <td className="px-3 py-2 tabular-nums">{p.exact}</td>
-                  <td className="px-3 py-2 tabular-nums">{ci(p.ci_low, p.ci_high)}</td>
-                  <td className="px-3 py-2 tabular-nums">{pct(p.char_accuracy)}</td>
+                  <td className="px-3 py-2 tabular-nums">{fmtInterval(p.ci_low, p.ci_high)}</td>
+                  <td className="px-3 py-2 tabular-nums">{fmtShare(p.char_accuracy)}</td>
                 </tr>
               ))}
             </Table>
@@ -189,8 +187,8 @@ export function EvaluateView() {
                     </td>
                     <td className="px-3 py-2 tabular-nums">{r.n}</td>
                     <td className="px-3 py-2 tabular-nums">{r.correct}</td>
-                    <td className="px-3 py-2 tabular-nums">{pct(r.accuracy)}</td>
-                    <td className="px-3 py-2 tabular-nums">{ci(r.ci_low, r.ci_high)}</td>
+                    <td className="px-3 py-2 tabular-nums">{fmtShare(r.accuracy)}</td>
+                    <td className="px-3 py-2 tabular-nums">{fmtInterval(r.ci_low, r.ci_high)}</td>
                     <td className="px-3 py-2">
                       {few && (
                         <Badge tone="slate" title={`Fewer than ${data.min_n} results`}>
@@ -218,8 +216,8 @@ export function EvaluateView() {
                   </td>
                   <td className="px-3 py-2 tabular-nums">{q.n}</td>
                   <td className="px-3 py-2 tabular-nums">{q.correct}</td>
-                  <td className="px-3 py-2 tabular-nums">{pct(q.accuracy)}</td>
-                  <td className="px-3 py-2 tabular-nums">{ci(q.ci_low, q.ci_high)}</td>
+                  <td className="px-3 py-2 tabular-nums">{fmtShare(q.accuracy)}</td>
+                  <td className="px-3 py-2 tabular-nums">{fmtInterval(q.ci_low, q.ci_high)}</td>
                 </tr>
               ))}
             </Table>
@@ -232,6 +230,8 @@ export function EvaluateView() {
           </div>
         </>
       )}
+
+      <GateChecks query={qs(dates)} />
     </div>
   );
 }

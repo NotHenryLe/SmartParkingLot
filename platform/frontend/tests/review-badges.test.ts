@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { DuplicateOut } from "../src/lib/recognition-types.ts";
 import { reviewBadges } from "../src/lib/review-badges.ts";
 
 const quiet = { mismatch_flag: false, tag_mismatch: false } as const;
@@ -17,6 +18,26 @@ const none = {
   tagOnAnotherVehicle: false,
   plainMismatch: false,
   entryUnreadable: false,
+  plateAlreadyInside: false,
+};
+/** A case that holds this session at the exit. */
+const blocking: DuplicateOut = {
+  case_id: 1,
+  session_id: 20,
+  plate: "51K-123.45",
+  status: "open",
+  entry_gate: "gate-car-in",
+  entry_ts: "2026-12-23T01:00:00Z",
+  vehicle_type: "sedan",
+  color_name: "black",
+  recognition_in_id: null,
+  image_in_ref: null,
+  this_checked: false,
+  other_checked: false,
+  opened_at: "2026-12-23T01:00:00Z",
+  closed_at: null,
+  outcome: null,
+  blocks: true,
 };
 
 test("the tag badge is the engine's stored verdict", () => {
@@ -58,4 +79,22 @@ test("an entry plate the model could not read gets its own badge", () => {
 test("a readable, typed or not yet judged entry plate gets none", () => {
   assert.deepEqual(reviewBadges({ ...quiet, plate_in_readable: true }), none);
   assert.deepEqual(reviewBadges({ ...quiet, plate_in_readable: null }), none);
+});
+
+test("a plate also on another session is marked while the case blocks this one", () => {
+  const settled = { ...blocking, closed_at: "2026-12-23T02:00:00Z", outcome: "misread", blocks: false } as const;
+  assert.deepEqual(reviewBadges({ ...quiet, duplicates: [blocking] }), { ...none, plateAlreadyInside: true });
+  assert.deepEqual(reviewBadges({ ...quiet, duplicates: [settled, blocking] }), { ...none, plateAlreadyInside: true });
+  assert.deepEqual(reviewBadges({ ...quiet, duplicates: [settled] }), none);
+  assert.deepEqual(reviewBadges({ ...quiet, duplicates: [] }), none);
+});
+
+test("a vehicle held for its plate keeps both facts; the page shows one badge", () => {
+  const held = { ...quiet, held: true, exit_hold_reason: "duplicate_plate" } as const;
+  assert.deepEqual(reviewBadges({ ...held, duplicates: [blocking] }), {
+    ...none,
+    barrierHeld: true,
+    holdReason: "duplicate_plate",
+    plateAlreadyInside: true,
+  });
 });

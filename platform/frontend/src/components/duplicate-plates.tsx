@@ -10,13 +10,20 @@ import Link from "next/link";
 
 import { look, settledLabel } from "@/lib/exit-answer";
 import { fmtDateTime } from "@/lib/format";
+import { isPlainClick } from "@/lib/plain-click";
 import type { DuplicateOut } from "@/lib/recognition-types";
 import type { ParkingSession } from "@/lib/types";
 import { CaptureImage } from "@/components/capture-image";
 import { Badge } from "@/components/ui";
 
+interface Props {
+  session: Pick<ParkingSession, "duplicates">;
+  /** Opens another session in place of following its link; a new tab still uses the link. */
+  onOpen?: (sessionId: number) => void;
+}
+
 /** It renders nothing for a session whose plate was never on another one. */
-export function DuplicatePlates({ session }: { session: Pick<ParkingSession, "duplicates"> }) {
+export function DuplicatePlates({ session, onOpen }: Props) {
   const duplicates = session.duplicates ?? [];
   if (duplicates.length === 0) return null;
   return (
@@ -29,14 +36,17 @@ export function DuplicatePlates({ session }: { session: Pick<ParkingSession, "du
       )}
       <ul className="space-y-2">
         {duplicates.map((d) => (
-          <Duplicate key={d.case_id} duplicate={d} />
+          <Duplicate key={d.case_id} duplicate={d} onOpen={onOpen} />
         ))}
       </ul>
     </div>
   );
 }
 
-function Duplicate({ duplicate: d }: { duplicate: DuplicateOut }) {
+function Duplicate({
+  duplicate: d,
+  onOpen,
+}: Pick<Props, "onOpen"> & { duplicate: DuplicateOut }) {
   const vehicle = look(d.vehicle_type, d.color_name);
   return (
     <li className="grid gap-3 rounded-lg border border-slate-200 bg-white p-2 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-900">
@@ -59,6 +69,11 @@ function Duplicate({ duplicate: d }: { duplicate: DuplicateOut }) {
           <Link
             className="font-medium text-sky-700 underline dark:text-sky-400"
             href={`/admin/sessions?session=${d.session_id}`}
+            onClick={(e) => {
+              if (!onOpen || !isPlainClick(e)) return;
+              e.preventDefault();
+              onOpen(d.session_id);
+            }}
           >
             Open session {d.session_id}
           </Link>

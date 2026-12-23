@@ -10,7 +10,10 @@
 
 import { fmtDateTime, fmtDuration, fmtFee, labelise } from "@/lib/format";
 import { CaptureImage } from "@/components/capture-image";
+import { DuplicatePlates } from "@/components/duplicate-plates";
+import { Standing, WhyLine } from "@/components/exit-answer";
 import { Badge, Sheet } from "@/components/ui";
+import { markedAt } from "@/lib/exit-answer";
 import { holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
 import type { AppearanceVerdict, PlateIssue } from "@/lib/recognition-types";
 import type { ParkingSession } from "@/lib/types";
@@ -25,12 +28,16 @@ const APPEARANCE: Record<AppearanceVerdict, { label: string; tone: "green" | "am
 export function SessionSheet({
   session,
   onClose,
+  onOpen,
 }: {
   session: ParkingSession | null;
   onClose: () => void;
+  /** Loads another session into this sheet, for a page that can. */
+  onOpen?: (sessionId: number) => void;
 }) {
   return (
-    <Sheet open={Boolean(session)} onClose={onClose} title={`Session ${session?.id ?? ""}`}>
+    // Keyed, so that another session opened from this one starts at the top.
+    <Sheet key={session?.id} open={Boolean(session)} onClose={onClose} title={`Session ${session?.id ?? ""}`}>
       {session && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
@@ -56,6 +63,9 @@ export function SessionSheet({
           </div>
 
           <Outcome session={session} />
+          {session.exit_verdict && <Standing verdict={session.exit_verdict} text={markedAt(session)} />}
+          <WhyLine session={session} />
+          <DuplicatePlates session={session} onOpen={onOpen} />
 
           {session.tag_plate && (
             <p className="text-center text-xs text-slate-500 dark:text-slate-400">

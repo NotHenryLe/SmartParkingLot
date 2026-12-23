@@ -51,6 +51,18 @@ export function mayRefocus<T extends KeyTarget>(atStart: T | null, now: T | null
   return now === null || now === atStart || now.tagName.toUpperCase() === "BODY";
 }
 
+/**
+ * What Confirm says once the queue has been read again (plan 5a). A plate that is also on
+ * another session keeps this one in the queue until the vehicle is checked. `queued` is the
+ * ids of the new queue, null when it could not be read.
+ */
+export function confirmNote(id: number, queued: readonly number[] | null): string {
+  if (queued === null) return `Session ${id} saved.`;
+  return queued.includes(id)
+    ? `Session ${id} saved. It stays here until the vehicle is checked.`
+    : `Session ${id} resolved.`;
+}
+
 /** The id after `currentId` in `ids`, staying on the last one. */
 export function nextId(ids: readonly number[], currentId: number | null): number | null {
   if (ids.length === 0) return null;
