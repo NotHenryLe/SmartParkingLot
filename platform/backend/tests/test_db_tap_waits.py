@@ -33,6 +33,7 @@ from .db_helpers import (
     bearer,
     configure,
     data,
+    photo,
     post,
     rows,
     wait_until_blocked_by,
@@ -54,6 +55,12 @@ def mqtt_input(photo_gates, monkeypatch):
 
     monkeypatch.setattr(bus, "seen_before", never)
     monkeypatch.setattr(settings, "exit_capture_grace_s", GRACE_S)
+
+
+@pytest.fixture
+def no_hurry(mqtt_input, monkeypatch):
+    """A grace that does not run out: for a test in which a photo ends every wait."""
+    monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
 
 
 def card_event(gate: str, uid: str) -> CardEvent:
@@ -183,6 +190,76 @@ async def test_a_dead_camera_costs_one_wait(recognizer, caplog, commands):
     assert len(await rows(Alert, Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE)) == 1
     [waited_ms] = waits(caplog)
     assert waited_ms >= GRACE_S * 900
+
+
+async def test_two_waiting_vehicles_leave_each_on_its_own_photo(recognizer, no_hurry):
+    """The second card is tapped behind the first, before either photo."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    await tap(OUT, "CARD-1")
+    await tap(OUT, "CARD-2")
+    show(recognizer, "51K12345")
+    await accepted(OUT)
+    async with asyncio.timeout(5):
+        while (first := await the_session("CARD-1")).status is SessionStatus.OPEN:
+            await asyncio.sleep(0.01)
+    assert (first.plate_out, first.exit_capture_missing) == ("51K12345", False)
+    assert gate_taps.waiting(OUT)
+    show(recognizer, "51K67890")
+    await accepted(OUT)
+    await handled(OUT)
+    second = await the_session("CARD-2")
+    assert (second.status, second.plate_out) == (SessionStatus.CLOSED, "51K67890")
+    assert second.exit_capture_missing is False
+    assert await rows(Alert, Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE) == []
+
+
+async def test_a_refused_photo_leaves_time_for_the_next(recognizer, no_hurry):
+    await enter(recognizer)
+    show(recognizer, "51K67890")
+    await tap(OUT, "CARD-1")
+    assert (await photo(OUT, data=b"not a picture")).status_code == 415
+    await accepted(OUT)
+    await handled(OUT)
+    ps = await the_session("CARD-1")
+    assert ps.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
+    assert (ps.plate_out, ps.exit_capture_missing) == ("51K67890", False)
+
+
+async def test_the_last_vehicles_photo_sent_again_is_not_this_ones(recognizer, no_hurry):
+    """The camera got no answer the first time, and sends it when the next vehicle is there."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    show(recognizer, "51K12345")
+    event_id = uuid7()
+    await accepted(OUT, event_id)
+    await tap(OUT, "CARD-1")
+    assert (await the_session("CARD-1")).status is SessionStatus.CLOSED
+    await tap(OUT, "CARD-2")
+    await accepted(OUT, event_id)
+    show(recognizer, "51K67890")
+    await accepted(OUT)
+    await handled(OUT)
+    ps = await the_session("CARD-2")
+    assert (ps.status, ps.plate_out) == (SessionStatus.CLOSED, "51K67890")
+    assert ps.exit_capture_missing is False
+
+
+async def test_a_dead_camera_costs_one_wait_for_all_that_wait(recognizer, caplog, monkeypatch):
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    with caplog.at_level(logging.INFO, logger="app.services.gate_taps"):
+        await tap(OUT, "CARD-1")
+        # The second one's grace is long, so that nobody can take it for the first one's.
+        monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
+        await tap(OUT, "CARD-2")
+        await handled(OUT)
+    for uid in ("CARD-1", "CARD-2"):
+        ps = await the_session(uid)
+        assert (ps.status, ps.exit_capture_missing) == (SessionStatus.CLOSED, True)
+    assert len(await rows(Alert, Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE)) == 1
+    first, second = waits(caplog)
+    assert GRACE_S * 900 <= first and second < 5000
 
 
 async def test_a_photo_that_breaks_off_frees_the_tap(recognizer, monkeypatch):

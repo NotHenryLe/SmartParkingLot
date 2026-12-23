@@ -26,19 +26,16 @@ TAP_WAIT_MAX_S = 20.0
 class _Tap:
     ev: CardEvent
     handle: Callable[[CardEvent], Awaitable[None]]
+    expects: Callable[[CardEvent], Awaitable[bool]] | None
     grace_s: float
-    #: The event loop's clock.
+    #: By the event loop's clock.
     arrived: float
-    #: The gate's `photos_done` when the tap came.
-    photos_done: int
 
 
 class _Gate:
     def __init__(self) -> None:
         #: Blocks entered and not yet left, those that wait their turn included.
         self.photos = 0
-        #: Blocks left.
-        self.photos_done = 0
         self.turn = asyncio.Lock()
         #: In the order they came. The first one stays until it has been handled.
         self.taps: deque[_Tap] = deque()
@@ -64,7 +61,6 @@ async def capturing(gate_id: str) -> AsyncGenerator[None, None]:
     finally:
         # Also when the task is cancelled, waiting or inside: a gate must not stay busy.
         gate.photos -= 1
-        gate.photos_done += 1
         gate.photo_ended.set()
 
 
@@ -77,10 +73,16 @@ def waiting(gate_id: str) -> bool:
 
 
 def set_aside(
-    ev: CardEvent, handle: Callable[[CardEvent], Awaitable[None]], *, grace_s: float = 0.0
+    ev: CardEvent,
+    handle: Callable[[CardEvent], Awaitable[None]],
+    *,
+    expects: Callable[[CardEvent], Awaitable[bool]] | None = None,
+    grace_s: float = 0.0,
 ) -> None:
-    """Handle this tap in the background, after the gate's earlier ones. It waits up to `grace_s`
-    for a photo to begin, then until no photo is in progress, and TAP_WAIT_MAX_S at most in all.
+    """Handle this tap in the background, after the gate's earlier ones and when no photo is in
+    progress. `expects` answers whether the photo of the tap's vehicle is still to come; then the
+    tap waits for it too, up to `grace_s` from its turn. After TAP_WAIT_MAX_S in all it is handled
+    with what there is.
 
     A card that already waits at this gate is dropped: its driver taps again because the barrier
     is slow, and the second tap would find the session closed."""
@@ -89,7 +91,7 @@ def set_aside(
         log.info("tap dropped, this card already waits", extra=_ids(ev))
         return
     arrived = asyncio.get_running_loop().time()
-    gate.taps.append(_Tap(ev, handle, grace_s, arrived, gate.photos_done))
+    gate.taps.append(_Tap(ev, handle, expects, grace_s, arrived))
     if gate.worker is None or gate.worker.done():
         gate.worker = asyncio.create_task(_handle_taps(gate), name=f"gate-taps-{ev.node_id}")
 
@@ -120,8 +122,7 @@ async def _handle_taps(gate: _Gate) -> None:
     try:
         while gate.taps:
             tap = gate.taps[0]
-            while (until := _waits_until(gate, tap)) > loop.time():
-                await _photo_ends(gate, until)
+            await _wait_for_its_photo(gate, tap)
             waited_ms = round((loop.time() - tap.arrived) * 1000)
             log.info("tap waited", extra={**_ids(tap.ev), "waited_ms": waited_ms})
             try:
@@ -134,23 +135,39 @@ async def _handle_taps(gate: _Gate) -> None:
         gate.taps.clear()
 
 
-def _waits_until(gate: _Gate, tap: _Tap) -> float:
-    """Until when this tap waits, as things stand now."""
-    if gate.photos > 0:
-        return tap.arrived + TAP_WAIT_MAX_S
-    if gate.photos_done > tap.photos_done:
-        return tap.arrived  # the photo it waited for is done
-    return tap.arrived + min(tap.grace_s, TAP_WAIT_MAX_S)
+async def _wait_for_its_photo(gate: _Gate, tap: _Tap) -> None:
+    """It is this tap's turn: the ones before it have been handled. A photo that ends need not be
+    the one it waits for (it was refused, or is the last vehicle's again), so each time one ends
+    this looks again from the start."""
+    now = asyncio.get_running_loop().time
+    limit = tap.arrived + TAP_WAIT_MAX_S
+    grace_over = min(now() + tap.grace_s, limit)
+    while True:
+        # Before the question: a photo that ends while it is being asked ends the wait below.
+        gate.photo_ended.clear()
+        expected = gate.photos == 0 and now() < grace_over and await _expects_photo(tap)
+        # After the question, with nothing awaited in between: one may have begun meanwhile.
+        if gate.photos > 0 and now() < limit:
+            until = limit
+        elif expected:
+            until = grace_over
+        else:
+            return
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout_at(until):
+                await gate.photo_ended.wait()
 
 
-async def _photo_ends(gate: _Gate, until: float) -> None:
-    """Wait until a photo of this gate ends, or until that moment. A photo that begins needs no
-    signal: the caller sees it when the grace is over. Nothing is awaited between the caller's
-    look at the gate and the clear(), so no end is missed."""
-    gate.photo_ended.clear()
-    with contextlib.suppress(TimeoutError):
-        async with asyncio.timeout_at(until):
-            await gate.photo_ended.wait()
+async def _expects_photo(tap: _Tap) -> bool:
+    """The tap's question. When it cannot be answered the tap is handled now: an error must not
+    keep a barrier down (FR-1.5)."""
+    if tap.expects is None:
+        return False
+    try:
+        return await tap.expects(tap.ev)
+    except Exception:
+        log.exception("could not tell whether a photo is still to come", extra=_ids(tap.ev))
+        return False
 
 
 def _ids(ev: CardEvent) -> dict[str, str]:

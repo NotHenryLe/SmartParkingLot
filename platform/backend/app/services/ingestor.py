@@ -116,10 +116,10 @@ async def _on_card_event(session: AsyncSession, payload: bytes) -> None:
         return
     # In this order: a photo that is no longer in progress has been stored, so the second look
     # finds it.
-    if gate_taps.waiting(ev.node_id):
-        gate_taps.set_aside(ev, _judge_later)
-    elif await session_engine.capture_expected(session, ev):
-        gate_taps.set_aside(ev, _judge_later, grace_s=settings.exit_capture_grace_s)
+    if gate_taps.waiting(ev.node_id) or await session_engine.capture_expected(session, ev):
+        gate_taps.set_aside(
+            ev, _judge_later, expects=_expects_photo, grace_s=settings.exit_capture_grace_s
+        )
     else:
         await _judge(session, ev)
 
@@ -128,6 +128,13 @@ async def _judge(session: AsyncSession, ev: CardEvent) -> None:
     async with gate_taps.one_at_a_time():
         snapshot = await availability_snapshot(session)
         await session_engine.on_card_event(session, ev, snapshot)
+
+
+async def _expects_photo(ev: CardEvent) -> bool:
+    """Asked when a waiting tap's turn comes and again after each photo. In a session of its own,
+    so that no transaction is open while the tap waits."""
+    async with WorkerSessionLocal() as session:
+        return await session_engine.capture_expected(session, ev)
 
 
 async def _judge_later(ev: CardEvent) -> None:

@@ -146,6 +146,22 @@ class Engine:
         await self.may_end.wait()
 
 
+class Records:
+    """Stands in for what the ingestor asks the database: whether the photo of a tap's vehicle is
+    still to come. The answer waits until `may_answer` is set."""
+
+    def __init__(self) -> None:
+        self.photo_missing = True
+        self.asked = 0
+        self.may_answer = asyncio.Event()
+        self.may_answer.set()
+
+    async def expects(self, _ev: CardEvent) -> bool:
+        self.asked += 1
+        await self.may_answer.wait()
+        return self.photo_missing
+
+
 async def all_handled(gate_id: str = GATE) -> None:
     async with asyncio.timeout(5):
         while gate_taps.waiting(gate_id):
@@ -180,7 +196,7 @@ async def test_a_tap_waits_for_every_photo_in_progress():
 
 async def test_without_a_photo_the_tap_is_handled_after_its_grace():
     engine = Engine()
-    gate_taps.set_aside(tap(), engine.handle, grace_s=0.15)
+    gate_taps.set_aside(tap(), engine.handle, expects=Records().expects, grace_s=0.15)
     await asyncio.sleep(0.05)
     assert engine.cards == [] and gate_taps.waiting(GATE)
     await asyncio.sleep(0.2)
@@ -189,7 +205,7 @@ async def test_without_a_photo_the_tap_is_handled_after_its_grace():
 
 async def test_a_photo_that_starts_within_the_grace_is_waited_for():
     engine = Engine()
-    gate_taps.set_aside(tap(), engine.handle, grace_s=0.1)
+    gate_taps.set_aside(tap(), engine.handle, expects=Records().expects, grace_s=0.1)
     await settle()
     photo = Block(GATE)
     await asyncio.sleep(0.2)
@@ -199,25 +215,49 @@ async def test_a_photo_that_starts_within_the_grace_is_waited_for():
     assert engine.cards == ["CARD-1"]
 
 
-async def test_the_photo_ends_the_grace():
-    """It is the one the tap waited for, so nothing is left to wait for."""
-    engine = Engine()
-    gate_taps.set_aside(tap(), engine.handle, grace_s=10)
+async def test_its_photo_ends_the_grace():
+    """Nothing is left to wait for."""
+    engine, records = Engine(), Records()
+    gate_taps.set_aside(tap(), engine.handle, expects=records.expects, grace_s=10)
     await settle()
     async with gate_taps.capturing(GATE):
-        pass
+        records.photo_missing = False
     await settle()
     assert engine.cards == ["CARD-1"]
 
 
-async def test_a_photo_in_progress_when_the_tap_came_ends_its_grace_too():
-    """It started while the ingestor looked in the database."""
-    engine, photo = Engine(), Block(GATE)
+async def test_a_photo_that_was_no_use_does_not_end_the_grace():
+    """It was refused, or it was the last vehicle's again."""
+    engine, records = Engine(), Records()
+    gate_taps.set_aside(tap(), engine.handle, expects=records.expects, grace_s=0.15)
     await settle()
-    gate_taps.set_aside(tap(), engine.handle, grace_s=10)
+    for _ in range(2):
+        async with gate_taps.capturing(GATE):
+            pass
+        await settle()
+        assert engine.cards == []
+    assert records.asked == 3
+    # Nor does it start the grace again.
+    await asyncio.sleep(0.2)
+    assert engine.cards == ["CARD-1"]
+
+
+async def test_after_a_photo_that_was_no_use_the_grace_may_be_over():
+    engine, records, photo = Engine(), Records(), Block(GATE)
     await settle()
-    assert engine.cards == []
+    gate_taps.set_aside(tap(), engine.handle, expects=records.expects, grace_s=0.05)
+    await asyncio.sleep(0.1)
+    # While a photo is in progress there is nothing to ask.
+    assert engine.cards == [] and records.asked == 0
     photo.end.set()
+    await settle()
+    assert engine.cards == ["CARD-1"]
+
+
+async def test_a_tap_whose_photo_is_already_there_does_not_wait():
+    engine, records = Engine(), Records()
+    records.photo_missing = False
+    gate_taps.set_aside(tap(), engine.handle, expects=records.expects, grace_s=10)
     await settle()
     assert engine.cards == ["CARD-1"]
 
@@ -226,11 +266,79 @@ async def test_a_photo_that_ended_before_the_tap_does_not_end_its_grace():
     engine = Engine()
     async with gate_taps.capturing(GATE):
         pass
-    gate_taps.set_aside(tap(), engine.handle, grace_s=0.1)
+    gate_taps.set_aside(tap(), engine.handle, expects=Records().expects, grace_s=0.1)
     await settle()
     assert engine.cards == []
     await all_handled()
     assert engine.cards == ["CARD-1"]
+
+
+async def test_the_grace_starts_when_the_taps_turn_comes():
+    engine, records = Engine(), Records()
+    engine.may_end.clear()
+    gate_taps.set_aside(tap("CARD-1"), engine.handle)
+    gate_taps.set_aside(tap("CARD-2"), engine.handle, expects=records.expects, grace_s=0.1)
+    await asyncio.sleep(0.15)
+    assert engine.cards == ["CARD-1"] and records.asked == 0
+    engine.may_end.set()
+    await settle()
+    # It came longer ago than its grace, and waits all the same: its vehicle is next only now.
+    assert engine.cards == ["CARD-1"] and records.asked == 1
+    await asyncio.sleep(0.15)
+    assert engine.cards == ["CARD-1", "CARD-2"]
+
+
+async def test_a_photo_that_begins_and_ends_during_the_question_is_not_missed():
+    """The answer is from before it."""
+    engine, records = Engine(), Records()
+    records.may_answer.clear()
+    gate_taps.set_aside(tap(), engine.handle, expects=records.expects, grace_s=10)
+    await settle()
+    assert records.asked == 1
+    async with gate_taps.capturing(GATE):
+        pass
+    records.may_answer.set()
+    await records.may_answer.wait()
+    await settle()
+    # Asked again at once, not when the grace is over.
+    assert records.asked == 2 and engine.cards == []
+    async with gate_taps.capturing(GATE):
+        records.photo_missing = False
+    await settle()
+    assert engine.cards == ["CARD-1"]
+
+
+async def test_a_photo_that_begins_during_the_question_is_waited_for():
+    """Whatever the answer is: the camera is back, although its outage alert was still open."""
+    engine, records = Engine(), Records()
+    records.photo_missing = False
+    records.may_answer.clear()
+    gate_taps.set_aside(tap(), engine.handle, expects=records.expects, grace_s=0.1)
+    await settle()
+    photo = Block(GATE)
+    await settle()
+    records.may_answer.set()
+    await asyncio.sleep(0.15)
+    assert engine.cards == []
+    photo.end.set()
+    await settle()
+    assert engine.cards == ["CARD-1"]
+
+
+async def test_a_question_that_fails_does_not_hold_the_tap(caplog):
+    engine, asked = Engine(), tap()
+
+    async def fails(_ev):
+        raise RuntimeError("the database is gone")
+
+    with caplog.at_level(logging.ERROR, logger="app.services.gate_taps"):
+        gate_taps.set_aside(asked, engine.handle, expects=fails, grace_s=10)
+        await settle()
+    assert engine.cards == ["CARD-1"]
+    [line] = caplog.records
+    assert line.getMessage() == "could not tell whether a photo is still to come"
+    assert (line.gate_id, line.event_id) == (GATE, str(asked.event_id))
+    assert "the database is gone" in line.exc_text
 
 
 async def test_a_card_that_already_waits_is_dropped(caplog):
@@ -308,7 +416,7 @@ async def test_a_photo_that_never_ends_does_not_hold_the_tap(monkeypatch):
     await asyncio.sleep(0.15)
     assert engine.cards == ["CARD-1"]
     # The grace counts towards the same limit.
-    gate_taps.set_aside(tap("CARD-2", OTHER), engine.handle, grace_s=10)
+    gate_taps.set_aside(tap("CARD-2", OTHER), engine.handle, expects=Records().expects, grace_s=10)
     await asyncio.sleep(0.2)
     assert engine.cards == ["CARD-1", "CARD-2"]
 
@@ -319,7 +427,7 @@ async def test_a_tap_behind_another_waits_from_its_own_arrival(monkeypatch):
     engine.may_end.clear()
     await settle()
     gate_taps.set_aside(tap("CARD-1"), engine.handle)
-    gate_taps.set_aside(tap("CARD-2"), engine.handle)
+    gate_taps.set_aside(tap("CARD-2"), engine.handle, expects=Records().expects, grace_s=10)
     await asyncio.sleep(0.2)
     assert engine.cards == ["CARD-1"]
     engine.may_end.set()
@@ -370,7 +478,7 @@ async def test_a_tap_that_waited_says_how_long(caplog):
     engine = Engine()
     waited = tap()
     with caplog.at_level(logging.INFO, logger="app.services.gate_taps"):
-        gate_taps.set_aside(waited, engine.handle, grace_s=0.1)
+        gate_taps.set_aside(waited, engine.handle, expects=Records().expects, grace_s=0.1)
         await all_handled()
     [line] = caplog.records
     assert line.getMessage() == "tap waited"
@@ -382,7 +490,8 @@ async def test_after_stop_nothing_is_handled():
     engine, photo = Engine(), Block(GATE)
     await settle()
     gate_taps.set_aside(tap("CARD-1"), engine.handle)
-    gate_taps.set_aside(tap("CARD-2", OTHER), engine.handle, grace_s=0.05)
+    expects = Records().expects
+    gate_taps.set_aside(tap("CARD-2", OTHER), engine.handle, expects=expects, grace_s=0.05)
     await settle()
     # Not even started yet when the server stops.
     gate_taps.set_aside(tap("CARD-3", "gate-moto-out"), engine.handle)
