@@ -629,8 +629,16 @@ Added on 2026-12-23, after the approval. None of these changes a decision of §1
 - **Two guards answering at once:** once a vehicle has been released, "Wrong vehicle" is refused with a message,
   because the barrier has already opened. Answers after leaving (§5.6) are for vehicles that were only warned about.
 - **Without photos, the two cameras' reads are compared** (§5.3), not a colour or type that staff corrected.
-- **The motorbike rule of §5.3 applies when both vehicles are motorbikes.** A car against a motorbike is a clear
-  difference.
+- **The motorbike rule of §5.3 applies when both vehicles are motorbikes.** A car against a motorbike counts as
+  a body type that differs, whatever the reads, and the reasons say which is which. It holds when the similarity
+  is low or the colours differ too; seen from different sides in compatible colours it only warns. Plan 5b
+  decides whether it always holds, once the platform picks the vehicle by the gate's lane: until then a car
+  behind a motorbike could be compared in its place.
+- **"The vehicles look alike" needs something that says so** (added after the final review of 5a). When the two
+  photos show different sides, the similarity is not used, so the verdict is `match` only when the colours are
+  compatible or two strong reads of the body type agree. Otherwise it is `uncertain`: a warning.
+- **A stale session is closed from the review queue** (§5.5, first row): "Not in the lot: close this session", with
+  a second click, because it charges the fee and cannot be undone. It opens no barrier.
 
 ---
 
