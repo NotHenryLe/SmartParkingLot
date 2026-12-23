@@ -341,6 +341,21 @@ async def test_a_question_that_fails_does_not_hold_the_tap(caplog):
     assert "the database is gone" in line.exc_text
 
 
+async def test_a_question_without_an_answer_does_not_hold_the_tap(monkeypatch, caplog):
+    """A database that is there and does not answer. The tap's 20 s hold for the question too."""
+    monkeypatch.setattr(gate_taps, "TAP_WAIT_MAX_S", 0.1)
+    engine, records = Engine(), Records()
+    records.may_answer.clear()
+    with caplog.at_level(logging.ERROR, logger="app.services.gate_taps"):
+        gate_taps.set_aside(tap(), engine.handle, expects=records.expects, grace_s=10)
+        await asyncio.sleep(0.05)
+        assert engine.cards == []
+        await asyncio.sleep(0.15)
+    assert engine.cards == ["CARD-1"]
+    [line] = caplog.records
+    assert line.getMessage() == "could not tell whether a photo is still to come"
+
+
 async def test_a_card_that_already_waits_is_dropped(caplog):
     engine, photo = Engine(), Block(GATE)
     await settle()
@@ -456,18 +471,26 @@ async def test_an_error_in_one_tap_does_not_stop_the_next(caplog):
     assert "the engine failed" in line.exc_text
 
 
-async def test_a_worker_that_is_cancelled_leaves_its_gate_free():
+def dropped(caplog) -> list[tuple[str, str]]:
+    """The gate and the event of each tap that was given up, one line for each."""
+    message = "tap dropped before it was handled"
+    return [(r.gate_id, r.event_id) for r in caplog.records if r.getMessage() == message]
+
+
+async def test_a_worker_that_is_cancelled_leaves_its_gate_free(caplog):
     """Nothing but stop() does it. Whatever does: a gate must not stay busy."""
     engine = Engine()
     engine.may_end.clear()
-    gate_taps.set_aside(tap("CARD-1"), engine.handle)
-    gate_taps.set_aside(tap("CARD-2"), engine.handle)
+    taps = [tap("CARD-1"), tap("CARD-2")]
+    for waiting in taps:
+        gate_taps.set_aside(waiting, engine.handle)
     await settle()
     worker = gate_taps._gates[GATE].worker
     worker.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await worker
     assert not gate_taps.waiting(GATE)
+    assert dropped(caplog) == [(GATE, str(ev.event_id)) for ev in taps]
     engine.may_end.set()
     gate_taps.set_aside(tap("CARD-1"), engine.handle)
     await all_handled()
@@ -486,16 +509,17 @@ async def test_a_tap_that_waited_says_how_long(caplog):
     assert 80 <= line.waited_ms < 1000
 
 
-async def test_after_stop_nothing_is_handled():
+async def test_after_stop_nothing_is_handled(caplog):
     engine, photo = Engine(), Block(GATE)
     await settle()
-    gate_taps.set_aside(tap("CARD-1"), engine.handle)
-    expects = Records().expects
-    gate_taps.set_aside(tap("CARD-2", OTHER), engine.handle, expects=expects, grace_s=0.05)
+    taps = [tap("CARD-1"), tap("CARD-2", OTHER), tap("CARD-3", "gate-moto-out")]
+    gate_taps.set_aside(taps[0], engine.handle)
+    gate_taps.set_aside(taps[1], engine.handle, expects=Records().expects, grace_s=0.05)
     await settle()
-    # Not even started yet when the server stops.
-    gate_taps.set_aside(tap("CARD-3", "gate-moto-out"), engine.handle)
+    # Its worker has not even started when the server stops.
+    gate_taps.set_aside(taps[2], engine.handle)
     await gate_taps.stop()
+    assert sorted(dropped(caplog)) == sorted((ev.node_id, str(ev.event_id)) for ev in taps)
     photo.end.set()
     await asyncio.sleep(0.1)
     assert engine.cards == []

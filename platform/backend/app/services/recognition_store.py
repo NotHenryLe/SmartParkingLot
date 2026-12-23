@@ -89,14 +89,31 @@ def subjects_of(
 
 
 def recognition_of(direction: Direction) -> ScalarSelect[int]:
-    """A column for a query on ParkingSession: the recognition id of the session's newest
-    detection on one side, if it came from one."""
+    """A column for a query on ParkingSession: the recognition id of the session's detection on
+    one side, if it came from one. The newest at an entry. The oldest at an exit: that is the one
+    the exit was judged on, and what came later was only linked to it (plan 5b)."""
     return (
         select(Detection.recognition_id)
         .where(
             Detection.session_id == ParkingSession.id,
             Detection.direction == direction.value,
             Detection.recognition_id.is_not(None),
+        )
+        .order_by(Detection.ts.desc() if direction is Direction.ENTRY else Detection.ts)
+        .limit(1)
+        .scalar_subquery()
+    )
+
+
+def judged_exit_capture(column) -> ScalarSelect:
+    """A column of the exit capture the session was judged on, for a query on ParkingSession.
+    NULL when it was judged without one: a photo that came later has another image."""
+    return (
+        select(column)
+        .where(
+            Detection.session_id == ParkingSession.id,
+            Detection.direction == Direction.EXIT.value,
+            Detection.image_ref.is_not_distinct_from(ParkingSession.image_out_ref),
         )
         .order_by(Detection.ts.desc())
         .limit(1)

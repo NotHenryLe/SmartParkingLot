@@ -107,11 +107,15 @@ async def stop() -> None:
     """Drop the waiting taps, end the one being handled, and forget every gate. Works again
     afterwards, on another event loop too: an asyncio lock belongs to the loop it was used on."""
     global _judging
-    workers = [gate.worker for gate in _gates.values() if gate.worker is not None]
+    gates = list(_gates.values())
     _gates.clear()
+    workers = [gate.worker for gate in gates if gate.worker is not None]
     for worker in workers:
         worker.cancel()
     await asyncio.gather(*workers, return_exceptions=True)
+    # A worker that had not started yet leaves its taps behind.
+    for gate in gates:
+        _drop_taps(gate)
     _judging = asyncio.Lock()
 
 
@@ -132,7 +136,15 @@ async def _handle_taps(gate: _Gate) -> None:
             gate.taps.popleft()
     finally:
         # However it ended: taps that nobody will handle must not keep the gate busy.
-        gate.taps.clear()
+        _drop_taps(gate)
+
+
+def _drop_taps(gate: _Gate) -> None:
+    """Give up the taps that are left, the one being handled included. Their drivers see nothing
+    happen, so the log says why."""
+    for tap in gate.taps:
+        log.warning("tap dropped before it was handled", extra=_ids(tap.ev))
+    gate.taps.clear()
 
 
 async def _wait_for_its_photo(gate: _Gate, tap: _Tap) -> None:
@@ -145,7 +157,9 @@ async def _wait_for_its_photo(gate: _Gate, tap: _Tap) -> None:
     while True:
         # Before the question: a photo that ends while it is being asked ends the wait below.
         gate.photo_ended.clear()
-        expected = gate.photos == 0 and now() < grace_over and await _expects_photo(tap)
+        expected = (
+            gate.photos == 0 and now() < grace_over and await _expects_photo(tap, grace_over)
+        )
         # After the question, with nothing awaited in between: one may have begun meanwhile.
         if gate.photos > 0 and now() < limit:
             until = limit
@@ -158,13 +172,14 @@ async def _wait_for_its_photo(gate: _Gate, tap: _Tap) -> None:
                 await gate.photo_ended.wait()
 
 
-async def _expects_photo(tap: _Tap) -> bool:
-    """The tap's question. When it cannot be answered the tap is handled now: an error must not
-    keep a barrier down (FR-1.5)."""
+async def _expects_photo(tap: _Tap, until: float) -> bool:
+    """The tap's question. When it cannot be answered, or not by `until`, the tap is handled now:
+    an error must not keep a barrier down (FR-1.5)."""
     if tap.expects is None:
         return False
     try:
-        return await tap.expects(tap.ev)
+        async with asyncio.timeout_at(until):
+            return await tap.expects(tap.ev)
     except Exception:
         log.exception("could not tell whether a photo is still to come", extra=_ids(tap.ev))
         return False

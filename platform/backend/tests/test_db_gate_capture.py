@@ -4,7 +4,7 @@ stubbed: only the HTTP call to it is replaced."""
 import asyncio
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -14,17 +14,20 @@ from sp_schemas import (
     AlertKind,
     DetectionOrigin,
     Direction,
+    ExitHoldReason,
     GateEvent,
     NodeKind,
     SessionStatus,
     UserRole,
     uuid7,
 )
+from sqlalchemy import event
 
 from app import db as app_db
 from app.api import gate_captures
 from app.config import settings
 from app.core import bus
+from app.db import WorkerSessionLocal
 from app.main import app
 from app.models import Alert, ParkingSession, Recognition, Vehicle
 from app.models.timeseries import Detection
@@ -38,11 +41,14 @@ from app.services import (
 from app.services.recognition_store import NOT_ANALYSED
 
 from .db_helpers import (
+    CAR,
     IN,
     OUT,
     Recognizer,
     accepted,
     add_node,
+    add_tag,
+    api,
     auth_headers,
     bearer,
     capture,
@@ -52,6 +58,7 @@ from .db_helpers import (
     png_bytes,
     post,
     rows,
+    show,
     tap,
 )
 from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
@@ -459,6 +466,194 @@ async def test_a_read_longer_than_the_columns_is_an_unreadable_plate(recognizer)
     body = await accepted()
     [ps] = await rows(ParkingSession, ParkingSession.id == body["session_id"])
     assert (ps.plate_in, ps.plate_in_readable, ps.needs_review) == (None, False, True)
+
+
+# --- a photo of a vehicle the exit has already judged --------------------------------------------
+
+
+async def goes_in(recognizer: Recognizer, uid: str, plate: str = "51K12345", **read) -> int:
+    """The session of a car that enters on its photo and its card."""
+    show(recognizer, plate, **read)
+    body = await accepted()
+    await tap(IN, Direction.ENTRY, uid)
+    return body["session_id"]
+
+
+async def session_of(session_id: int) -> ParkingSession:
+    [ps] = await rows(ParkingSession, ParkingSession.id == session_id)
+    return ps
+
+
+async def exit_photos() -> list[Detection]:
+    """What was seen at the exits, oldest first."""
+    seen = await rows(Detection, Detection.direction == Direction.EXIT.value)
+    return sorted(seen, key=lambda det: det.ts)
+
+
+async def dashboard(session_id: int, headers: dict[str, str]) -> dict:
+    async with api() as client:
+        response = await client.get(f"/api/v1/sessions/{session_id}", headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_a_photo_after_an_outage_belongs_to_the_vehicle_that_left(recognizer, events):
+    session_id = await goes_in(recognizer, "CARD-1")
+    await tap(OUT, Direction.EXIT, "CARD-1")
+    left = await session_of(session_id)
+    assert (left.status, left.exit_capture_missing) == (SessionStatus.CLOSED, True)
+    events.clear()
+    await accepted(OUT)
+    [late] = await exit_photos()
+    assert late.session_id == session_id
+    # The dashboard can show it. Nothing else changes, and nothing is decided again.
+    shown = await dashboard(session_id, await auth_headers())
+    assert shown["recognition_out_id"] == late.recognition_id
+    assert (await session_of(session_id)).model_dump() == left.model_dump()
+    assert events == []
+
+
+async def test_a_later_photo_does_not_replace_the_one_the_exit_was_judged_on(recognizer):
+    """A held vehicle stands in front of the camera for minutes."""
+    headers = await auth_headers()
+    session_id = await goes_in(recognizer, "CARD-1")
+    show(recognizer, "51K12345", conf=0.1)
+    await accepted(OUT)
+    await tap(OUT, Direction.EXIT, "CARD-1")
+    held, before = await session_of(session_id), await dashboard(session_id, headers)
+    assert held.exit_hold_reason is ExitHoldReason.PLATE_UNREADABLE
+    recognizer.result = analysis(vehicles=[vehicle_analysis(color="red", vehicle_type="hatchback")])
+    await accepted(OUT)
+    judged_on, later = await exit_photos()
+    assert judged_on.session_id == later.session_id == session_id
+    assert (await session_of(session_id)).model_dump() == held.model_dump()
+    assert before["recognition_out_id"] == judged_on.recognition_id
+    assert datetime.fromisoformat(before["held_at"]) == judged_on.ts
+    assert await dashboard(session_id, headers) == before
+
+
+async def test_a_vehicle_held_without_a_capture_has_waited_for_an_unknown_time(recognizer):
+    """Its plate is inside twice and the camera was down. A photo that comes minutes later does
+    not say when it was stopped."""
+    headers = await auth_headers()
+    session_id = await goes_in(recognizer, "CARD-1")
+    other = await goes_in(recognizer, "CARD-2")
+    await tap(OUT, Direction.EXIT, "CARD-2")
+    await tap(OUT, Direction.EXIT, "CARD-1")
+    for held in (session_id, other):
+        assert (await session_of(held)).exit_hold_reason is ExitHoldReason.DUPLICATE_PLATE
+    await accepted(OUT)
+    [late] = await exit_photos()
+    assert late.session_id is not None
+    shown = await dashboard(late.session_id, headers)
+    assert (shown["recognition_out_id"], shown["held_at"]) == (late.recognition_id, None)
+
+
+async def goes_to_the_exit(recognizer: Recognizer, uid: str, plate: str, **read) -> None:
+    show(recognizer, plate, **read)
+    await accepted(OUT)
+    await tap(OUT, Direction.EXIT, uid)
+
+
+async def test_the_last_vehicle_is_the_last_one_judged(recognizer):
+    """Not the last one that came in. A held vehicle that turned back is held for good."""
+    leaves = await goes_in(recognizer, "CARD-1")
+    turned_back = await goes_in(recognizer, "CARD-2", "51K67890")
+    await goes_to_the_exit(recognizer, "CARD-2", "51K67890", conf=0.1)
+    await goes_to_the_exit(recognizer, "CARD-1", "51K12345")
+    assert (await session_of(turned_back)).exit_hold_reason is ExitHoldReason.PLATE_UNREADABLE
+    assert (await session_of(leaves)).status is SessionStatus.CLOSED
+    await accepted(OUT)
+    assert [det.session_id for det in await exit_photos()] == [turned_back, leaves, leaves]
+
+
+@pytest.mark.parametrize("captured", [True, False])
+async def test_a_vehicle_held_after_another_left_is_the_last_one(recognizer, captured):
+    """Also when nothing says since when it stands there."""
+    held = await goes_in(recognizer, "CARD-1")
+    await goes_in(recognizer, "CARD-2")  # on the same plate, which is what holds the first
+    left = await goes_in(recognizer, "CARD-3", "51K67890")
+    await goes_to_the_exit(recognizer, "CARD-3", "51K67890")
+    show(recognizer, "51K12345")
+    if captured:
+        await accepted(OUT)
+    await tap(OUT, Direction.EXIT, "CARD-1")
+    assert (await session_of(held)).exit_hold_reason is ExitHoldReason.DUPLICATE_PLATE
+    await accepted(OUT)
+    linked = [det.session_id for det in await exit_photos()]
+    assert linked == [left, held, held] if captured else linked == [left, held]
+
+
+@pytest.mark.parametrize("how", ["read", "tag"])
+async def test_a_vehicle_that_comes_back_is_judged_on_its_own_photo(recognizer, how):
+    """Out, in and out again within two minutes. The second time its photo comes before its tap,
+    as it should, and there is nothing to tell it from a late one of the first time."""
+    if how == "tag":
+        await add_tag("CARD-1", "51K12345", CAR)
+    first = await goes_in(recognizer, "CARD-1")
+    await accepted(OUT)
+    await tap(OUT, Direction.EXIT, "CARD-1")
+    # With a tag the plate need not be read at the entry: the exit compares with the tag's.
+    second = await goes_in(recognizer, "CARD-1", **({"conf": 0.1} if how == "tag" else {}))
+    show(recognizer, "51K12345")
+    await accepted(OUT)
+    of_the_first, own = await exit_photos()
+    assert (of_the_first.session_id, own.session_id) == (first, None)
+    await tap(OUT, Direction.EXIT, "CARD-1")
+    ps = await session_of(second)
+    assert (ps.status, ps.exit_capture_missing) == (SessionStatus.CLOSED, False)
+    assert (await exit_photos())[1].session_id == second
+
+
+async def test_a_tag_holders_late_photo_is_known_by_the_tag(recognizer):
+    await add_tag("CARD-1", "51K12345", CAR)
+    session_id = await goes_in(recognizer, "CARD-1", plate="51K1", valid=False)
+    await tap(OUT, Direction.EXIT, "CARD-1")
+    show(recognizer, "51K12345")
+    await accepted(OUT)
+    [late] = await exit_photos()
+    assert late.session_id == session_id
+
+
+@pytest.mark.parametrize("case", ["another plate", "no plate", "another gate", "long ago"])
+async def test_a_photo_of_anyone_else_waits_for_its_tap(recognizer, case):
+    session_id = await goes_in(recognizer, "CARD-1")
+    gate = "gate-moto-out" if case == "another gate" else OUT
+    await tap(gate, Direction.EXIT, "CARD-1")
+    if case == "long ago":
+        async with WorkerSessionLocal() as db:
+            ps = await db.get(ParkingSession, session_id)
+            ps.exit_ts -= timedelta(seconds=125)
+            await db.commit()
+    if case == "another plate":
+        show(recognizer, "51K67890")
+    if case == "no plate":
+        recognizer.result = analysis(vehicles=[vehicle_analysis(plates=[])])
+    await accepted(OUT)
+    [det] = await exit_photos()
+    assert det.session_id is None
+
+
+@pytest.mark.parametrize(
+    "kind", [{}, {"origin": DetectionOrigin.UPLOAD, "recognition_id": 7}], ids=["mqtt", "upload"]
+)
+async def test_only_a_cameras_photo_is_looked_up(recognizer, kind):
+    """An MQTT gate, which is what the simulators are, and an upload cost what they did."""
+    await goes_in(recognizer, "CARD-1")
+    await tap(OUT, Direction.EXIT, "CARD-1")
+    asked: list[str] = []
+
+    def note(_conn, _cursor, statement, *_rest) -> None:
+        asked.append(statement)
+
+    event.listen(app_db.worker_engine.sync_engine, "before_cursor_execute", note)
+    try:
+        await capture(OUT, Direction.EXIT, "51K12345", **kind)
+    finally:
+        event.remove(app_db.worker_engine.sync_engine, "before_cursor_execute", note)
+    assert asked and not [s for s in asked if "parking_sessions" in s]
+    [det] = await exit_photos()
+    assert det.session_id is None
 
 
 # --- when something does not work ----------------------------------------------------------------

@@ -115,8 +115,12 @@ async def _on_card_event(session: AsyncSession, payload: bytes) -> None:
     if await bus.seen_before(str(ev.event_id)):
         return
     # In this order: a photo that is no longer in progress has been stored, so the second look
-    # finds it.
-    if gate_taps.waiting(ev.node_id) or await session_engine.capture_expected(session, ev):
+    # finds it. The third is for one that began during the second.
+    if (
+        gate_taps.waiting(ev.node_id)
+        or await session_engine.capture_expected(session, ev)
+        or gate_taps.waiting(ev.node_id)
+    ):
         gate_taps.set_aside(
             ev, _judge_later, expects=_expects_photo, grace_s=settings.exit_capture_grace_s
         )

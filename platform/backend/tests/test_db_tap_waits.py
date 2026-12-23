@@ -36,9 +36,9 @@ from .db_helpers import (
     photo,
     post,
     rows,
+    show,
     wait_until_blocked_by,
 )
-from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("photo_gates")]
 
@@ -82,12 +82,6 @@ async def handled(*gates: str) -> None:
         for gate in gates:
             while gate_taps.waiting(gate):
                 await asyncio.sleep(0.01)
-
-
-def show(recognizer: Recognizer, plate: str) -> None:
-    """From now on the photos show a car with this plate."""
-    plates = [plate_analysis(raw=plate, norm=plate, display=plate)]
-    recognizer.result = analysis(vehicles=[vehicle_analysis(plates=plates)])
 
 
 async def the_session(uid: str) -> ParkingSession:
@@ -240,6 +234,75 @@ async def test_the_last_vehicles_photo_sent_again_is_not_this_ones(recognizer, n
     show(recognizer, "51K67890")
     await accepted(OUT)
     await handled(OUT)
+    ps = await the_session("CARD-2")
+    assert (ps.status, ps.plate_out) == (SessionStatus.CLOSED, "51K67890")
+    assert ps.exit_capture_missing is False
+
+
+async def leaves_on_its_own_photo(recognizer: Recognizer, uid: str, plate: str) -> None:
+    """The tap comes just before the photo, with nothing of its own at the exit yet."""
+    await tap(OUT, uid)
+    assert gate_taps.waiting(OUT)
+    show(recognizer, plate)
+    await accepted(OUT)
+    await handled(OUT)
+    ps = await the_session(uid)
+    assert (ps.status, ps.plate_out) == (SessionStatus.CLOSED, plate)
+    assert ps.exit_capture_missing is False
+
+
+async def test_a_photo_that_comes_after_all_is_not_the_next_vehicles(recognizer, monkeypatch):
+    """The first one left as an outage. Its photo arrives, and the next driver taps early."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    await tap(OUT, "CARD-1")
+    await handled(OUT)
+    first = await the_session("CARD-1")
+    assert (first.status, first.exit_capture_missing) == (SessionStatus.CLOSED, True)
+    show(recognizer, "51K12345")
+    await accepted(OUT)
+    monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
+    await leaves_on_its_own_photo(recognizer, "CARD-2", "51K67890")
+    assert (await the_session("CARD-1")).model_dump() == first.model_dump()
+
+
+async def test_a_second_photo_of_a_car_that_drives_off_is_not_the_next_vehicles(
+    recognizer, no_hurry
+):
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    show(recognizer, "51K12345")
+    await accepted(OUT)
+    await tap(OUT, "CARD-1")
+    assert (await the_session("CARD-1")).status is SessionStatus.CLOSED
+    await accepted(OUT)
+    await leaves_on_its_own_photo(recognizer, "CARD-2", "51K67890")
+
+
+async def test_a_photo_that_begins_while_the_handler_looks_is_waited_for(recognizer, monkeypatch):
+    """The camera is back, and its outage alert is still open: that is why the answer is no."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    await tap(OUT, "CARD-1")
+    await handled(OUT)
+    show(recognizer, "51K67890")
+    reading = Reading(recognizer, OUT)
+    answers = []
+
+    async def a_photo_begins(session, ev):
+        await reading.__aenter__()
+        answers.append(await capture_expected(session, ev))
+        return answers[-1]
+
+    capture_expected = session_engine.capture_expected
+    with monkeypatch.context() as patch:
+        patch.setattr(session_engine, "capture_expected", a_photo_begins)
+        await tap(OUT, "CARD-2")
+    assert answers == [False]
+    waited = gate_taps.waiting(OUT)
+    before = await the_session("CARD-2")
+    await reading.__aexit__()
+    assert waited and before.exit_gate is None
     ps = await the_session("CARD-2")
     assert (ps.status, ps.plate_out) == (SessionStatus.CLOSED, "51K67890")
     assert ps.exit_capture_missing is False

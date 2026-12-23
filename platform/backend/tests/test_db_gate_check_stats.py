@@ -47,23 +47,28 @@ async def add_session(
     created_at: datetime = DAY,
     origin: DetectionOrigin | None = DetectionOrigin.CAMERA,
     captured_at: datetime | None = None,
+    seen_again_at: datetime | None = None,
     **fields,
 ) -> int:
     """A stored session, with its entry detection (none when `origin` is None) and, with
-    `captured_at`, its exit detection."""
+    `captured_at`, its exit detection. A photo at `seen_again_at` was linked to it later."""
     fields = {"status": SessionStatus.CLOSED, "vehicle_class": CAR, "sim": False, **fields}
+    judged_on = "recognitions/judged.jpg" if captured_at else None
     async with WorkerSessionLocal() as db:
-        ps = ParkingSession(created_at=created_at, **fields)
+        ps = ParkingSession(created_at=created_at, image_out_ref=judged_on, **fields)
         db.add(ps)
         await db.flush()
-        captures = [(Direction.ENTRY, created_at, origin)] if origin else []
+        camera = DetectionOrigin.CAMERA
+        captures = [(Direction.ENTRY, created_at, origin, "recognitions/in.jpg")] if origin else []
         if captured_at:
-            captures.append((Direction.EXIT, captured_at, DetectionOrigin.CAMERA))
-        for direction, ts, seen_by in captures:
+            captures.append((Direction.EXIT, captured_at, camera, judged_on))
+        if seen_again_at:
+            captures.append((Direction.EXIT, seen_again_at, camera, "recognitions/later.jpg"))
+        for direction, ts, seen_by, image_ref in captures:
             db.add(
                 Detection(
                     ts=ts, event_id=uuid4(), gate_id=CAR_IN, session_id=ps.id,
-                    direction=direction.value, origin=seen_by,
+                    direction=direction.value, origin=seen_by, image_ref=image_ref,
                 )
             )
         await db.commit()
@@ -129,6 +134,20 @@ async def test_db_what_counts_and_how_long(fresh_db):
     assert unreadable["median_hold_s"] == 120
     assert (appearance["check"], counts(appearance)) == ("appearance", (2, 2, 0, 1, 3))
     assert appearance["median_hold_s"] is None
+
+
+@pytest.mark.parametrize(("captured", "median"), [(True, 120), (False, None)])
+async def test_db_a_later_photo_does_not_shorten_the_hold(fresh_db, captured, median):
+    """Counted from the capture the vehicle was stopped on. Without one it is not known."""
+    stopped = DAY + timedelta(hours=1)
+    await add_session(
+        exit_hold_reason=ExitHoldReason.DUPLICATE_PLATE,
+        captured_at=stopped if captured else None,
+        seen_again_at=stopped + timedelta(seconds=100),
+        released_at=stopped + timedelta(seconds=120),
+    )
+    [row] = (await stats(await auth_headers(UserRole.VIEWER)))["camera"]
+    assert (row["held"], row["median_hold_s"]) == (1, median)
 
 
 async def test_db_a_case_follows_its_later_session(fresh_db):
