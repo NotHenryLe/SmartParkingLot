@@ -5,8 +5,9 @@
 **Builds on:** `2026-11-24-vehicle-recognition-4-design.md` (called "spec 4" here), above all its
 §6.5 to §6.9; doc `02` FR-1.5, FR-4.5, FR-4.11 and FR-4.13; doc `08` §7.
 **Changes:** ruling P4 of spec 4 ("the appearance never holds a barrier"). See §5.4.
-**Status:** approved by the user on 2026-12-23. Nothing here is built yet. A second reader checked it against
-the code before the approval, and the corrections are in. §14 was added after it, while planning 5a.
+**Status:** approved by the user on 2026-12-23. A second reader checked it against the code before the approval, and
+the corrections are in. Plan 5a is built and merged (`0285482`); 5b and 5c are not. §14 was added after the approval,
+while planning 5a, and §15 and Appendix C while planning 5b.
 
 ---
 
@@ -642,6 +643,34 @@ Added on 2026-12-23, after the approval. None of these changes a decision of §1
 
 ---
 
+## 15. Clarified while planning 5b
+
+Added on 2026-12-23, after the approval. None of these changes a decision of §1.1.
+
+- **The recognizer's speed (§5.1) was measured in its container first** (Appendix C). One picture at a time it stays
+  under the 3 s stop (p95 1.67 s), so 5b goes on. It handles one picture at a time, so four gates taking a photo in
+  the same second can push the last one past the 5 s limit (p95 5.7 s). That photo then counts as not analysed: an
+  exit opens and is flagged, as with a dead camera. NFR-2's 1.5 s is likely to be missed on this PC.
+- **A car against a motorbike always holds** (left open in §14). The vehicle is now chosen by the lane, so the classes
+  differ only when a card enters by one class's lane and leaves by the other's.
+- **The same number twice in one picture is one plate** (§5.2). Trucks and pickups also carry their number painted on
+  the body. `several_plates` counts different numbers.
+- **No plate in the zone:** "the largest vehicle of the lane's class" is the first one the recognizer lists.
+- **With `require_plate_on_vehicle` off,** a plate beside the vehicle is accepted, but no vehicle is chosen, so the two
+  vehicles are not compared.
+- **A photo from a gate without `sends_images` is refused.** Such a gate's MQTT events still make sessions, so one
+  vehicle could make two. A script switches a gate on or off, sets its zone and prints its token.
+- **Photos of one gate are handled one at a time,** so the same photo sent again while the first is being read gets the
+  first one's answer.
+- **A tap also waits while the photo is still being uploaded.** An upload may take 10 s and a tap waits 20 s at most in
+  all. The same card tapped again while it waits is dropped.
+- **The photo's time is its arrival at the platform.**
+- **`subject_plate` counts through all plates of the picture.** Uploads sent to a gate before `0009` get
+  `subject_vehicle = 0`, the vehicle they were compared by until then.
+- **A gate camera's photo cannot be sent to a gate** from the Recognition page.
+
+---
+
 ## Appendix A. The measurement of 2026-12-23
 
 Throwaway scripts, not in the repository, run on the shipped ONNX models and the shipped comparison rules at
@@ -674,3 +703,25 @@ Throwaway scripts, not in the repository, run on the shipped ONNX models and the
 - On plates and infrared light: <https://uhra.herts.ac.uk/handle/2299/12526>
 - Plate material under QCVN 08:2024/BCA, from a news summary, not the regulation's own text:
   <https://lsvn.vn/quy-chuan-ky-thuat-quoc-gia-ve-bien-so-xe-a151047.html>
+
+## Appendix C. The recognizer's times in its container
+
+Measured on 2026-12-23 on this PC (16 logical processors) while the live stacks ran, in a separate container of the
+image the live stack uses, through its HTTP endpoint. Throwaway scripts, not in the repository.
+
+- **Pictures:** 100 frames of 1920 × 1080 made from VTID2 photos, 60 with one photo in the frame, 25 with two and 15 with
+  three, each with a synthetic plate added; and six of 4000 × 3000. Many VTID2 photos show further vehicles behind. They
+  are not gate photos.
+
+| Case | Pictures | Median | p95 | Longest |
+|---|---:|---:|---:|---:|
+| one after another | 100 | 1.17 s | 1.67 s | 2.11 s |
+| — one vehicle found | 36 | 0.71 s | 1.10 s | 1.17 s |
+| — five vehicles found | 8 | 1.56 s | 2.11 s | 2.11 s |
+| 12 megapixels | 6 | 1.02 s | 1.56 s | 1.56 s |
+| two at once | 25 | 1.89 s | 2.74 s | 2.79 s |
+| three at once | 25 | 3.02 s | 4.29 s | 4.31 s |
+| four at once | 34 | 4.13 s | 5.73 s | 5.76 s |
+
+The image encoder takes most of it (median 0.68 s of 1.16 s), and its time grows with the number of vehicles found, so a
+camera that sees only its own lane is also faster.
