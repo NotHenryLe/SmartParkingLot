@@ -86,6 +86,30 @@ def test_store_and_path_of(tmp_path: Path):
         images.path_of("recognitions/../../x.jpg", tmp_path)
 
 
+def stored_under(media_dir: Path) -> list[Path]:
+    return [p for p in media_dir.rglob("*") if p.is_file()]
+
+
+def test_discard_removes_the_file(tmp_path: Path):
+    now = datetime(2026, 12, 23, tzinfo=UTC)
+    ref, other = (images.store(b"jpeg-bytes", tmp_path, now) for _ in range(2))
+    images.discard(ref, tmp_path)
+    assert stored_under(tmp_path) == [images.path_of(other, tmp_path)]
+    images.discard(ref, tmp_path)  # already gone
+
+
+def test_store_leaves_no_half_written_file(tmp_path: Path, monkeypatch):
+    def full_disk(self: Path, data: bytes) -> int:
+        with self.open("wb") as file:
+            file.write(data[:4])
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(Path, "write_bytes", full_disk)
+    with pytest.raises(OSError, match="No space left"):
+        images.store(b"jpeg-bytes", tmp_path, datetime(2026, 12, 23, tzinfo=UTC))
+    assert stored_under(tmp_path) == []
+
+
 def test_split_embeddings_round_trip():
     first = [float(i) for i in range(768)]
     second = [float(-i) for i in range(768)]

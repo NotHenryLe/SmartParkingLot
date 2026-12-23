@@ -26,6 +26,7 @@ from ..models.timeseries import Detection
 from . import session_engine
 from .gate_subject import GateSubject, all_plates, capture_zone, gate_subject
 from .recognition_rules import check_plate, plate_issues_from
+from .recognition_store import PLATE_NORM_MAX, PLATE_TEXT_MAX
 from .session_rules import lane_class
 
 #: A simulator's camera capture this recent marks its gate as driven (decision 6).
@@ -37,7 +38,9 @@ _UNITY_PREFIX = "unity-sim"
 
 async def simulator_driving(session: AsyncSession, gate_id: str, now: datetime) -> bool:
     """A simulator drives the gate: a recent simulated camera detection reached it, or its node
-    is online running simulator firmware. Upload detections never count."""
+    is online running simulator firmware. Upload detections never count, and neither do a gate
+    camera's photos: a simulator sends no recognition id, and a test client that posts photos
+    with ``sim`` would lock itself out."""
     det = Detection.__table__.c
     recent = await session.execute(
         select(det.event_id)
@@ -45,6 +48,7 @@ async def simulator_driving(session: AsyncSession, gate_id: str, now: datetime) 
             det.gate_id == gate_id,
             det.sim.is_(True),
             det.origin == DetectionOrigin.CAMERA,
+            det.recognition_id.is_(None),
             det.ts >= now - SIM_WINDOW,
         )
         .limit(1)
@@ -86,15 +90,22 @@ def gate_event_from(
             if s.require_plate_on_vehicle or issue is not PlateIssue.PLATE_NOT_ON_VEHICLE
         ]
     row.subject_vehicle, row.subject_plate = subject.vehicle, subject.plate
+    read = plate
+    if plate is not None and (
+        len(plate.norm or plate.display or "") > PLATE_NORM_MAX
+        or len(plate.display or "") > PLATE_TEXT_MAX
+    ):
+        # No plate is this long, and the columns could not hold it: it goes on as unreadable.
+        read = None
     return GateEvent(
         event_id=event_id,
         node_id=gate.id,
         ts=now,
         sim=sim,
         direction=direction,
-        plate_text=plate.display if plate else None,
-        plate_norm=plate.norm if plate else None,
-        plate_conf=plate.conf if plate else None,
+        plate_text=read.display if read else None,
+        plate_norm=read.norm if read else None,
+        plate_conf=read.conf if read else None,
         plate_line_type=plate.line_type if plate else None,
         plate_bg_class=plate.bg_class if plate else None,
         plate_issues=issues,

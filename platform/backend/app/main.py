@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from sp_schemas.api import HealthOut
 from sqlalchemy import text
 
-from .api import auth, errors, internal, public
+from .api import auth, errors, gate_captures, internal, public
 from .api.v1 import (
     admin_misc,
     cards,
@@ -100,6 +100,7 @@ for router in (
     auth.router,
     public.router,
     internal.router,
+    gate_captures.router,
     sessions.router,
     vehicles.router,
     zones.router,

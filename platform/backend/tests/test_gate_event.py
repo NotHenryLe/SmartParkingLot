@@ -137,6 +137,29 @@ def test_no_plate_is_still_no_plate():
     assert event.vehicle_class == MOTORBIKE
 
 
+@pytest.mark.parametrize(
+    ("norm", "display"),
+    [("5" * 17, "5" * 17), ("5" * 16, "5" * 25), (None, "5" * 17)],
+    ids=["normalised", "display", "display only"],
+)
+def test_a_read_longer_than_the_columns_is_no_read(norm, display):
+    """A sticker or a phone number read as one plate: the insert would fail on it."""
+    long = plate_analysis(box=CAR_PLATE.box, norm=norm, display=display, valid=False, sharpness=0.0)
+    row = photo()
+    event = event_of(analysis(vehicles=[vehicle_analysis(box=CAR.box, plates=[long])]), row)
+    assert (event.plate_text, event.plate_norm, event.plate_conf) == (None, None, None)
+    assert event.plate_issues == [PlateIssue.PLATE_BLURRY]
+    # The photo is still about that vehicle and that plate.
+    assert (event.vehicle_class, row.subject_vehicle, row.subject_plate) == (VehicleClass.CAR, 0, 0)
+
+
+def test_a_read_as_long_as_the_columns_is_kept():
+    longest = plate_analysis(box=CAR_PLATE.box, norm="5" * 16, display="5" * 24, valid=False)
+    event = event_of(analysis(vehicles=[vehicle_analysis(box=CAR.box, plates=[longest])]))
+    assert (event.plate_text, event.plate_norm) == ("5" * 24, "5" * 16)
+    assert event.plate_conf == longest.conf
+
+
 # --- the stored choice --------------------------------------------------------------------------
 
 

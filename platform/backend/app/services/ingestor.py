@@ -25,8 +25,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core import bus
 from ..db import WorkerSessionLocal
-from ..models import GateStatusRow, SensorReadingRow, Slot, SlotStateRow
+from ..models import GateStatusRow, Node, SensorReadingRow, Slot, SlotStateRow
 from . import availability, health, linker, session_engine, slot_state
+from .session_rules import sends_images
 
 log = logging.getLogger(__name__)
 
@@ -93,6 +94,14 @@ async def handle(topic: str, payload: bytes, *, retained: bool = False) -> None:
 async def _on_gate_event(session: AsyncSession, payload: bytes) -> None:
     ev = GateEvent.model_validate_json(payload)
     if await bus.seen_before(str(ev.event_id)):
+        return
+    node = await session.get(Node, ev.node_id)
+    if node is not None and sends_images(node.config):
+        # Its photos come to the platform (plan 5b): one vehicle would make two sessions.
+        log.warning(
+            "gate event dropped, this gate sends photos",
+            extra={"gate_id": ev.node_id, "event_id": str(ev.event_id)},
+        )
         return
     snapshot = await availability_snapshot(session)
     await session_engine.on_gate_event(session, ev, snapshot)

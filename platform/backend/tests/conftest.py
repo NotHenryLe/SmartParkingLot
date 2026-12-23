@@ -81,7 +81,8 @@ async def fresh_db():
     Before the test every table but alembic_version is truncated. After it the
     app's engines are disposed, because asyncpg connections belong to the
     event loop that opened them and pytest-asyncio gives every test a new
-    loop; the redis client goes too, for the same reason. Refuses to run - and
+    loop; the redis client and the gates' photos in progress go too, for the
+    same reason. Refuses to run - and
     refuses to touch app.db.engine's database - unless it names spl_pytest, so
     a forgotten db marker or a misconfigured environment cannot empty a real
     database.
@@ -96,6 +97,7 @@ async def fresh_db():
 
     from app import db as app_db
     from app.core import bus
+    from app.services import gate_taps
 
     if app_db.engine.url.database != TEST_DATABASE:
         pytest.fail(
@@ -114,6 +116,7 @@ async def fresh_db():
         ).scalars().all()
         await connection.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
     yield
+    await gate_taps.stop()
     await bus.close_redis()
     await app_db.dispose_engines()
 

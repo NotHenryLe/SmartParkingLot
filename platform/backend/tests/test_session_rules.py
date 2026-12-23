@@ -12,6 +12,7 @@ from app.services.session_rules import (
     class_needs_review,
     free_for_class,
     lane_class,
+    sends_images,
     tag_mismatch_at_entry,
     typed_plate_readable,
 )
@@ -36,6 +37,22 @@ TAG, GUEST = CardKind.REGISTERED, CardKind.GUEST
 )
 def test_the_lane_class_comes_from_the_gate_config(config, expected):
     assert lane_class(config) is expected
+
+
+@pytest.mark.parametrize(
+    ("config", "expected"),
+    [
+        ({"sends_images": True, "direction": "entry"}, True),
+        ({"sends_images": False}, False),
+        ({"direction": "entry"}, False),
+        ({"sends_images": "true"}, False),
+        ({"sends_images": 1}, False),
+        (None, False),
+        (["sends_images"], False),
+    ],
+)
+def test_a_gate_sends_photos_only_when_switched_on(config, expected):
+    assert sends_images(config) is expected
 
 
 def test_an_agreeing_or_silent_node_needs_no_review():

@@ -1,0 +1,176 @@
+"""A gate camera's photo - plan 5b: who may send one, and what becomes of it. The photo is stored
+and read by the platform's own recognizer, and the session engine gets the event an MQTT gate
+sends, so it is judged by the same rules.
+"""
+
+import hashlib
+import hmac
+import logging
+import time
+from datetime import datetime
+from pathlib import Path
+from uuid import UUID
+
+from fastapi.concurrency import run_in_threadpool
+from sp_schemas.enums import DetectionOrigin, Direction
+from sp_schemas.recognition import AnalyzeResult
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..config import settings
+from ..models import Node, Recognition
+from ..models.base import utcnow
+from . import (
+    ingestor,
+    recognition_images,
+    recognition_settings,
+    recognition_store,
+    recognizer_client,
+    session_engine,
+)
+from .recognition_images import UploadRejected
+from .send_to_gate import gate_event_from
+
+log = logging.getLogger(__name__)
+
+
+class EventIdTaken(Exception):
+    """This event_id belongs to a photo of another gate."""
+
+
+def gate_token(gate_id: str) -> str | None:
+    """The token this gate's camera presents; None while no secret is set. Made from the secret
+    and the id, so nothing is stored and one gate's token cannot post as another gate."""
+    secret = settings.gate_capture_secret
+    if not secret:
+        return None
+    return hmac.new(secret.encode(), gate_id.encode(), hashlib.sha256).hexdigest()
+
+
+async def take(
+    session: AsyncSession,
+    *,
+    gate: Node,
+    direction: Direction,
+    data: bytes,
+    event_id: UUID,
+    sim: bool,
+    now: datetime,
+) -> int | None:
+    """Store and judge one photo that arrived at ``now``; the new session's id at an entry, else
+    None. A repeated ``event_id`` gets the first one's answer and changes nothing.
+
+    Raises UploadRejected for what is not a usable picture, and EventIdTaken. Called inside
+    ``gate_taps.capturing``: that is what makes the check for a repeat hold."""
+    earlier = (
+        await session.execute(
+            select(Recognition.sent_gate_id, Recognition.sent_session_id).where(
+                Recognition.origin == DetectionOrigin.CAMERA,
+                Recognition.sent_event_id == event_id,
+            )
+        )
+    ).first()
+    # The steps below take seconds: no transaction waits for them.
+    await session.commit()
+    if earlier is not None:
+        if earlier.sent_gate_id != gate.id:
+            raise EventIdTaken
+        return earlier.sent_session_id
+
+    photo = await run_in_threadpool(recognition_images.prepare, data)
+    media_dir = Path(settings.media_dir)
+    ref = await run_in_threadpool(recognition_images.store, photo.jpeg, media_dir, now)
+    try:
+        started = time.perf_counter()
+        analysis, embeddings, failure = await _analyse(photo.jpeg)
+        analysis_ms = round((time.perf_counter() - started) * 1000)
+
+        # A photo that was not analysed is kept with an empty analysis, for the guard to look at.
+        seen = analysis or AnalyzeResult(
+            image_width=photo.width,
+            image_height=photo.height,
+            working_scale=1.0,
+            vehicles=[],
+            standalone_plates=[],
+            models={},
+            timings_ms={},
+        )
+        row = Recognition(
+            origin=DetectionOrigin.CAMERA,
+            created_at=now,
+            image_ref=ref,
+            model_set=(
+                recognition_store.model_set_of(analysis.models)
+                if analysis
+                else recognition_store.NOT_ANALYSED
+            ),
+            analysis=seen.model_dump(mode="json"),
+            embeddings=embeddings,
+            sent_gate_id=gate.id,
+            sent_direction=direction.value,
+            sent_event_id=event_id,
+        )
+        event = gate_event_from(
+            row,
+            analysis,
+            await recognition_settings.load(session),
+            gate,
+            direction,
+            now,
+            event_id=event_id,
+            sim=sim,
+        )
+        fields = recognition_store.main_fields(seen, recognition_store.subjects_of(row, seen))
+        for name, value in fields.items():
+            setattr(row, name, value)
+        session.add(row)
+        try:
+            await session.flush()
+        except IntegrityError as exc:
+            if _constraint(exc) != "uq_recognitions_camera_event":
+                raise
+            # Photos of one gate take turns, so another gate stored it since the check above.
+            raise EventIdTaken from None
+
+        snapshot = await ingestor.availability_snapshot(session)
+        # Its first commit stores the row together with the detection.
+        session_id = await session_engine.on_gate_event(
+            session, event, snapshot, origin=DetectionOrigin.CAMERA, recognition_id=row.id
+        )
+    except BaseException:
+        await run_in_threadpool(recognition_images.discard, ref, media_dir)
+        raise
+
+    row.sent_session_id = session_id
+    await session.commit()
+    log.info(
+        "gate photo",
+        extra={
+            "gate_id": gate.id,
+            "event_id": str(event_id),
+            "analysed": analysis is not None,
+            "analysis_ms": analysis_ms,
+            # From its arrival, so the upload and the wait for its turn count too.
+            "total_ms": round((utcnow() - now).total_seconds() * 1000),
+            **({"reason": failure} if failure else {}),
+        },
+    )
+    return session_id
+
+
+async def _analyse(jpeg: bytes) -> tuple[AnalyzeResult | None, bytes | None, str | None]:
+    """What the recognizer saw and the vehicles' vectors, or why there is no answer: a failed
+    model must not keep a barrier down (FR-1.5), so that is no error here."""
+    try:
+        result = await recognizer_client.analyze(
+            jpeg, "photo.jpg", settings.gate_analysis_timeout_s
+        )
+    except (recognizer_client.RecognizerUnavailable, UploadRejected) as exc:
+        return None, None, str(exc)
+    return *recognition_store.split_embeddings(result), None
+
+
+def _constraint(exc: IntegrityError) -> str | None:
+    """The constraint or unique index a database error names."""
+    return getattr(exc.orig.__cause__, "constraint_name", None)

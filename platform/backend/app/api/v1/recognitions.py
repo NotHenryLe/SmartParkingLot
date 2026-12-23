@@ -1,6 +1,5 @@
 """Recognition uploads, their history and their images - plan 4c, Task 7."""
 
-import logging
 from datetime import datetime
 from pathlib import Path
 
@@ -43,8 +42,6 @@ from ...services.recognition_rules import compare_results
 from ..deps import CurrentUser, DbSession, RequireAdmin, RequireOperator, audit
 from ..errors import UNPROCESSABLE
 
-log = logging.getLogger(__name__)
-
 router = APIRouter(prefix="/api/v1", tags=["recognition"])
 
 
@@ -54,13 +51,6 @@ async def _names(session: DbSession, ids: set[int | None]) -> dict[int, str]:
         return {}
     rows = await session.execute(select(User.id, User.username).where(User.id.in_(wanted)))
     return {user_id: name for user_id, name in rows}
-
-
-def _unlink(path: Path) -> None:
-    try:
-        path.unlink(missing_ok=True)
-    except OSError:
-        log.warning("could not remove a stored recognition image", extra={"path": str(path)})
 
 
 @router.post("/recognitions", response_model=RecognitionOut, status_code=status.HTTP_201_CREATED)
@@ -80,7 +70,6 @@ async def upload_recognition(
     media_dir = Path(settings.media_dir)
     now = utcnow()
     ref = await run_in_threadpool(recognition_images.store, prepared.jpeg, media_dir, now)
-    stored = recognition_images.path_of(ref, media_dir)
     try:
         try:
             result = await recognizer_client.analyze(prepared.jpeg, image.filename or "upload.jpg")
@@ -104,7 +93,7 @@ async def upload_recognition(
         # An upload is not a privileged change: no audit entry.
         await session.commit()
     except BaseException:
-        await run_in_threadpool(_unlink, stored)
+        await run_in_threadpool(recognition_images.discard, ref, media_dir)
         raise
     await session.refresh(row)
     return recognition_store.to_out(

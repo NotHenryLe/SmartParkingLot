@@ -106,6 +106,8 @@ def recognition_of(direction: Direction) -> ScalarSelect[int]:
 
 #: The width of the plate_norm column; a longer read stays in the analysis JSON only.
 PLATE_NORM_MAX = 16
+#: The width of detections.plate_text and vehicles.plate_text.
+PLATE_TEXT_MAX = 24
 
 
 def main_fields(

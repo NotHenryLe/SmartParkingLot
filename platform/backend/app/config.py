@@ -4,13 +4,17 @@ default passwords for anything that grants access).
 
 from functools import lru_cache
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        # A refused setting is reported in the log: by its name, never with its value.
+        hide_input_in_errors=True,
     )
 
     app_name: str = "Smart Parking Lot Platform"
@@ -55,9 +59,18 @@ class Settings(BaseSettings):
     #: POST /api/internal/sim/reset. Unset, that route answers 404.
     sim_control_token: str | None = None
 
+    #: Plan 5b: the secret behind the gate cameras' tokens (services/gate_capture.py).
+    #: Unset, the route they send their photos to answers 404.
+    gate_capture_secret: str | None = None
+
     # --- Recognizer service (plan 4c) ---------------------------------------
     recognizer_url: str = "http://recognizer:8000"
     recognizer_timeout_s: float = 30.0
+    #: Plan 5b: a vehicle waits at the gate, so its photo gets less time than an upload.
+    #: Not answered by then, the photo counts as not analysed.
+    gate_analysis_timeout_s: float = 5.0
+    #: Plan 5b: how long an exit tap waits for a photo that has not started to arrive.
+    exit_capture_grace_s: float = 5.0
 
     # --- Behaviour thresholds (doc 01 section 5.2, doc 02) -----------------
     node_offline_after_s: int = Field(
@@ -124,16 +137,16 @@ class Settings(BaseSettings):
             )
         return v
 
-    @field_validator("sim_control_token")
+    @field_validator("sim_control_token", "gate_capture_secret")
     @classmethod
-    def _sim_token_unset_or_long(cls, v: str | None) -> str | None:
-        """Blank means unset. A short token is refused, as a short JWT_SECRET is:
-        it is all that stands between the network and closing sessions."""
+    def _unset_or_long(cls, v: str | None, info: ValidationInfo) -> str | None:
+        """Blank means unset. A short one is refused, as a short JWT_SECRET is: it
+        is all that stands between the network and closing or making sessions."""
         if v is None or not v.strip():
             return None
         if len(v) < 32:
             raise ValueError(
-                "SIM_CONTROL_TOKEN must be empty or at least 32 characters. "
+                f"{info.field_name.upper()} must be empty or at least 32 characters. "
                 "Generate one with: openssl rand -hex 32"
             )
         return v

@@ -34,6 +34,12 @@ def lane_class(config: dict | None) -> VehicleClass | None:
         return None
 
 
+def sends_images(config: dict | None) -> bool:
+    """Whether this gate has a camera that sends photos, from nodes.config.sends_images (plan 5b).
+    Only the JSON value true switches it on."""
+    return isinstance(config, dict) and config.get("sends_images") is True
+
+
 def class_needs_review(lane: VehicleClass | None, reported: VehicleClass | None) -> bool:
     """A lane with no class, or a node reporting a class other than its lane's,
     needs a human. The lane's class is kept either way: a node's claim is never

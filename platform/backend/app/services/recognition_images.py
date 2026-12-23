@@ -3,12 +3,15 @@ under media/recognitions/. The files are served only by the authenticated image
 endpoint; the public /media mount refuses this folder."""
 
 import io
+import logging
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sp_schemas.ids import uuid7
+
+log = logging.getLogger(__name__)
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 MAX_PIXELS = 50_000_000
@@ -72,8 +75,22 @@ def store(jpeg: bytes, media_dir: Path, now: datetime) -> str:
     ref = f"{FOLDER}/{now:%Y}/{now:%m}/{uuid7()}.jpg"
     target = Path(media_dir) / ref
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(jpeg)
+    try:
+        target.write_bytes(jpeg)
+    except OSError:
+        # A full disk leaves part of a file, and no row would ever name it.
+        discard(ref, media_dir)
+        raise
     return ref
+
+
+def discard(ref: str, media_dir: Path) -> None:
+    """Remove a stored image that no row will name."""
+    path = path_of(ref, media_dir)
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        log.warning("could not remove a stored recognition image", extra={"path": str(path)})
 
 
 def path_of(ref: str, media_dir: Path) -> Path:

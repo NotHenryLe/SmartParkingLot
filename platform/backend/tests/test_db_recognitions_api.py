@@ -41,7 +41,7 @@ def stub_analyze(monkeypatch, result=None, error: Exception | None = None) -> li
     """Replace the recognizer call. The list collects the JPEGs it was given."""
     seen: list[bytes] = []
 
-    async def fake(jpeg: bytes, filename: str):
+    async def fake(jpeg: bytes, filename: str, timeout_s: float | None = None):
         seen.append(jpeg)
         if error is not None:
             raise error

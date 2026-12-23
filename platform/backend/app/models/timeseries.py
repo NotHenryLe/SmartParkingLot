@@ -103,8 +103,8 @@ class Detection(SQLModel, table=True):
             server_default=DetectionOrigin.CAMERA.value,
         ),
     )
-    #: The upload's recognitions.id. A plain integer, no foreign key: the
-    #: hypertable outlives expired uploads.
+    #: The recognitions.id of an upload or a camera's photo. A plain integer, no
+    #: foreign key: the hypertable outlives expired photos.
     recognition_id: int | None = Field(default=None, sa_column=sa.Column(sa.Integer))
     #: PlateIssue values for the capture (R9 reads inference_failed here).
     plate_issues: list | None = Field(default=None, sa_column=sa.Column(JSONB))

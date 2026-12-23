@@ -50,13 +50,14 @@ def data(events: list[dict], kind: str) -> list[dict]:
     return [event["data"] for event in events if event["type"] == kind]
 
 
-async def add_lanes() -> None:
+async def add_lanes(**config) -> None:
+    """The four gates. `config` is added to the config of each."""
     async with WorkerSessionLocal() as db:
         for gate, direction, accepts in LANES:
             db.add(
                 Node(
                     id=gate, kind=NodeKind.GATE, label=gate,
-                    config={"direction": direction, "accepts": accepts},
+                    config={"direction": direction, "accepts": accepts, **config},
                 )
             )
         await db.commit()
