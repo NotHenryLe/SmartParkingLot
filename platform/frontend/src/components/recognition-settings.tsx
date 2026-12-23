@@ -14,7 +14,13 @@ import { useEffect, useState } from "react";
 
 import { ApiError, api, can, tokens } from "@/lib/api";
 import { Button, Card, ErrorNote, Field, Spinner, inputClass } from "@/components/ui";
-import { type Draft, GROUPS, settingsBody, toDraft } from "@/lib/recognition-settings";
+import {
+  type Draft,
+  GROUPS,
+  type Switches,
+  settingsBody,
+  toDraft,
+} from "@/lib/recognition-settings";
 import type { RecognitionSettings } from "@/lib/recognition-types";
 
 /** The validator's message from a 422: FastAPI sends a list of {msg}. */
@@ -29,6 +35,36 @@ function detailOf(error: unknown): unknown {
   }
 }
 
+function Switch({
+  label,
+  note,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  note: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="mt-3">
+      <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+        <input
+          type="checkbox"
+          className="disabled:opacity-70"
+          checked={checked}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        {label}
+      </label>
+      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{note}</p>
+    </div>
+  );
+}
+
 export function RecognitionSettingsSection() {
   const queryClient = useQueryClient();
   const isAdmin = can(tokens.user()?.role, "admin");
@@ -38,7 +74,11 @@ export function RecognitionSettingsSection() {
     retry: false,
   });
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [motorbikeHold, setMotorbikeHold] = useState(false);
+  // The backend's defaults; the server's copy replaces them before the form is shown.
+  const [switches, setSwitches] = useState<Switches>({
+    motorbike_similarity_hold: false,
+    require_plate_on_vehicle: true,
+  });
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -47,7 +87,8 @@ export function RecognitionSettingsSection() {
   useEffect(() => {
     if (!settings.data) return;
     setDraft(toDraft(settings.data));
-    setMotorbikeHold(settings.data.motorbike_similarity_hold);
+    const { motorbike_similarity_hold, require_plate_on_vehicle } = settings.data;
+    setSwitches({ motorbike_similarity_hold, require_plate_on_vehicle });
   }, [settings.data]);
 
   const forbidden = settings.error instanceof ApiError && settings.error.status === 403;
@@ -56,7 +97,7 @@ export function RecognitionSettingsSection() {
     if (!draft) return;
     setError(null);
     setSaved(false);
-    const result = settingsBody(draft, motorbikeHold);
+    const result = settingsBody(draft, switches);
     if ("error" in result) {
       setError(new Error(result.error));
       return;
@@ -109,22 +150,23 @@ export function RecognitionSettingsSection() {
                   </Field>
                 ))}
               </div>
+              {group.title === "Vehicle and image" && (
+                <Switch
+                  label="Require the plate to be on a vehicle"
+                  note="At a gate, a plate held in the hand is then not accepted. Turn off only if the camera often misses the vehicle."
+                  checked={switches.require_plate_on_vehicle}
+                  disabled={!isAdmin}
+                  onChange={(on) => setSwitches({ ...switches, require_plate_on_vehicle: on })}
+                />
+              )}
               {group.title === "Appearance" && (
-                <div className="mt-3">
-                  <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                    <input
-                      type="checkbox"
-                      className="disabled:opacity-70"
-                      checked={motorbikeHold}
-                      disabled={!isAdmin}
-                      onChange={(e) => setMotorbikeHold(e.target.checked)}
-                    />
-                    Hold motorbikes on low similarity
-                  </label>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    Leave off until it has been measured on motorbike photos.
-                  </p>
-                </div>
+                <Switch
+                  label="Hold motorbikes on low similarity"
+                  note="Leave off until it has been measured on motorbike photos."
+                  checked={switches.motorbike_similarity_hold}
+                  disabled={!isAdmin}
+                  onChange={(on) => setSwitches({ ...switches, motorbike_similarity_hold: on })}
+                />
               )}
             </section>
           ))}

@@ -106,6 +106,8 @@ export function plateIssueLabel(issue: PlateIssue): string {
     plate_too_dark: "Plate too dark",
     plate_overexposed: "Plate overexposed",
     plate_tilted: "Plate tilted",
+    plate_not_on_vehicle: "Plate not on a vehicle",
+    several_plates: "More than one plate",
     inference_failed: "Camera or recognizer did not run",
   }[issue];
 }

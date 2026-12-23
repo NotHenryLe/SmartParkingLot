@@ -447,6 +447,8 @@ class RecognitionSettings(APIModel):
     closeup_frac: Unit = 0.85
     short_side_warn_px: NonNeg = 480
     short_side_fail_px: NonNeg = 240
+    #: On: a gate does not accept a plate that is on no vehicle (plan 5b).
+    require_plate_on_vehicle: bool = True
 
     # Appearance comparison.
     appearance_low: Unit = 0.70

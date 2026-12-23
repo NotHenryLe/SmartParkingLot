@@ -298,6 +298,9 @@ class PlateIssue(StrEnum):
     PLATE_TOO_DARK = "plate_too_dark"
     PLATE_OVEREXPOSED = "plate_overexposed"
     PLATE_TILTED = "plate_tilted"
+    #: Plan 5b, a gate's photo: no plate sat on a vehicle, or two numbers did.
+    PLATE_NOT_ON_VEHICLE = "plate_not_on_vehicle"
+    SEVERAL_PLATES = "several_plates"
     INFERENCE_FAILED = "inference_failed"
 
 

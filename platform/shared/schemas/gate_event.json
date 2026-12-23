@@ -47,6 +47,8 @@
         "plate_too_dark",
         "plate_overexposed",
         "plate_tilted",
+        "plate_not_on_vehicle",
+        "several_plates",
         "inference_failed"
       ],
       "title": "PlateIssue",

@@ -69,6 +69,8 @@ namespace SmartParkingSim.Bridge
         public const string PlateTooDark = "plate_too_dark";
         public const string PlateOverexposed = "plate_overexposed";
         public const string PlateTilted = "plate_tilted";
+        public const string PlateNotOnVehicle = "plate_not_on_vehicle";
+        public const string SeveralPlates = "several_plates";
         public const string InferenceFailed = "inference_failed";
     }
 

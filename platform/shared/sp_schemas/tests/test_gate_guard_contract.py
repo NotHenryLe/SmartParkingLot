@@ -12,6 +12,7 @@ from sp_schemas import (
     ExitHoldReason,
     ExitVerdict,
     GateCheck,
+    PlateIssue,
     colours_compatible,
 )
 from sp_schemas.api import DuplicateOut, SessionOut
@@ -112,6 +113,18 @@ def test_the_motorbike_hold_is_off_by_default_and_for_a_stored_row_without_it():
     stored = RecognitionSettings().model_dump()
     del stored["motorbike_similarity_hold"]
     assert RecognitionSettings.model_validate(stored).motorbike_similarity_hold is False
+
+
+def test_the_plate_must_be_on_a_vehicle_by_default_and_for_a_stored_row_without_it():
+    stored = RecognitionSettings().model_dump()
+    del stored["require_plate_on_vehicle"]
+    assert RecognitionSettings.model_validate(stored).require_plate_on_vehicle is True
+
+
+def test_the_two_gate_issues_come_before_inference_failed():
+    assert [i.value for i in PlateIssue][-3:] == [
+        "plate_not_on_vehicle", "several_plates", "inference_failed",
+    ]
 
 
 def test_a_verdict_must_be_stated_even_when_it_is_null():

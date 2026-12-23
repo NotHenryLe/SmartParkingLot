@@ -154,6 +154,8 @@ test("plateIssueLabel names every plate issue", () => {
   assert.equal(plateIssueLabel("plate_too_dark"), "Plate too dark");
   assert.equal(plateIssueLabel("plate_overexposed"), "Plate overexposed");
   assert.equal(plateIssueLabel("plate_tilted"), "Plate tilted");
+  assert.equal(plateIssueLabel("plate_not_on_vehicle"), "Plate not on a vehicle");
+  assert.equal(plateIssueLabel("several_plates"), "More than one plate");
   assert.equal(plateIssueLabel("inference_failed"), "Camera or recognizer did not run");
 });
 

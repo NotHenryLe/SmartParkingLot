@@ -5,8 +5,13 @@
 
 import type { RecognitionSettings } from "@/lib/recognition-types";
 
-/** The numeric thresholds; the motorbike switch is a checkbox, not text. */
-type Key = Exclude<keyof RecognitionSettings, "motorbike_similarity_hold">;
+/** The on/off settings; each is a checkbox, not text. */
+export type Switches = Pick<
+  RecognitionSettings,
+  "motorbike_similarity_hold" | "require_plate_on_vehicle"
+>;
+/** The numeric thresholds. */
+type Key = Exclude<keyof RecognitionSettings, keyof Switches>;
 /** The numbers as they are typed. */
 export type Draft = Record<Key, string>;
 
@@ -76,10 +81,10 @@ export function toDraft(settings: RecognitionSettings): Draft {
 }
 
 /** The body of the PUT, or which number is not one. It replaces the whole document, so it always
- * carries the motorbike switch too. */
+ * carries the switches too. */
 export function settingsBody(
   draft: Draft,
-  motorbikeHold: boolean,
+  switches: Switches,
 ): { body: RecognitionSettings } | { error: string } {
   const numbers = {} as Record<Key, number>;
   for (const key of KEYS) {
@@ -88,5 +93,5 @@ export function settingsBody(
     if (text === "" || !Number.isFinite(value)) return { error: `${key}: enter a number` };
     numbers[key] = value;
   }
-  return { body: { ...numbers, motorbike_similarity_hold: motorbikeHold } };
+  return { body: { ...numbers, ...switches } };
 }

@@ -2675,7 +2675,7 @@ export interface components {
          * @description Plan 4d: why a capture's plate could not be read.
          * @enum {string}
          */
-        PlateIssue: "no_plate" | "plate_too_small" | "plate_blurry" | "plate_too_dark" | "plate_overexposed" | "plate_tilted" | "inference_failed";
+        PlateIssue: "no_plate" | "plate_too_small" | "plate_blurry" | "plate_too_dark" | "plate_overexposed" | "plate_tilted" | "plate_not_on_vehicle" | "several_plates" | "inference_failed";
         /** PlateJudgement */
         PlateJudgement: {
             /** Checks */
@@ -2956,6 +2956,11 @@ export interface components {
              * @default 100
              */
             plate_width_warn_px: number;
+            /**
+             * Require Plate On Vehicle
+             * @default true
+             */
+            require_plate_on_vehicle: boolean;
             /**
              * Sharpness Fail
              * @default 300

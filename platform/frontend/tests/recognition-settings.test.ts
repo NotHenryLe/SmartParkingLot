@@ -40,32 +40,34 @@ const settings: RecognitionSettings = {
   appearance_low: 0.7,
   appearance_high: 0.9,
   motorbike_similarity_hold: false,
+  require_plate_on_vehicle: true,
   streak_consecutive: 3,
   streak_window: 10,
   streak_share: 0.5,
 };
 
+const defaults = { motorbike_similarity_hold: false, require_plate_on_vehicle: true };
+
 test("an unedited form saves the whole document as it was read", () => {
   // The PUT replaces the document, and a setting left out would fall back to its default.
-  assert.deepEqual(settingsBody(toDraft(settings), false), { body: settings });
+  assert.deepEqual(settingsBody(toDraft(settings), defaults), { body: settings });
 });
 
-test("settingsBody keeps the motorbike switch", () => {
-  const draft = { ...toDraft({ ...settings, motorbike_similarity_hold: true }), plate_high: "0.97" };
-  assert.deepEqual(settingsBody(draft, true), {
-    body: { ...settings, plate_high: 0.97, motorbike_similarity_hold: true },
-  });
+test("settingsBody keeps both switches when a number changes", () => {
+  const switches = { motorbike_similarity_hold: true, require_plate_on_vehicle: false };
+  const draft = { ...toDraft({ ...settings, ...switches }), plate_high: "0.97" };
+  assert.deepEqual(settingsBody(draft, switches), { body: { ...settings, plate_high: 0.97, ...switches } });
 });
 
 test("a blank or half-typed number is named, and nothing is saved", () => {
   const draft = toDraft(settings);
-  assert.deepEqual(settingsBody({ ...draft, plate_high: "" }, true), {
+  assert.deepEqual(settingsBody({ ...draft, plate_high: "" }, defaults), {
     error: "plate_high: enter a number",
   });
-  assert.deepEqual(settingsBody({ ...draft, plate_high: "  " }, true), {
+  assert.deepEqual(settingsBody({ ...draft, plate_high: "  " }, defaults), {
     error: "plate_high: enter a number",
   });
-  assert.deepEqual(settingsBody({ ...draft, tilt_warn_deg: "1o" }, true), {
+  assert.deepEqual(settingsBody({ ...draft, tilt_warn_deg: "1o" }, defaults), {
     error: "tilt_warn_deg: enter a number",
   });
 });
