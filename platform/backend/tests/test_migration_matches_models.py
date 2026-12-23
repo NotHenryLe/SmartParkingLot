@@ -80,6 +80,7 @@ LATER_ADD_COLUMN_MIGRATIONS = [
     MIGRATIONS_DIR / "0005_node_lifecycle_and_session_card.py",
     MIGRATIONS_DIR / "0007_gate_integration.py",
     MIGRATIONS_DIR / "0008_gate_guard.py",
+    MIGRATIONS_DIR / "0009_gate_photo.py",
 ]
 
 

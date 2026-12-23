@@ -5,21 +5,45 @@ from datetime import datetime
 from uuid import UUID
 
 import sqlalchemy as sa
-from sp_schemas.enums import ColorName, PlateLineType, VehicleClass, VehicleType
+from sp_schemas.enums import (
+    ColorName,
+    DetectionOrigin,
+    PlateLineType,
+    VehicleClass,
+    VehicleType,
+)
 from sqlmodel import Field, SQLModel
 
 from .base import JSONB, TZDateTime, enum_column, utcnow
 
 
 class Recognition(SQLModel, table=True):
-    """One analysed upload. The image file lives under media/recognitions/ and is
-    served only by the authenticated image endpoint."""
+    """One analysed photo, uploaded or from a gate camera. The image file lives under
+    media/recognitions/ and is served only by the authenticated image endpoint."""
 
     __tablename__ = "recognitions"
+    #: One event makes one camera photo, however often the gate sends it (plan 5b).
+    __table_args__ = (
+        sa.Index(
+            "uq_recognitions_camera_event",
+            "sent_event_id",
+            unique=True,
+            postgresql_where=sa.text("origin = 'camera'"),
+        ),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
 
     # --- what was uploaded -------------------------------------------------
+    #: A person's upload, or a gate camera's photo (plan 5b).
+    origin: DetectionOrigin = Field(
+        default=DetectionOrigin.UPLOAD,
+        sa_column=sa.Column(
+            enum_column(DetectionOrigin),
+            nullable=False,
+            server_default=DetectionOrigin.UPLOAD.value,
+        ),
+    )
     created_at: datetime = Field(
         default_factory=utcnow, sa_column=sa.Column(TZDateTime, nullable=False, index=True)
     )
@@ -45,6 +69,15 @@ class Recognition(SQLModel, table=True):
         default=None, sa_column=sa.Column(enum_column(VehicleType))
     )
     color: ColorName | None = Field(default=None, sa_column=sa.Column(enum_column(ColorName)))
+
+    # --- what the photo is about (plan 5b) ---------------------------------
+    #: The index of the chosen vehicle in analysis["vehicles"]; empty means no
+    #: vehicle was chosen.
+    subject_vehicle: int | None = Field(default=None, sa_column=sa.Column(sa.Integer))
+    #: The index of the chosen plate, counted through all plates of the picture
+    #: (each vehicle's in order, then those on no vehicle): a plate chosen for a
+    #: motorbike can be listed under the car behind it.
+    subject_plate: int | None = Field(default=None, sa_column=sa.Column(sa.Integer))
 
     # --- the label ---------------------------------------------------------
     label_plate: str | None = Field(default=None, sa_column=sa.Column(sa.String(16)))
@@ -72,6 +105,7 @@ class Recognition(SQLModel, table=True):
     )
 
     # --- where it went (plan 4d): the gate capture an upload was sent as ----
+    #: For a camera's photo they name the gate that took it and the event it made.
     sent_gate_id: str | None = Field(default=None, sa_column=sa.Column(sa.String(64)))
     sent_direction: str | None = Field(default=None, sa_column=sa.Column(sa.String(8)))
     sent_event_id: UUID | None = Field(default=None, sa_column=sa.Column(sa.Uuid))
