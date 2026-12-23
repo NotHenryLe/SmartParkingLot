@@ -155,7 +155,7 @@ MonoBehaviour:
     fleetShare: 0.3
     entryReadFailure: 0.05
     tagOnOtherVehicle: 0.05
-    exitPlateMismatch: 0.01
+    exitPlateMismatch: 0.005
     carRoadSpeed: 4
     carAisleSpeed: 1.5
     motorbikeRoadSpeed: 3.5

@@ -338,7 +338,7 @@ namespace SmartParkingSim.Generated
             public const float FleetShare = 0.3f;
             public const float EntryReadFailure = 0.05f;
             public const float TagOnOtherVehicle = 0.05f;
-            public const float ExitPlateMismatch = 0.01f;
+            public const float ExitPlateMismatch = 0.005f;
         }
 
         /// <summary>Topic templates, from sp_schemas.topics.</summary>

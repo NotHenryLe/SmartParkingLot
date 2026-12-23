@@ -4,13 +4,22 @@ journeys.py is pure, so every case runs on an explicit clock: tick(now) and
 on_command(..., now) are called with the times a test chooses.
 """
 
+import itertools
 import random
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from sp_schemas.enums import ColorName, Direction, GateAction, VehicleClass, VehicleType
+from sp_schemas.colours import colours_compatible
+from sp_schemas.enums import (
+    VEHICLE_TYPE_CLASS,
+    ColorName,
+    Direction,
+    GateAction,
+    VehicleClass,
+    VehicleType,
+)
 
 SIM_DIR = Path(__file__).resolve().parents[2] / "sim"
 if not SIM_DIR.exists():
@@ -26,6 +35,9 @@ from journeys import (  # noqa: E402
     PublishGateEvent,
     RequestRelease,
 )
+
+#: The mix as shipped, read before plain_mix patches it.
+SHIPPED_MIX = (journeys.EXIT_PLATE_MISMATCH, journeys.SWAPPED_VEHICLE, journeys.COPIED_PLATE)
 
 MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
 LANES = journeys.Lanes(
@@ -81,11 +93,14 @@ def run(t, start, end):
 
 @pytest.fixture(autouse=True)
 def plain_mix(monkeypatch):
-    """Guests only, every plate read, no mismatch - unless a test says otherwise."""
+    """Guests only, every plate read, no mismatch, swap or copy - unless a test says
+    otherwise."""
     monkeypatch.setattr(journeys, "FLEET_SHARE", 0.0)
     monkeypatch.setattr(journeys, "ENTRY_READ_FAILURE", 0.0)
     monkeypatch.setattr(journeys, "TAG_ON_OTHER_VEHICLE", 0.0)
     monkeypatch.setattr(journeys, "EXIT_PLATE_MISMATCH", 0.0)
+    monkeypatch.setattr(journeys, "SWAPPED_VEHICLE", 0.0)
+    monkeypatch.setattr(journeys, "COPIED_PLATE", 0.0)
 
 
 def to_exit_wait(t, journey, session_id=7):
@@ -378,3 +393,131 @@ def test_a_manual_open_at_the_entry_admits_the_waiting_vehicle_with_no_session()
     ]
     run(t, 9.0, 40.0)
     assert journey.phase is Phase.PARKED and journey.session_id is None
+
+
+def parked(t, vehicle_class=MOTO, stays=600.0):
+    """A vehicle already in its bay at now=0, with `stays` seconds of dwell left."""
+    journey = t.arrive(vehicle_class, 0.0)
+    t.queues[LANES.entry[vehicle_class]].remove(journey)
+    journey.phase, journey.due = Phase.PARKED, stays
+    return journey
+
+
+def test_a_swapped_vehicle_keeps_its_plate_and_changes_type_and_colour(monkeypatch):
+    monkeypatch.setattr(journeys, "SWAPPED_VEHICLE", 1.0)
+    t = traffic()
+    journey = t.arrive(MOTO, 0.0)
+    actions = to_exit_wait(t, journey)
+    entry = next(a for a in actions if isinstance(a, PublishGateEvent))
+    [leaving] = exit_captures(actions)
+    assert (entry.plate, entry.vehicle_type, entry.color_name) == (
+        "59K100001", VehicleType.SCOOTER, ColorName.RED
+    )
+    assert leaving.plate == entry.plate
+    assert leaving.vehicle_type is not VehicleType.SCOOTER
+    assert VEHICLE_TYPE_CLASS[leaving.vehicle_type] is MOTO
+    assert not colours_compatible(leaving.color_name, ColorName.RED)
+
+
+def test_other_look_always_differs_on_both():
+    looks = itertools.cycle(
+        (vehicle_class, vehicle_type, color)
+        for (vehicle_type, vehicle_class), color in itertools.product(
+            VEHICLE_TYPE_CLASS.items(), ColorName
+        )
+        if vehicle_class is not None
+    )
+    rng = random.Random(1)
+    for vehicle_class, vehicle_type, color in itertools.islice(looks, 500):
+        other_type, other_color = journeys.other_look(vehicle_class, vehicle_type, color, rng)
+        assert other_type not in (vehicle_type, VehicleType.OTHER)
+        assert VEHICLE_TYPE_CLASS[other_type] is vehicle_class
+        assert other_color is not ColorName.OTHER
+        assert not colours_compatible(color, other_color)
+
+
+def test_a_vehicle_of_type_other_is_not_swapped(monkeypatch):
+    monkeypatch.setattr(journeys, "SWAPPED_VEHICLE", 1.0)
+    t = traffic()
+    t.new_vehicle = lambda vehicle_class, rng: ("51A12345", VehicleType.OTHER, ColorName.RED)
+    journey = t.arrive(CAR, 0.0)
+    assert (journey.exit_type, journey.exit_color) == (VehicleType.OTHER, ColorName.RED)
+
+
+def test_a_trip_with_an_exit_mismatch_is_not_also_swapped(monkeypatch):
+    monkeypatch.setattr(journeys, "EXIT_PLATE_MISMATCH", 1.0)
+    monkeypatch.setattr(journeys, "SWAPPED_VEHICLE", 1.0)
+    journey = traffic().arrive(MOTO, 0.0)
+    assert journey.exit_plate != journey.entry_plate
+    assert (journey.exit_type, journey.exit_color) == (journey.vehicle_type, journey.color_name)
+
+
+def test_a_copied_plate_comes_from_a_parked_vehicle_of_the_class(monkeypatch):
+    monkeypatch.setattr(journeys, "FLEET_SHARE", 1.0)
+    t = traffic(fleet=[Member("REG0001", "59F123456", MOTO)])
+    original = parked(t)
+    # None of the other scenarios may touch the copy, and it is never on a tag.
+    monkeypatch.setattr(journeys, "COPIED_PLATE", 1.0)
+    monkeypatch.setattr(journeys, "ENTRY_READ_FAILURE", 1.0)
+    monkeypatch.setattr(journeys, "EXIT_PLATE_MISMATCH", 1.0)
+    monkeypatch.setattr(journeys, "SWAPPED_VEHICLE", 1.0)
+    t.fleet.append(Member("REG0002", "59F999999", MOTO))
+    copy = t.arrive(MOTO, 0.0)
+    assert (copy.entry_plate, copy.exit_plate) == ("59F123456", "59F123456")
+    assert (copy.card_uid, copy.fleet_tag) == ("SIMG0001", False)
+    # Its own look, from new_vehicle, not the original's.
+    assert (original.color_name, copy.color_name) == (ColorName.BLACK, ColorName.RED)
+    assert (copy.exit_type, copy.exit_color) == (copy.vehicle_type, copy.color_name)
+
+
+def test_a_plate_already_copied_is_not_copied_again(monkeypatch):
+    t = traffic(bays=[FakeBay(f"M1-{n:02d}", MOTO) for n in range(1, 6)])
+    original = parked(t)
+    monkeypatch.setattr(journeys, "COPIED_PLATE", 1.0)
+    copy = parked(t)
+    assert copy.entry_plate == original.entry_plate
+    assert t.arrive(MOTO, 0.0).entry_plate != original.entry_plate
+    # The original leaves; the copy still in the lot is not copied in its turn.
+    t.journeys.remove(original)
+    assert t.arrive(MOTO, 0.0).entry_plate != copy.entry_plate
+
+
+@pytest.mark.parametrize("lot", ["empty", "cars only", "unread", "leaving"])
+def test_with_nothing_to_copy_the_vehicle_is_ordinary(monkeypatch, lot):
+    t = traffic()
+    if lot == "cars only":
+        parked(t, CAR)
+    elif lot == "unread":
+        parked(t).entry_plate = None
+    elif lot == "leaving":
+        parked(t, stays=59.0)
+    before = [journey.entry_plate for journey in t.journeys]
+    monkeypatch.setattr(journeys, "COPIED_PLATE", 1.0)
+    monkeypatch.setattr(journeys, "EXIT_PLATE_MISMATCH", 1.0)
+    journey = t.arrive(MOTO, 0.0)
+    assert journey.entry_plate is not None and journey.entry_plate not in before
+    # Ordinary, so the other scenarios still apply to it.
+    assert journey.exit_plate != journey.entry_plate
+
+
+def test_with_no_card_free_for_a_copy_a_fleet_vehicle_still_arrives(monkeypatch):
+    t = traffic(fleet=[Member("REG0001", "59F123456", MOTO)])
+    t.guest_cards = journeys.GuestCards(count=1)
+    parked(t)
+    monkeypatch.setattr(journeys, "COPIED_PLATE", 1.0)
+    monkeypatch.setattr(journeys, "FLEET_SHARE", 1.0)
+    journey = t.arrive(MOTO, 0.0)
+    assert (journey.card_uid, journey.entry_plate) == ("REG0001", "59F123456")
+
+
+def test_a_share_of_zero_draws_nothing():
+    t = traffic()
+    state = t.rng.getstate()
+    assert not t._chance(0.0)
+    assert t.rng.getstate() == state
+
+
+def test_the_mix_holds_no_more_vehicles_than_before():
+    mismatch, swapped, copied = SHIPPED_MIX
+    # A copied plate holds two vehicles.
+    assert mismatch + swapped + 2 * copied <= 0.010 + 1e-9

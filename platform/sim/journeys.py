@@ -23,7 +23,15 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
-from sp_schemas.enums import ColorName, Direction, GateAction, VehicleClass, VehicleType
+from sp_schemas.colours import colours_compatible
+from sp_schemas.enums import (
+    VEHICLE_TYPE_CLASS,
+    ColorName,
+    Direction,
+    GateAction,
+    VehicleClass,
+    VehicleType,
+)
 
 log = logging.getLogger("mock.journeys")
 
@@ -47,12 +55,19 @@ DEFAULT_AUTO_CLOSE_S = 15.0
 #: so a resting card's session is closed before the card is used again.
 CARD_REST_S = 3 * 3600.0
 GUEST_CARD_COUNT = 300
-#: The demo mix (spec section 6.3). About 340 exits an hour at the rates above,
-#: so EXIT_PLATE_MISMATCH holds a barrier every 15-20 minutes.
+#: The demo mix (spec section 6.3). About 340 exits an hour at the rates above, so
+#: the three scenarios that hold a vehicle at its exit (a differing plate, a swapped
+#: vehicle, a copied plate) together hold one every 15-20 minutes. A copied plate
+#: holds two vehicles, so it counts twice (spec 5 section 5.7).
 FLEET_SHARE = 0.30
 ENTRY_READ_FAILURE = 0.05
 TAG_ON_OTHER_VEHICLE = 0.05
-EXIT_PLATE_MISMATCH = 0.01
+EXIT_PLATE_MISMATCH = 0.005
+SWAPPED_VEHICLE = 0.002
+COPIED_PLATE = 0.0015
+#: A parked vehicle's plate is copied only while its dwell lasts this much longer,
+#: so the copy comes in while the original is still inside.
+COPY_SOURCE_STAYS_S = 60.0
 
 
 class BayLike(Protocol):
@@ -73,6 +88,26 @@ class FleetMember(Protocol):
 
 #: (vehicle_class, rng) -> (plate, type, colour) for a vehicle outside the fleet.
 NewVehicle = Callable[[VehicleClass, random.Random], tuple[str, VehicleType, ColorName]]
+
+
+def other_look(
+    vehicle_class: VehicleClass,
+    vehicle_type: VehicleType,
+    color_name: ColorName,
+    rng: random.Random,
+) -> tuple[VehicleType, ColorName]:
+    """What the exit camera sees of a swapped vehicle: another type of the same
+    class and a colour the backend calls incompatible (colours_compatible),
+    neither of them `other`. The type is drawn first, then the colour."""
+    types = [
+        t for t, of_class in VEHICLE_TYPE_CLASS.items()
+        if of_class is vehicle_class and t is not vehicle_type
+    ]
+    colors = [
+        c for c in ColorName
+        if c is not ColorName.OTHER and not colours_compatible(color_name, c)
+    ]
+    return rng.choice(types), rng.choice(colors)
 
 
 class Phase(StrEnum):
@@ -145,6 +180,9 @@ class Journey:
     exit_plate: str
     vehicle_type: VehicleType
     color_name: ColorName
+    #: What the exit camera sees. Not the two above on a swapped trip.
+    exit_type: VehicleType
+    exit_color: ColorName
     card_uid: str
     #: The card is the registered tag of a fleet member.
     fleet_tag: bool
@@ -159,6 +197,8 @@ class Journey:
     released_manually: bool = False
     #: When the guard asks for a release; drawn on entering EXIT_WAIT, None once asked.
     release_due: float | None = None
+    #: Came in on the plate of a vehicle that was parked then.
+    copied_plate: bool = False
 
 
 class GuestCards:
@@ -215,15 +255,29 @@ class Traffic:
     # --- arrivals -----------------------------------------------------------
     def arrive(self, vehicle_class: VehicleClass, now: float) -> Journey | None:
         """A vehicle of this class reaches its entry lane, if a bay can take it.
-        The bay is promised now, so two vehicles never head for the same one."""
+        The bay is promised now, so two vehicles never head for the same one.
+
+        A trip shows at most one scenario of spec 5 section 5.7. A copied plate is
+        drawn first: a guest with its own look on a parked vehicle's plate, read at
+        both gates; with nothing to copy or no free card the arrival is ordinary.
+        Any other trip may get a differing exit plate, and only without one may it
+        be swapped. A vehicle of type `other` is never swapped."""
         free = [
             bay for bay in self.bays
             if bay.accepts is vehicle_class and not (bay.occupied or bay.reserved or bay.obstacle)
         ]
         if not free:
             return None
-        member = self._fleet_member(vehicle_class, now) if self.rng.random() < FLEET_SHARE else None
-        if member is not None:
+        source = self._copy_source(vehicle_class, now) if self._chance(COPIED_PLATE) else None
+        copy_card = self.guest_cards.take(now) if source is not None else None
+        member = None
+        if copy_card is None and self.rng.random() < FLEET_SHARE:
+            member = self._fleet_member(vehicle_class, now)
+        if copy_card is not None:
+            card_uid = copy_card
+            _, vehicle_type, color = self.new_vehicle(vehicle_class, self.rng)
+            plate = source.entry_plate
+        elif member is not None:
             card_uid = member.tag_uid
             if self.rng.random() < TAG_ON_OTHER_VEHICLE:
                 # Somebody else's vehicle on this member's tag: flagged at entry,
@@ -241,17 +295,25 @@ class Traffic:
             plate, vehicle_type, color = self.new_vehicle(vehicle_class, self.rng)
         bay = self.rng.choice(free)
         bay.reserved = True
+        entry_plate = exit_plate = plate
+        exit_type, exit_color = vehicle_type, color
+        if copy_card is None:
+            if self.rng.random() < ENTRY_READ_FAILURE:
+                entry_plate = None
+            if self.rng.random() < EXIT_PLATE_MISMATCH:
+                exit_plate = self.new_vehicle(vehicle_class, self.rng)[0]
+            elif vehicle_type is not VehicleType.OTHER and self._chance(SWAPPED_VEHICLE):
+                exit_type, exit_color = other_look(vehicle_class, vehicle_type, color, self.rng)
         journey = Journey(
             vehicle_class=vehicle_class,
-            entry_plate=None if self.rng.random() < ENTRY_READ_FAILURE else plate,
-            exit_plate=(
-                self.new_vehicle(vehicle_class, self.rng)[0]
-                if self.rng.random() < EXIT_PLATE_MISMATCH
-                else plate
-            ),
+            entry_plate=entry_plate,
+            exit_plate=exit_plate,
             vehicle_type=vehicle_type,
             color_name=color,
+            exit_type=exit_type,
+            exit_color=exit_color,
             card_uid=card_uid,
+            copied_plate=copy_card is not None,
             fleet_tag=member is not None,
             bay=bay,
             dwell_s=self.rng.uniform(*DWELL_S[vehicle_class]),
@@ -260,6 +322,26 @@ class Traffic:
         self.journeys.append(journey)
         self.queues[self.lanes.entry[vehicle_class]].append(journey)
         return journey
+
+    def _chance(self, p: float) -> bool:
+        """True with probability p. A share of 0 draws nothing, so it leaves a
+        seeded run's sequence as it was."""
+        return p > 0 and self.rng.random() < p
+
+    def _copy_source(self, vehicle_class: VehicleClass, now: float) -> Journey | None:
+        """One of the parked vehicles whose plate can be copied, at random: its
+        entry plate was read, it stays COPY_SOURCE_STAYS_S or more, and no vehicle
+        in the lot copies that plate already."""
+        copied = {journey.entry_plate for journey in self.journeys if journey.copied_plate}
+        candidates = [
+            journey for journey in self.journeys
+            if journey.vehicle_class is vehicle_class
+            and journey.phase is Phase.PARKED
+            and journey.due - now >= COPY_SOURCE_STAYS_S
+            and journey.entry_plate is not None
+            and journey.entry_plate not in copied
+        ]
+        return self.rng.choice(candidates) if candidates else None
 
     def _fleet_member(self, vehicle_class: VehicleClass, now: float) -> FleetMember | None:
         candidates = [
@@ -296,7 +378,7 @@ class Traffic:
         exit_gate = self.lanes.exit[journey.vehicle_class]
         phase = journey.phase
         if phase is Phase.ENTRY_QUEUE and self._at_barrier(journey, entry_gate):
-            actions.append(self._capture(entry_gate, Direction.ENTRY, journey, journey.entry_plate))
+            actions.append(self._capture(entry_gate, Direction.ENTRY, journey))
             journey.phase, journey.due = (
                 Phase.ENTRY_TAP_DUE, now + self.rng.uniform(*ENTRY_TAP_AFTER_S)
             )
@@ -327,7 +409,7 @@ class Traffic:
             self.queues[exit_gate].append(journey)
             journey.phase = Phase.EXIT_QUEUE
         elif phase is Phase.EXIT_QUEUE and self._at_barrier(journey, exit_gate):
-            actions.append(self._capture(exit_gate, Direction.EXIT, journey, journey.exit_plate))
+            actions.append(self._capture(exit_gate, Direction.EXIT, journey))
             journey.phase, journey.due = (
                 Phase.EXIT_TAP_DUE, now + self.rng.uniform(*EXIT_TAP_AFTER_S)
             )
@@ -353,16 +435,15 @@ class Traffic:
         elif phase is Phase.EXIT_PASSING and now >= journey.due:
             self._leave(journey, exit_gate, now, closed=not journey.released_manually)
 
-    def _capture(
-        self, gate_id: str, direction: Direction, journey: Journey, plate: str | None
-    ) -> PublishGateEvent:
+    def _capture(self, gate_id: str, direction: Direction, journey: Journey) -> PublishGateEvent:
+        leaving = direction is Direction.EXIT
         return PublishGateEvent(
             gate_id,
             direction,
-            plate,
+            journey.exit_plate if leaving else journey.entry_plate,
             journey.vehicle_class,
-            journey.vehicle_type,
-            journey.color_name,
+            journey.exit_type if leaving else journey.vehicle_type,
+            journey.exit_color if leaving else journey.color_name,
         )
 
     def _leave(self, journey: Journey, exit_gate: str, now: float, closed: bool) -> None:

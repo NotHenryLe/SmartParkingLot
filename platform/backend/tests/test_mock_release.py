@@ -63,11 +63,23 @@ def test_a_release_sends_the_gate_and_card_with_the_token():
     assert json.loads(request.content) == {"gate_id": "gate-car-out", "card_uid": "SIMG0007"}
 
 
-def test_someone_else_released_it_first_is_info(caplog):
+@pytest.mark.parametrize(
+    "detail", ["Session is not held", "An operator marked this as the wrong vehicle"]
+)
+def test_a_refused_release_is_info_and_gives_the_backends_reason(caplog, detail):
     with caplog.at_level(logging.INFO, logger="mock"):
-        result, _ = release(httpx.Response(409, json={"detail": "Session is not held"}))
+        result, _ = release(httpx.Response(409, json={"detail": detail}))
     assert result == "already"
-    assert [r.levelno for r in caplog.records if r.name.startswith("mock")] == [logging.INFO]
+    [record] = [r for r in caplog.records if r.name.startswith("mock")]
+    assert record.levelno == logging.INFO
+    assert record.getMessage() == f"card SIMG0007 at gate-car-out was not released: {detail}"
+
+
+def test_a_refusal_without_json_is_logged_not_raised(caplog):
+    with caplog.at_level(logging.INFO, logger="mock"):
+        result, _ = release(httpx.Response(409, text="Conflict"))
+    assert result == "already"
+    assert "was not released: Conflict" in caplog.text
 
 
 @pytest.mark.parametrize(

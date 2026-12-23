@@ -594,8 +594,9 @@ async def request_release(
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> str:
     """The simulated guard asks the backend to release the vehicle held at an exit
-    (plan 4d, R11). Returns "released", "already" (someone released it first) or
-    "failed"; never raises, because the journey's own hold timeout is the fallback.
+    (plan 4d, R11). Returns "released", "already" (the backend refused with 409:
+    someone released it first, or a guard marked the vehicle wrong) or "failed";
+    never raises, because the journey's own hold timeout is the fallback.
     """
     token = SIM_CONTROL_TOKEN if token is None else token
     if not token:
@@ -615,7 +616,11 @@ async def request_release(
         log.info("released card %s at %s", card_uid, gate_id)
         return "released"
     if response.status_code == 409:
-        log.info("card %s at %s was already released", card_uid, gate_id)
+        try:
+            detail = response.json()["detail"]
+        except (ValueError, KeyError, TypeError):
+            detail = response.text
+        log.info("card %s at %s was not released: %s", card_uid, gate_id, detail)
         return "already"
     log.warning(
         "release of card %s at %s failed with HTTP %d", card_uid, gate_id, response.status_code
