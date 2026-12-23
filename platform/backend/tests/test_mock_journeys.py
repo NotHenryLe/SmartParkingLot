@@ -452,6 +452,31 @@ def test_a_trip_with_an_exit_mismatch_is_not_also_swapped(monkeypatch):
     assert (journey.exit_type, journey.exit_color) == (journey.vehicle_type, journey.color_name)
 
 
+def test_a_trip_whose_entry_read_failed_is_not_swapped(monkeypatch):
+    monkeypatch.setattr(journeys, "ENTRY_READ_FAILURE", 1.0)
+    monkeypatch.setattr(journeys, "SWAPPED_VEHICLE", 1.0)
+    journey = traffic().arrive(MOTO, 0.0)
+    assert (journey.exit_type, journey.exit_color) == (journey.vehicle_type, journey.color_name)
+
+
+@pytest.mark.parametrize("scenario", ["EXIT_PLATE_MISMATCH", "SWAPPED_VEHICLE"])
+def test_a_vehicle_with_a_scenario_of_its_own_is_not_copied(monkeypatch, scenario):
+    t = traffic()
+    monkeypatch.setattr(journeys, scenario, 1.0)
+    original = parked(t)
+    monkeypatch.setattr(journeys, scenario, 0.0)
+    monkeypatch.setattr(journeys, "COPIED_PLATE", 1.0)
+    journey = t.arrive(MOTO, 0.0)
+    assert not journey.copied_plate and journey.entry_plate != original.entry_plate
+
+
+def test_the_vehicle_to_copy_is_chosen_at_random():
+    t = traffic()
+    sources = [parked(t), parked(t)]
+    chosen = {t._copy_source(MOTO, 0.0).entry_plate for _ in range(50)}
+    assert chosen == {source.entry_plate for source in sources}
+
+
 def test_a_copied_plate_comes_from_a_parked_vehicle_of_the_class(monkeypatch):
     monkeypatch.setattr(journeys, "FLEET_SHARE", 1.0)
     t = traffic(fleet=[Member("REG0001", "59F123456", MOTO)])

@@ -260,8 +260,9 @@ class Traffic:
         A trip shows at most one scenario of spec 5 section 5.7. A copied plate is
         drawn first: a guest with its own look on a parked vehicle's plate, read at
         both gates; with nothing to copy or no free card the arrival is ordinary.
-        Any other trip may get a differing exit plate, and only without one may it
-        be swapped. A vehicle of type `other` is never swapped."""
+        Any other trip may get a differing exit plate. It may be swapped only when
+        the exit plate is the one read at entry, so neither with a differing plate
+        nor after a failed entry read. A vehicle of type `other` is never swapped."""
         free = [
             bay for bay in self.bays
             if bay.accepts is vehicle_class and not (bay.occupied or bay.reserved or bay.obstacle)
@@ -302,7 +303,11 @@ class Traffic:
                 entry_plate = None
             if self.rng.random() < EXIT_PLATE_MISMATCH:
                 exit_plate = self.new_vehicle(vehicle_class, self.rng)[0]
-            elif vehicle_type is not VehicleType.OTHER and self._chance(SWAPPED_VEHICLE):
+            if (
+                exit_plate == entry_plate
+                and vehicle_type is not VehicleType.OTHER
+                and self._chance(SWAPPED_VEHICLE)
+            ):
                 exit_type, exit_color = other_look(vehicle_class, vehicle_type, color, self.rng)
         journey = Journey(
             vehicle_class=vehicle_class,
@@ -330,8 +335,9 @@ class Traffic:
 
     def _copy_source(self, vehicle_class: VehicleClass, now: float) -> Journey | None:
         """One of the parked vehicles whose plate can be copied, at random: its
-        entry plate was read, it stays COPY_SOURCE_STAYS_S or more, and no vehicle
-        in the lot copies that plate already."""
+        entry plate was read, it stays COPY_SOURCE_STAYS_S or more, no vehicle in
+        the lot copies that plate already, and its own trip has no scenario: it
+        leaves on that plate, looking as it came in."""
         copied = {journey.entry_plate for journey in self.journeys if journey.copied_plate}
         candidates = [
             journey for journey in self.journeys
@@ -340,6 +346,9 @@ class Traffic:
             and journey.due - now >= COPY_SOURCE_STAYS_S
             and journey.entry_plate is not None
             and journey.entry_plate not in copied
+            and journey.exit_plate == journey.entry_plate
+            and (journey.exit_type, journey.exit_color)
+            == (journey.vehicle_type, journey.color_name)
         ]
         return self.rng.choice(candidates) if candidates else None
 
