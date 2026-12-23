@@ -18,7 +18,7 @@ from app.db import WorkerSessionLocal
 from app.models import Recognition
 from app.services import recognizer_client
 
-from .db_helpers import api, auth_headers
+from .db_helpers import api, auth_headers, png_bytes
 from .recognition_fixtures import analysis, empty_analysis, plate_analysis, vehicle_analysis
 from .test_recognition_images import jpeg_with_exif
 
@@ -49,12 +49,6 @@ def stub_analyze(monkeypatch, result=None, error: Exception | None = None) -> li
 
     monkeypatch.setattr(recognizer_client, "analyze", fake)
     return seen
-
-
-def png_bytes() -> bytes:
-    buffer = io.BytesIO()
-    Image.new("RGB", (64, 48), (10, 120, 200)).save(buffer, "JPEG")
-    return buffer.getvalue()
 
 
 async def upload(client, headers, data: bytes | None = None, name="car.jpg"):

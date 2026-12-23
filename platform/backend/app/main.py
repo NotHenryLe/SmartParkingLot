@@ -34,7 +34,7 @@ from .core import bus
 from .core.logging import configure_logging
 from .core.mqtt import mqtt
 from .db import SessionLocal, dispose_engines
-from .services import availability, ingestor, scheduler
+from .services import availability, gate_taps, ingestor, scheduler
 from .services.recognition_images import FOLDER as RECOGNITIONS_FOLDER
 from .ws import admin as ws_admin
 from .ws import board as ws_board
@@ -69,6 +69,7 @@ async def lifespan(app: FastAPI):
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         await mqtt.stop()
+        await gate_taps.stop()
         await bus.close_redis()
         await dispose_engines()
         log.info("platform stopped")

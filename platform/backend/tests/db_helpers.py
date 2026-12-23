@@ -1,10 +1,15 @@
 """Helpers the in-process database tests share: lanes, tags, captures, taps,
-users and the API client, against spl_pytest (tests/conftest.py, whose `events`
-fixture records the engine's admin events)."""
+users, the API client, a gate camera's photos and the wait of a race, against
+spl_pytest (tests/conftest.py, whose `events` fixture records the engine's admin
+events)."""
 
+import asyncio
+import io
 from datetime import UTC, datetime
+from uuid import UUID
 
 import httpx
+from PIL import Image
 from sp_schemas import (
     CardEvent,
     CardKind,
@@ -21,13 +26,16 @@ from sp_schemas import (
     uuid7,
 )
 from sp_schemas.plate import format_plate
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token
 from app.db import WorkerSessionLocal
 from app.main import app
 from app.models import Alert, Card, Node, ParkingSession, Slot, User, Vehicle, Zone
-from app.services import session_engine
+from app.services import gate_capture, session_engine
+
+from .recognition_fixtures import analysis
 
 MOTO, CAR = VehicleClass.MOTORBIKE, VehicleClass.CAR
 ROOMY = {
@@ -191,3 +199,119 @@ async def add_slot(
         db.add(slot)
         await db.commit()
         return slot.id
+
+
+# --- a gate camera's photo (plan 5b) ------------------------------------------------------------
+
+
+#: The two gates of the cars.
+IN, OUT = "gate-car-in", "gate-car-out"
+
+
+def png_bytes() -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 48), (10, 120, 200)).save(buffer, "JPEG")
+    return buffer.getvalue()
+
+
+class Recognizer:
+    """Stands in for the recognizer: what it was asked, and what it answers when it may."""
+
+    def __init__(self) -> None:
+        self.limits: list[float | None] = []
+        self.result = analysis()
+        self.error: Exception | None = None
+        self.may_answer = asyncio.Event()
+        self.may_answer.set()
+
+    async def analyze(self, jpeg: bytes, filename: str, timeout_s: float | None = None):
+        self.limits.append(timeout_s)
+        await self.may_answer.wait()
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+    async def asked(self, times: int = 1) -> None:
+        """Wait until this many photos are with the recognizer."""
+        async with asyncio.timeout(5):
+            while len(self.limits) < times:
+                await asyncio.sleep(0.01)
+
+
+def bearer(gate: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {gate_capture.gate_token(gate)}"}
+
+
+async def post(gate: str = IN, headers: dict[str, str] | None = None, **body) -> httpx.Response:
+    """Any request to the route, with the gate's own token unless `headers` are given."""
+    async with api() as client:
+        return await client.post(
+            f"/api/internal/gates/{gate}/captures",
+            headers=bearer(gate) if headers is None else headers,
+            **body,
+        )
+
+
+async def photo(
+    gate: str = IN, event_id: UUID | None = None, data: bytes | None = None, **fields
+) -> httpx.Response:
+    """A photo as a gate sends it; `fields` are further form fields."""
+    return await post(
+        gate,
+        data={"event_id": str(event_id or uuid7()), **fields},
+        files={"image": ("photo.jpg", png_bytes() if data is None else data, "image/jpeg")},
+    )
+
+
+async def accepted(gate: str = IN, event_id: UUID | None = None, **fields) -> dict:
+    response = await photo(gate, event_id, **fields)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def rows(model, *where) -> list:
+    async with WorkerSessionLocal() as db:
+        return list((await db.execute(select(model).where(*where))).scalars())
+
+
+async def configure(gate: str, **values) -> None:
+    async with WorkerSessionLocal() as db:
+        await db.execute(update(Node).where(Node.id == gate).values(**values))
+        await db.commit()
+
+
+# --- races on separate connections --------------------------------------------------------------
+
+#: How long the path under test may take to reach the holder's lock.
+BLOCKED_DEADLINE_S = 10.0
+
+
+async def backend_pid(db: AsyncSession) -> int:
+    return (await db.execute(text("SELECT pg_backend_pid()"))).scalar_one()
+
+
+async def wait_until_blocked_by(holder_pid: int) -> None:
+    """Return once another backend waits for a lock the holder has.
+
+    pg_locks is read live, not from a per-transaction snapshot as
+    pg_stat_activity is; the watcher still ends its transaction after each look.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + BLOCKED_DEADLINE_S
+    async with WorkerSessionLocal() as watcher:
+        while True:
+            waiting = (
+                await watcher.execute(
+                    text(
+                        "SELECT count(*) FROM pg_locks "
+                        "WHERE NOT granted AND :holder = ANY(pg_blocking_pids(pid))"
+                    ),
+                    {"holder": holder_pid},
+                )
+            ).scalar_one()
+            await watcher.rollback()
+            if waiting:
+                return
+            if loop.time() > deadline:
+                raise AssertionError("the path under test never waited for the holder's lock")
+            await asyncio.sleep(0.02)

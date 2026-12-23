@@ -24,7 +24,7 @@ from sp_schemas import (
     VehicleType,
 )
 from sp_schemas.mqtt import NodeHealth
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -42,49 +42,17 @@ from .db_helpers import (
     alert_count,
     api,
     auth_headers,
+    backend_pid,
     capture,
     card_status,
     data,
     node_row,
     open_session,
     tap,
+    wait_until_blocked_by,
 )
 
 pytestmark = pytest.mark.db
-
-#: How long the path under test may take to reach the holder's lock.
-BLOCKED_DEADLINE_S = 10.0
-
-
-async def backend_pid(db: AsyncSession) -> int:
-    return (await db.execute(text("SELECT pg_backend_pid()"))).scalar_one()
-
-
-async def wait_until_blocked_by(holder_pid: int) -> None:
-    """Return once another backend waits for a lock the holder has.
-
-    pg_locks is read live, not from a per-transaction snapshot as
-    pg_stat_activity is; the watcher still ends its transaction after each look.
-    """
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + BLOCKED_DEADLINE_S
-    async with WorkerSessionLocal() as watcher:
-        while True:
-            waiting = (
-                await watcher.execute(
-                    text(
-                        "SELECT count(*) FROM pg_locks "
-                        "WHERE NOT granted AND :holder = ANY(pg_blocking_pids(pid))"
-                    ),
-                    {"holder": holder_pid},
-                )
-            ).scalar_one()
-            await watcher.rollback()
-            if waiting:
-                return
-            if loop.time() > deadline:
-                raise AssertionError("the path under test never waited for the holder's lock")
-            await asyncio.sleep(0.02)
 
 
 async def locked(holder: AsyncSession, session_id: int) -> ParkingSession:

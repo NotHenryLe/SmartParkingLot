@@ -23,10 +23,11 @@ from sp_schemas.mqtt import (
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..config import settings
 from ..core import bus
 from ..db import WorkerSessionLocal
 from ..models import GateStatusRow, Node, SensorReadingRow, Slot, SlotStateRow
-from . import availability, health, linker, session_engine, slot_state
+from . import availability, gate_taps, health, linker, session_engine, slot_state
 from .session_rules import sends_images
 
 log = logging.getLogger(__name__)
@@ -108,11 +109,31 @@ async def _on_gate_event(session: AsyncSession, payload: bytes) -> None:
 
 
 async def _on_card_event(session: AsyncSession, payload: bytes) -> None:
+    """Judge the tap, now or once its vehicle's photo is done (plan 5b). This never waits for a
+    photo: the messages of the whole lot come through here one at a time."""
     ev = CardEvent.model_validate_json(payload)
     if await bus.seen_before(str(ev.event_id)):
         return
-    snapshot = await availability_snapshot(session)
-    await session_engine.on_card_event(session, ev, snapshot)
+    # In this order: a photo that is no longer in progress has been stored, so the second look
+    # finds it.
+    if gate_taps.waiting(ev.node_id):
+        gate_taps.set_aside(ev, _judge_later)
+    elif await session_engine.capture_expected(session, ev):
+        gate_taps.set_aside(ev, _judge_later, grace_s=settings.exit_capture_grace_s)
+    else:
+        await _judge(session, ev)
+
+
+async def _judge(session: AsyncSession, ev: CardEvent) -> None:
+    async with gate_taps.one_at_a_time():
+        snapshot = await availability_snapshot(session)
+        await session_engine.on_card_event(session, ev, snapshot)
+
+
+async def _judge_later(ev: CardEvent) -> None:
+    """For a tap that waited: the session it came in with is closed by now."""
+    async with WorkerSessionLocal() as session:
+        await _judge(session, ev)
 
 
 async def _on_gate_status(session: AsyncSession, gate_id: str, payload: bytes) -> None:

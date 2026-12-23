@@ -4,7 +4,6 @@ stubbed: only the HTTP call to it is replaced."""
 import asyncio
 import json
 import logging
-import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
@@ -21,15 +20,13 @@ from sp_schemas import (
     UserRole,
     uuid7,
 )
-from sqlalchemy import select, update
 
 from app import db as app_db
 from app.api import gate_captures
 from app.config import settings
 from app.core import bus
-from app.db import WorkerSessionLocal
 from app.main import app
-from app.models import Alert, Node, ParkingSession, Recognition, Vehicle
+from app.models import Alert, ParkingSession, Recognition, Vehicle
 from app.models.timeseries import Detection
 from app.services import (
     gate_capture,
@@ -40,104 +37,30 @@ from app.services import (
 )
 from app.services.recognition_store import NOT_ANALYSED
 
-from .db_helpers import ROOMY, add_lanes, add_node, api, auth_headers, capture, open_session, tap
+from .db_helpers import (
+    IN,
+    OUT,
+    Recognizer,
+    accepted,
+    add_node,
+    auth_headers,
+    bearer,
+    capture,
+    configure,
+    open_session,
+    photo,
+    png_bytes,
+    post,
+    rows,
+    tap,
+)
 from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
-from .test_db_recognitions_api import png_bytes, stored_files
+from .test_db_recognitions_api import stored_files
 from .test_gate_token import SECRET
 
-pytestmark = pytest.mark.db
+pytestmark = [pytest.mark.db, pytest.mark.usefixtures("photo_gates")]
 
-IN, OUT = "gate-car-in", "gate-car-out"
 UNUSABLE_FORM = "Send one image and an event_id"
-
-
-class Recognizer:
-    """Stands in for the recognizer: what it was asked, and what it answers when it may."""
-
-    def __init__(self) -> None:
-        self.limits: list[float | None] = []
-        self.result = analysis()
-        self.error: Exception | None = None
-        self.may_answer = asyncio.Event()
-        self.may_answer.set()
-
-    async def analyze(self, jpeg: bytes, filename: str, timeout_s: float | None = None):
-        self.limits.append(timeout_s)
-        await self.may_answer.wait()
-        if self.error is not None:
-            raise self.error
-        return self.result
-
-    async def asked(self, times: int = 1) -> None:
-        """Wait until this many photos are with the recognizer."""
-        async with asyncio.timeout(5):
-            while len(self.limits) < times:
-                await asyncio.sleep(0.01)
-
-
-@pytest.fixture
-def recognizer(monkeypatch) -> Recognizer:
-    stub = Recognizer()
-    monkeypatch.setattr(recognizer_client, "analyze", stub.analyze)
-    return stub
-
-
-@pytest.fixture(autouse=True)
-async def lot(fresh_db, commands, recognizer, monkeypatch):
-    """The four lanes switched on, an empty lot, and nothing published or stored."""
-
-    async def snapshot(_session):
-        return ROOMY
-
-    monkeypatch.setattr(ingestor, "availability_snapshot", snapshot)
-    monkeypatch.setattr(settings, "gate_capture_secret", SECRET)
-    folder = Path(settings.media_dir) / "recognitions"
-    shutil.rmtree(folder, ignore_errors=True)
-    await add_lanes(sends_images=True)
-    yield
-    shutil.rmtree(folder, ignore_errors=True)
-
-
-def bearer(gate: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {gate_capture.gate_token(gate)}"}
-
-
-async def post(gate: str = IN, headers: dict[str, str] | None = None, **body) -> httpx.Response:
-    """Any request to the route, with the gate's own token unless `headers` are given."""
-    async with api() as client:
-        return await client.post(
-            f"/api/internal/gates/{gate}/captures",
-            headers=bearer(gate) if headers is None else headers,
-            **body,
-        )
-
-
-async def photo(
-    gate: str = IN, event_id: UUID | None = None, data: bytes | None = None, **fields
-) -> httpx.Response:
-    """A photo as a gate sends it; `fields` are further form fields."""
-    return await post(
-        gate,
-        data={"event_id": str(event_id or uuid7()), **fields},
-        files={"image": ("photo.jpg", png_bytes() if data is None else data, "image/jpeg")},
-    )
-
-
-async def accepted(gate: str = IN, event_id: UUID | None = None, **fields) -> dict:
-    response = await photo(gate, event_id, **fields)
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
-async def rows(model, *where) -> list:
-    async with WorkerSessionLocal() as db:
-        return list((await db.execute(select(model).where(*where))).scalars())
-
-
-async def configure(gate: str, **values) -> None:
-    async with WorkerSessionLocal() as db:
-        await db.execute(update(Node).where(Node.id == gate).values(**values))
-        await db.commit()
 
 
 def answer(response: httpx.Response) -> tuple[int, str]:

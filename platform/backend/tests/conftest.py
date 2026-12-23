@@ -81,7 +81,7 @@ async def fresh_db():
     Before the test every table but alembic_version is truncated. After it the
     app's engines are disposed, because asyncpg connections belong to the
     event loop that opened them and pytest-asyncio gives every test a new
-    loop; the redis client and the gates' photos in progress go too, for the
+    loop; the redis client and the gates' photos and waiting taps go too, for the
     same reason. Refuses to run - and
     refuses to touch app.db.engine's database - unless it names spl_pytest, so
     a forgotten db marker or a misconfigured environment cannot empty a real
@@ -155,3 +155,37 @@ def commands(events, monkeypatch) -> list[tuple]:
 
     monkeypatch.setattr(session_engine, "send_gate_command", record)
     return sent
+
+
+@pytest.fixture
+def recognizer(monkeypatch):
+    """The recognizer's stand-in (db_helpers.Recognizer), in place of the HTTP call to it."""
+    from app.services import recognizer_client
+
+    from .db_helpers import Recognizer
+
+    stub = Recognizer()
+    monkeypatch.setattr(recognizer_client, "analyze", stub.analyze)
+    return stub
+
+
+@pytest.fixture
+async def photo_gates(fresh_db, commands, recognizer, monkeypatch):
+    """The four lanes switched on to send photos, an empty lot, and nothing published or
+    stored."""
+    from app.config import settings
+    from app.services import ingestor
+
+    from .db_helpers import ROOMY, add_lanes
+    from .test_gate_token import SECRET
+
+    async def snapshot(_session):
+        return ROOMY
+
+    monkeypatch.setattr(ingestor, "availability_snapshot", snapshot)
+    monkeypatch.setattr(settings, "gate_capture_secret", SECRET)
+    folder = _media / "recognitions"
+    shutil.rmtree(folder, ignore_errors=True)
+    await add_lanes(sends_images=True)
+    yield
+    shutil.rmtree(folder, ignore_errors=True)

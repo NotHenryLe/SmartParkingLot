@@ -1,10 +1,14 @@
-"""The photos in progress at each gate - plan 5b. No database."""
+"""The photos in progress at each gate and the taps that wait for them - plan 5b. No database."""
 
 import asyncio
 import contextlib
+import logging
+from datetime import UTC, datetime
 
 import pytest
+from sp_schemas import CardEvent, Direction, uuid7
 
+from app import main
 from app.services import gate_taps
 
 GATE, OTHER = "gate-car-in", "gate-car-out"
@@ -116,3 +120,345 @@ async def test_stop_forgets_every_gate():
         block.end.set()
         await block.task
         assert photos(GATE) == 1
+
+
+# --- the taps that wait --------------------------------------------------------------------------
+
+
+def tap(uid: str = "CARD-1", gate_id: str = GATE) -> CardEvent:
+    return CardEvent(
+        event_id=uuid7(), node_id=gate_id, ts=datetime.now(UTC), sim=True,
+        card_uid=uid, direction=Direction.EXIT,
+    )
+
+
+class Engine:
+    """Stands in for the session engine: the cards it was given, in order. Until `may_end` is
+    set, it is still busy with the one it got last."""
+
+    def __init__(self) -> None:
+        self.cards: list[str] = []
+        self.may_end = asyncio.Event()
+        self.may_end.set()
+
+    async def handle(self, ev: CardEvent) -> None:
+        self.cards.append(ev.card_uid)
+        await self.may_end.wait()
+
+
+async def all_handled(gate_id: str = GATE) -> None:
+    async with asyncio.timeout(5):
+        while gate_taps.waiting(gate_id):
+            await asyncio.sleep(0.01)
+
+
+async def test_a_tap_waits_for_the_photo_in_progress():
+    engine, photo = Engine(), Block(GATE)
+    await settle()
+    assert gate_taps.waiting(GATE)
+    gate_taps.set_aside(tap(), engine.handle)
+    await asyncio.sleep(0.1)
+    assert engine.cards == []
+    photo.end.set()
+    await settle()
+    assert engine.cards == ["CARD-1"]
+    assert not gate_taps.waiting(GATE)
+
+
+async def test_a_tap_waits_for_every_photo_in_progress():
+    """A second one that came meanwhile is of the same vehicle: only one can stand there."""
+    engine, first, second = Engine(), Block(GATE), Block(GATE)
+    await settle()
+    gate_taps.set_aside(tap(), engine.handle)
+    first.end.set()
+    await asyncio.sleep(0.05)
+    assert engine.cards == []
+    second.end.set()
+    await settle()
+    assert engine.cards == ["CARD-1"]
+
+
+async def test_without_a_photo_the_tap_is_handled_after_its_grace():
+    engine = Engine()
+    gate_taps.set_aside(tap(), engine.handle, grace_s=0.15)
+    await asyncio.sleep(0.05)
+    assert engine.cards == [] and gate_taps.waiting(GATE)
+    await asyncio.sleep(0.2)
+    assert engine.cards == ["CARD-1"] and not gate_taps.waiting(GATE)
+
+
+async def test_a_photo_that_starts_within_the_grace_is_waited_for():
+    engine = Engine()
+    gate_taps.set_aside(tap(), engine.handle, grace_s=0.1)
+    await settle()
+    photo = Block(GATE)
+    await asyncio.sleep(0.2)
+    assert engine.cards == []
+    photo.end.set()
+    await settle()
+    assert engine.cards == ["CARD-1"]
+
+
+async def test_the_photo_ends_the_grace():
+    """It is the one the tap waited for, so nothing is left to wait for."""
+    engine = Engine()
+    gate_taps.set_aside(tap(), engine.handle, grace_s=10)
+    await settle()
+    async with gate_taps.capturing(GATE):
+        pass
+    await settle()
+    assert engine.cards == ["CARD-1"]
+
+
+async def test_a_photo_in_progress_when_the_tap_came_ends_its_grace_too():
+    """It started while the ingestor looked in the database."""
+    engine, photo = Engine(), Block(GATE)
+    await settle()
+    gate_taps.set_aside(tap(), engine.handle, grace_s=10)
+    await settle()
+    assert engine.cards == []
+    photo.end.set()
+    await settle()
+    assert engine.cards == ["CARD-1"]
+
+
+async def test_a_photo_that_ended_before_the_tap_does_not_end_its_grace():
+    engine = Engine()
+    async with gate_taps.capturing(GATE):
+        pass
+    gate_taps.set_aside(tap(), engine.handle, grace_s=0.1)
+    await settle()
+    assert engine.cards == []
+    await all_handled()
+    assert engine.cards == ["CARD-1"]
+
+
+async def test_a_card_that_already_waits_is_dropped(caplog):
+    engine, photo = Engine(), Block(GATE)
+    await settle()
+    first, again = tap(), tap()
+    with caplog.at_level(logging.INFO, logger="app.services.gate_taps"):
+        gate_taps.set_aside(first, engine.handle)
+        gate_taps.set_aside(again, engine.handle)
+    [line] = caplog.records
+    assert line.getMessage() == "tap dropped, this card already waits"
+    assert (line.gate_id, line.event_id) == (GATE, str(again.event_id))
+    photo.end.set()
+    await all_handled()
+    assert engine.cards == ["CARD-1"]
+
+
+async def test_a_card_whose_tap_is_being_handled_is_dropped_too():
+    engine = Engine()
+    engine.may_end.clear()
+    gate_taps.set_aside(tap(), engine.handle)
+    await settle()
+    assert engine.cards == ["CARD-1"] and gate_taps.waiting(GATE)
+    gate_taps.set_aside(tap(), engine.handle)
+    engine.may_end.set()
+    await all_handled()
+    assert engine.cards == ["CARD-1"]
+    # Handled, it no longer waits: the next tap of this card is a new one.
+    gate_taps.set_aside(tap(), engine.handle)
+    await all_handled()
+    assert engine.cards == ["CARD-1", "CARD-1"]
+
+
+async def test_two_cards_keep_their_order():
+    engine, photo = Engine(), Block(GATE)
+    engine.may_end.clear()
+    await settle()
+    gate_taps.set_aside(tap("CARD-1"), engine.handle)
+    gate_taps.set_aside(tap("CARD-2"), engine.handle)
+    photo.end.set()
+    await settle()
+    # One after the other, not both at once.
+    assert engine.cards == ["CARD-1"]
+    engine.may_end.set()
+    await all_handled()
+    assert engine.cards == ["CARD-1", "CARD-2"]
+
+
+async def test_another_gate_waits_for_nothing():
+    engine, photo = Engine(), Block(GATE)
+    await settle()
+    gate_taps.set_aside(tap("CARD-1"), engine.handle)
+    assert gate_taps.waiting(GATE)
+    assert not gate_taps.waiting(OTHER)
+    gate_taps.set_aside(tap("CARD-2", OTHER), engine.handle)
+    await settle()
+    assert engine.cards == ["CARD-2"]
+    photo.end.set()
+    await all_handled()
+
+
+async def test_asking_about_a_gate_does_not_remember_it():
+    """The id comes from an MQTT message, so anything can be in it."""
+    assert not gate_taps.waiting("no-such-gate")
+    assert "no-such-gate" not in gate_taps._gates
+
+
+async def test_a_photo_that_never_ends_does_not_hold_the_tap(monkeypatch):
+    monkeypatch.setattr(gate_taps, "TAP_WAIT_MAX_S", 0.1)
+    engine, _photo = Engine(), Block(GATE)
+    await settle()
+    gate_taps.set_aside(tap("CARD-1"), engine.handle)
+    await asyncio.sleep(0.05)
+    assert engine.cards == []
+    await asyncio.sleep(0.15)
+    assert engine.cards == ["CARD-1"]
+    # The grace counts towards the same limit.
+    gate_taps.set_aside(tap("CARD-2", OTHER), engine.handle, grace_s=10)
+    await asyncio.sleep(0.2)
+    assert engine.cards == ["CARD-1", "CARD-2"]
+
+
+async def test_a_tap_behind_another_waits_from_its_own_arrival(monkeypatch):
+    monkeypatch.setattr(gate_taps, "TAP_WAIT_MAX_S", 0.1)
+    engine, _photo = Engine(), Block(GATE)
+    engine.may_end.clear()
+    await settle()
+    gate_taps.set_aside(tap("CARD-1"), engine.handle)
+    gate_taps.set_aside(tap("CARD-2"), engine.handle)
+    await asyncio.sleep(0.2)
+    assert engine.cards == ["CARD-1"]
+    engine.may_end.set()
+    await settle()
+    # Its time ran out behind the first one: it does not start to wait now.
+    assert engine.cards == ["CARD-1", "CARD-2"]
+
+
+async def test_an_error_in_one_tap_does_not_stop_the_next(caplog):
+    engine, photo = Engine(), Block(GATE)
+    await settle()
+    broken = tap("CARD-1")
+
+    async def fails(_ev):
+        raise RuntimeError("the engine failed")
+
+    gate_taps.set_aside(broken, fails)
+    gate_taps.set_aside(tap("CARD-2"), engine.handle)
+    photo.end.set()
+    with caplog.at_level(logging.ERROR, logger="app.services.gate_taps"):
+        await all_handled()
+    assert engine.cards == ["CARD-2"]
+    [line] = caplog.records
+    assert line.getMessage() == "waiting tap failed"
+    assert (line.gate_id, line.event_id) == (GATE, str(broken.event_id))
+    assert "the engine failed" in line.exc_text
+
+
+async def test_a_worker_that_is_cancelled_leaves_its_gate_free():
+    """Nothing but stop() does it. Whatever does: a gate must not stay busy."""
+    engine = Engine()
+    engine.may_end.clear()
+    gate_taps.set_aside(tap("CARD-1"), engine.handle)
+    gate_taps.set_aside(tap("CARD-2"), engine.handle)
+    await settle()
+    worker = gate_taps._gates[GATE].worker
+    worker.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await worker
+    assert not gate_taps.waiting(GATE)
+    engine.may_end.set()
+    gate_taps.set_aside(tap("CARD-1"), engine.handle)
+    await all_handled()
+    assert engine.cards == ["CARD-1", "CARD-1"]
+
+
+async def test_a_tap_that_waited_says_how_long(caplog):
+    engine = Engine()
+    waited = tap()
+    with caplog.at_level(logging.INFO, logger="app.services.gate_taps"):
+        gate_taps.set_aside(waited, engine.handle, grace_s=0.1)
+        await all_handled()
+    [line] = caplog.records
+    assert line.getMessage() == "tap waited"
+    assert (line.gate_id, line.event_id) == (GATE, str(waited.event_id))
+    assert 80 <= line.waited_ms < 1000
+
+
+async def test_after_stop_nothing_is_handled():
+    engine, photo = Engine(), Block(GATE)
+    await settle()
+    gate_taps.set_aside(tap("CARD-1"), engine.handle)
+    gate_taps.set_aside(tap("CARD-2", OTHER), engine.handle, grace_s=0.05)
+    await settle()
+    # Not even started yet when the server stops.
+    gate_taps.set_aside(tap("CARD-3", "gate-moto-out"), engine.handle)
+    await gate_taps.stop()
+    photo.end.set()
+    await asyncio.sleep(0.1)
+    assert engine.cards == []
+    assert not any(gate_taps.waiting(g) for g in (GATE, OTHER, "gate-moto-out"))
+
+
+async def test_stop_waits_for_the_tap_being_handled_to_end():
+    """Its database session closes before the lifespan closes the database."""
+    ended = []
+
+    async def handle(_ev):
+        try:
+            await asyncio.sleep(60)
+        finally:
+            await settle()
+            ended.append(True)
+
+    gate_taps.set_aside(tap(), handle)
+    await settle()
+    async with asyncio.timeout(1):
+        await gate_taps.stop()
+    assert ended == [True]
+
+
+def test_the_module_works_again_on_another_event_loop():
+    """What asyncio locks do not: they belong to the loop that first had to wait on them."""
+
+    async def one_run() -> list[str]:
+        engine, photo = Engine(), Block(GATE)
+
+        async def handle(ev):
+            async with gate_taps.one_at_a_time():
+                await engine.handle(ev)
+
+        engine.may_end.clear()
+        await settle()
+        gate_taps.set_aside(tap("CARD-1"), handle)
+        gate_taps.set_aside(tap("CARD-2", OTHER), handle)
+        await settle()
+        photo.end.set()
+        await settle()
+        # Both taps are due, and one waits for the other.
+        assert engine.cards == ["CARD-2"]
+        engine.may_end.set()
+        await all_handled()
+        engine.may_end.clear()
+        gate_taps.set_aside(tap("CARD-3"), handle)
+        gate_taps.set_aside(tap("CARD-4", OTHER), handle)
+        await settle()
+        await gate_taps.stop()
+        return engine.cards
+
+    for _ in range(2):
+        assert asyncio.run(one_run()) == ["CARD-2", "CARD-1", "CARD-3"]
+
+
+async def test_the_server_stops_the_taps_between_mqtt_and_the_database(monkeypatch):
+    order: list[str] = []
+
+    def noted(name: str):
+        async def step(*_args, **_kwargs) -> None:
+            order.append(name)
+
+        return step
+
+    monkeypatch.setattr(main.mqtt, "start", noted("mqtt starts"))
+    monkeypatch.setattr(main.mqtt, "stop", noted("mqtt stops"))
+    monkeypatch.setattr(main.scheduler, "start", lambda _tasks: None)
+    monkeypatch.setattr(main.availability, "refresh", noted("refresh"))
+    monkeypatch.setattr(gate_taps, "stop", noted("taps stop"))
+    monkeypatch.setattr(main.bus, "close_redis", noted("redis closes"))
+    monkeypatch.setattr(main, "dispose_engines", noted("database closes"))
+    async with main.lifespan(main.app):
+        order.clear()
+    assert order == ["mqtt stops", "taps stop", "redis closes", "database closes"]

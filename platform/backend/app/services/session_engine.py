@@ -87,6 +87,7 @@ from .session_rules import (
     exit_decision,
     free_for_class,
     lane_class,
+    sends_images,
     tag_mismatch_at_entry,
     typed_plate_readable,
     unreadable_streak,
@@ -674,6 +675,20 @@ async def _latest_exit_detection(
             .limit(1)
         )
     ).scalars().first()
+
+
+async def capture_expected(session: AsyncSession, ev: CardEvent) -> bool:
+    """Whether the photo of the vehicle at this exit is still to come (plan 5b): the gate has a
+    camera that sends photos and none is there for this tap. Not while the gate has an open
+    outage alert: a dead camera makes one vehicle wait, not every one."""
+    if ev.direction is not Direction.EXIT:
+        return False
+    node = await session.get(Node, ev.node_id)
+    if node is None or not sends_images(node.config):
+        return False
+    if await _latest_exit_detection(session, ev.node_id, _utc(ev.ts)) is not None:
+        return False
+    return not await _gate_alert_open(session, AlertKind.EXIT_CAMERA_OUTAGE, ev.node_id)
 
 
 async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
