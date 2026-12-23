@@ -201,6 +201,19 @@ async def test_db_send_a_different_vehicle_at_the_exit_holds(fresh_db, commands,
     assert body["message"] == "Barrier held: the vehicles look different."
 
 
+async def test_db_send_a_plate_already_inside_holds(fresh_db, commands, monkeypatch):
+    await add_lanes()
+    headers = await auth_headers()
+    rid = await stored(monkeypatch, None, headers)
+    for uid in ("UP-5", "UP-6"):
+        await send(rid, IN, uid, headers)
+    held = await send(rid, OUT, "UP-5", headers)
+    assert held.status_code == 200, held.text
+    body = held.json()
+    assert body["held"] is True and body["hold_reason"] == "duplicate_plate"
+    assert body["message"] == "Barrier held: another vehicle is inside on this plate."
+
+
 async def test_db_send_unreadable_entry_then_exit_holds(fresh_db, commands, monkeypatch):
     await add_lanes()
     headers = await auth_headers()

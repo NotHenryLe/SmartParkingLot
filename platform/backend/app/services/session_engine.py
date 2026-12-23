@@ -13,7 +13,8 @@ Two rules dominate this file:
     a plate that was captured but cannot be read holds the exit (R4), while no
     capture at all still opens it (R9); spec 2026-11-24 section 6.6. A vehicle
     that is clearly different holds it too, but a comparison that cannot be
-    made never does (spec 2026-12-23 section 5.4).
+    made never does; and so does a plate that is already inside (spec
+    2026-12-23 section 5.4).
   * The session is created BEFORE the card is read, then bound (AD-8). The card
     UID does not exist at capture time, so a single insert is impossible.
 
@@ -67,19 +68,19 @@ from ..models import (
     User,
     Vehicle,
 )
-from . import linker, recognition_settings
+from . import duplicate_plates, linker, recognition_settings
 from .alerts import raise_alert
 from .fee import choose_policy, compute_fee
 from .recognition_rules import (
     VehicleComparison,
     compare_attributes,
     compare_vehicles,
+    entry_facts,
     event_readable,
     main_subjects,
 )
 from .recognition_store import embedding_at
 from .session_rules import (
-    EntryFacts,
     ExitDecision,
     ExitFacts,
     class_needs_review,
@@ -556,6 +557,22 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
             "session",
             str(ps.id),
         )
+
+    # A plate that is already inside is reported and never keeps the entry closed (spec
+    # 2026-12-23 section 5.5). The savepoint keeps a database error in the check, a lock
+    # timeout included, from undoing the entry itself, which is flushed before it.
+    await session.flush()
+    session_id = ps.id
+    try:
+        async with session.begin_nested():
+            s = await recognition_settings.load(session)
+            others = await duplicate_plates.check(session, ps, s)
+    except Exception:
+        log.exception("could not check for a duplicate plate", extra={"session_id": session_id})
+        others = []
+        # The rollback expired what the check had touched: ps cannot be read before this.
+        await session.refresh(ps)
+        await session.refresh(card)
     await session.commit()
 
     await send_gate_command(ev.node_id, GateAction.OPEN, "session_opened", ps.id)
@@ -575,6 +592,8 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
             },
         },
     )
+    if others:
+        await duplicate_plates.announce(ps, s, others, _utc(ev.ts))
     log.info("session open", extra={"session_id": ps.id, "card_uid": ev.card_uid})
 
 
@@ -690,13 +709,16 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
 
     ps.exit_gate = ev.node_id
 
-    # Spec 6.6's table (exit_decision): the plates and a clearly different vehicle
-    # hold the barrier, and a missing capture opens it (FR-1.5). The entry side is
-    # what the entry stored, card facts included (spec 2026-10-01 section 5.1), not
-    # the card's registration now.
+    # Spec 6.6's table (exit_decision): the plates, a plate that is already inside
+    # and a clearly different vehicle hold the barrier, and a missing capture opens
+    # it (FR-1.5). The entry side is what the entry stored, card facts included
+    # (spec 2026-10-01 section 5.1), not the card's registration now.
     exit_facts = _exit_facts(detection, s)
     looks = await _appearance(session, ps, detection, s)
-    decision = exit_decision(_entry_facts(ps, s), exit_facts, looks.verdict)
+    others = await duplicate_plates.blocking(session, ps.id)
+    decision = exit_decision(
+        entry_facts(ps, s), exit_facts, looks.verdict, duplicate=bool(others)
+    )
     ps.plate_out_readable = exit_facts.readable if exit_facts.captured else None
     ps.exit_capture_missing = decision.capture_missing
     # Stored whichever row decides, so the guard sees everything found (spec 5 section 5.4).
@@ -704,7 +726,7 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
     ps.appearance_reasons = list(looks.reasons)
 
     if not decision.open:
-        await _hold(session, ps, decision, now)
+        await _hold(session, ps, decision, now, others)
         return
 
     if decision.needs_review:
@@ -723,25 +745,6 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
         await raise_alert(session, kind, severity, message, "session", str(ps.id))
     await finalise(session, ps, now, SessionStatus.CLOSED)
     await send_gate_command(ev.node_id, GateAction.OPEN, "session_closed", ps.id)
-
-
-def _entry_facts(ps: ParkingSession, s: RecognitionSettings) -> EntryFacts:
-    """The entry side of the exit decision, from what the session stored.
-
-    A session opened before plan 4d has no plate_in_readable (migration 0007 left it NULL):
-    its plate is judged by spec 6.3's rule on what it did store, so a vehicle parked across
-    the upgrade is held only for a weak read, not for the upgrade.
-    """
-    readable = ps.plate_in_readable
-    if readable is None:
-        readable = event_readable(ps.plate_in, ps.plate_in_conf, None, s)
-    return EntryFacts(
-        plate=ps.plate_in,
-        readable=readable,
-        source=ps.plate_in_source,
-        card_kind=ps.card_kind,
-        tag_plate=ps.tag_plate,
-    )
 
 
 def _exit_facts(detection: Detection | None, s: RecognitionSettings) -> ExitFacts:
@@ -810,8 +813,9 @@ async def _appearance(
         return bad_photo
 
 
-def _hold_message(ps: ParkingSession, decision: ExitDecision) -> str:
-    """The alert's text for each reason a barrier is held."""
+def _hold_message(ps: ParkingSession, decision: ExitDecision, others: list[int]) -> str:
+    """The alert's text for each reason a barrier is held. `others` are the sessions on the
+    same plate."""
     held = f"Exit held on session {ps.id} at {ps.exit_gate}:"
     match decision.hold_reason:
         case ExitHoldReason.PLATE_MISMATCH:
@@ -831,12 +835,21 @@ def _hold_message(ps: ParkingSession, decision: ExitDecision) -> str:
             return f"{held} {side} plate unreadable"
         case ExitHoldReason.APPEARANCE_MISMATCH:
             return " ".join([f"{held} the vehicles look different.", *ps.appearance_reasons])
+        case ExitHoldReason.DUPLICATE_PLATE:
+            # Staff may have cleared the plate since the case was opened.
+            shown = format_plate(decision.expected)
+            what = f"plate {shown}" if shown else "its plate"
+            return f"{held} {what} is also on session {', '.join(map(str, others))}"
         case reason:
             raise ValueError(f"No alert message for the hold reason {reason}")
 
 
 async def _hold(
-    session: AsyncSession, ps: ParkingSession, decision: ExitDecision, now: datetime
+    session: AsyncSession,
+    ps: ParkingSession,
+    decision: ExitDecision,
+    now: datetime,
+    others: list[int],
 ) -> None:
     """Hold the exit barrier (spec 6.6): the session stays OPEN with its hold reason, flagged
     and alerted, until a release or a force-close. No gate command is sent."""
@@ -848,8 +861,10 @@ async def _hold(
         ps.mismatch_flag = True
     kind, severity = decision.alert
     await raise_alert(
-        session, kind, severity, _hold_message(ps, decision), "session", str(ps.id)
+        session, kind, severity, _hold_message(ps, decision, others), "session", str(ps.id)
     )
+    if decision.capture_missing:
+        await _outage(session, ps, decision)
     await session.commit()
 
     held = {
@@ -875,15 +890,16 @@ async def _hold(
 
 
 async def _outage(session: AsyncSession, ps: ParkingSession, decision: ExitDecision) -> None:
-    """R9: the exit had no capture, so the barrier opens. One exit_camera_outage alert per gate,
-    open until that gate's next capture acknowledges it (_end_outage)."""
+    """R9: the exit had no capture. The barrier opens, unless another vehicle is inside on this
+    plate. One exit_camera_outage alert per gate, open until that gate's next capture
+    acknowledges it (_end_outage)."""
     gate_id = ps.exit_gate
     if await _gate_alert_open(session, AlertKind.EXIT_CAMERA_OUTAGE, gate_id):
         return
-    kind, severity = decision.alert
+    what = "left with" if decision.open else "had"
     await raise_alert(
-        session, kind, severity,
-        f"Exit camera outage at {gate_id}: session {ps.id} left with no capture to check",
+        session, AlertKind.EXIT_CAMERA_OUTAGE, AlertSeverity.CRITICAL,
+        f"Exit camera outage at {gate_id}: session {ps.id} {what} no capture to check",
         entity="gate", entity_id=gate_id,
     )
 
@@ -1082,6 +1098,7 @@ async def _close_sim_sessions(session: AsyncSession, ids: list[int]) -> tuple[in
             if ps is None:
                 continue  # a real exit closed it after the ids were read
             await linker.on_session_closed(session, ps)
+            await duplicate_plates.on_force_closed(session, ps.id, user_id=None)
             await finalise(session, ps, now, SessionStatus.FORCE_CLOSED, charge=False)
             closed += 1
         except Exception:

@@ -6,6 +6,7 @@ from sp_schemas import (
     AlertSeverity,
     AppearanceVerdict,
     CardKind,
+    DuplicateOutcome,
     ExitHoldReason,
     PlateSource,
 )
@@ -14,6 +15,7 @@ from app.services.session_rules import (
     EntryFacts,
     ExitDecision,
     ExitFacts,
+    case_blocks,
     exit_decision,
     expected_exit_plate,
     outcome_sentence,
@@ -39,6 +41,7 @@ UNREADABLE = (K.PLATE_UNREADABLE, SEV.CRITICAL)
 OUTAGE = (K.EXIT_CAMERA_OUTAGE, SEV.CRITICAL)
 LOOKS = (K.APPEARANCE_MISMATCH, SEV.WARNING)
 LOOKS_HOLD = (K.APPEARANCE_MISMATCH, SEV.CRITICAL)
+INSIDE = (K.DUPLICATE_PLATE, SEV.CRITICAL)
 TAG_ENTRY = entry(None, False, None, CardKind.REGISTERED, PLATE)
 MANUAL_ENTRY = entry(PLATE, False, PlateSource.MANUAL)
 NO_CAPTURE = out(captured=False, plate=None, readable=False)
@@ -48,6 +51,9 @@ HOLD_MISMATCH = (False, H.PLATE_MISMATCH, False, False, PLATE, MISMATCH)
 HOLD_UNREAD = (False, H.PLATE_UNREADABLE, False, False, PLATE, UNREADABLE)
 HOLD_UNREAD_BLIND = (False, H.PLATE_UNREADABLE, False, False, None, UNREADABLE)
 HOLD_LOOKS = (False, H.APPEARANCE_MISMATCH, False, False, PLATE, LOOKS_HOLD)
+HOLD_DUPLICATE = (False, H.DUPLICATE_PLATE, False, False, PLATE, INSIDE)
+HOLD_DUPLICATE_OUTAGE = (False, H.DUPLICATE_PLATE, False, True, PLATE, INSIDE)
+HOLD_DUPLICATE_BLIND = (False, H.DUPLICATE_PLATE, False, False, None, INSIDE)
 OPEN_CLEAN = (True, None, False, False, PLATE, None)
 OPEN_LOOKS = (True, None, True, False, PLATE, LOOKS)
 OPEN_OUTAGE = (True, None, True, True, PLATE, OUTAGE)
@@ -74,14 +80,41 @@ ROWS = [
     ("tag-unreadable-entry-other-exit", TAG_ENTRY, out(plate=OTHER), A.UNKNOWN, HOLD_MISMATCH),
 ]
 
+# The same columns, for a session whose plate is already inside (spec 2026-12-23 section 5.4).
+DUPLICATE_ROWS = [
+    ("duplicate", entry(), out(), A.MATCH, HOLD_DUPLICATE),
+    ("duplicate-no-capture", entry(), NO_CAPTURE, A.UNKNOWN, HOLD_DUPLICATE_OUTAGE),
+    ("duplicate-plates-differ", entry(), out(plate=OTHER), A.MATCH, HOLD_MISMATCH),
+    ("duplicate-unreadable-exit", entry(), UNREAD_EXIT, A.MATCH, HOLD_DUPLICATE),
+    ("duplicate-blind-entry", entry(None, False), out(), A.UNKNOWN, HOLD_DUPLICATE_BLIND),
+    ("duplicate-appearance-mismatch", entry(), out(), A.MISMATCH, HOLD_DUPLICATE),
+]
+
 
 @pytest.mark.parametrize(
-    ("ent", "ext", "appearance", "result"),
-    [r[1:] for r in ROWS],
-    ids=[r[0] for r in ROWS],
+    ("ent", "ext", "appearance", "duplicate", "result"),
+    [(*r[1:4], False, r[4]) for r in ROWS] + [(*r[1:4], True, r[4]) for r in DUPLICATE_ROWS],
+    ids=[r[0] for r in ROWS + DUPLICATE_ROWS],
 )
-def test_exit_decision_rows(ent, ext, appearance, result):
-    assert exit_decision(ent, ext, appearance) == ExitDecision(*result)
+def test_exit_decision_rows(ent, ext, appearance, duplicate, result):
+    assert exit_decision(ent, ext, appearance, duplicate) == ExitDecision(*result)
+
+
+@pytest.mark.parametrize(
+    ("checked", "closed", "outcome", "blocks"),
+    [
+        (False, False, None, True),
+        (True, False, None, False),
+        (False, True, DuplicateOutcome.COPIED_PLATE, True),
+        (False, True, DuplicateOutcome.STALE_SESSION, False),
+        (False, True, DuplicateOutcome.MISREAD, False),
+        (False, True, DuplicateOutcome.BOTH_RIGHT, False),
+        (False, True, None, False),
+        (True, True, DuplicateOutcome.COPIED_PLATE, False),
+    ],
+)
+def test_case_blocks(checked, closed, outcome, blocks):
+    assert case_blocks(checked, closed, outcome) is blocks
 
 
 @pytest.mark.parametrize(
@@ -130,6 +163,10 @@ def test_outcome_sentences():
     assert (
         outcome_sentence(_decision(open=False, hold_reason=H.APPEARANCE_MISMATCH))
         == "Barrier would hold: the vehicles look different."
+    )
+    assert (
+        outcome_sentence(_decision(open=False, hold_reason=H.DUPLICATE_PLATE))
+        == "Barrier would hold: another vehicle is inside on this plate."
     )
     assert (
         outcome_sentence(_decision(needs_review=True, alert=LOOKS))

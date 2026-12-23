@@ -12,6 +12,7 @@ from sp_schemas.enums import (
     AlertSeverity,
     AppearanceVerdict,
     CardKind,
+    DuplicateOutcome,
     ExitHoldReason,
     PlateSource,
     VehicleClass,
@@ -119,15 +120,24 @@ def expected_exit_plate(entry: EntryFacts) -> str | None:
     return None
 
 
+def case_blocks(checked: bool, closed: bool, outcome: DuplicateOutcome | None) -> bool:
+    """Whether a duplicate plate case holds one of its two sessions (plan 5a decision 4): that
+    vehicle is not checked, and the case is open or was closed because this vehicle is the wrong
+    one."""
+    return not checked and (not closed or outcome is DuplicateOutcome.COPIED_PLATE)
+
+
 _UNREADABLE = (AlertKind.PLATE_UNREADABLE, AlertSeverity.CRITICAL)
 
 
 def exit_decision(
-    entry: EntryFacts, exit: ExitFacts, appearance: AppearanceVerdict
+    entry: EntryFacts, exit: ExitFacts, appearance: AppearanceVerdict, duplicate: bool = False
 ) -> ExitDecision:
     """Spec 6.6's table, rows checked top to bottom. The plates hold the barrier, and so does a
     clearly different vehicle behind a matching plate (spec 2026-12-23 section 5.4, U3); a
-    doubt about the appearance only flags. A missing capture opens it (FR-1.5)."""
+    doubt about the appearance only flags. A missing capture opens it (FR-1.5), unless another
+    vehicle is inside on this plate (``duplicate``): that was seen at the entry, and switching
+    off the exit camera must not get round it."""
     expected = expected_exit_plate(entry)
 
     def decide(
@@ -149,6 +159,13 @@ def exit_decision(
             False,
             ExitHoldReason.PLATE_MISMATCH,
             alert=(AlertKind.PLATE_MISMATCH, AlertSeverity.CRITICAL),
+        )
+    if duplicate:
+        return decide(
+            False,
+            ExitHoldReason.DUPLICATE_PLATE,
+            capture_missing=not exit.captured,
+            alert=(AlertKind.DUPLICATE_PLATE, AlertSeverity.CRITICAL),
         )
     if not exit.captured:
         return decide(
@@ -186,6 +203,8 @@ def outcome_sentence(decision: ExitDecision) -> str:
         return f"Barrier would hold: {side} plate unreadable."
     if decision.hold_reason is ExitHoldReason.APPEARANCE_MISMATCH:
         return "Barrier would hold: the vehicles look different."
+    if decision.hold_reason is ExitHoldReason.DUPLICATE_PLATE:
+        return "Barrier would hold: another vehicle is inside on this plate."
     if decision.alert is not None and decision.alert[0] is AlertKind.APPEARANCE_MISMATCH:
         return "Barrier would open; flagged for review: the vehicles may be different."
     return "Barrier would open."

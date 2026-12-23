@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from ...models import Detection, ParkingSession, Slot, User
-from ...services import linker, session_engine
+from ...services import duplicate_plates, linker, recognition_settings, session_engine
 from ...services.session_rules import tag_mismatch_at_entry, typed_plate_readable
 from ..deps import CurrentUser, DbSession, RequireOperator, audit
 
@@ -335,6 +335,14 @@ async def patch_session(
         changes["mismatch_flag"] = [ps.mismatch_flag, body.mismatch_flag]
         ps.mismatch_flag = body.mismatch_flag
 
+    # A typed plate is compared with the others inside, also when its text is unchanged:
+    # confirming one the model could not read makes it known (spec 2026-12-23 section 14).
+    # After the flags above, so that a new case keeps the session in the review queue.
+    others: list[int] = []
+    if body.plate_in is not None and ps.status is SessionStatus.OPEN and not body.force_close:
+        s = await recognition_settings.load(session)
+        others = await duplicate_plates.check(session, ps, s, user.id)
+
     if body.force_close:
         if ps.status not in (SessionStatus.PENDING, SessionStatus.OPEN):
             raise HTTPException(
@@ -342,6 +350,7 @@ async def patch_session(
             )
         changes["status"] = [str(ps.status), SessionStatus.FORCE_CLOSED.value]
         await linker.on_session_closed(session, ps)
+        await duplicate_plates.on_force_closed(session, ps.id, user_id=user.id)
         await session_engine.finalise(
             session, ps, datetime.now(UTC), SessionStatus.FORCE_CLOSED
         )
@@ -356,6 +365,8 @@ async def patch_session(
         request,
     )
     await session.commit()
+    if others:
+        await duplicate_plates.announce(ps, s, others, datetime.now(UTC))
     out = await session_out(session, session_id)
     if out is None:
         # There is no delete endpoint, so this cannot happen today (2b follow-up T4).

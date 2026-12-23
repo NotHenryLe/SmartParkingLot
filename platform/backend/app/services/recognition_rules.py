@@ -36,6 +36,7 @@ from sp_schemas.recognition import (
     VehicleJudgement,
 )
 
+from app.models import ParkingSession
 from app.services.session_rules import EntryFacts, ExitFacts, exit_decision, outcome_sentence
 
 _PASS, _WARN, _FAIL = CheckStatus.PASS, CheckStatus.WARN, CheckStatus.FAIL
@@ -283,6 +284,25 @@ def event_readable(
     if not is_valid_plate(plate_norm) or issues:
         return False
     return plate_conf is None or plate_conf >= s.plate_read
+
+
+def entry_facts(ps: ParkingSession, s: RecognitionSettings) -> EntryFacts:
+    """The entry side of the exit decision, from what the session stored.
+
+    A session opened before plan 4d has no plate_in_readable (migration 0007 left it NULL):
+    its plate is judged by spec 6.3's rule on what it did store, so a vehicle parked across
+    the upgrade is held only for a weak read, not for the upgrade.
+    """
+    readable = ps.plate_in_readable
+    if readable is None:
+        readable = event_readable(ps.plate_in, ps.plate_in_conf, None, s)
+    return EntryFacts(
+        plate=ps.plate_in,
+        readable=readable,
+        source=ps.plate_in_source,
+        card_kind=ps.card_kind,
+        tag_plate=ps.tag_plate,
+    )
 
 
 def field_level(
