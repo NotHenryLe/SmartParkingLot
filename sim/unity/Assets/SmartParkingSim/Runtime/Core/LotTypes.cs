@@ -153,6 +153,18 @@ namespace SmartParkingSim.Core
         }
     }
 
+    /// <summary>Two colours the backend takes for the same vehicle's, either way round.</summary>
+    public sealed class ColourPair
+    {
+        public readonly string A;
+        public readonly string B;
+
+        public ColourPair(string a, string b)
+        {
+            A = a; B = b;
+        }
+    }
+
     public sealed class ColorHex
     {
         public readonly string Name;

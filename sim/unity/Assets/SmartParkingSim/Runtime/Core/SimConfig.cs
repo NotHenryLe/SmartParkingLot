@@ -23,6 +23,8 @@ namespace SmartParkingSim.Core
         public float entryReadFailure = LotData.Mix.EntryReadFailure;
         public float tagOnOtherVehicle = LotData.Mix.TagOnOtherVehicle;
         public float exitPlateMismatch = LotData.Mix.ExitPlateMismatch;
+        public float swappedVehicle = LotData.Mix.SwappedVehicle;
+        public float copiedPlate = LotData.Mix.CopiedPlate;
 
         [Header("Driving")]
         public float carRoadSpeed = 4f;

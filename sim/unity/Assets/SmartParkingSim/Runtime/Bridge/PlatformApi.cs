@@ -80,7 +80,7 @@ namespace SmartParkingSim.Bridge
 
         /// <summary>
         /// POST /api/internal/sim/release: the simulated guard asks the backend to release the vehicle
-        /// held at an exit (plan 4d, R11). Returns "released", "already" (someone released it first) or
+        /// held at an exit (plan 4d, R11). Returns "released", "already" (a 409: released already, or marked the wrong vehicle) or
         /// "failed"; never throws, because the journey's own hold timeout is the fallback.
         /// </summary>
         public async Task<string> RequestReleaseAsync(string simControlToken, string gateId, string cardUid,
@@ -105,7 +105,12 @@ namespace SmartParkingSim.Bridge
                 int status = (int)response.StatusCode;
                 string outcome = ReleaseOutcome(status);
                 if (outcome == "released") Debug.Log($"[sim] released card {cardUid} at {gateId}");
-                else if (outcome == "already") Debug.Log($"[sim] card {cardUid} at {gateId} was already released");
+                else if (outcome == "already")
+                {
+                    // Released already, or an operator marked the vehicle wrong: the body says which.
+                    string reason = await response.Content.ReadAsStringAsync();
+                    Debug.Log($"[sim] card {cardUid} at {gateId} was not released: {reason}");
+                }
                 else Debug.LogWarning($"[sim] release of card {cardUid} at {gateId} failed with HTTP {status}");
                 return outcome;
             }

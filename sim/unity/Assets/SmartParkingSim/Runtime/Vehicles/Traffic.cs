@@ -54,13 +54,31 @@ namespace SmartParkingSim.Vehicles
         /// so two vehicles never head for one bay. Unlike the mock, a full class
         /// still sends its vehicle to the gate, with no bay, so the platform's
         /// LOT_FULL refusal is exercised. Null only when no guest card is free.
+        ///
+        /// A trip shows at most one scenario of spec 5 section 5.7, as in
+        /// journeys.arrive. A copied plate is drawn first, only when there is a free
+        /// bay: a guest with its own look on a parked vehicle's plate, read at both
+        /// gates; with nothing to copy or no free card the arrival is ordinary. Any
+        /// other trip may get a differing exit plate. It may be swapped only when the
+        /// exit plate is the one read at entry, so neither with a differing plate nor
+        /// after a failed entry read. A vehicle of type `other` is never swapped.
         /// </summary>
         public Journey Arrive(string vehicleClass, double now)
         {
             List<Bay> free = Bays.Where(b => b.Accepts == vehicleClass && b.IsFree).ToList();
-            FleetVehicle member = _rng.Chance(_config.fleetShare) ? FleetMember(vehicleClass, now) : null;
+            Journey source = free.Count > 0 && Chance(_config.copiedPlate) ? CopySource(vehicleClass, now) : null;
+            string copyCard = source != null ? GuestCards.Take(now) : null;
+            FleetVehicle member = copyCard == null && _rng.Chance(_config.fleetShare)
+                ? FleetMember(vehicleClass, now)
+                : null;
             string card, plate, type, colour;
-            if (member != null)
+            if (copyCard != null)
+            {
+                card = copyCard;
+                (_, type, colour) = NewVehicle(vehicleClass);
+                plate = source.EntryPlate;
+            }
+            else if (member != null)
             {
                 card = member.TagUid;
                 if (_rng.Chance(_config.tagOnOtherVehicle))
@@ -83,14 +101,25 @@ namespace SmartParkingSim.Vehicles
             }
             Bay bay = free.Count > 0 ? _rng.Pick(free) : null;
             if (bay != null) bay.Reserved = true;
+            string entryPlate = plate, exitPlate = plate, exitType = type, exitColour = colour;
+            if (copyCard == null)
+            {
+                if (_rng.Chance(_config.entryReadFailure)) entryPlate = null;
+                if (_rng.Chance(_config.exitPlateMismatch)) exitPlate = NewVehicle(vehicleClass).plate;
+                if (exitPlate == entryPlate && type != VehicleType.Other && Chance(_config.swappedVehicle))
+                    (exitType, exitColour) = Draws.OtherLook(vehicleClass, type, colour, _rng);
+            }
             bool motorbike = vehicleClass == "motorbike";
             var journey = new Journey
             {
                 VehicleClass = vehicleClass,
-                EntryPlate = _rng.Chance(_config.entryReadFailure) ? null : plate,
-                ExitPlate = _rng.Chance(_config.exitPlateMismatch) ? NewVehicle(vehicleClass).plate : plate,
+                EntryPlate = entryPlate,
+                ExitPlate = exitPlate,
                 VehicleType = type,
                 ColorName = colour,
+                ExitType = exitType,
+                ExitColour = exitColour,
+                CopiedPlate = copyCard != null,
                 CardUid = card,
                 FleetTag = member != null,
                 Bay = bay,
@@ -104,6 +133,30 @@ namespace SmartParkingSim.Vehicles
             Journeys.Add(journey);
             _queues[journey.EntryGate].Add(journey);
             return journey;
+        }
+
+        /// <summary>True with probability p. A share of 0 draws nothing, so it leaves a
+        /// seeded run's sequence as it was.</summary>
+        private bool Chance(float p) => p > 0f && _rng.Chance(p);
+
+        /// <summary>One of the parked vehicles whose plate can be copied, at random: its
+        /// entry plate was read, it stays CopySourceStaysS or more, no vehicle in the lot
+        /// copies that plate already, and its own trip has no scenario: it leaves on that
+        /// plate, looking as it came in.</summary>
+        private Journey CopySource(string vehicleClass, double now)
+        {
+            var copied = new HashSet<string>(Journeys.Where(j => j.CopiedPlate).Select(j => j.EntryPlate));
+            List<Journey> candidates = Journeys
+                .Where(j => j.VehicleClass == vehicleClass
+                    && j.Phase == Phase.Parked
+                    && j.Due - now >= LotData.Mix.CopySourceStaysS
+                    && j.EntryPlate != null
+                    && !copied.Contains(j.EntryPlate)
+                    && j.ExitPlate == j.EntryPlate
+                    && j.ExitType == j.VehicleType
+                    && j.ExitColour == j.ColorName)
+                .ToList();
+            return candidates.Count > 0 ? _rng.Pick(candidates) : null;
         }
 
         private (string plate, string type, string colour) NewVehicle(string vehicleClass) =>
@@ -187,13 +240,13 @@ namespace SmartParkingSim.Vehicles
             var actions = new List<SimAction>();
             if (journey.Phase == Phase.EntryQueue && IsHead(journey.EntryGate, journey))
             {
-                actions.Add(Capture(journey.EntryGate, Direction.Entry, journey, journey.EntryPlate));
+                actions.Add(Capture(journey.EntryGate, Direction.Entry, journey));
                 journey.Phase = Phase.EntryTapDue;
                 journey.Due = now + _rng.Range(LotData.Mix.EntryTapMinS, LotData.Mix.EntryTapMaxS);
             }
             else if (journey.Phase == Phase.ExitQueue && IsHead(journey.ExitGate, journey))
             {
-                actions.Add(Capture(journey.ExitGate, Direction.Exit, journey, journey.ExitPlate));
+                actions.Add(Capture(journey.ExitGate, Direction.Exit, journey));
                 journey.Phase = Phase.ExitTapDue;
                 journey.Due = now + _rng.Range(LotData.Mix.ExitTapMinS, LotData.Mix.ExitTapMaxS);
             }
@@ -305,8 +358,13 @@ namespace SmartParkingSim.Vehicles
             return queue.Count > 0 && queue[0] == journey;
         }
 
-        private static CaptureAction Capture(string gateId, string direction, Journey journey, string plate) =>
-            new CaptureAction(gateId, direction, plate, journey.VehicleClass, journey.VehicleType, journey.ColorName);
+        private static CaptureAction Capture(string gateId, string direction, Journey journey)
+        {
+            bool leaving = direction == Direction.Exit;
+            return new CaptureAction(gateId, direction, leaving ? journey.ExitPlate : journey.EntryPlate,
+                journey.VehicleClass, leaving ? journey.ExitType : journey.VehicleType,
+                leaving ? journey.ExitColour : journey.ColorName);
+        }
 
         private static void Finish(Journey journey, Outcome outcome)
         {

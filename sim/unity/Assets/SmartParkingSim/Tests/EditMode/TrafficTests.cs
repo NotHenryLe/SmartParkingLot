@@ -17,6 +17,7 @@ namespace SmartParkingSim.Tests
         private static SimConfig Plain() => new SimConfig
         {
             fleetShare = 0f, entryReadFailure = 0f, tagOnOtherVehicle = 0f, exitPlateMismatch = 0f,
+            swappedVehicle = 0f, copiedPlate = 0f,
         };
 
         private static Traffic NewTraffic(SimConfig config = null, IEnumerable<FleetVehicle> fleet = null) =>
@@ -256,6 +257,7 @@ namespace SmartParkingSim.Tests
             var config = new SimConfig
             {
                 fleetShare = 1f, tagOnOtherVehicle = 1f, entryReadFailure = 0f, exitPlateMismatch = 0f,
+                swappedVehicle = 0f, copiedPlate = 0f,
             };
             Journey journey = NewTraffic(config, new[] { member }).Arrive("motorbike", 0.0);
             Assert.AreEqual(member.TagUid, journey.CardUid);
@@ -270,6 +272,7 @@ namespace SmartParkingSim.Tests
             var config = new SimConfig
             {
                 fleetShare = 0f, tagOnOtherVehicle = 0f, entryReadFailure = 1f, exitPlateMismatch = 1f,
+                swappedVehicle = 0f, copiedPlate = 0f,
             };
             Traffic traffic = NewTraffic(config);
             Journey journey = traffic.Arrive("motorbike", 0.0);
@@ -277,6 +280,179 @@ namespace SmartParkingSim.Tests
             Assert.IsNotNull(journey.ExitPlate);
             var capture = (CaptureAction)traffic.AtBarrier(journey, 0.0).Single();
             Assert.IsNull(capture.Plate);
+        }
+
+        private static Traffic RoomyTraffic(SimConfig config, params FleetVehicle[] fleet) =>
+            new Traffic(LotData.Bays.Where(b => b.ZoneId == 1 || b.Code == "C1-1"), fleet, config, new SimRandom(5));
+
+        // sp_schemas.enums, `other` left out: what a swapped vehicle may be seen as.
+        private static readonly string[] CarTypes =
+            { "sedan", "suv_crossover", "hatchback", "pickup", "van_minibus", "truck" };
+        private static readonly string[] MotorbikeTypes =
+            { "scooter", "underbone", "manual_moto", "big_bike", "electric_moto" };
+        private static readonly string[] Colours =
+            { "white", "black", "silver", "grey", "red", "blue", "green", "yellow", "orange", "brown_beige" };
+
+        private static bool Compatible(string a, string b) =>
+            a == b || LotData.CompatibleColours.Any(p => (p.A == a && p.B == b) || (p.A == b && p.B == a));
+
+        [Test]
+        public void A_swapped_vehicle_keeps_its_plate_and_changes_its_look()
+        {
+            SimConfig config = Plain();
+            config.swappedVehicle = 1f;
+            // A registered motorbike, so the type its exit must differ from is known.
+            var member = new FleetVehicle("REG0001", "59F123456", "motorbike", "scooter", "red");
+            config.fleetShare = 1f;
+            Traffic traffic = NewTraffic(config, new[] { member });
+            Journey journey = traffic.Arrive("motorbike", 0.0);
+            var entry = (CaptureAction)traffic.AtBarrier(journey, 0.0).Single();
+            traffic.Tick(8.0);
+            traffic.OnCommand(journey.EntryGate, GateAction.Open, 42, 15, "entry", 9.0);
+            traffic.ClearedBarrier(journey, 11.0);
+            traffic.Parked(journey, 30.0);
+            double leave = journey.Due;
+            traffic.Tick(leave);
+            traffic.ReachedExit(journey, leave + 20.0);
+            var exit = (CaptureAction)traffic.AtBarrier(journey, leave + 21.0).Single();
+            Assert.AreEqual(("59F123456", "scooter", "red"), (entry.Plate, entry.VehicleType, entry.ColorName));
+            Assert.AreEqual(entry.Plate, exit.Plate);
+            Assert.AreNotEqual("scooter", exit.VehicleType);
+            CollectionAssert.Contains(MotorbikeTypes, exit.VehicleType);
+            Assert.IsFalse(Compatible("red", exit.ColorName), exit.ColorName);
+            // The vehicle on screen does not change.
+            Assert.AreEqual(("scooter", "red"), (journey.VehicleType, journey.ColorName));
+        }
+
+        [Test]
+        public void Other_look_always_differs_on_both()
+        {
+            var rng = new SimRandom(1);
+            var classes = new[] { ("car", CarTypes), ("motorbike", MotorbikeTypes) };
+            foreach ((string vehicleClass, string[] types) in classes)
+            foreach (string type in types.Append("other"))
+            foreach (string colour in Colours.Append("other"))
+            for (int i = 0; i < 10; i++)
+            {
+                (string otherType, string otherColour) = Draws.OtherLook(vehicleClass, type, colour, rng);
+                Assert.AreNotEqual(type, otherType);
+                CollectionAssert.Contains(types, otherType);
+                Assert.AreNotEqual("other", otherColour);
+                Assert.IsFalse(Compatible(colour, otherColour), $"{colour} and {otherColour}");
+            }
+        }
+
+        [TestCase("mismatch")]
+        [TestCase("unread")]
+        [TestCase("other")]
+        public void A_trip_shows_at_most_one_scenario(string why)
+        {
+            SimConfig config = Plain();
+            config.swappedVehicle = 1f;
+            config.fleetShare = 1f;
+            if (why == "mismatch") config.exitPlateMismatch = 1f;
+            if (why == "unread") config.entryReadFailure = 1f;
+            var member = new FleetVehicle("REG0001", "59F123456", "motorbike",
+                why == "other" ? "other" : "scooter", "red");
+            Journey journey = NewTraffic(config, new[] { member }).Arrive("motorbike", 0.0);
+            Assert.AreEqual((journey.VehicleType, journey.ColorName), (journey.ExitType, journey.ExitColour));
+        }
+
+        [Test]
+        public void A_copied_plate_comes_from_a_parked_vehicle_of_the_class()
+        {
+            SimConfig config = Plain();
+            config.fleetShare = 1f;
+            // A truck is never drawn for a guest, so a copy showing one would be wearing the original's look.
+            var member = new FleetVehicle("REG0001", "51K12345", "car", "truck", "red");
+            var other = new FleetVehicle("REG0002", "51K99999", "car", "sedan", "blue");
+            Traffic traffic = new Traffic(LotData.Bays.Where(b => b.Code == "C1-1" || b.Code == "C1-2"),
+                new[] { member }, config, new SimRandom(5));
+            Journey original = Admit(traffic, "car");
+            original.Due = LotData.Mix.CopySourceStaysS;
+            // None of the other scenarios may touch the copy, and it is never on a tag.
+            config.copiedPlate = 1f;
+            config.entryReadFailure = 1f;
+            config.exitPlateMismatch = 1f;
+            config.swappedVehicle = 1f;
+            Journey copy = traffic.Arrive("car", 0.0);
+            Assert.AreEqual(("51K12345", "51K12345"), (copy.EntryPlate, copy.ExitPlate));
+            Assert.AreEqual(("SIMU0001", false, true), (copy.CardUid, copy.FleetTag, copy.CopiedPlate));
+            Assert.AreNotEqual("truck", copy.VehicleType);
+            Assert.AreEqual((copy.VehicleType, copy.ColorName), (copy.ExitType, copy.ExitColour));
+            Assert.IsNotNull(copy.Bay);
+        }
+
+        [Test]
+        public void A_plate_already_copied_is_not_copied_again()
+        {
+            SimConfig config = Plain();
+            Traffic traffic = RoomyTraffic(config);
+            Journey original = Admit(traffic, "motorbike");
+            config.copiedPlate = 1f;
+            Journey copy = Admit(traffic, "motorbike");
+            Assert.AreEqual(original.EntryPlate, copy.EntryPlate);
+            Assert.AreNotEqual(original.EntryPlate, traffic.Arrive("motorbike", 0.0).EntryPlate);
+            // The original leaves; the copy still in the lot is not copied in its turn.
+            traffic.Journeys.Remove(original);
+            Assert.AreNotEqual(copy.EntryPlate, traffic.Arrive("motorbike", 0.0).EntryPlate);
+        }
+
+        [TestCase("exitPlateMismatch")]
+        [TestCase("swappedVehicle")]
+        public void A_vehicle_with_a_scenario_of_its_own_is_not_copied(string scenario)
+        {
+            SimConfig config = Plain();
+            Traffic traffic = RoomyTraffic(config);
+            if (scenario == "swappedVehicle") config.swappedVehicle = 1f;
+            else config.exitPlateMismatch = 1f;
+            Journey original = Admit(traffic, "motorbike");
+            config.swappedVehicle = config.exitPlateMismatch = 0f;
+            config.copiedPlate = 1f;
+            Journey journey = traffic.Arrive("motorbike", 0.0);
+            Assert.IsFalse(journey.CopiedPlate);
+            Assert.AreNotEqual(original.EntryPlate, journey.EntryPlate);
+        }
+
+        [Test]
+        public void The_vehicle_to_copy_is_chosen_at_random()
+        {
+            SimConfig config = Plain();
+            Traffic traffic = RoomyTraffic(config);
+            var sources = new[] { Admit(traffic, "motorbike"), Admit(traffic, "motorbike") };
+            config.copiedPlate = 1f;
+            var chosen = new HashSet<string>();
+            for (int i = 0; i < 50; i++)
+            {
+                Journey copy = traffic.Arrive("motorbike", 0.0);
+                chosen.Add(copy.EntryPlate);
+                // Taken out again, so that its plate can be copied once more.
+                traffic.Journeys.Remove(copy);
+                if (copy.Bay != null) copy.Bay.Reserved = false;
+            }
+            CollectionAssert.AreEquivalent(sources.Select(s => s.EntryPlate), chosen);
+        }
+
+        [TestCase("empty")]
+        [TestCase("cars only")]
+        [TestCase("unread")]
+        [TestCase("leaving")]
+        public void With_nothing_to_copy_the_vehicle_is_ordinary(string lot)
+        {
+            SimConfig config = Plain();
+            Traffic traffic = NewTraffic(config);
+            if (lot == "cars only") Admit(traffic, "car");
+            else if (lot == "unread") Admit(traffic, "motorbike").EntryPlate = null;
+            else if (lot == "leaving") Admit(traffic, "motorbike").Due = LotData.Mix.CopySourceStaysS - 1.0;
+            List<string> before = traffic.Journeys.Select(j => j.EntryPlate).ToList();
+            config.copiedPlate = 1f;
+            config.exitPlateMismatch = 1f;
+            Journey journey = traffic.Arrive("motorbike", 0.0);
+            Assert.IsFalse(journey.CopiedPlate);
+            Assert.IsNotNull(journey.EntryPlate);
+            CollectionAssert.DoesNotContain(before, journey.EntryPlate);
+            // Ordinary, so the other scenarios still apply to it.
+            Assert.AreNotEqual(journey.EntryPlate, journey.ExitPlate);
         }
 
         [Test]

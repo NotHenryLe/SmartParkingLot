@@ -156,6 +156,8 @@ MonoBehaviour:
     entryReadFailure: 0.05
     tagOnOtherVehicle: 0.05
     exitPlateMismatch: 0.005
+    swappedVehicle: 0.002
+    copiedPlate: 0.0015
     carRoadSpeed: 4
     carAisleSpeed: 1.5
     motorbikeRoadSpeed: 3.5

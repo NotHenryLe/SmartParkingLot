@@ -39,6 +39,11 @@ namespace SmartParkingSim.Vehicles
         public string ExitPlate;
         public string VehicleType;
         public string ColorName;
+        /// <summary>What the exit camera sees: not the two above on a swapped trip.</summary>
+        public string ExitType;
+        public string ExitColour;
+        /// <summary>Came in on the plate of a vehicle that was parked then.</summary>
+        public bool CopiedPlate;
         public string CardUid;
         /// <summary>The card is a fleet member's registered tag.</summary>
         public bool FleetTag;

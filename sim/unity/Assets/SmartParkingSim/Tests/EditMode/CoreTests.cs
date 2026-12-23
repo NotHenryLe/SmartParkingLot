@@ -79,6 +79,8 @@ namespace SmartParkingSim.Tests
             var config = new SimConfig();
             Assert.AreEqual(LotData.Mix.CarArrivalMeanS, config.carArrivalMeanS);
             Assert.AreEqual(LotData.Mix.ExitPlateMismatch, config.exitPlateMismatch);
+            Assert.AreEqual(LotData.Mix.SwappedVehicle, config.swappedVehicle);
+            Assert.AreEqual(LotData.Mix.CopiedPlate, config.copiedPlate);
             var acceptance = SimConfig.Acceptance();
             Assert.AreEqual(20f, acceptance.carArrivalMeanS);
             Assert.AreEqual(0.10f, acceptance.exitPlateMismatch, 1e-6f);

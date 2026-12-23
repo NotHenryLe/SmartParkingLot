@@ -157,6 +157,7 @@ namespace SmartParkingSim.Tests
             var config = new SimConfig
             {
                 fleetShare = 0f, entryReadFailure = 0f, tagOnOtherVehicle = 0f, exitPlateMismatch = 0f,
+                swappedVehicle = 0f, copiedPlate = 0f,
             };
             var traffic = new Traffic(LotData.Bays.Where(b => b.Code == "M1-03"), new FleetVehicle[0], config,
                 new SimRandom(3));
