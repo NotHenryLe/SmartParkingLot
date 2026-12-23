@@ -17,7 +17,7 @@ import { CaptureImage } from "@/components/capture-image";
 import { Badge } from "@/components/ui";
 
 interface Props {
-  session: Pick<ParkingSession, "duplicates" | "status">;
+  session: Pick<ParkingSession, "id" | "duplicates" | "status">;
   /** Opens another session in place of following its link; a new tab still uses the link. */
   onOpen?: (sessionId: number) => void;
 }
@@ -36,7 +36,13 @@ export function DuplicatePlates({ session, onOpen }: Props) {
       )}
       <ul className="space-y-2">
         {duplicates.map((d) => (
-          <Duplicate key={d.case_id} duplicate={d} status={session.status} onOpen={onOpen} />
+          <Duplicate
+            key={d.case_id}
+            duplicate={d}
+            sessionId={session.id}
+            status={session.status}
+            onOpen={onOpen}
+          />
         ))}
       </ul>
     </div>
@@ -45,11 +51,13 @@ export function DuplicatePlates({ session, onOpen }: Props) {
 
 function Duplicate({
   duplicate: d,
+  sessionId,
   status,
   onOpen,
 }: Pick<Props, "onOpen"> & {
   duplicate: DuplicateOut;
-  /** Of the session the case is shown on; the duplicate has the other one's. */
+  /** These two are of the session the case is shown on; the duplicate has the other one's. */
+  sessionId: number;
   status: SessionStatus;
 }) {
   const vehicle = look(d.vehicle_type, d.color_name);
@@ -71,7 +79,7 @@ function Duplicate({
         {vehicle && <p>{vehicle}</p>}
         <p className="flex flex-wrap gap-2">
           <Badge>{whereaboutsLabel(d.status)}</Badge>
-          {d.closed_at !== null && <Badge>{settledLabel(d, status)}</Badge>}
+          {d.closed_at !== null && <Badge>{settledLabel(d, sessionId, status)}</Badge>}
         </p>
         <p>
           <Link

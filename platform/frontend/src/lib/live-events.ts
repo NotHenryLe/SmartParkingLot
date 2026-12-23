@@ -58,6 +58,10 @@ export function describeEvent(event: LiveEvent): string {
   }
 }
 
+/** How often a list that live events keep fresh is read again all the same: an event sent while
+ * the socket was down is not sent again. */
+export const LIST_REFETCH_MS = 15_000;
+
 const QUEUE_EVENTS = new Set(["session_held", "session_answered", "duplicate_plate"]);
 
 /**

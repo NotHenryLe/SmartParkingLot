@@ -5,7 +5,7 @@
  * tests/exit-answer.test.ts runs it under Node's own test runner.
  */
 
-import type { DuplicateOut, DuplicateOutcome, ExitVerdict } from "@/lib/recognition-types";
+import type { DuplicateOut, ExitVerdict } from "@/lib/recognition-types";
 import type { ColorName, ParkingSession, SessionStatus, VehicleType } from "@/lib/types";
 
 import { fmtDateTime, labelise } from "./format.ts";
@@ -134,32 +134,28 @@ export function whereaboutsLabel(status: SessionStatus): string {
   return status === "force_closed" ? "Closed by staff" : "Has left";
 }
 
-/** How a case of two sessions on one plate ended, seen from the session that was right. */
-export function outcomeLabel(outcome: DuplicateOutcome | null): string {
-  if (outcome === null) return "Settled";
-  return {
-    stale_session: "The other session was closed as left behind",
-    misread: "One plate was misread",
-    copied_plate: "The other vehicle had a copied plate",
-    both_right: "Both vehicles were right",
-  }[outcome];
-}
-
 /**
- * outcomeLabel for the session the case is listed on, whose own status is `status`. Two of the
- * outcomes are about one side only, and a case is listed on both, so on that side "the other"
- * would name the wrong one.
+ * How a case of two sessions on one plate ended, on the card of session `sessionId`, whose own
+ * status is `status`. A case is listed on both sessions, so where an outcome is about one of them
+ * it is named by its number: "this" or "the other" reads as the wrong one on one of the two cards.
  */
 export function settledLabel(
-  d: Pick<DuplicateOut, "outcome" | "status" | "this_checked" | "other_checked">,
+  d: Pick<DuplicateOut, "session_id" | "outcome" | "status" | "this_checked" | "other_checked">,
+  sessionId: number,
   status: SessionStatus,
 ): string {
-  if (d.outcome === "copied_plate" && !d.this_checked) return "This vehicle had a copied plate";
-  if (d.outcome !== "stale_session") return outcomeLabel(d.outcome);
+  if (d.outcome === null) return "Settled";
+  if (d.outcome === "misread") return "One plate was misread";
+  if (d.outcome === "both_right") return "Both vehicles were right";
+  if (d.outcome === "copied_plate") {
+    // The one marked wrong is the one left unchecked.
+    return `Session ${d.this_checked ? d.session_id : sessionId} had a copied plate`;
+  }
+  const closed = (id: number) => `Session ${id} was closed as left behind`;
   // Only a session whose vehicle was unchecked ends a case as it is closed by force, so one that
   // was checked, or that is not force-closed, is not the one left behind.
-  if (d.other_checked || d.status !== "force_closed") return "This session was closed as left behind";
-  if (d.this_checked || status !== "force_closed") return outcomeLabel(d.outcome);
+  if (d.other_checked || d.status !== "force_closed") return closed(sessionId);
+  if (d.this_checked || status !== "force_closed") return closed(d.session_id);
   // Both were closed by force, and nothing says which came first.
   return "One session was closed as left behind";
 }

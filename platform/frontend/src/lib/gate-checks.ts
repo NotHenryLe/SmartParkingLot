@@ -31,8 +31,8 @@ export function falseAlarms(
   return `${fmtShare(row.false_share)} (${fmtInterval(row.ci_low, row.ci_high)})`;
 }
 
-/** The false alarms first, then the true one. exit-answer.ts's outcomeLabel speaks from one side
- * of a case; a count has none. */
+/** The false alarms first, then the true one. exit-answer.ts's settledLabel names a session of
+ * one case; a count has none. */
 const OUTCOMES: Record<DuplicateOutcome, string> = {
   stale_session: "Session left behind",
   misread: "Plate misread",

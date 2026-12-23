@@ -6,9 +6,10 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { changesReviewQueue, describeEvent, eventTone } from "../src/lib/live-events.ts";
+import { LIST_REFETCH_MS, changesReviewQueue, describeEvent, eventTone } from "../src/lib/live-events.ts";
 
 const duplicate = {
   type: "duplicate_plate",
@@ -72,4 +73,14 @@ test("a close changes the queue only for a session that is in it", () => {
   assert.equal(changesReviewQueue(closed, [4]), false);
   assert.equal(changesReviewQueue({ type: "session_closed" }, [4]), false);
   assert.equal(changesReviewQueue({ type: "session_open", data: { session_id: 5 } }, [5]), false);
+});
+
+test("the review queue and the held list are both read again on a timer", () => {
+  // An event missed while the socket was down must not leave a list stale. The components cannot
+  // be loaded here, so their source is read.
+  assert.equal(LIST_REFETCH_MS, 15_000);
+  for (const file of ["../src/app/admin/review/page.tsx", "../src/components/held-vehicles.tsx"]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.match(source, /refetchInterval: LIST_REFETCH_MS,/, file);
+  }
 });

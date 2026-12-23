@@ -11,8 +11,10 @@ import { useEffect, useState } from "react";
 
 import { api, can, tokens } from "@/lib/api";
 import { look } from "@/lib/exit-answer";
+import { LIST_REFETCH_MS } from "@/lib/live-events";
 import { heldLabel, holdReasonLabel, plateIssueLabel } from "@/lib/recognition";
 import type { AppearanceVerdict, PlateIssue, SessionOut } from "@/lib/recognition-types";
+import { showsVerdict } from "@/lib/review-badges";
 import { CaptureImage } from "@/components/capture-image";
 import { DuplicatePlates } from "@/components/duplicate-plates";
 import { ExitAnswer, WhyLine } from "@/components/exit-answer";
@@ -85,7 +87,7 @@ function HeldCard({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">Session {session.id}</span>
         {session.exit_hold_reason && <Badge tone="red">{holdReasonLabel(session.exit_hold_reason)}</Badge>}
-        <Badge tone={verdict.tone}>{verdict.label}</Badge>
+        {showsVerdict(session.exit_hold_reason) && <Badge tone={verdict.tone}>{verdict.label}</Badge>}
         {session.exit_gate && <Badge>{session.exit_gate}</Badge>}
         <Badge tone="amber">{heldLabel(session.held_at, now)}</Badge>
         {session.sim && <Badge tone="violet">simulated</Badge>}
@@ -138,7 +140,7 @@ export function HeldVehicles({ onAnswer }: { onAnswer?: (work: Promise<void>) =>
   const held = useQuery({
     queryKey: HELD_QUERY_KEY,
     queryFn: ({ signal }) => api.get<SessionOut[]>("/api/v1/sessions/held", signal),
-    refetchInterval: 15_000,
+    refetchInterval: LIST_REFETCH_MS,
   });
   const [notice, setNotice] = useState<string | null>(null);
   const canAnswer = can(tokens.user()?.role, "operator");

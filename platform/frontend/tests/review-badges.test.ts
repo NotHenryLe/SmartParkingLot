@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { DuplicateOut } from "../src/lib/recognition-types.ts";
-import { reviewBadges } from "../src/lib/review-badges.ts";
+import { reviewBadges, showsVerdict } from "../src/lib/review-badges.ts";
 
 const quiet = { mismatch_flag: false, tag_mismatch: false } as const;
 const none = {
@@ -97,4 +97,11 @@ test("a vehicle held for its plate keeps both facts; the page shows one badge", 
     holdReason: "duplicate_plate",
     plateAlreadyInside: true,
   });
+});
+
+test("a vehicle held for its look shows no second badge for the verdict", () => {
+  assert.equal(showsVerdict("appearance_mismatch"), false);
+  for (const reason of ["plate_mismatch", "plate_unreadable", "duplicate_plate", null] as const) {
+    assert.equal(showsVerdict(reason), true, String(reason));
+  }
 });

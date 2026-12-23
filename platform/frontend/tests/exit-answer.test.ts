@@ -20,12 +20,11 @@ import {
   markedBy,
   offeredAnswers,
   offersClose,
-  outcomeLabel,
   settledLabel,
   whereaboutsLabel,
 } from "../src/lib/exit-answer.ts";
 import { fmtDateTime } from "../src/lib/format.ts";
-import type { DuplicateOut } from "../src/lib/recognition-types.ts";
+import type { DuplicateOut, DuplicateOutcome } from "../src/lib/recognition-types.ts";
 
 /** A case nobody has looked at yet. */
 const unsettled: DuplicateOut = {
@@ -243,38 +242,33 @@ test("look puts type and colour in one line, and leaves out what is not known", 
   assert.equal(look(null, undefined), "");
 });
 
-test("outcomeLabel says how a case ended", () => {
-  assert.equal(outcomeLabel("stale_session"), "The other session was closed as left behind");
-  assert.equal(outcomeLabel("misread"), "One plate was misread");
-  assert.equal(outcomeLabel("copied_plate"), "The other vehicle had a copied plate");
-  assert.equal(outcomeLabel("both_right"), "Both vehicles were right");
-  assert.equal(outcomeLabel(null), "Settled");
+test("settledLabel says how a case ended", () => {
+  const label = (outcome: DuplicateOutcome | null) => settledLabel({ ...settled, outcome }, 10, "open");
+  assert.equal(label("misread"), "One plate was misread");
+  assert.equal(label("both_right"), "Both vehicles were right");
+  assert.equal(label(null), "Settled");
 });
 
-test("settledLabel never blames the other vehicle for what happened to this one", () => {
-  // Two outcomes say what became of one side, and the same case is listed on both sessions.
-  assert.equal(settledLabel(markedWrong, "open"), "This vehicle had a copied plate");
-  assert.equal(
-    settledLabel({ ...markedWrong, this_checked: true }, "open"),
-    "The other vehicle had a copied plate",
-  );
-  assert.equal(settledLabel(settled, "open"), "Both vehicles were right");
-  assert.equal(settledLabel({ ...settled, outcome: null }, "open"), "Settled");
+test("settledLabel names the session whose plate was copied, on either card", () => {
+  // The case is listed on both sessions; 10 is the one marked wrong, 20 the other.
+  assert.equal(settledLabel(markedWrong, 10, "open"), "Session 10 had a copied plate");
+  const onTheOther = { ...markedWrong, session_id: 10, this_checked: true, other_checked: false };
+  assert.equal(settledLabel(onTheOther, 20, "closed"), "Session 10 had a copied plate");
 });
 
 test("settledLabel names the session that was left behind, also once both are force-closed", () => {
-  const THIS = "This session was closed as left behind";
-  const OTHER = "The other session was closed as left behind";
+  const LISTED = "Session 10 was closed as left behind";
+  const OTHER = "Session 20 was closed as left behind";
   const neither = { ...settled, outcome: "stale_session", this_checked: false, other_checked: false } as const;
-  assert.equal(settledLabel({ ...neither, status: "open" }, "force_closed"), THIS);
-  assert.equal(settledLabel({ ...neither, status: "closed" }, "force_closed"), THIS);
-  assert.equal(settledLabel({ ...neither, status: "force_closed" }, "open"), OTHER);
-  assert.equal(settledLabel({ ...neither, status: "force_closed" }, "closed"), OTHER);
+  assert.equal(settledLabel({ ...neither, status: "open" }, 10, "force_closed"), LISTED);
+  assert.equal(settledLabel({ ...neither, status: "closed" }, 10, "force_closed"), LISTED);
+  assert.equal(settledLabel({ ...neither, status: "force_closed" }, 10, "open"), OTHER);
+  assert.equal(settledLabel({ ...neither, status: "force_closed" }, 10, "closed"), OTHER);
 
   // Only the close of an unchecked session ends a case, so a checked one was not left behind.
   const both = { ...neither, status: "force_closed" } as const;
-  assert.equal(settledLabel({ ...both, other_checked: true }, "force_closed"), THIS);
-  assert.equal(settledLabel({ ...both, this_checked: true }, "force_closed"), OTHER);
+  assert.equal(settledLabel({ ...both, other_checked: true }, 10, "force_closed"), LISTED);
+  assert.equal(settledLabel({ ...both, this_checked: true }, 10, "force_closed"), OTHER);
   // With neither checked nothing says which was closed first.
-  assert.equal(settledLabel(both, "force_closed"), "One session was closed as left behind");
+  assert.equal(settledLabel(both, 10, "force_closed"), "One session was closed as left behind");
 });

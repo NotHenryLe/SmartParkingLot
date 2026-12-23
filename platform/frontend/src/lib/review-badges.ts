@@ -30,6 +30,12 @@ export interface ReviewBadges {
   plateAlreadyInside: boolean;
 }
 
+/** Whether the held panel shows what was said about the look next to why the vehicle is held: a
+ * hold for its look has said it already. */
+export function showsVerdict(holdReason: ExitHoldReason | null | undefined): boolean {
+  return holdReason !== "appearance_mismatch";
+}
+
 export function reviewBadges(session: Facts | undefined): ReviewBadges {
   if (!session) {
     return {

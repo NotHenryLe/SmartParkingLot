@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, can, tokens } from "@/lib/api";
 import { useAdminEvents } from "@/lib/live";
-import { changesReviewQueue } from "@/lib/live-events";
+import { LIST_REFETCH_MS, changesReviewQueue } from "@/lib/live-events";
 import { HELD_QUERY_KEY, HeldVehicles, isHeldEvent } from "@/components/held-vehicles";
 import { fmtDateTime, labelise } from "@/lib/format";
 import { CaptureImage } from "@/components/capture-image";
@@ -58,6 +58,9 @@ export default function ReviewPage() {
   const queue = useQuery({
     queryKey: ["review"],
     queryFn: () => api.get<Page<ParkingSession>>("/api/v1/sessions/review?page_size=100"),
+    // As the held list: without it, a hold missed while the socket was down leaves a vehicle
+    // shown as parked, with the button that closes its session.
+    refetchInterval: LIST_REFETCH_MS,
   });
 
   const [value, setValue] = useState("");
