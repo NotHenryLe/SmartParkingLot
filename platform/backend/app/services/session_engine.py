@@ -694,9 +694,9 @@ async def _link_late_photo(session: AsyncSession, ev: GateEvent, s: RecognitionS
     # A held vehicle has no exit time. One held without a capture has no known time at all, and
     # counts as the last one: it stands at the barrier.
     judged_at = func.coalesce(ParkingSession.exit_ts, judged_exit_capture(Detection.ts))
-    last = (
+    found = (
         await session.execute(
-            select(ParkingSession)
+            select(ParkingSession, judged_exit_capture(Detection.plate_norm))
             .where(
                 ParkingSession.exit_gate == ev.node_id,
                 or_(
@@ -710,8 +710,14 @@ async def _link_late_photo(session: AsyncSession, ev: GateEvent, s: RecognitionS
             .order_by(judged_at.desc().nulls_first(), ParkingSession.id.desc())
             .limit(1)
         )
-    ).scalars().first()
-    if last is None or not plates_match(expected_exit_plate(entry_facts(last, s)), plate):
+    ).first()
+    if found is None:
+        return
+    last, judged_on = found
+    # A vehicle held for its plate goes on showing the one it was judged on, not the one it came
+    # in with. Staff may have put what they read over it in plate_out.
+    known = (expected_exit_plate(entry_facts(last, s)), judged_on, last.plate_out)
+    if not any(plates_match(own, plate) for own in known):
         return
     if not is_held(last) and await _may_be_leaving(session, plate, s):
         return

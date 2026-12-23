@@ -21,7 +21,7 @@ from app.api import gate_captures
 from app.config import settings
 from app.core import bus
 from app.db import WorkerSessionLocal
-from app.models import Alert, Card, Node, ParkingSession
+from app.models import Alert, Card, Detection, Node, ParkingSession
 from app.services import gate_taps, ingestor, session_engine
 
 from .db_helpers import (
@@ -29,6 +29,7 @@ from .db_helpers import (
     OUT,
     Recognizer,
     accepted,
+    auth_headers,
     backend_pid,
     bearer,
     configure,
@@ -39,6 +40,7 @@ from .db_helpers import (
     show,
     wait_until_blocked_by,
 )
+from .test_db_exit_answer import ok, release
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("photo_gates")]
 
@@ -277,6 +279,67 @@ async def test_a_second_photo_of_a_car_that_drives_off_is_not_the_next_vehicles(
     assert (await the_session("CARD-1")).status is SessionStatus.CLOSED
     await accepted(OUT)
     await leaves_on_its_own_photo(recognizer, "CARD-2", "51K67890")
+
+
+async def held_for_its_plate(recognizer: Recognizer, uid: str, shown: str) -> int:
+    """It comes to the exit with another plate than it came in with."""
+    show(recognizer, shown)
+    await accepted(OUT)
+    await tap(OUT, uid)
+    ps = await the_session(uid)
+    assert ps.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
+    return ps.id
+
+
+async def photos_of(session_id: int) -> int:
+    linked = (Detection.session_id == session_id, Detection.direction == Direction.EXIT.value)
+    return len(await rows(Detection, *linked))
+
+
+@pytest.mark.parametrize(
+    ("seen_again", "typed", "read_as"),
+    [
+        ("while held", None, "51K99999"),
+        ("driving off", None, "51K99999"),
+        ("driving off", "51K55555", "51K99999"),
+        ("driving off", "51K55555", "51K55555"),
+    ],
+    ids=["held", "drives-off", "staff-typed-another", "read-as-staff-typed"],
+)
+async def test_a_second_photo_of_a_vehicle_held_for_its_plate_is_not_the_next_vehicles(
+    recognizer, no_hurry, seen_again, typed, read_as
+):
+    """It goes on showing the plate it was held for, or the one staff read on it."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    held = await held_for_its_plate(recognizer, "CARD-1", "51K99999")
+    show(recognizer, read_as)
+    if seen_again == "while held":
+        await accepted(OUT)
+    ok(await release(held, await auth_headers(), plate_out=typed))
+    if seen_again == "driving off":
+        await accepted(OUT)
+    assert await photos_of(held) == 2
+    await leaves_on_its_own_photo(recognizer, "CARD-2", "51K67890")
+
+
+@pytest.mark.parametrize("first", ["photo", "tap"])
+async def test_the_owner_of_a_copied_plate_leaves_on_its_own_photo(recognizer, no_hurry, first):
+    """Right after the vehicle that showed its plate, whose photos look the same."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    held = await held_for_its_plate(recognizer, "CARD-1", "51K67890")
+    await accepted(OUT)
+    ok(await release(held, await auth_headers()))
+    if first == "tap":
+        await leaves_on_its_own_photo(recognizer, "CARD-2", "51K67890")
+    else:
+        await accepted(OUT)
+        await tap(OUT, "CARD-2")
+        assert not gate_taps.waiting(OUT)
+    owner = await the_session("CARD-2")
+    assert (owner.status, owner.exit_capture_missing) == (SessionStatus.CLOSED, False)
+    assert (await photos_of(held), await photos_of(owner.id)) == (2, 1)
 
 
 async def test_a_photo_that_begins_while_the_handler_looks_is_waited_for(recognizer, monkeypatch):
