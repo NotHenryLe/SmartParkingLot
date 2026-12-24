@@ -348,14 +348,18 @@ async def _check_unreadable_streak(
     )
 
 
-async def _last_in(session: AsyncSession, gate_id: str, at: datetime) -> ParkingSession | None:
+async def _last_in(
+    session: AsyncSession, gate_id: str, at: datetime, sim: bool
+) -> ParkingSession | None:
     """The newest vehicle that went in through this gate, is still inside and did so no longer
-    than PREVIOUS_VEHICLE_S before `at`."""
+    than PREVIOUS_VEHICLE_S before `at`. Real or simulated as `sim` says: an upload is not the
+    vehicle that stood at the gate."""
     query = (
         select(ParkingSession)
         .where(
             ParkingSession.status == SessionStatus.OPEN,
             ParkingSession.entry_gate == gate_id,
+            ParkingSession.sim == sim,
             ParkingSession.entry_ts >= at - timedelta(seconds=PREVIOUS_VEHICLE_S),
         )
         .order_by(ParkingSession.entry_ts.desc())
@@ -386,7 +390,7 @@ async def _create_pending(
     # Plan 5c: a camera that fires again for the vehicle that just went in makes no session, or
     # its plate would go to the next one. The photo itself stays in the history.
     if origin is DetectionOrigin.CAMERA and recognition_id is not None:
-        last = await _last_in(session, ev.node_id, _utc(ev.ts))
+        last = await _last_in(session, ev.node_id, _utc(ev.ts), ev.sim)
         if last is not None and previous_vehicles_photo(
             plate_norm, readable, last.plate_in, last.plate_in_readable
         ):
@@ -578,7 +582,7 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
         )
 
     if await _sends_photos(session, ev.node_id):
-        await _retire_older_captures(session, ev.node_id, ps)
+        await _retire_older_captures(session, ev, ps)
 
     if card is None:
         # An unknown UID is a guest card; registered tags come only from the
@@ -695,26 +699,37 @@ async def _find_pending(session: AsyncSession, ev: CardEvent) -> ParkingSession 
 
 
 async def _retire_older_captures(
-    session: AsyncSession, gate_id: str, ps: ParkingSession
+    session: AsyncSession, ev: CardEvent, ps: ParkingSession
 ) -> None:
     """Plan 5c: the photos that waited at this gate before the one that opens are of the same
-    vehicle. Their sessions are abandoned without an alert, so none is left for the next one.
+    vehicle, and so is a newer one with the same plate, both read: a tap can name an older
+    session. Their sessions are abandoned without an alert, so none is left for the next one.
+    Only those real or simulated as the tap is: a simulated tap or an upload is not the vehicle
+    at the gate.
 
-    A row that is locked is skipped: sweep_abandoned is abandoning it anyway, and waiting for it
-    while the sweep holds several in another order could deadlock and lose this tap."""
-    older = (
+    A row that is locked is skipped, not waited for: sweep_abandoned or an edit by staff holds
+    it. Waiting could deadlock with the sweep, which holds several in another order, and lose
+    this tap. A skipped one stays PENDING until the sweep or the next tap."""
+    same_vehicle = ParkingSession.created_at <= ps.created_at
+    if ps.plate_in and ps.plate_in_readable:
+        same_vehicle = or_(
+            same_vehicle,
+            and_(ParkingSession.plate_in_readable, ParkingSession.plate_in == ps.plate_in),
+        )
+    others = (
         select(ParkingSession.id)
         .where(
             ParkingSession.status == SessionStatus.PENDING,
-            ParkingSession.entry_gate == gate_id,
-            ParkingSession.created_at <= ps.created_at,
+            ParkingSession.entry_gate == ev.node_id,
+            ParkingSession.sim == ev.sim,
+            same_vehicle,
             ParkingSession.id != ps.id,
         )
         .with_for_update(skip_locked=True)
     )
     await session.execute(
         update(ParkingSession)
-        .where(ParkingSession.id.in_(older))
+        .where(ParkingSession.id.in_(others))
         .values(status=SessionStatus.ABANDONED)
         .execution_options(synchronize_session=False)
     )

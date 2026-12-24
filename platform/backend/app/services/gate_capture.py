@@ -82,8 +82,10 @@ async def take(
         if earlier.sent_gate_id != gate.id:
             raise EventIdTaken
         if earlier.sent_session_id is None and earlier.sent_direction == Direction.ENTRY.value:
-            # The first try ended between its two commits. The first one stored the detection
-            # with its session. Not so at an exit, where the tap gives the detection a session.
+            # Ordinarily a second photo of the vehicle that just went in, which made no session.
+            # Else the first try ended between its two commits, and the first one stored the
+            # detection with its session: that one is answered. Not so at an exit, where the tap
+            # gives the detection a session.
             entry = select(Detection.session_id).where(
                 Detection.ts == earlier.created_at, Detection.recognition_id == earlier.id
             )

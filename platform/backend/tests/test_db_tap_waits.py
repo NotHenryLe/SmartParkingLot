@@ -21,7 +21,7 @@ from sp_schemas import (
     VehicleType,
     uuid7,
 )
-from sqlalchemy import delete, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.api import gate_captures
@@ -41,6 +41,7 @@ from .db_helpers import (
     Recognizer,
     accepted,
     add_tag,
+    api,
     auth_headers,
     backend_pid,
     bearer,
@@ -53,7 +54,8 @@ from .db_helpers import (
 )
 from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
 from .test_db_exit_answer import ok, release
-from .test_db_recognitions_api import unit_vector
+from .test_db_recognitions_api import unit_vector, upload
+from .test_db_send_to_gate import send
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("photo_gates")]
 
@@ -859,3 +861,57 @@ async def test_a_tap_that_names_its_session_leaves_a_newer_one(recognizer):
     await handled(IN)
     status = {ps.id: ps.status for ps in await rows(ParkingSession)}
     assert status == {older: SessionStatus.OPEN, newer: SessionStatus.PENDING}
+
+
+async def upload_opens_at_in(recognizer: Recognizer, plate: str) -> None:
+    """An admin's upload of a car with this plate, sent to the entry with a card."""
+    headers = await auth_headers()
+    show(recognizer, plate)
+    async with api() as client:
+        stored = await upload(client, headers)
+    assert stored.status_code == 201, stored.text
+    sent = await send(stored.json()["id"], IN, "UP-1", headers=headers)
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["status"] == "open"
+
+
+async def test_an_upload_with_a_card_leaves_the_real_photo_waiting(recognizer):
+    show(recognizer, "51K12345")
+    await accepted(IN)
+    await upload_opens_at_in(recognizer, "51K67890")
+    await tap(IN, "CARD-1")
+    await handled(IN)
+    ps = await the_session("CARD-1")
+    assert (ps.status, ps.plate_in) == (SessionStatus.OPEN, "51K12345")
+
+
+async def test_an_upload_is_not_the_vehicle_that_just_went_in(recognizer):
+    await enter(recognizer, "CARD-1", "51K12345")
+    await upload_opens_at_in(recognizer, "51K67890")
+    show(recognizer, "51K12345")
+    assert (await accepted(IN))["session_id"] is None
+
+
+async def test_a_tap_that_names_an_older_session_retires_the_same_plates_newer_one(recognizer):
+    show(recognizer, "51K12345")
+    first, second = (await accepted(IN))["session_id"], (await accepted(IN))["session_id"]
+    await arrives(card_event(IN, "CARD-1").model_copy(update={"session_id": first}))
+    await handled(IN)
+    status = {ps.id: ps.status for ps in await rows(ParkingSession)}
+    assert status == {first: SessionStatus.OPEN, second: SessionStatus.ABANDONED}
+
+
+async def test_a_tap_does_not_wait_for_a_locked_older_session(recognizer):
+    """Staff's edit or the sweep holds it: it is left as it is."""
+    show(recognizer, "51K12345")
+    older = (await accepted(IN))["session_id"]
+    show(recognizer, "51K67890")
+    newer = (await accepted(IN))["session_id"]
+    async with WorkerSessionLocal() as holder:
+        query = select(ParkingSession).where(ParkingSession.id == older)
+        await holder.execute(query.with_for_update())
+        async with asyncio.timeout(3):
+            await tap(IN, "CARD-1")
+            await handled(IN)
+        status = {ps.id: ps.status for ps in await rows(ParkingSession)}
+        assert status == {older: SessionStatus.PENDING, newer: SessionStatus.OPEN}
