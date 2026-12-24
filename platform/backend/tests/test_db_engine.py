@@ -268,3 +268,14 @@ async def test_the_exit_compares_against_the_stored_tag_plate(fresh_db, events):
 
     assert await open_session("REG0001") is None
     assert data(events, "session_mismatch") == []
+
+
+async def test_a_gate_without_photos_keeps_its_older_captures(fresh_db, events):
+    """Its captures come over MQTT, one per vehicle: an older one is not this vehicle's."""
+    await add_lanes()
+    older = await capture("gate-moto-in", Direction.ENTRY, "59K12345")
+    newer = await capture("gate-moto-in", Direction.ENTRY, "59K67890")
+    await tap("gate-moto-in", Direction.ENTRY, "GUEST-1")
+    async with WorkerSessionLocal() as db:
+        assert (await db.get(ParkingSession, newer)).status is SessionStatus.OPEN
+        assert (await db.get(ParkingSession, older)).status is SessionStatus.PENDING

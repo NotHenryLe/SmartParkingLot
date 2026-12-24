@@ -12,6 +12,7 @@ from app.services.session_rules import (
     class_needs_review,
     free_for_class,
     lane_class,
+    previous_vehicles_photo,
     sends_images,
     tag_mismatch_at_entry,
     typed_plate_readable,
@@ -163,3 +164,18 @@ def test_the_simulated_session_sweep_runs_before_the_card_sweep():
 def test_typed_plate_readable_is_any_nonempty_plate(typed, readable):
     """Plan 4e decision 3: R5's "counts as a read plate"; an empty plate stays unreadable."""
     assert typed_plate_readable(typed) is readable
+
+
+@pytest.mark.parametrize(
+    ("plate", "readable", "last_plate", "last_readable", "answer"),
+    [
+        ("51K12345", True, "51K12345", True, True),
+        ("51K67890", True, "51K12345", True, False),
+        ("51K12345", False, "51K12345", True, None),
+        (None, False, "51K12345", True, None),
+        ("51K67890", True, None, False, None),
+        ("51K67890", True, "51K12345", False, None),
+    ],
+)
+def test_previous_vehicles_photo(plate, readable, last_plate, last_readable, answer):
+    assert previous_vehicles_photo(plate, readable, last_plate, last_readable) is answer

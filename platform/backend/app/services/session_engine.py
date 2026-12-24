@@ -82,6 +82,7 @@ from .recognition_rules import (
 )
 from .recognition_store import gate_choice
 from .session_rules import (
+    PREVIOUS_VEHICLE_S,
     ExitDecision,
     ExitFacts,
     class_needs_review,
@@ -89,6 +90,7 @@ from .session_rules import (
     expected_exit_plate,
     free_for_class,
     lane_class,
+    previous_vehicles_photo,
     sends_images,
     tag_mismatch_at_entry,
     typed_plate_readable,
@@ -149,6 +151,12 @@ async def _lane(session: AsyncSession, gate_id: str) -> VehicleClass | None:
     nodes.config from lot_geometry.GATES."""
     node = await session.get(Node, gate_id)
     return lane_class(node.config if node is not None else None)
+
+
+async def _sends_photos(session: AsyncSession, gate_id: str) -> bool:
+    """Whether this gate's camera sends photos to the platform (plan 5b)."""
+    node = await session.get(Node, gate_id)
+    return node is not None and sends_images(node.config)
 
 
 async def _tag_plate(session: AsyncSession, card: Card | None) -> str | None:
@@ -272,7 +280,7 @@ async def on_gate_event(
 ) -> int | None:
     """A capture burst finished at a gate. `snapshot` is the availability
     snapshot the capacity check reads. Returns the new session's id at an entry,
-    else None (a duplicate event, or an exit)."""
+    else None (a duplicate event, an exit, or a second photo of the vehicle that just went in)."""
     fresh = await record_detection(session, ev, origin=origin, recognition_id=recognition_id)
     if not fresh:
         log.info("duplicate gate event dropped", extra={"event_id": str(ev.event_id)})
@@ -290,7 +298,7 @@ async def on_gate_event(
         await session.commit()
         return None
 
-    return await _create_pending(session, ev, snapshot, settings_, origin)
+    return await _create_pending(session, ev, snapshot, settings_, origin, recognition_id)
 
 
 def _captured(issues: list | None) -> bool:
@@ -340,13 +348,30 @@ async def _check_unreadable_streak(
     )
 
 
+async def _last_in(session: AsyncSession, gate_id: str, at: datetime) -> ParkingSession | None:
+    """The newest vehicle that went in through this gate, is still inside and did so no longer
+    than PREVIOUS_VEHICLE_S before `at`."""
+    query = (
+        select(ParkingSession)
+        .where(
+            ParkingSession.status == SessionStatus.OPEN,
+            ParkingSession.entry_gate == gate_id,
+            ParkingSession.entry_ts >= at - timedelta(seconds=PREVIOUS_VEHICLE_S),
+        )
+        .order_by(ParkingSession.entry_ts.desc())
+        .limit(1)
+    )
+    return (await session.execute(query)).scalars().first()
+
+
 async def _create_pending(
     session: AsyncSession,
     ev: GateEvent,
     snapshot: dict,
     s: RecognitionSettings,
     origin: DetectionOrigin,
-) -> int:
+    recognition_id: int | None,
+) -> int | None:
     lane = await _lane(session, ev.node_id)
     plate_norm = normalise_plate(ev.plate_norm or ev.plate_text)
     issues = [i.value for i in ev.plate_issues or []]
@@ -357,6 +382,20 @@ async def _create_pending(
         or not readable
         or class_needs_review(lane, ev.vehicle_class)
     )
+
+    # Plan 5c: a camera that fires again for the vehicle that just went in makes no session, or
+    # its plate would go to the next one. The photo itself stays in the history.
+    if origin is DetectionOrigin.CAMERA and recognition_id is not None:
+        last = await _last_in(session, ev.node_id, _utc(ev.ts))
+        if last is not None and previous_vehicles_photo(
+            plate_norm, readable, last.plate_in, last.plate_in_readable
+        ):
+            await session.commit()
+            log.info(
+                "second photo of the vehicle that went in",
+                extra={"gate_id": ev.node_id, "session_id": last.id},
+            )
+            return None
 
     # An upload is not a vehicle the lot has seen: it stays out of the registry.
     vehicle_id = (
@@ -538,6 +577,9 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
             extra={"gate_id": ev.node_id, "card_uid": ev.card_uid},
         )
 
+    if await _sends_photos(session, ev.node_id):
+        await _retire_older_captures(session, ev.node_id, ps)
+
     if card is None:
         # An unknown UID is a guest card; registered tags come only from the
         # admin API (spec 2026-09-17 section 3.3).
@@ -652,6 +694,32 @@ async def _find_pending(session: AsyncSession, ev: CardEvent) -> ParkingSession 
     ).scalars().first()
 
 
+async def _retire_older_captures(
+    session: AsyncSession, gate_id: str, ps: ParkingSession
+) -> None:
+    """Plan 5c: the photos that waited at this gate before the one that opens are of the same
+    vehicle. Their sessions are abandoned without an alert, so none is left for the next one.
+
+    A row that is locked is skipped: sweep_abandoned is abandoning it anyway, and waiting for it
+    while the sweep holds several in another order could deadlock and lose this tap."""
+    older = (
+        select(ParkingSession.id)
+        .where(
+            ParkingSession.status == SessionStatus.PENDING,
+            ParkingSession.entry_gate == gate_id,
+            ParkingSession.created_at <= ps.created_at,
+            ParkingSession.id != ps.id,
+        )
+        .with_for_update(skip_locked=True)
+    )
+    await session.execute(
+        update(ParkingSession)
+        .where(ParkingSession.id.in_(older))
+        .values(status=SessionStatus.ABANDONED)
+        .execution_options(synchronize_session=False)
+    )
+
+
 def _exit_detections(gate_id: str, at: datetime) -> Select[tuple[Detection]]:
     """The captures that can be of the car currently at the exit arm.
 
@@ -721,8 +789,7 @@ async def capture_expected(session: AsyncSession, ev: CardEvent) -> bool:
     unanswered hold a tap without a photo is refused and raises no such alert, so each waits."""
     if ev.direction is not Direction.EXIT:
         return False
-    node = await session.get(Node, ev.node_id)
-    if node is None or not sends_images(node.config):
+    if not await _sends_photos(session, ev.node_id):
         return False
     if not await _photo_could_decide(session, ev):
         return False

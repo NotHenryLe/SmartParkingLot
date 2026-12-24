@@ -21,16 +21,17 @@ from sp_schemas import (
     VehicleType,
     uuid7,
 )
-from sqlalchemy import delete, text
+from sqlalchemy import delete, text, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.api import gate_captures
 from app.config import settings
 from app.core import bus
 from app.db import WorkerSessionLocal, worker_engine
-from app.models import Alert, Card, Detection, Node, ParkingSession
+from app.models import Alert, Card, Detection, Node, ParkingSession, Recognition, Vehicle
 from app.services import gate_taps, ingestor, session_engine
 from app.services.recognizer_client import RecognizerUnavailable
+from app.services.session_rules import PREVIOUS_VEHICLE_S
 
 from .db_helpers import (
     CAR,
@@ -802,3 +803,59 @@ async def test_one_card_at_two_entries_at_once_goes_in_once(recognizer, events, 
     assert [ps.card_uid for ps in inside] == ["CARD-1"]
     [refused] = data(events, "gate_reject")
     assert refused["reason"] == "DUPLICATE_CARD"
+
+
+async def test_a_second_photo_of_a_vehicle_that_went_in_makes_no_session(recognizer, caplog):
+    await enter(recognizer, "CARD-1", "51K12345")
+    [vehicle] = await rows(Vehicle)
+    event_id = uuid7()
+    with caplog.at_level(logging.INFO, logger="app.services.session_engine"):
+        for _ in range(2):  # the camera sends it again too
+            assert (await accepted(IN, event_id))["session_id"] is None
+    assert len(await rows(ParkingSession)) == 1
+    [after] = await rows(Vehicle)
+    assert after.visit_count == vehicle.visit_count
+    assert len(await rows(Recognition)) == 2, "both photos stay in the history"
+    [second] = await rows(Detection, Detection.session_id.is_(None))
+    assert second.plate_norm == "51K12345"
+    [logged] = [
+        r for r in caplog.records if r.getMessage() == "second photo of the vehicle that went in"
+    ]
+    assert (logged.gate_id, logged.session_id) == (IN, (await the_session("CARD-1")).id)
+
+
+async def test_three_photos_of_one_vehicle_leave_one_session(recognizer):
+    show(recognizer, "51K12345")
+    first, second = (await accepted(IN))["session_id"], (await accepted(IN))["session_id"]
+    await tap(IN, "CARD-1")
+    await handled(IN)
+    assert (await accepted(IN))["session_id"] is None
+    status = {ps.id: ps.status for ps in await rows(ParkingSession)}
+    assert status == {first: SessionStatus.ABANDONED, second: SessionStatus.OPEN}
+    assert await rows(Alert, Alert.kind == AlertKind.SESSION_ABANDONED) == []
+
+
+@pytest.mark.parametrize("change", ["long ago", "left again", "another gate"])
+async def test_a_photo_of_a_vehicle_that_did_not_just_go_in_makes_a_session(recognizer, change):
+    await enter(recognizer, "CARD-1", "51K12345")
+    values = {
+        "long ago": {"entry_ts": datetime.now(UTC) - timedelta(seconds=PREVIOUS_VEHICLE_S + 1)},
+        "left again": {"status": SessionStatus.CLOSED},
+        "another gate": {"entry_gate": MOTO_IN},
+    }[change]
+    async with WorkerSessionLocal() as db:
+        await db.execute(update(ParkingSession).values(**values))
+        await db.commit()
+    assert (await accepted(IN))["session_id"] is not None
+
+
+async def test_a_tap_that_names_its_session_leaves_a_newer_one(recognizer):
+    """The older photos are retired with the session that opens, never a newer one."""
+    show(recognizer, "51K12345")
+    older = (await accepted(IN))["session_id"]
+    show(recognizer, "51K67890")
+    newer = (await accepted(IN))["session_id"]
+    await arrives(card_event(IN, "CARD-1").model_copy(update={"session_id": older}))
+    await handled(IN)
+    status = {ps.id: ps.status for ps in await rows(ParkingSession)}
+    assert status == {older: SessionStatus.OPEN, newer: SessionStatus.PENDING}

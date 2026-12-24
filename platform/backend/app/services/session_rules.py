@@ -79,6 +79,20 @@ def tag_mismatch_at_entry(
     )
 
 
+#: Plan 5c: how long after a vehicle went in a photo from its gate can still be of it.
+PREVIOUS_VEHICLE_S = 30
+
+
+def previous_vehicles_photo(
+    plate: str | None, readable: bool, last_plate: str | None, last_readable: bool
+) -> bool | None:
+    """Whether an entry photo shows the vehicle that went in before it: yes or no when both plates
+    were read, None when one was not and nobody can tell."""
+    if not (plate and readable and last_plate and last_readable):
+        return None
+    return plates_match(last_plate, plate)
+
+
 # --- The exit decision (plan 4d, spec section 6.6) ---------------------------------------
 
 
