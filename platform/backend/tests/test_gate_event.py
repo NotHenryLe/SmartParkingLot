@@ -24,6 +24,7 @@ from app.services.recognition_store import (
     main_fields,
     model_set_of,
     subjects_of,
+    vector_of,
 )
 from app.services.send_to_gate import gate_event_from
 
@@ -191,6 +192,15 @@ def test_subjects_of_a_cameras_photo_are_the_stored_ones():
     assert subjects_of(photo(origin=DetectionOrigin.CAMERA, **chosen), seen) == (BIKE, OTHER_PLATE)
     # An upload is still summed up by its largest vehicle, also after it went to a gate.
     assert subjects_of(photo(**chosen), seen) == (CAR, CAR_PLATE)
+
+
+def test_vector_of_is_the_vector_of_the_vehicle_the_photo_is_about():
+    seen = analysis(vehicles=[CAR, BIKE])
+    row = dict(subject_vehicle=1, embeddings=vectors(1.0, 2.0))
+    assert vector_of(photo(origin=DetectionOrigin.CAMERA, **row), seen)[0] == 2.0
+    assert vector_of(photo(**row), seen)[0] == 1.0
+    nothing_chosen = photo(origin=DetectionOrigin.CAMERA, embeddings=vectors(1.0))
+    assert vector_of(nothing_chosen, seen) is None
 
 
 def test_subjects_of_a_cameras_photo_with_nothing_chosen_are_empty():

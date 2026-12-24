@@ -115,7 +115,7 @@ export function subjectOf(out: RecognitionOut): {
 export function gateNote(out: RecognitionOut): string | null {
   if (out.origin !== "camera") return null;
   const say = (text: string) => `${out.gate_id}. ${text}`;
-  if (out.model_set === "none") return say("Not analysed: the recognizer did not answer in time.");
+  if (out.model_set === "none") return say("Not analysed: the recognizer gave no result.");
   const { position, plate } = subjectOf(out);
   const number = plate && (plate.display ?? plate.norm ?? "(unreadable)");
   if (position !== null) {

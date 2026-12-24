@@ -12,7 +12,6 @@ from sp_schemas.recognition import (
     AnalyzeResult,
     FieldResult,
     MeasuredConfidence,
-    PlateAnalysis,
     RecognitionLabel,
     RecognitionOut,
     RecognitionSettings,
@@ -23,7 +22,7 @@ from sqlalchemy import ScalarSelect, select
 
 from ..models import Detection, ParkingSession, Recognition
 from .gate_subject import all_plates
-from .recognition_rules import judge, main_subjects, plate_field
+from .recognition_rules import Subjects, judge, main_subjects, plate_field
 
 EMBEDDING_DIM = 768
 EMBEDDING_BYTES = EMBEDDING_DIM * 4
@@ -76,9 +75,7 @@ def gate_choice(
     return analysis.vehicles[index], embedding_at(row.embeddings, index)
 
 
-def subjects_of(
-    row: Recognition, analysis: AnalyzeResult
-) -> tuple[VehicleAnalysis | None, PlateAnalysis | None]:
+def subjects_of(row: Recognition, analysis: AnalyzeResult) -> Subjects:
     """What a stored photo is about: a gate camera's by the choice stored with it, an upload by
     its main vehicle and plate, also after it was sent to a gate."""
     if row.origin is not DetectionOrigin.CAMERA:
@@ -86,6 +83,14 @@ def subjects_of(
     vehicle, _ = gate_choice(row, analysis)
     plate = None if row.subject_plate is None else all_plates(analysis)[row.subject_plate]
     return vehicle, plate
+
+
+def vector_of(row: Recognition, analysis: AnalyzeResult) -> list[float] | None:
+    """The stored vector of the vehicle ``subjects_of`` gives; an upload's main vehicle is the
+    first one stored."""
+    if row.origin is not DetectionOrigin.CAMERA:
+        return embedding_at(row.embeddings, 0)
+    return gate_choice(row, analysis)[1]
 
 
 def recognition_of(direction: Direction) -> ScalarSelect[int]:
@@ -112,7 +117,7 @@ PLATE_TEXT_MAX = 24
 
 def main_fields(
     result: AnalyzeResult,
-    subjects: tuple[VehicleAnalysis | None, PlateAnalysis | None] | None = None,
+    subjects: Subjects | None = None,
 ) -> dict:
     """The denormalised columns: the class, type and colour of the vehicle the photo is about,
     and its plate. ``subjects`` is that vehicle and plate; left out, they are the main ones."""

@@ -12,6 +12,7 @@ from sp_schemas import (
     ColorName,
     DetectionOrigin,
     Direction,
+    ExitHoldReason,
     PlateLineType,
     SessionStatus,
     VehicleClass,
@@ -28,7 +29,7 @@ from app.models import ParkingSession, Recognition
 from app.services import recognition_retention, recognition_store
 from scripts.export_recognitions import export
 
-from .db_helpers import IN, add_lanes, add_tag, capture, open_session, rows, tap
+from .db_helpers import IN, OUT, add_lanes, add_tag, capture, open_session, rows, tap
 from .recognition_fixtures import analysis, empty_analysis, plate_analysis, vehicle_analysis
 
 pytestmark = pytest.mark.db
@@ -153,6 +154,35 @@ async def test_db_the_photo_of_a_vehicle_still_inside_is_kept(fresh_db):
         assert await recognition_retention.sweep_unlabelled(db, now) == 1
     assert await rows(Recognition) == []
     assert not (media / "recognitions/2026/01/in.jpg").exists()
+
+
+async def test_db_a_held_vehicle_keeps_both_its_photos(fresh_db):
+    """The guard still has to compare them. A photo no session took is not kept, however many
+    vehicles are inside."""
+    now = datetime.now(UTC)
+    old = now - timedelta(days=settings.media_retention_days + 1)
+    entry, leaving, nobodys = photos = [
+        make_row(
+            f"recognitions/2026/01/{name}.jpg", plate, created_at=old,
+            origin=DetectionOrigin.CAMERA, subject_vehicle=0, subject_plate=0,
+        )
+        for name, plate in (("in", "51K12345"), ("out", "51K67890"), ("nobodys", "51K99999"))
+    ]
+    async with WorkerSessionLocal() as db:
+        db.add_all(photos)
+        await db.commit()
+        kept, gone = [entry.id, leaving.id], nobodys.id
+    await add_lanes()
+    await capture(IN, Direction.ENTRY, "51K12345", recognition_id=kept[0])
+    await tap(IN, Direction.ENTRY, "AA")
+    await capture(OUT, Direction.EXIT, "51K67890", recognition_id=kept[1])
+    await tap(OUT, Direction.EXIT, "AA")
+    assert (await open_session("AA")).exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
+    await capture(OUT, Direction.EXIT, "51K99999", recognition_id=gone)
+
+    async with WorkerSessionLocal() as db:
+        assert await recognition_retention.sweep_unlabelled(db, now) == 1
+    assert sorted(row.id for row in await rows(Recognition)) == kept
 
 
 async def test_db_export_takes_the_vehicle_the_gate_chose(fresh_db, tmp_path):

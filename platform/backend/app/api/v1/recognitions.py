@@ -283,30 +283,19 @@ async def compare_recognitions(
 ) -> CompareOut:
     row_a = await _row_or_404(session, body.a)
     row_b = await _row_or_404(session, body.b)
-    analysis_a, subjects_a, vector_a = _compared(row_a)
-    analysis_b, subjects_b, vector_b = _compared(row_b)
+    analysis_a = AnalyzeResult.model_validate(row_a.analysis)
+    analysis_b = AnalyzeResult.model_validate(row_b.analysis)
     return compare_results(
         body.a,
         analysis_a,
-        vector_a,
+        recognition_store.vector_of(row_a, analysis_a),
         body.b,
         analysis_b,
-        vector_b,
+        recognition_store.vector_of(row_b, analysis_b),
         await recognition_settings.load(session),
-        subjects_a=subjects_a,
-        subjects_b=subjects_b,
+        subjects_a=recognition_store.subjects_of(row_a, analysis_a),
+        subjects_b=recognition_store.subjects_of(row_b, analysis_b),
     )
-
-
-def _compared(row: Recognition) -> tuple:
-    """One side of a comparison: the analysis, the vehicle and plate the photo is about and
-    that vehicle's vector. An upload's is the main vehicle's, the first one stored."""
-    analysis = AnalyzeResult.model_validate(row.analysis)
-    if row.origin is DetectionOrigin.CAMERA:
-        vector = recognition_store.gate_choice(row, analysis)[1]
-    else:
-        vector = recognition_store.embedding_at(row.embeddings, 0)
-    return analysis, recognition_store.subjects_of(row, analysis), vector
 
 
 @router.get("/recognitions/{recognition_id}", response_model=RecognitionOut)

@@ -52,12 +52,15 @@ BUCKETS: tuple[tuple[float, float], ...] = (
     (0.95, 1.0),
 )
 
+#: The vehicle and the plate a photo is about, each None when there is none.
+Subjects = tuple[VehicleAnalysis | None, PlateAnalysis | None]
+
 NO_PLATE_REASON = "No plate found."
 BAD_GRAMMAR_REASON = "Plate does not follow the Vietnamese plate grammar."
 OTHER_BODY_TYPE_REASON = "No body type reached the classifier's threshold."
 MOTORBIKE_COLOUR_CAP = "Motorbike colour is capped at medium until labelled data calibrates it."
 CLOSE_UP_COLOUR_CAP = "The vehicle fills the frame; white balance can grey a close-up."
-NO_VEHICLE_REASON = "No vehicle was found in one of the photos."
+NO_VEHICLE_REASON = "No vehicle could be chosen in one of the photos."
 MOTORBIKE_SIMILARITY_REASON = "Motorbikes only warn on similarity."
 MISSING_ATTRIBUTE_REASON = "Colour or body type is missing; the vehicles were not compared."
 
@@ -341,9 +344,7 @@ def main_plate(plates: list[PlateAnalysis]) -> tuple[int, PlateAnalysis] | None:
     return index, plates[index]
 
 
-def main_subjects(
-    analysis: AnalyzeResult,
-) -> tuple[VehicleAnalysis | None, PlateAnalysis | None]:
+def main_subjects(analysis: AnalyzeResult) -> Subjects:
     """The main vehicle (the recognizer lists the largest first) and its main plate, or
     the main standalone plate when no vehicle was found. At a gate the lane chooses instead:
     see ``gate_subject``."""
@@ -712,8 +713,8 @@ def compare_results(
     embedding_b: list[float] | None,
     s: RecognitionSettings,
     *,
-    subjects_a: tuple[VehicleAnalysis | None, PlateAnalysis | None] | None = None,
-    subjects_b: tuple[VehicleAnalysis | None, PlateAnalysis | None] | None = None,
+    subjects_a: Subjects | None = None,
+    subjects_b: Subjects | None = None,
 ) -> CompareOut:
     """Whether two results show the same vehicle, from each side's vehicle and plate:
     ``subjects_a`` and ``subjects_b``, or the main ones where they are left out. The

@@ -9,6 +9,7 @@ import pytest
 from sp_schemas import CardEvent, Direction, uuid7
 
 from app import main
+from app.api import gate_captures
 from app.services import gate_taps
 
 GATE, OTHER = "gate-car-in", "gate-car-out"
@@ -339,6 +340,12 @@ async def test_a_question_that_fails_does_not_hold_the_tap(caplog):
     assert line.getMessage() == "could not tell whether a photo is still to come"
     assert (line.gate_id, line.event_id) == (GATE, str(asked.event_id))
     assert "the database is gone" in line.exc_text
+
+
+def test_the_limits_are_the_ones_the_design_gives():
+    """Spec 2026-12-23 section 15. The other tests set shorter ones."""
+    assert gate_taps.TAP_WAIT_MAX_S == 20.0
+    assert gate_captures.BODY_LIMIT_S == 10.0
 
 
 async def test_a_question_without_an_answer_does_not_hold_the_tap(monkeypatch, caplog):

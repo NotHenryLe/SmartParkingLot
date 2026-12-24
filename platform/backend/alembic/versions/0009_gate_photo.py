@@ -59,7 +59,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # The type test comes first: a column may also hold a JSON null, which has no elements.
+    # A column may also hold a JSON null, and removing something from that is an error. The
+    # removal runs only on rows that pass the WHERE, whichever of its tests PostgreSQL does
+    # first: neither is an error on a JSON null, and both are false for it.
     for table, column in ISSUE_COLUMNS:
         op.execute(
             f"UPDATE {table} SET {column} = {column} - {NEW_PLATE_ISSUES} "

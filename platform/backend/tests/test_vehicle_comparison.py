@@ -145,7 +145,7 @@ def test_no_vehicle_is_unknown():
     embedding_a, embedding_b = sim(0.95)
     got = compare_vehicles(None, embedding_a, V(), embedding_b, S)
     assert got.verdict == UNKNOWN
-    assert got.reasons == ("No vehicle was found in one of the photos.",)
+    assert got.reasons == ("No vehicle could be chosen in one of the photos.",)
 
 
 def test_reasons_say_what_was_not_counted():

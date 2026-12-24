@@ -313,6 +313,10 @@ async def test_db_a_tag_holders_unreadable_exit_is_held_on_the_exit_side(
 # --- the appearance: a clear difference holds, a doubt only flags (spec 5 sections 5.3, 5.4) ---
 
 
+SEDAN, SUV = VehicleType.SEDAN, VehicleType.SUV_CROSSOVER
+WHITE, BLACK = ColorName.WHITE, ColorName.BLACK
+
+
 def unit(index: int) -> list[float]:
     vector = [0.0] * recognition_store.EMBEDDING_DIM
     vector[index] = 1.0
@@ -454,22 +458,23 @@ async def test_db_uncertain_appearance_opens_and_is_flagged(fresh_db, events, co
     assert "Similarity 0.80." in row.appearance_reasons
 
 
-@pytest.mark.parametrize("entry_side", ["expired", "unreadable", "no-such-vehicle"])
+@pytest.mark.parametrize("side", ["entry", "exit"])
+@pytest.mark.parametrize("fault", ["expired", "unreadable", "no-such-vehicle"])
 async def test_db_appearance_is_unknown_without_two_usable_recognitions(
-    fresh_db, events, commands, entry_side
+    fresh_db, events, commands, fault, side
 ):
-    """Decision 5: an expired entry recognition gives unknown. So does a stored analysis that
-    no longer validates or lacks the chosen vehicle: the appearance never blocks an exit
-    (FR-1.5)."""
+    """Decision 5: an expired recognition gives unknown. So does a stored analysis that no longer
+    validates or lacks the chosen vehicle: the appearance never blocks an exit (FR-1.5). The
+    other side's photo, of another car, would hold it."""
     await add_lanes()
-    if entry_side == "expired":
-        entry_recognition = 999_999
-    elif entry_side == "no-such-vehicle":
-        entry_recognition = await add_recognition(unit(0), subject_vehicle=1)
+    if fault == "expired":
+        faulty = 999_999
+    elif fault == "no-such-vehicle":
+        faulty = await add_recognition(unit(0), subject_vehicle=1)
     else:
-        entry_recognition = await add_recognition(unit(0), analysis_doc={"not": "an analysis"})
-    exit_recognition = await add_recognition(unit(1), color=ColorName.BLACK)
-    sid = await car_trip("GUEST-1", entry_recognition, exit_recognition)
+        faulty = await add_recognition(unit(0), analysis_doc={"not": "an analysis"})
+    good = await add_recognition(unit(1), color=BLACK, vehicle_type=SUV)
+    sid = await car_trip("GUEST-1", *((faulty, good) if side == "entry" else (good, faulty)))
 
     row = await session_row(sid)
     assert row.status is SessionStatus.CLOSED
@@ -495,10 +500,6 @@ async def test_db_a_failing_comparison_never_keeps_the_barrier_down(
     assert row.appearance_verdict is AppearanceVerdict.UNKNOWN
     assert row.appearance_reasons == ["A stored photo could not be compared."]
     assert at_exits(commands) == [opened(CAR_OUT, sid)]
-
-
-SEDAN, SUV = VehicleType.SEDAN, VehicleType.SUV_CROSSOVER
-WHITE, BLACK = ColorName.WHITE, ColorName.BLACK
 
 
 @pytest.mark.parametrize(
@@ -568,16 +569,19 @@ async def test_db_the_chosen_vehicle_is_compared(fresh_db, events, commands):
     assert row.appearance_score == pytest.approx(1.0)
 
 
-async def test_db_a_photo_with_no_chosen_vehicle_is_not_compared(fresh_db, events, commands):
+@pytest.mark.parametrize("side", ["entry", "exit"])
+async def test_db_a_photo_with_no_chosen_vehicle_is_not_compared(
+    fresh_db, events, commands, side
+):
     await add_lanes()
-    entry_view = await add_recognition(unit(0), subject_vehicle=None)
-    exit_view = await add_recognition(unit(1), color=BLACK, vehicle_type=SUV)
-    sid = await car_trip("GUEST-1", entry_view, exit_view)
+    bare = await add_recognition(unit(0), subject_vehicle=None)
+    other = await add_recognition(unit(1), color=BLACK, vehicle_type=SUV)
+    sid = await car_trip("GUEST-1", *((bare, other) if side == "entry" else (other, bare)))
 
     row = await session_row(sid)
     assert row.status is SessionStatus.CLOSED, row
     assert row.appearance_verdict is AppearanceVerdict.UNKNOWN
-    assert row.appearance_reasons == ["No vehicle was found in one of the photos."]
+    assert row.appearance_reasons == ["No vehicle could be chosen in one of the photos."]
 
 
 async def test_db_a_car_on_a_motorbikes_card_is_held(fresh_db, events, commands):

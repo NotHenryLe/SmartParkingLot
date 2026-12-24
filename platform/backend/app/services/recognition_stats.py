@@ -19,18 +19,17 @@ from sp_schemas.recognition import (
     FieldStats,
     MeasuredConfidence,
     ModelSetInfo,
-    PlateAnalysis,
     PlateLineStats,
     QualityStats,
     RecognitionConfusion,
     RecognitionLabel,
     RecognitionSettings,
     RecognitionStats,
-    VehicleAnalysis,
 )
 
 from .recognition_rules import (
     BUCKETS,
+    Subjects,
     bucket_of,
     char_accuracy,
     check_image,
@@ -77,7 +76,7 @@ def outcomes(
     analysis: AnalyzeResult,
     label: RecognitionLabel,
     s: RecognitionSettings,
-    subjects: tuple[VehicleAnalysis | None, PlateAnalysis | None] | None = None,
+    subjects: Subjects | None = None,
 ) -> list[Outcome]:
     """One outcome per field the label states; none for an unusable label. ``subjects`` is
     the vehicle and plate the photo is about; left out, they are the main ones."""

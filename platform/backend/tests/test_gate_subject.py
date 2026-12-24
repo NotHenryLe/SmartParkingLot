@@ -108,6 +108,30 @@ ROWS = [
         "the-zone-leaves-out-the-next-vehicle", [car(p1())], [p2()], CAR, (0.0, 0.0, 0.6, 1.0), 0, 0
     ),
     row("no-plate-in-the-zone", [car(p1())], [], CAR, (0.8, 0.0, 1.0, 1.0), 0, None),
+    # p1 lies at 0.72 of the height and p2 at 0.58.
+    row("a-plate-above-the-zone", [car(p1())], [p2()], CAR, (0.0, 0.65, 1.0, 1.0), 0, 0),
+    row(
+        "a-plate-below-the-zone",
+        [car(p1())],
+        [p2()],
+        CAR,
+        (0.0, 0.0, 1.0, 0.65),
+        None,
+        1,
+        OFF_VEHICLE,
+    ),
+    # p1 goes from 0.27 to 0.35 of the width, its centre lies at 0.31.
+    row("across-the-zones-edge", [car(p1())], [], CAR, (0.3, 0.0, 1.0, 1.0), 0, 0),
+    row(
+        "a-valid-plate-beside-the-car-with-an-unreadable-one",
+        [car(P3)],
+        [p2()],
+        CAR,
+        None,
+        None,
+        1,
+        OFF_VEHICLE,
+    ),
 ]
 
 

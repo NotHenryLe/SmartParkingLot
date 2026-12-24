@@ -80,7 +80,8 @@ async def test_an_upload_already_sent_keeps_its_vehicle(fresh_db):
 
 async def test_downgrade_leaves_no_issue_the_old_code_cannot_read(fresh_db):
     env = _env()
-    both = '["plate_blurry", "several_plates"]'
+    # The two that stay are neither in the enum's order nor in the alphabet's.
+    both = '["plate_too_small", "several_plates", "no_plate"]'
     new = '["plate_not_on_vehicle"]'
     held = _insert_session(env, "closed", "59X112345", "59X112345", "gate-car-out")
     bare = _insert_session(env, "closed", "59X112345", "59X112345", "gate-car-out")
@@ -117,11 +118,11 @@ async def test_downgrade_leaves_no_issue_the_old_code_cannot_read(fresh_db):
         }
     finally:
         migrate(env)
-    assert sessions[held] == (["plate_blurry"], [], False)
+    assert sessions[held] == (["plate_too_small", "no_plate"], [], False)
     assert sessions[bare] == (None, None, True)
     assert sessions[null] == (None, None, False)
     assert detections == {
-        "a": (["plate_blurry"], False),
+        "a": (["plate_too_small", "no_plate"], False),
         "b": ([], False),
         "c": (None, True),
         "d": (None, False),

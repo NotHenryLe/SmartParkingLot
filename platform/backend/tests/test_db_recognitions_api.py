@@ -19,7 +19,7 @@ from app.db import WorkerSessionLocal
 from app.models import Recognition
 from app.services import recognizer_client
 
-from .db_helpers import IN, accepted, api, auth_headers, png_bytes
+from .db_helpers import IN, accepted, api, auth_headers, configure, png_bytes
 from .recognition_fixtures import analysis, empty_analysis, plate_analysis, vehicle_analysis
 from .test_recognition_images import jpeg_with_exif
 
@@ -358,6 +358,38 @@ async def test_gate_photos_without_a_vehicle_or_a_plate(photo_gates, recognizer)
     assert (got["plate_a"], got["plate_b"]) == ("51K12345", None)
     assert got["class_agree"] is None
     assert got["appearance"] == "unknown"
+
+
+async def test_a_gate_photo_of_a_vehicle_without_a_plate(photo_gates, recognizer):
+    """The gate chose the car. The plate in the picture is the motorbike's in front of it, outside
+    the zone, and is not shown as the car's."""
+    headers = await auth_headers()
+    seen = two_vehicles()
+    seen.vehicles[1].plates = []
+    await configure(
+        IN,
+        config={
+            "direction": "entry", "accepts": "car", "sends_images": True,
+            "capture_zone": [0.0, 0.0, 0.4, 1.0],
+        },
+    )
+    rid = await gate_photo(recognizer, seen)
+    async with api() as client:
+        body = (await client.get(f"/api/v1/recognitions/{rid}", headers=headers)).json()
+        [item] = (
+            await client.get("/api/v1/recognitions?origin=camera", headers=headers)
+        ).json()["items"]
+        compared = await client.post(
+            "/api/v1/recognitions/compare", json={"a": rid, "b": rid}, headers=headers
+        )
+    assert (body["subject_vehicle"], body["subject_plate"]) == (1, None)
+    assert (item["vehicle_class"], item["plate_display"], item["plate_level"]) == (
+        "car", None, "low"
+    )
+    assert compared.status_code == 200, compared.text
+    got = compared.json()
+    assert (got["plate_a"], got["plates_match"], got["class_agree"]) == (None, None, True)
+    assert got["similarity"] == pytest.approx(1.0)
 
 
 async def test_gate_photos_are_compared_on_the_chosen_vehicle(photo_gates, recognizer):

@@ -5,7 +5,7 @@
     docker compose exec backend python -m scripts.gate_camera token gate-car-in
 
 --zone is the part of the picture the vehicle is looked for in: left, top, right and bottom, each
-from 0 to 1. Without it, the whole picture.
+from 0 to 1. Without it, the whole picture, and a zone saved before is removed.
 """
 
 import sys
@@ -45,6 +45,14 @@ def _zone(words: list[str]) -> list[float] | None:
     return None if zone is None else list(zone)
 
 
+def _shown(zone: object) -> str:
+    """A zone as --zone takes it. A saved one may be anything: the config is free JSON."""
+    try:
+        return " ".join(f"{value:g}" for value in zone)
+    except (TypeError, ValueError):
+        return str(zone)
+
+
 def main(argv: list[str]) -> int:
     match argv:
         case ["on" | "off" | "token" as action, gate_id]:
@@ -62,21 +70,24 @@ def main(argv: list[str]) -> int:
         if node is None or node.kind is not NodeKind.GATE or node.retired_at is not None:
             return _refuse(f"{gate_id} is not a gate in use")
 
+        token = gate_token(gate_id)
+        if token is None and action != "off":
+            # Without it the photo route is off, and the MQTT events of a gate that is on are
+            # dropped: nothing would be recorded.
+            return _refuse("GATE_CAPTURE_SECRET is not set")
         if action == "token":
-            token = gate_token(gate_id)
-            if token is None:
-                return _refuse("GATE_CAPTURE_SECRET is not set")
             print(token)
             return 0
 
         # A new dict: a change inside the old one would not be saved.
         config = {**(node.config or {}), "sends_images": action == "on"}
+        removed = None
         if action == "on":
             # The photo route refuses a gate like this.
             if config.get("direction") not in list(Direction):
                 return _refuse(f"{gate_id} has no direction configured")
             if zone is None:
-                config.pop("capture_zone", None)
+                removed = config.pop("capture_zone", None)
             else:
                 config["capture_zone"] = zone
         node.config = config
@@ -86,6 +97,17 @@ def main(argv: list[str]) -> int:
         print(
             f"{gate_id} now sends photos. Its MQTT gate events are dropped from now on. "
             "Stop the simulation first if it drives this gate."
+        )
+        where = f"the zone {_shown(zone)} of the photo" if zone else "the whole photo"
+        print(f"The vehicle is looked for in {where}.")
+        if removed is not None:
+            print(
+                f"The zone saved before, {_shown(removed)}, was removed, because --zone was not "
+                "given."
+            )
+        print(
+            "Both gates of a lane should be on: a vehicle photographed at one side only is not "
+            "compared."
         )
     else:
         print(f"{gate_id} no longer sends photos")

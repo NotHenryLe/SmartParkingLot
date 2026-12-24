@@ -206,6 +206,12 @@ test("subjectOf takes an upload's first vehicle and its judged plate", () => {
   assert.deepEqual(subjectOf(out), { position: 0, vehicle: v0, plate: p0 });
 });
 
+test("subjectOf gives an upload's first vehicle no plate when it has none", () => {
+  // Another vehicle has one, and one is on neither: they are not this vehicle's.
+  const out = photo({ origin: "upload" });
+  assert.deepEqual(subjectOf(out), { position: 0, vehicle: v1, plate: null });
+});
+
 test("subjectOf takes an upload's standalone plate when there is no vehicle", () => {
   const out = photo({
     origin: "upload",
@@ -240,7 +246,7 @@ test("gateNote says nothing for an upload", () => {
 test("gateNote says when the photo was not analysed", () => {
   assert.equal(
     gateNote(photo({ model_set: "none" })),
-    "gate-car-out. Not analysed: the recognizer did not answer in time.",
+    "gate-car-out. Not analysed: the recognizer gave no result.",
   );
 });
 

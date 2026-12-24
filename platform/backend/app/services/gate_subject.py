@@ -72,7 +72,8 @@ def gate_subject(
     analysis: AnalyzeResult, lane_class: VehicleClass | None, zone: Zone | None
 ) -> GateSubject:
     """The vehicle and plate at this gate; a lane without a class takes any vehicle."""
-    # The recognizer lists vehicles largest first, so "the first" is the nearest.
+    # The recognizer lists vehicles by their area times its score, so "the first" is a large one
+    # it is sure of: as a rule the nearest.
     in_lane = [
         (i, v)
         for i, v in enumerate(analysis.vehicles)

@@ -183,7 +183,7 @@ async def test_db_compare_no_vehicle_and_unreadable_plate(fresh_db, monkeypatch)
     assert body["view_b"] is None
     assert body["reasons"] == [
         "A plate could not be read on one side.",
-        "No vehicle was found in one of the photos.",
+        "No vehicle could be chosen in one of the photos.",
     ]
 
 
@@ -285,3 +285,25 @@ async def test_a_gate_photo_is_measured_on_the_vehicle_the_gate_chose(photo_gate
     for name in ("plate", "vehicle_class", "color"):
         row = field_stats(got, name)
         assert (name, row["n"], row["correct"]) == (name, 1, 1)
+
+
+async def test_one_model_set_is_counted_for_each_origin(photo_gates, recognizer):
+    """The usual case: one recognizer reads the uploads and the gates' photos."""
+    headers = await auth_headers()
+    async with api() as client:
+        recognizer.result = analysis()
+        uploads = [(await upload(client, headers)).json()["id"] for _ in range(2)]
+        await label(client, headers, uploads[0], plate="51K12345")
+        camera = await gate_photo(recognizer)
+        await label(client, headers, camera, plate="51K99999")
+
+        ours = await stats_of(client, headers, "upload")
+        gates = await stats_of(client, headers, "camera")
+        [upload_set], [camera_set] = ours["model_sets"], gates["model_sets"]
+        assert upload_set["model_set"] == camera_set["model_set"]
+        assert (upload_set["n"], camera_set["n"]) == (2, 1)
+        for stats, counted in ((ours, (1, 1)), (gates, (1, 0))):
+            plate = field_stats(stats, "plate")
+            assert (plate["n"], plate["correct"]) == counted
+        assert await measured_plate(client, headers, uploads[1]) == 1
+        assert await measured_plate(client, headers, camera) == 1
