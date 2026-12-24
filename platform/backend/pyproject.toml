@@ -9,8 +9,9 @@ requires-python = ">=3.12"
 # backend/Dockerfile repeats this list (tests/test_dependency_pins.py keeps the two
 # equal). Raise a pin on purpose, in both places, and run every gate.
 dependencies = [
-    # 0.x: a minor can change routing, validation and the OpenAPI that api.d.ts is made from.
-    "fastapi>=0.165,<0.166",
+    # 0.x: a minor can change routing and validation, and a patch the OpenAPI that api.d.ts is made
+    # from: 0.165.2 added "Format: binary", and CI failed on 2026-12-24 while a host with 0.165.0 passed.
+    "fastapi>=0.165.2,<0.165.3",
     # FastAPI asks only >=1.6; since 1.10 FileResponse waits for http.disconnect.
     "starlette>=1.10,<1.11",
     # 0.x: the server the image runs.

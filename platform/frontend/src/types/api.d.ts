@@ -1564,7 +1564,10 @@ export interface components {
         };
         /** Body_upload_recognition_api_v1_recognitions_post */
         Body_upload_recognition_api_v1_recognitions_post: {
-            /** Image */
+            /**
+             * Image
+             * Format: binary
+             */
             image: string;
         };
         /** BucketStats */

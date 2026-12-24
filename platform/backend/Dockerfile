@@ -29,7 +29,7 @@ RUN pip install --no-deps -e . 2>/dev/null || true
 # host venv run the versions the gates passed with: a floating Starlette (1.10
 # in CI, 1.6 on the host) hung CI on 2026-11-26.
 RUN pip install \
-      "fastapi>=0.165,<0.166" "starlette>=1.10,<1.11" \
+      "fastapi>=0.165.2,<0.165.3" "starlette>=1.10,<1.11" \
       "uvicorn[standard]>=0.54,<0.55" "sqlmodel>=0.0.50,<0.0.51" \
       "sqlalchemy>=2.0.36,<2.1" "asyncpg>=0.32,<0.33" "psycopg[binary]>=3.3,<3.4" \
       "alembic>=1.20,<1.21" "pydantic>=2.14,<2.15" "pydantic-settings>=2.16,<2.17" \

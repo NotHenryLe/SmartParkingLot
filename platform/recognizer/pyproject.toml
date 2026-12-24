@@ -34,8 +34,8 @@ onnx = [
     "onnxruntime>=1.32,<1.33",
 ]
 service = [
-    # 0.x: a minor can change routing and validation.
-    "fastapi>=0.165,<0.166",
+    # 0.x: a minor can change routing and validation. To the patch, as in the backend.
+    "fastapi>=0.165.2,<0.165.3",
     # FastAPI asks only >=1.6; since 1.10 FileResponse waits for http.disconnect.
     "starlette>=1.10,<1.11",
     # 0.x: the server the image runs.
