@@ -225,10 +225,11 @@ publishes its port.
   stays held until the 2-hour sweep.
 - Send-to-gate answers 409 at a gate a simulator drives, and keeps doing so for 300 s after the mock
   stops, so stop the simulation and wait before sending uploads to a gate.
-- **Rollback of migration `0007`.** Its downgrade refuses while any session is held. Release or
-  force-close the held sessions first, then run `alembic downgrade 0006` inside the backend container,
-  then redeploy the previous images. Newer migrations are undone first; see
-  [Rollback of plan 5](#a-gates-camera) below.
+- **Rollback of migration `0007`.** Newer migrations are undone first: follow
+  [Rollback of plan 5](#a-gates-camera) below through its step 5. Its step 1 matters here too, because
+  this downgrade refuses while any session is held. Then, with the backend still stopped, run
+  `docker compose run --rm --entrypoint alembic backend downgrade 0006`, and only after that build and
+  start the older images.
 
 ---
 
@@ -248,8 +249,9 @@ that is off works over MQTT as before.
    plate, and leave as in a camera outage. The backend logs a warning about this when it starts.
 2. **The clock.** Run NTP on the gate's node. The time of a tap comes from the node, the time of a photo
    from the platform. At an exit a tap finds no photo when the node is more than 30 s slow or 120 s fast,
-   at an entry when it is more than 60 s fast. Vehicles then go in and out as if the camera were dead. A
-   second or two can matter too: the platform compares the two times to tell whose photo it is.
+   at an entry when it is more than 60 s fast and the tap does not name its photo's session. Vehicles then
+   go in and out as if the camera were dead. A second or two can matter too: the platform compares the two
+   times to tell whose photo it is.
 3. **No simulator.** Stop a simulation that drives the gate, then wait 5 minutes. Until then the photo
    route answers 409.
 4. **The switch,** for both gates of a lane. With a photo at one side only, the vehicles are not compared.
