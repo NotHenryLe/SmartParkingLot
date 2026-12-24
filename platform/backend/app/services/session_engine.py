@@ -839,7 +839,8 @@ async def _entry_photo_could_change(session: AsyncSession, ev: CardEvent) -> boo
     not count: it is an upload, say, and the tap takes it only when its own photo does not come.
 
     With one there, it could when that one may be of the vehicle that went in before: the two
-    plates were not both read, or are the same. That it was not analysed is no reason by itself."""
+    plates were not both read, or are the same. That it was not analysed is no reason by itself.
+    One that began after the tap is of the vehicle that tapped."""
     marked = select(Card.uid).where(Card.uid == ev.card_uid, Card.status.in_(_REFUSED_CARDS))
     if (await session.execute(marked)).first() is not None:
         return False
@@ -852,6 +853,8 @@ async def _entry_photo_could_change(session: AsyncSession, ev: CardEvent) -> boo
         return False
     if pending.sim != ev.sim:
         return True
+    if pending.created_at >= _utc(ev.ts):
+        return False
     last = await _last_in(session, ev.node_id, pending.created_at, ev.sim)
     if last is None:
         return False
@@ -1197,8 +1200,8 @@ async def _camera_works(session: AsyncSession, ev: CardEvent, session_id: int) -
     tapped too late, or the photo was taken for the vehicle before's.
 
     The photo that vehicle went in on is not such a one, though it is the later of the two when its
-    driver tapped first. A camera that dies right after such a photo is reported one vehicle
-    later."""
+    driver tapped first. A camera that dies right after such a photo is reported one or two
+    vehicles later."""
     before = (
         select(ParkingSession.id, ParkingSession.entry_ts)
         .where(

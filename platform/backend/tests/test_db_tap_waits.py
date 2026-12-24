@@ -948,8 +948,8 @@ async def test_a_leftover_photo_never_gives_its_plate_to_the_next_vehicle(
 
 
 async def test_a_photo_that_comes_after_all_is_not_the_next_vehicles(recognizer):
-    """The first one's plate is not known, so nothing says that a photo is not of it: the second
-    one waits out the grace, and gets the newest there is."""
+    """The first one's plate is not known, so nothing says whose photo is there when the second
+    one taps: it waits for a newer one."""
     await tap(IN, "CARD-1")
     await handled(IN)
     show(recognizer, "51K12345")
@@ -961,6 +961,52 @@ async def test_a_photo_that_comes_after_all_is_not_the_next_vehicles(recognizer)
     await handled(IN)
     plates = [(await the_session(uid)).plate_in for uid in ("CARD-1", "CARD-2")]
     assert plates == [None, "51K67890"]
+
+
+@pytest.mark.parametrize("unread", ["the vehicle before's plate", "its own plate"])
+async def test_a_photo_that_begins_after_the_tap_ends_the_wait(recognizer, no_hurry, unread):
+    """It is of the vehicle that tapped, whatever was read: nobody else stands at the gate."""
+    no_plate = analysis(vehicles=[vehicle_analysis(plates=[])])
+    own = unread == "its own plate"
+    show(recognizer, "51K12345")
+    if not own:
+        recognizer.result = no_plate
+    await accepted(IN)
+    await tap(IN, "CARD-1")
+    async with WorkerSessionLocal() as db:
+        went_in = datetime.now(UTC) - timedelta(seconds=5)
+        await db.execute(update(ParkingSession).values(entry_ts=went_in))
+        await db.commit()
+
+    await tap(IN, "CARD-2")
+    assert gate_taps.waiting(IN)
+    show(recognizer, "51K67890")
+    if own:
+        recognizer.result = no_plate
+    session_id = (await accepted(IN))["session_id"]
+    async with asyncio.timeout(3):
+        await handled(IN)
+    ps = await the_session("CARD-2")
+    assert (ps.id, ps.status) == (session_id, SessionStatus.OPEN)
+    assert ps.plate_in == (None if own else "51K67890")
+
+
+async def test_a_photo_that_began_before_the_tap_does_not_end_the_wait(recognizer, no_hurry):
+    """It is read only after the tap, and may still be of the vehicle before."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    recognizer.result = analysis(vehicles=[vehicle_analysis(plates=[])])
+    recognizer.may_answer.clear()
+    sending = asyncio.create_task(accepted(IN))
+    await recognizer.asked(2)
+    await tap(IN, "CARD-2")
+    recognizer.may_answer.set()
+    await sending
+    await asyncio.sleep(0.3)
+    assert gate_taps.waiting(IN)
+    show(recognizer, "51K67890")
+    await accepted(IN)
+    await handled(IN)
+    assert (await the_session("CARD-2")).plate_in == "51K67890"
 
 
 async def test_an_unreadable_vehicle_right_behind_another_goes_in_on_its_own_photo(recognizer):
