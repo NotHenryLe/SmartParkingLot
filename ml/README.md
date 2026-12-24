@@ -107,14 +107,16 @@ Notes:
 
 ## Retraining on collected images (G6, plan 4c)
 
-Plan 4c's confirmed uploads, exported by the platform (spec section 6.10), become the next training
-data. The path is: put the exported images and their confirmed labels where the dataset modules
-read, add a source module for them to `datasets/` (as `winter2897` and `body_type` do), then run the
-steps above from the one that reads it. Keep the public test split unchanged so that old and new
-reports stay comparable, and report the uploads' own split separately, per plate. Before adding a
-source, save the current test split's plate list (`ml/data/ocr/manifest.csv`, the `split=test`
-rows) and compare it after the rebuild: a new source's plate can join a near-duplicate group and
-rename it, which moves that group, test plates included, to another split.
+Plan 4c's confirmed uploads and, since plan 5b, confirmed gate photos, exported by the platform
+(spec section 6.10), become the next training data; the `source` column of the body-type and OCR
+manifests says `upload` or `camera`. The path is: put the exported images and their confirmed labels
+where the dataset modules read, add a source module for them to `datasets/` (as `winter2897` and
+`body_type` do), then run the steps above from the one that reads it. Keep the public test split
+unchanged so that old and new reports stay comparable, and report the uploads' own split separately,
+per plate. Before adding a source, save the current test split's plate list
+(`ml/data/ocr/manifest.csv`, the `split=test` rows) and compare it after the rebuild: a new source's
+plate can join a near-duplicate group and rename it, which moves that group, test plates included,
+to another split.
 
 ## Reports
 

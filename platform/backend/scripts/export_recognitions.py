@@ -9,14 +9,18 @@
 `docker compose` from a worktree.) The images are private: the export stays on this machine,
 under ml/data/collected/, which git ignores.
 
+A crop is of the vehicle and plate the photo is about: an upload's main ones, or the ones a gate
+camera's photo was judged on. The ``source`` column says which of the two a photo is, ``upload``
+or ``camera``.
+
 Only rows that were labelled, were not marked unusable and still have their image are
 exported. The folders are:
 
-  body_type/<type>/<id>-v0.jpg   the main vehicle's crop, for cars with a labelled type
+  body_type/<type>/<id>-v0.jpg   the vehicle's crop, for cars with a labelled type
   body_type/manifest.csv         path,label,split,source,recognition_id
-  colour/<id>-v0.jpg             the main vehicle's crop, for a labelled colour
+  colour/<id>-v0.jpg             the vehicle's crop, for a labelled colour
   colour/manifest.csv            path,color,vehicle_class,view,recognition_id
-  ocr/images/<id>.jpg            the main plate's crop, at the box the analysis used
+  ocr/images/<id>.jpg            the plate's crop, at the box the analysis used
   ocr/labels/<id>.txt            YOLO lines from the stored character boxes, only when the
                                  stored read equals the label (needs_boxes = false)
   ocr/manifest.csv              path,plate,line_type,source,split,needs_boxes
@@ -42,10 +46,9 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models import Recognition
 from app.services import recognition_images
-from app.services.recognition_rules import main_subjects
+from app.services.recognition_store import subjects_of
 
 SPLIT = "collected"
-SOURCE = "upload"
 
 
 def yolo_lines(chars: list[CharBoxOut], crop_w: int, crop_h: int) -> list[str]:
@@ -115,7 +118,7 @@ def export(
         if not source_path.is_file():
             continue
         analysis = AnalyzeResult.model_validate(row.analysis)
-        vehicle, plate = main_subjects(analysis)
+        vehicle, plate = subjects_of(row, analysis)
         exported = False
         with Image.open(source_path) as opened:
             image = opened.convert("RGB")
@@ -125,7 +128,9 @@ def export(
             if row.label_class == VehicleClass.CAR and row.label_type is not None:
                 path = f"body_type/{row.label_type.value}/{row.id}-v0.jpg"
                 _write_jpeg(vehicle_crop, out / path)
-                body_rows.append([path, row.label_type.value, SPLIT, SOURCE, str(row.id)])
+                body_rows.append(
+                    [path, row.label_type.value, SPLIT, row.origin.value, str(row.id)]
+                )
                 exported = True
             if row.label_color is not None:
                 path = f"colour/{row.id}-v0.jpg"
@@ -157,7 +162,7 @@ def export(
                     f"images/{row.id}.jpg",
                     row.label_plate,
                     line_type,
-                    SOURCE,
+                    row.origin.value,
                     SPLIT,
                     "false" if matches else "true",
                 ]
