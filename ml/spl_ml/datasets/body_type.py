@@ -158,7 +158,7 @@ STANFORD_COUNTS = {"train": 8144, "test": 8041}
 # --- the sources -----------------------------------------------------------------------------
 
 
-def _images_under(folder: Path) -> list[tuple[Path, str]]:
+def images_under(folder: Path) -> list[tuple[Path, str]]:
     """Every image below `folder`, in path order, with its parent folder's name as its label."""
     return [
         (path, path.parent.name)
@@ -185,7 +185,7 @@ def kaggle_body_type(raw: Path = RAW / KAGGLE.name) -> list[tuple[Path, str]] | 
         api = KaggleApi()
         api.authenticate()
         api.dataset_download_files(KAGGLE_REF, path=str(raw), unzip=True, quiet=False)
-    return _images_under(raw)
+    return images_under(raw)
 
 
 def _get(url: str, attempts: int = 4) -> bytes:

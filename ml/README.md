@@ -11,7 +11,7 @@ against the manifest's SHA-256s.
 
 | Part | What it holds |
 |---|---|
-| `datasets/` | `winter2897`, `ocr_common`, `build_ocr`, `synthetic_plates` (the OCR set) and `body_type` (the body-type set) |
+| `datasets/` | `winter2897`, `ocr_common`, `build_ocr`, `synthetic_plates` (the OCR set), `body_type` (the body-type set) and `gate_pairs` (lists of photo pairs for the gate check) |
 | `train/` | `ocr_chars` (YOLO11n character detector) and `body_type` (SigLIP 2 embeddings, logistic-regression head, zero-shot text embeddings) |
 | `eval/` | `plate` (trained against baseline), `latency` and `report` (the shared report writer) |
 | `export/` | `export_all` (every model file and the manifest), `parity`, and `recipes` (a re-export of `spl_recognizer.preprocess`, the name the export report gives) |
@@ -104,6 +104,82 @@ Notes:
   a windowless process is slowed about tenfold on this host.
 - The encoder ships as fp32; the int8 copy in `ml/runs/export/` is far from it (lowest cosine
   0.6428) and is not used.
+
+## Measuring the vehicle check at the gates
+
+At the exit, the gate compares the vehicle with the photo taken at its entry. We want to know how
+often this check is wrong. For that we need pairs of photos: the same vehicle twice, and two
+different vehicles.
+
+### How to photograph
+
+A phone is enough.
+
+- Take **two photos of the rear** of each vehicle.
+- Take them **at least an hour apart**, or in clearly different light.
+- Get the **whole vehicle** in the picture.
+- The **plate must be readable**.
+- In about **half** of the vehicles, a rider sits on it. In some of those, the rider in the second
+  photo is another person.
+- Start with **130 motorbikes**. Then do **130 cars**. With 130 vehicles and no false hold, the
+  95 % interval ends at 2.9 %.
+- Photograph a vehicle only **if its owner knows** about it.
+
+You do not have to make pairs of different vehicles. The tool makes them from any two vehicles of
+the same class.
+
+On an iPhone, open Settings, Camera, Formats and choose **Most Compatible** before you start.
+The tool cannot read HEIC photos. It reads `.jpg`, `.jpeg` and `.png`.
+
+### Where the files go
+
+One folder for each vehicle, with its two photos. The folder can have any name, but each vehicle
+needs its own.
+
+    ml/data/raw/gate_pairs/
+        motorbike/
+            <any name>/
+                1.jpg      the entry photo (first by name)
+                2.jpg      the exit photo
+        car/
+            <any name>/
+                1.jpg
+                2.jpg
+        models.csv         optional
+
+The first photo by name is the entry photo. The names a phone gives are already in order of time.
+
+`models.csv` is for vehicles that look alike. Write the model and the colour of each vehicle you
+know. The pairs of two vehicles with the same text are then reported on their own. The file has
+these columns, and `vehicle` is the folder's name:
+
+    vehicle_class,vehicle,model
+    motorbike,<any name>,honda vision red
+
+In Excel, save it as "CSV UTF-8", with commas.
+
+**None of this goes into git.** The photos hold plates and faces. Everything under `ml/data/` is
+ignored, so keep the photos there and nowhere else in the repository.
+
+### Make the list
+
+From the repository root, with `PY` as under "Rebuilding the models" below:
+
+    PY -I -m spl_ml.datasets.gate_pairs own
+
+It writes `ml/data/gate_pairs/own.csv` (the pairs) and `own.json` (what the list is). Read the
+lines that start with `left out:`. Each one names a file or folder that is not in the list, and
+why.
+
+Until you have your own photos, there is a stand-in from public road photos (VTID2, downloaded by
+step 5 below):
+
+    PY -I -m spl_ml.datasets.gate_pairs vtid2
+
+It takes two photos that look nearly the same to be one car. They are not gate photos: figures
+from them show that the tool works, and decide nothing at a gate. Most of its pairs are one camera
+frame saved twice, so they say almost nothing about how often the right vehicle is held. Its
+plates are blurred, so they say nothing about reading plates.
 
 ## Retraining on collected images (G6, plan 4c)
 
