@@ -20,7 +20,8 @@ from app.db import WorkerSessionLocal
 from app.models import Detection
 
 from .db_helpers import add_lanes, auth_headers, capture, data, tap
-from .test_db_duplicate_plates import patch
+from .test_db_duplicate_plates import PLATE as SHARED
+from .test_db_duplicate_plates import patch, two_inside
 from .test_db_exit_answer import answer, ok, release
 from .test_db_exit_decision import (
     CAR_IN,
@@ -41,11 +42,11 @@ from .test_db_exit_decision import (
 pytestmark = pytest.mark.db
 
 
-async def held_and_another(sim: bool = True) -> tuple[int, int]:
+async def held_and_another(held_sim: bool = True, other_sim: bool = True) -> tuple[int, int]:
     """GUEST-1 is held for its plate at the motorbike exit; GUEST-2 is still inside."""
     await add_lanes()
-    held = await enter("GUEST-1", PLATE)
-    other = await enter("GUEST-2", OTHER, sim=sim)
+    held = await enter("GUEST-1", PLATE, sim=held_sim)
+    other = await enter("GUEST-2", OTHER, sim=other_sim)
     await leave("GUEST-1", "59X188888")
     assert (await session_row(held)).exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
     return held, other
@@ -121,8 +122,15 @@ async def test_db_a_hold_at_another_gate_refuses_nobody(fresh_db, events, comman
     await left_as_an_outage(other, commands)
 
 
-async def test_db_a_simulated_hold_does_not_refuse_a_real_tap(fresh_db, events, commands):
-    _held, other = await held_and_another(sim=False)
+@pytest.mark.parametrize(
+    ("held_sim", "other_sim"),
+    [(True, False), (False, True)],
+    ids=["simulated hold, real tap", "real hold, simulated tap"],
+)
+async def test_db_a_hold_and_a_tap_of_different_worlds_do_not_meet(
+    fresh_db, events, commands, held_sim, other_sim
+):
+    _held, other = await held_and_another(held_sim, other_sim)
     await left_as_an_outage(other, commands)
 
 
@@ -131,3 +139,30 @@ async def test_db_a_force_closed_hold_refuses_nobody(fresh_db, events, commands)
     await patch(held, await auth_headers(), force_close=True)
     commands.clear()
     await left_as_an_outage(other, commands)
+
+
+async def test_db_a_mark_from_before_the_hold_is_not_an_answer_to_it(fresh_db, events, commands):
+    """Marked wrong while parked, then held at the exit: no guard has seen it there yet."""
+    first, _second = await two_inside()
+    third = await enter("GUEST-3", OTHER)
+    headers = await auth_headers()
+    ok(await answer(first, headers, ExitVerdict.WRONG_VEHICLE))
+    await leave("GUEST-1", SHARED)
+    row = await session_row(first)
+    assert (row.exit_hold_reason, row.exit_verdict) == (
+        ExitHoldReason.DUPLICATE_PLATE, ExitVerdict.WRONG_VEHICLE,
+    )
+
+    await tap(MOTO_OUT, Direction.EXIT, "GUEST-3")
+    assert (await session_row(third)).status is SessionStatus.OPEN
+    assert at_exits(commands) == []
+    [refused] = data(events, "gate_reject")
+    assert (refused["card_uid"], refused["reason"]) == ("GUEST-3", "VEHICLE_HELD")
+
+    ok(await answer(first, headers, None))
+    ok(await answer(first, headers, ExitVerdict.WRONG_VEHICLE))
+    await tap(MOTO_OUT, Direction.EXIT, "GUEST-3")
+    row = await session_row(third)
+    assert (row.status, row.exit_capture_missing) == (SessionStatus.CLOSED, True)
+    assert at_exits(commands) == [opened(MOTO_OUT, third)]
+    assert len(await alerts_of(OUTAGE)) == 1

@@ -52,7 +52,7 @@ from sp_schemas.ids import uuid7
 from sp_schemas.mqtt import CardEvent, GateCommand, GateEvent
 from sp_schemas.plate import format_plate, normalise_plate, plates_match
 from sp_schemas.recognition import AnalyzeResult, RecognitionSettings
-from sqlalchemy import Select, and_, case, select, update
+from sqlalchemy import Select, String, and_, case, cast, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -717,7 +717,8 @@ def _shows_plate(detection: Detection, expected: str | None, s: RecognitionSetti
 async def capture_expected(session: AsyncSession, ev: CardEvent) -> bool:
     """Whether the photo of the vehicle at this exit is still to come (plan 5b): the gate has a
     camera that sends photos, and a newer one could still change the decision. Not while the gate
-    has an open outage alert: a dead camera makes one vehicle wait, not every one."""
+    has an open outage alert: a dead camera makes one vehicle wait, not every one. During an
+    unanswered hold a tap without a photo is refused and raises no such alert, so each waits."""
     if ev.direction is not Direction.EXIT:
         return False
     node = await session.get(Node, ev.node_id)
@@ -845,15 +846,37 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
     await send_gate_command(ev.node_id, GateAction.OPEN, "session_closed", ps.id)
 
 
+#: The alerts a hold raises (exit_decision), one for each ExitHoldReason.
+_HOLD_ALERTS = (
+    AlertKind.PLATE_MISMATCH,
+    AlertKind.PLATE_UNREADABLE,
+    AlertKind.APPEARANCE_MISMATCH,
+    AlertKind.DUPLICATE_PLATE,
+)
+
+
 async def _unanswered_hold(session: AsyncSession, gate_id: str, *, sim: bool) -> int | None:
-    """The oldest session held at this exit that no guard has answered for, None with none. A
-    simulated hold counts for simulated taps only, and a real one for real taps: no real vehicle
-    stands behind a simulated one."""
+    """The oldest session held at this exit that no guard has answered for, None with none. An
+    answer counts only when it was given after the hold began: a vehicle marked wrong while it was
+    still parked has its verdict before any guard saw it at the arm. A hold began with its alert,
+    the only critical one on a session. A simulated hold counts for simulated taps only, and a
+    real one for real taps: no real vehicle stands behind a simulated one."""
+    held_after_the_answer = (
+        select(Alert.id)
+        .where(
+            Alert.entity == "session",
+            Alert.entity_id == cast(ParkingSession.id, String),
+            Alert.severity == AlertSeverity.CRITICAL,
+            Alert.kind.in_(_HOLD_ALERTS),
+            Alert.ts > ParkingSession.exit_verdict_at,
+        )
+        .exists()
+    )
     query = select(ParkingSession.id).where(
         ParkingSession.exit_gate == gate_id,
         ParkingSession.status == SessionStatus.OPEN,
         ParkingSession.exit_hold_reason.is_not(None),
-        ParkingSession.exit_verdict.is_(None),
+        or_(ParkingSession.exit_verdict.is_(None), held_after_the_answer),
         ParkingSession.sim.is_(sim),
     )
     return (await session.execute(query.order_by(ParkingSession.id).limit(1))).scalar_one_or_none()

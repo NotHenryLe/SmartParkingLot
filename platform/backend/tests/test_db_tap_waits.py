@@ -350,8 +350,10 @@ async def test_a_second_card_during_a_hold_waits_and_is_refused(recognizer, comm
     await tap(OUT, "CARD-2")
     assert gate_taps.waiting(OUT)
     await handled(OUT)
-    assert (await the_session("CARD-2")).status is SessionStatus.OPEN
+    ps = await the_session("CARD-2")
+    assert (ps.status, ps.exit_hold_reason) == (SessionStatus.OPEN, None)
     assert commands == []
+    assert len(await rows(Alert, Alert.kind == AlertKind.CARD_WHILE_HELD)) == 1
     assert await rows(Alert, Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE) == []
 
 
