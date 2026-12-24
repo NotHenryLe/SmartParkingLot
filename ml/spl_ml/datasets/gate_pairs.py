@@ -161,6 +161,20 @@ def pairs_of(vehicles: Sequence[Vehicle]) -> list[dict[str, str]]:
     return rows
 
 
+def _hash_or_none(path: Path) -> int | None:
+    """None for a file that cannot be opened. ImportError too: once Ultralytics is imported, its
+    own Image.open asks for a HEIC package when it does not know the file."""
+    try:
+        return perceptual_hash(path)
+    except (OSError, SyntaxError, ValueError, ImportError, Image.DecompressionBombError):
+        return None
+
+
+def _near(a: int, b: int) -> bool:
+    """Whether two photos with these hashes are nearly the same picture."""
+    return (a ^ b).bit_count() <= MAX_DISTANCE
+
+
 # --- the user's own photos -------------------------------------------------------------------
 
 
@@ -176,10 +190,18 @@ def _listed(folder: Path) -> list[Path]:
     )
 
 
+def _is_copy(photo: Path, first: Path) -> bool:
+    """Whether this is the first photo again: a second download, or a phone's edited copy. A file
+    that cannot be opened is none: it stays in the list, and the measuring tool names it."""
+    hashes = [_hash_or_none(path) for path in (photo, first)]
+    return None not in hashes and _near(*hashes)
+
+
 def _vehicle(
     folder: Path, vehicle_class: VehicleClass, data: Path, left_out: list[str]
 ) -> Vehicle | None:
-    """The vehicle of one folder: its first two photos by name, the entry photo first."""
+    """The vehicle of one folder: its first two photos by name, the entry photo first. A copy of
+    the first one is not the second."""
     where = f"{vehicle_class.value}/{folder.name}"
     photos: list[Path] = []
     for path in _listed(folder):
@@ -190,6 +212,8 @@ def _vehicle(
             left_out.append(f"{name}: not a .jpg, .jpeg or .png; save it as JPEG")
         elif len(photos) == 2:
             left_out.append(f"{name}: only the first two photos of a vehicle are used")
+        elif photos and _is_copy(path, photos[0]):
+            left_out.append(f"{name}: nearly the same picture as {photos[0].name}")
         else:
             photos.append(path)
     if len(photos) < 2:
@@ -270,13 +294,6 @@ def _number(path: Path) -> tuple[list[int], str, str]:
     return [int(n) for n in re.findall(r"\d+", path.stem)], path.parent.name, path.name
 
 
-def _hash_or_none(path: Path) -> int | None:
-    try:
-        return perceptual_hash(path)
-    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
-        return None
-
-
 def vtid2_vehicles(data: Path, limit: int = 130) -> list[Vehicle]:
     """At most `limit` cars, each two VTID2 photos of one folder whose perceptual hashes are 1 to
     MAX_DISTANCE bits apart: nearly the same picture, but not a copy of the file. The photos are
@@ -305,7 +322,7 @@ def vtid2_vehicles(data: Path, limit: int = 130) -> list[Vehicle]:
     chosen = [h for path, h in hashed if path.relative_to(raw).as_posix() in SAME_CAR]
 
     def used(h: int) -> bool:
-        return any((h ^ other).bit_count() <= MAX_DISTANCE for other in chosen)
+        return any(_near(h, other) for other in chosen)
 
     vehicles: list[Vehicle] = []
     for i, (first, h) in enumerate(hashed):
@@ -318,7 +335,8 @@ def vtid2_vehicles(data: Path, limit: int = 130) -> list[Vehicle]:
             exit_ = second.relative_to(raw).as_posix()
             if (
                 second.parent == first.parent
-                and 1 <= (h ^ other).bit_count() <= MAX_DISTANCE
+                and h != other
+                and _near(h, other)
                 and (entry, exit_) not in TWO_CARS
                 and not used(other)
             ):

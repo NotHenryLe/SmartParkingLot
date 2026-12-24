@@ -150,6 +150,8 @@ needs its own.
         models.csv         optional
 
 The first photo by name is the entry photo. The names a phone gives are already in order of time.
+A copy of the entry photo, such as a second download or an edited one, is left out, and the next
+photo is the exit photo.
 
 `models.csv` is for vehicles that look alike. Write the model and the colour of each vehicle you
 know. The pairs of two vehicles with the same text are then reported on their own. The file has

@@ -2,11 +2,13 @@ import base64
 import csv
 import io
 import json
+import shutil
 import struct
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from PIL import Image
 from sp_schemas.enums import ColorName, PlateBgClass, VehicleClass, VehicleType, VehicleView
@@ -103,6 +105,70 @@ def test_own_vehicles_says_what_it_left_out(tmp_path):
         "motorbike/one: needs two photos, has 1",
         "truck: not a vehicle class, expected car or motorbike",
     ]
+
+
+def shot(path: Path, seed: int, **save) -> Path:
+    """A picture of its own for each seed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    noise = np.random.default_rng(seed).integers(0, 255, (12, 16, 3), "uint8")
+    Image.fromarray(noise).resize((320, 240), Image.Resampling.BICUBIC).save(path, **save)
+    return path
+
+
+def test_a_copy_of_the_first_photo_is_not_the_second_one(tmp_path):
+    """A phone's edited copy and a browser's second download come before the other photo."""
+    red = tmp_path / "raw" / "gate_pairs" / "motorbike" / "red"
+    first = shot(red / "IMG_1234.JPG", 1)
+    shutil.copy(first, red / "IMG_1234 (1).JPG")
+    shot(red / "IMG_1234-smaller.jpg", 1, quality=40)
+    shot(red / "IMG_1300.JPG", 2)
+    shot(red / "IMG_1400.JPG", 3)
+    vehicles, left_out = own_vehicles(tmp_path)
+    # "IMG_1234 (1)" comes first by name, so it is the entry photo and the original its copy.
+    assert [(Path(v.entry).name, Path(v.exit).name) for v in vehicles] == [
+        ("IMG_1234 (1).JPG", "IMG_1300.JPG")
+    ]
+    assert left_out == [
+        "motorbike/red/IMG_1234-smaller.jpg: nearly the same picture as IMG_1234 (1).JPG",
+        "motorbike/red/IMG_1234.JPG: nearly the same picture as IMG_1234 (1).JPG",
+        "motorbike/red/IMG_1400.JPG: only the first two photos of a vehicle are used",
+    ]
+
+
+def test_a_vehicle_with_only_copies_has_one_photo(tmp_path, capsys):
+    one = tmp_path / "raw" / "gate_pairs" / "car" / "one"
+    shutil.copy(shot(one / "1.jpg", 1), one / "2.jpg")
+    assert own_vehicles(tmp_path) == (
+        [],
+        [
+            "car/one/2.jpg: nearly the same picture as 1.jpg",
+            "car/one: needs two photos, has 1",
+        ],
+    )
+    assert main(["own", "--data", str(tmp_path)]) == 2
+    assert "left out: car/one/2.jpg" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("bits", "used"), [(4, "3.jpg"), (5, "2.jpg")])
+def test_pictures_more_than_four_bits_apart_are_two_photos(tmp_path, monkeypatch, bits, used):
+    """The bound of the VTID2 list."""
+    touch(tmp_path / "raw" / "gate_pairs" / "car" / "x", "1.jpg", "2.jpg", "3.jpg")
+    hashes = {"1.jpg": 0, "2.jpg": (1 << bits) - 1, "3.jpg": 0xFFFF}
+    monkeypatch.setattr(gate_pairs, "perceptual_hash", lambda path: hashes[path.name])
+    [x], _ = own_vehicles(tmp_path)
+    assert Path(x.exit).name == used
+
+
+@pytest.mark.parametrize("broken", ["1.jpg", "2.jpg"])
+def test_a_photo_that_cannot_be_opened_does_not_stop_the_own_list(tmp_path, broken):
+    """It stays in the list. The measuring tool says so when it opens it."""
+    x = tmp_path / "raw" / "gate_pairs" / "car" / "x"
+    shot(x / "1.jpg", 1)
+    shot(x / "2.jpg", 2)
+    (x / broken).write_bytes(b"not a picture")
+    vehicles, left_out = own_vehicles(tmp_path)
+    assert [(Path(v.entry).name, Path(v.exit).name) for v in vehicles] == [("1.jpg", "2.jpg")]
+    assert left_out == []
 
 
 def test_a_photo_outside_a_vehicle_folder_is_named(tmp_path):
