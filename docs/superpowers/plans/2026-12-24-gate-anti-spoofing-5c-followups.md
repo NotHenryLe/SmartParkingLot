@@ -128,6 +128,10 @@ With them go the two changes made after this file was written: the late tap (sec
   Without the recognizer the colour fix does not go live, and nothing says so. Tag the four images that run now first, for the rollback.
   Migration `0009` runs when the backend starts; 5c, the late tap and the colour have none. `GATE_CAPTURE_SECRET` stays empty until there is
   a camera. Every gate is off, so entries and exits work as before, with one exception: the second card.
+- **Rehearsed on 2026-12-24** with main at 76a47c5, on a copy of the backup of 2026-12-23 (63,677 sessions, 120,034 detections) and all four images
+  new: `0008` and `0009` ran and every service was healthy within 12 s; the mock's vehicles went in and were linked to their bays; all 39 plain API reads
+  answered; on 107 labelled cars seen from the front or the rear the recognizer's wrong blue went from 39 to 2. With two gate cameras on, another car's
+  card 125 s after the exit photo was held, and the right card on a photo 3 h old opened at once, without an alert.
 - **Rollback.** `platform/README.md`, "Rollback of plan 5". Older code cannot load the alerts `card_while_held` and `entry_camera_outage`, so they are
   deleted first.
 
@@ -141,6 +145,10 @@ With them go the two changes made after this file was written: the late tap (sec
 - `POSTGRES_PORT` in `.env` is the port on the host and, through `env_file`, the backend's too: with any value but 5432 the backend
   waits for the database for ever.
 - `_create_pending` updates `detections` by `event_id` without the time, so it looks through every chunk of the table.
+- **Found in the rehearsal of 2026-12-24, older than plan 5: a CSV export stops the whole backend.** `api/v1/export.py` formats every row without a pause:
+  21 s for `slot_events.csv`, 4.5 s for `sensor_readings.csv`, 1 s for `sessions.csv`. No card is answered meanwhile, and the nodes are marked offline.
+- **The same: the session lists take about 3 s while the week's chunk of `detections` is almost empty,** on Thursdays from 00:00 UTC. The planner then
+  reads the table by time and not by session (`api/v1/sessions.py`).
 
 **At the gates**
 - A held session has no age limit: one that is forgotten refuses taps without a photo until somebody answers or closes it.
