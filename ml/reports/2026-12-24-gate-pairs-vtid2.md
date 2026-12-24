@@ -1,7 +1,7 @@
 # The vehicle check at the exits, on pairs of photos that are not gate photos
 
 - Date: 2026-12-24
-- Commit: 946a7df
+- Commit: d39695a
 - Test sets:
   - Vehicle Type Image Dataset (Version 2): VTID2, version 3, by N. Boonsirisumpun and O. Surinta (Mendeley Data, doi:10.17632/htsngg9tpc.3), https://data.mendeley.com/datasets/htsngg9tpc; licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); 130 cars, 260 photos, 16900 pairs
 
@@ -13,7 +13,7 @@ The photos: Vehicle Type Image Dataset (Version 2): VTID2, version 3, by N. Boon
 
 What they do show is how the check treats two different vehicles:
 
-- Cars, 16770 pairs of different vehicles: 35.9 % held, 47.5 % warned, 14.3 % passed, 2.3 % not compared.
+- Cars, 16770 pairs of different vehicles: 37.3 % held, 47.8 % warned, 13.4 % passed, 1.5 % not compared.
 
 Do not read the figures for the same vehicle as a rate of false holds. They are only as good as the way these pairs were found: two photos of one folder whose perceptual hashes are 1 to 4 bits apart; the pairs that VTID2 version 3 gives with all its photos readable were looked at by eye, and those showing two cars, or a car already listed, are left out by name; most pairs are one camera frame saved twice, so the same vehicle looks far more alike than at a gate, and the plates are blurred.
 
@@ -29,16 +29,16 @@ Settings, as the platform ships them: `appearance_low` 0.7, `appearance_high` 0.
 
 | Pairs of | n | Held | Warned | Passed | Not compared |
 |---|---:|---:|---:|---:|---:|
-| the same vehicle | 130 | 0 (0.0 %; 0.0-2.9 %) | 2 (1.5 %; 0.4-5.4 %) | 126 (96.9 %; 92.4-98.8 %) | 2 (1.5 %; 0.4-5.4 %) |
-| different vehicles | 16770 | 6023 (35.9 %; 35.2-36.6 %) | 7970 (47.5 %; 46.8-48.3 %) | 2391 (14.3 %; 13.7-14.8 %) | 386 (2.3 %; 2.1-2.5 %) |
+| the same vehicle | 130 | 0 (0.0 %; 0.0-2.9 %) | 5 (3.8 %; 1.7-8.7 %) | 124 (95.4 %; 90.3-97.9 %) | 1 (0.8 %; 0.1-4.2 %) |
+| different vehicles | 16770 | 6259 (37.3 %; 36.6-38.1 %) | 8012 (47.8 %; 47.0-48.5 %) | 2241 (13.4 %; 12.9-13.9 %) | 258 (1.5 %; 1.4-1.7 %) |
 
 Do not read the figures for the same vehicle as a rate of false holds. They are only as good as the way these pairs were found: two photos of one folder whose perceptual hashes are 1 to 4 bits apart; the pairs that VTID2 version 3 gives with all its photos readable were looked at by eye, and those showing two cars, or a car already listed, are left out by name; most pairs are one camera frame saved twice, so the same vehicle looks far more alike than at a gate, and the plates are blurred.
 
 ## A plate without a vehicle
 
-A gate does not accept a readable plate when no vehicle of its class is found around it. When the vehicle is there and the detector missed it, an honest driver is held.
+A gate does not accept a readable plate when no vehicle of its class is found around it. When the vehicle is there and the detector missed it, an honest driver is held. A photo with two different numbers is not counted: a gate reads neither.
 
-Settings, as the platform ships them: `plate_read` 0.7, `plate_width_fail_px` 60, `sharpness_fail` 300, `dark_fail` 0.25, `overexposed_fail` 0.6, `tilt_fail_deg` 20, `tilt_fail_deg_double` 15.
+Settings, as the platform ships them: `require_plate_on_vehicle` on, `plate_read` 0.7, `plate_width_fail_px` 60, `sharpness_fail` 300, `dark_fail` 0.25, `overexposed_fail` 0.6, `tilt_fail_deg` 20, `tilt_fail_deg_double` 15.
 
 | Class | Photos | With a readable plate | Of these, no vehicle around it |
 |---|---:|---:|---:|
@@ -54,14 +54,14 @@ No value is chosen here: the best value for photos that are not from a gate need
 
 | `appearance_low` | Same vehicle | False holds | Different vehicles | Catches |
 |---|---:|---:|---:|---:|
-| 0.50 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 1021 (21.1 %; 20.0-22.3 %) |
-| 0.55 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 1024 (21.2 %; 20.1-22.4 %) |
-| 0.60 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 1094 (22.7 %; 21.5-23.9 %) |
-| 0.65 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 1357 (28.1 %; 26.8-29.4 %) |
-| 0.70 (shipped) | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 1888 (39.1 %; 37.7-40.5 %) |
-| 0.75 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 2385 (49.4 %; 48.0-50.8 %) |
-| 0.80 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 2668 (55.2 %; 53.8-56.6 %) |
-| 0.85 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 2796 (57.9 %; 56.5-59.3 %) |
+| 0.50 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 1010 (20.9 %; 19.8-22.1 %) |
+| 0.55 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 1017 (21.1 %; 19.9-22.2 %) |
+| 0.60 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 1079 (22.3 %; 21.2-23.5 %) |
+| 0.65 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 1349 (27.9 %; 26.7-29.2 %) |
+| 0.70 (shipped) | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 1922 (39.8 %; 38.4-41.2 %) |
+| 0.75 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 2481 (51.4 %; 50.0-52.8 %) |
+| 0.80 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 2792 (57.8 %; 56.4-59.2 %) |
+| 0.85 | 70 | 0 (0.0 %; 0.0-5.2 %) | 4830 | 2927 (60.6 %; 59.2-62.0 %) |
 
 The false holds are of the same pairs as in the tables above, so the warning there holds here too: do not read them as a rate of false holds.
 
@@ -74,5 +74,6 @@ These are not gate photos, so they decide nothing. The settings stay as they are
 - Pairs of different vehicles share their photos, so they are not independent, and their intervals are narrower than they should be.
 - Every photo could be opened.
 - The body-type model was trained on part of these photos, so its body types are better here than at a gate.
+- The recognizer misreads the colour of many of these cars: many come out blue that are not. Different cars then look alike in colour, which makes the check look worse.
 - 17 cars were left out because the list already had them. They were found by eye, among the pairs that the check's own image comparison ranked as most alike. So a few different cars that look alike may have gone with them, which makes the check look better, and a few cars may still be in the list twice, which makes it look worse.
 - The plates are blurred, so these photos say nothing about reading plates.

@@ -1,7 +1,7 @@
 {
   "title": "The vehicle check at the exits, on pairs of photos that are not gate photos",
   "date": "2026-12-24",
-  "commit": "946a7df",
+  "commit": "d39695a",
   "test_sets": [
     "Vehicle Type Image Dataset (Version 2): VTID2, version 3, by N. Boonsirisumpun and O. Surinta (Mendeley Data, doi:10.17632/htsngg9tpc.3), https://data.mendeley.com/datasets/htsngg9tpc; licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); 130 cars, 260 photos, 16900 pairs"
   ],
@@ -48,6 +48,12 @@
     "body_type_head": "body_type_head-20261125",
     "zero_shot_text": "zero_shot_text-20261125"
   },
+  "limits": [
+    "The body-type model was trained on part of these photos, so its body types are better here than at a gate.",
+    "The recognizer misreads the colour of many of these cars: many come out blue that are not. Different cars then look alike in colour, which makes the check look worse.",
+    "17 cars were left out because the list already had them. They were found by eye, among the pairs that the check's own image comparison ranked as most alike. So a few different cars that look alike may have gone with them, which makes the check look better, and a few cars may still be in the list twice, which makes it look worse.",
+    "The plates are blurred, so these photos say nothing about reading plates."
+  ],
   "photos_not_opened": 0,
   "pairs_left_out": 0,
   "classes": {
@@ -64,68 +70,77 @@
             ]
           },
           "warned": {
-            "k": 2,
-            "share": 0.015384615384615385,
+            "k": 5,
+            "share": 0.038461538461538464,
             "ci": [
-              0.0042291172310416104,
-              0.054359542796931754
+              0.016538182454457935,
+              0.08687958900075479
             ]
           },
           "passed": {
-            "k": 126,
-            "share": 0.9692307692307692,
+            "k": 124,
+            "share": 0.9538461538461539,
             "ci": [
-              0.9235543553908409,
-              0.9879709102963595
+              0.9029608537656114,
+              0.9786783376367628
             ]
           },
           "not_compared": {
-            "k": 2,
-            "share": 0.015384615384615385,
+            "k": 1,
+            "share": 0.007692307692307693,
             "ci": [
-              0.0042291172310416104,
-              0.054359542796931754
+              0.0013591392530527095,
+              0.04228648363250753
             ]
           }
         },
         "different": {
           "n": 16770,
           "held": {
-            "k": 6023,
-            "share": 0.3591532498509243,
+            "k": 6259,
+            "share": 0.37322599880739415,
             "ci": [
-              0.3519250981021652,
-              0.3664459159653577
+              0.36593547847457764,
+              0.38057458753200724
             ]
           },
           "warned": {
-            "k": 7970,
-            "share": 0.4752534287418008,
+            "k": 8012,
+            "share": 0.47775790101371496,
             "ci": [
-              0.46770161015116846,
-              0.4828165824136164
+              0.47020372633488805,
+              0.4853222636088824
             ]
           },
           "passed": {
-            "k": 2391,
-            "share": 0.14257602862254026,
+            "k": 2241,
+            "share": 0.1336314847942755,
             "ci": [
-              0.1373659723374165,
-              0.1479498017187783
+              0.12856543971867299,
+              0.13886534369828743
             ]
           },
           "not_compared": {
-            "k": 386,
-            "share": 0.023017292784734644,
+            "k": 258,
+            "share": 0.015384615384615385,
             "ci": [
-              0.020854508838870134,
-              0.025398557006225245
+              0.013629713295992493,
+              0.01736149387028956
             ]
           }
         }
       },
       "plate": {
         "photos": 260,
+        "n": 0,
+        "k": 0,
+        "share": null,
+        "ci": [
+          0.0,
+          1.0
+        ]
+      },
+      "plate_pairs": {
         "n": 0,
         "k": 0,
         "share": null,
@@ -149,11 +164,11 @@
             },
             "catches": {
               "n": 4830,
-              "k": 1021,
-              "share": 0.2113871635610766,
+              "k": 1010,
+              "share": 0.20910973084886128,
               "ci": [
-                0.20010409490511194,
-                0.22312897090325046
+                0.19787407998466608,
+                0.22080774028846825
               ]
             }
           },
@@ -170,11 +185,11 @@
             },
             "catches": {
               "n": 4830,
-              "k": 1024,
-              "share": 0.21200828157349896,
+              "k": 1017,
+              "share": 0.21055900621118012,
               "ci": [
-                0.20071237414134288,
-                0.22376194044935452
+                0.1992931179993341,
+                0.22228494943258173
               ]
             }
           },
@@ -191,11 +206,11 @@
             },
             "catches": {
               "n": 4830,
-              "k": 1094,
-              "share": 0.22650103519668738,
+              "k": 1079,
+              "share": 0.22339544513457557,
               "ci": [
-                0.21491658640822564,
-                0.23852019977028716
+                0.21187108082483488,
+                0.23535946144200318
               ]
             }
           },
@@ -212,11 +227,11 @@
             },
             "catches": {
               "n": 4830,
-              "k": 1357,
-              "share": 0.28095238095238095,
+              "k": 1349,
+              "share": 0.279296066252588,
               "ci": [
-                0.2684544393619884,
-                0.2937984900678879
+                0.2668222833077972,
+                0.2921206493691859
               ]
             }
           },
@@ -233,11 +248,11 @@
             },
             "catches": {
               "n": 4830,
-              "k": 1888,
-              "share": 0.3908902691511387,
+              "k": 1922,
+              "share": 0.3979296066252588,
               "ci": [
-                0.37722093368600684,
-                0.40473303021715457
+                0.38421183576221785,
+                0.4118096143407396
               ]
             }
           },
@@ -254,11 +269,11 @@
             },
             "catches": {
               "n": 4830,
-              "k": 2385,
-              "share": 0.4937888198757764,
+              "k": 2481,
+              "share": 0.513664596273292,
               "ci": [
-                0.4796993628855891,
-                0.5078881492910614
+                0.4995635173011004,
+                0.5277439559102686
               ]
             }
           },
@@ -275,11 +290,11 @@
             },
             "catches": {
               "n": 4830,
-              "k": 2668,
-              "share": 0.5523809523809524,
+              "k": 2792,
+              "share": 0.5780538302277433,
               "ci": [
-                0.5383213446375223,
-                0.5663573026727247
+                0.5640689902853078,
+                0.5919146066947836
               ]
             }
           },
@@ -296,11 +311,11 @@
             },
             "catches": {
               "n": 4830,
-              "k": 2796,
-              "share": 0.5788819875776398,
+              "k": 2927,
+              "share": 0.6060041407867495,
               "ci": [
-                0.564900196369187,
-                0.592738398987351
+                0.5921445788243722,
+                0.6196952133607916
               ]
             }
           }
