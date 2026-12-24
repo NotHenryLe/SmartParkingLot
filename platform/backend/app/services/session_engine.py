@@ -376,6 +376,22 @@ async def _last_in(
     return (await session.execute(query)).scalars().first()
 
 
+async def _may_be_the_last_ones(session: AsyncSession, photo: ParkingSession) -> bool:
+    """Whether the photo of this waiting session may be of the vehicle that went in before (plan
+    5c). It may when it began no later than the grace after that one's tap, whatever plate it
+    shows: it can be that one's own late photo, or a misread second one. A later photo may when the
+    two plates were not both read, or are the same."""
+    last = await _last_in(session, photo.entry_gate, photo.created_at, photo.sim)
+    if last is None:
+        return False
+    if photo.created_at <= last.entry_ts + timedelta(seconds=settings.gate_capture_grace_s):
+        return True
+    same = previous_vehicles_photo(
+        photo.plate_in, photo.plate_in_readable, last.plate_in, last.plate_in_readable
+    )
+    return same is not False
+
+
 async def _create_pending(
     session: AsyncSession,
     ev: GateEvent,
@@ -686,6 +702,7 @@ async def _find_pending(
     lookup then takes the next-newest PENDING capture at that gate inside the
     window, if one is left; otherwise the tap is treated as one with no capture.
     A capture real or simulated as the tap is comes before a newer one that is not (plan 5c).
+    One that was not analysed gives way to the good one before it (_good_photo_before).
     """
 
     async def first(query: Select[tuple[ParkingSession]]) -> ParkingSession | None:
@@ -701,13 +718,42 @@ async def _find_pending(
             return ps
 
     cutoff = _utc(ev.ts) - timedelta(seconds=settings.pending_session_timeout_s)
-    return await first(
-        waiting.where(
-            ParkingSession.entry_gate == ev.node_id, ParkingSession.created_at >= cutoff
-        )
+    newest = (
+        waiting.where(ParkingSession.entry_gate == ev.node_id, ParkingSession.created_at >= cutoff)
         .order_by((ParkingSession.sim == ev.sim).desc(), ParkingSession.created_at.desc())
         .limit(1)
     )
+    good = await _good_photo_before(session, ev, newest)
+    if good is not None:
+        ps = await first(waiting.where(ParkingSession.id == good))
+        if ps is not None:
+            return ps
+    return await first(newest)
+
+
+#: In a query: the photo of this session was not analysed, the opposite of _captured().
+_ENTRY_FAILED = ParkingSession.plate_in_issues.contains([PlateIssue.INFERENCE_FAILED.value])
+
+
+async def _good_photo_before(
+    session: AsyncSession, ev: CardEvent, newest: Select[tuple[ParkingSession]]
+) -> int | None:
+    """Plan 5c: a photo that was not analysed does not hide the good one taken before it, as at the
+    exit. When the `newest` that waits is such a one, this is the session of the newest that was
+    analysed, if that is certainly not of the vehicle that went in before; else None.
+
+    Nothing is locked here. Locking the one and then the other could deadlock with
+    sweep_abandoned, which locks several in another order."""
+    if not await _sends_photos(session, ev.node_id):
+        return None
+    latest = (await session.execute(newest)).scalars().first()
+    if latest is None or _captured(latest.plate_in_issues):
+        return None
+    analysed = newest.where(ParkingSession.sim == ev.sim, _ENTRY_FAILED.is_not(True))
+    good = (await session.execute(analysed)).scalars().first()
+    if good is None or await _may_be_the_last_ones(session, good):
+        return None
+    return good.id
 
 
 async def _retire_older_captures(
@@ -715,14 +761,18 @@ async def _retire_older_captures(
 ) -> None:
     """Plan 5c: the photos that waited at this gate before the one that opens are of the same
     vehicle, and so is a newer one with the same plate, both read: a tap can name an older
-    session. Their sessions are abandoned without an alert, so none is left for the next one.
+    session. So is a newer one from before the tap that was not analysed (_good_photo_before).
+    Their sessions are abandoned without an alert, so none is left for the next one.
     Only those real or simulated as the tap is: a simulated tap or an upload is not the vehicle
     at the gate.
 
     A row that is locked is skipped, not waited for: sweep_abandoned or an edit by staff holds
     it. Waiting could deadlock with the sweep, which holds several in another order, and lose
     this tap. A skipped one stays PENDING until the sweep or the next tap."""
-    same_vehicle = ParkingSession.created_at <= ps.created_at
+    same_vehicle = or_(
+        ParkingSession.created_at <= ps.created_at,
+        and_(_ENTRY_FAILED, ParkingSession.created_at < _utc(ev.ts)),
+    )
     if ps.plate_in and ps.plate_in_readable:
         same_vehicle = or_(
             same_vehicle,
@@ -838,9 +888,9 @@ async def _entry_photo_could_change(session: AsyncSession, ev: CardEvent) -> boo
     other, always while no photo waits there. One that is not real or simulated as the tap is does
     not count: it is an upload, say, and the tap takes it only when its own photo does not come.
 
-    With one there, it could when that one may be of the vehicle that went in before: the two
-    plates were not both read, or are the same. That it was not analysed is no reason by itself.
-    One that began after the tap is of the vehicle that tapped."""
+    With one there, it could when that one may be of the vehicle that went in before. That it was
+    not analysed is no reason by itself. One that began after the tap is of the vehicle that
+    tapped."""
     marked = select(Card.uid).where(Card.uid == ev.card_uid, Card.status.in_(_REFUSED_CARDS))
     if (await session.execute(marked)).first() is not None:
         return False
@@ -855,13 +905,7 @@ async def _entry_photo_could_change(session: AsyncSession, ev: CardEvent) -> boo
         return True
     if pending.created_at >= _utc(ev.ts):
         return False
-    last = await _last_in(session, ev.node_id, pending.created_at, ev.sim)
-    if last is None:
-        return False
-    same = previous_vehicles_photo(
-        pending.plate_in, pending.plate_in_readable, last.plate_in, last.plate_in_readable
-    )
-    return same is not False
+    return await _may_be_the_last_ones(session, pending)
 
 
 async def _exit_photo_could_change(session: AsyncSession, ev: CardEvent) -> bool:

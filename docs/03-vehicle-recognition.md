@@ -301,7 +301,8 @@ class CardReader(Protocol):
       - no free bay of the lane's class          → LOT_FULL
       - the PENDING session to bind: the one named, else the newest PENDING
         capture at this gate within 60 s (a real one before a simulated one for a
-        real card event), else a new session with no plate
+        real card event; at a gate whose camera sends photos, a good one before a
+        newer one that was not analysed), else a new session with no plate
 6. backend sets status=OPEN, entry_ts = the card event's ts, and stores the
    card's kind and, for a registered tag, the tag's plate
 7. registered tag whose plate does not match the entry plate (plates_match)
@@ -315,12 +316,13 @@ class CardReader(Protocol):
 
 **Why the session ID travels with the card event, when it can.** Without it, two vehicles arriving 4 s apart at one lane could have their cards crossed; carrying `session_id` makes the binding explicit rather than inferred from timing. The answer to a posted photo carries that id. An MQTT publish has no reply, so a node that publishes `entry.detected` often cannot know it. Without an id the backend binds the newest PENDING capture at that same gate within the 60 s window, or the next-newest if that one was retired a moment before.
 
-**Whose photo it is.** A camera may take several photos of one vehicle, and the next driver must not get the plate of the vehicle before. At a gate whose camera sends photos the backend therefore follows three rules:
-- When a card opens a session, the older photos that still wait at that gate are retired, and so is a newer one with the same readable plate.
+**Whose photo it is.** A camera may take several photos of one vehicle, and the next driver must not get the plate of the vehicle before. At a gate whose camera sends photos the backend therefore follows four rules:
+- When a card opens a session, the older photos that still wait at that gate are retired, and so is a newer one with the same readable plate, or one from before the tap that was not analysed.
 - A photo that comes within 30 s after a vehicle went in and shows that vehicle's plate makes no session. It is kept in the history.
-- When the waiting photo may be of the vehicle before, because its plate is the same or one of the two could not be read, the tap waits up to 5 s for a newer one. Only a photo from before the tap can be of the vehicle before: one that began after the tap is of the vehicle that tapped, so the tap waits no longer.
+- When the waiting photo may be of the vehicle before, the tap waits up to 5 s for a newer one. It may be when its plate is the same, when one of the two could not be read, or when it began within 5 s after that vehicle's tap. Only a photo from before the tap can be of the vehicle before: one that began after the tap is of the vehicle that tapped, so the tap waits no longer.
+- When the newest waiting photo was not analysed, the newest one that was takes its place, unless that may be of the vehicle before.
 
-Real and simulated events are kept apart in all three, so a photo that an admin sends to a gate never takes the place of a driver's own.
+Real and simulated events are kept apart in all four, so a photo that an admin sends to a gate never takes the place of a driver's own.
 
 **At the exit** the tap waits in the same way: while there is no photo, when the photo was not analysed, and when it does not show the plate the card expects. If no better photo comes, the tap is judged on what is there (FR-4.5).
 

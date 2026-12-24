@@ -725,6 +725,15 @@ Added on 2026-12-24. **The first two points were asked of the user, who chose th
   gate go with it, and so does a newer one with the same readable plate. When either plate was not read, nobody can tell whose
   photo it is, so the next tap waits up to 5 s for a newer one and takes the newest there is. Only a photo from before the tap
   can be of the vehicle before: one that began after the tap is of the vehicle that tapped, so the tap waits no longer.
+- **A photo that began within 5 s after the last vehicle's tap may be of that vehicle, whatever plate it shows:** its own late
+  photo, or a second one that was misread. The next tap waits for a newer one then too. Before, one vehicle that went in on a
+  wrong plate handed the mistake to every early driver behind it. The price: a vehicle photographed so soon behind another
+  waits up to 5 s when it taps after its photo, and goes in on a further photo that comes meanwhile, even one without a plate.
+- **A photo that was not analysed does not hide the good one before it,** as at the exit (§15). The tap takes the newest one that
+  was analysed, if that is certainly not of the vehicle that went in before. The failed one is retired with it, and no outage is
+  reported. Otherwise the vehicle goes in on the failed one, without a plate. A second photo that was analysed and shows no
+  readable plate stays the newest and is used: it may be of the next vehicle, and a wrong plate that nobody reviews is worse
+  than none.
 - **What counts as an answer.** Only one given after the hold began, which its own alert marks; no column was added. "Wrong
   vehicle" marked while the vehicle was still parked says nothing about the vehicle at the arm. Marking "wrong" again on a
   vehicle that is marked already changes nothing, so at the exit the guard undoes the mark and marks again, releases the
@@ -743,7 +752,10 @@ Added on 2026-12-24. **The first two points were asked of the user, who chose th
   second photo of the vehicle before. The price: a camera that dies right after such a photo is reported one or two vehicles
   later.
 - **The backend warns at its start** when gates are set to send photos and `GATE_CAPTURE_SECRET` is not set.
-- **What this does not solve.** A second photo in which the plate is read wrongly, one character off, counts as a new vehicle.
+- **What this does not solve.** A second photo in which the plate is read wrongly, one character off, counts as a new vehicle:
+  its own vehicle goes in on it when it came before the tap. The first driver after a vehicle that was photographed and turned
+  away gets that one's plate when he taps before his own photo, or when his own photo was not analysed, and is held at the exit.
+  A second photo without a readable plate hides the good one before it.
   A copied plate that goes in right behind the original, at the same gate within 30 s, gets no plate at the entry and is
   held at the exit as unreadable, without the "already inside" alert.
 - **The measuring tool lives in `ml/`** and imports the platform's own rule functions. It takes a list of pairs; a second
