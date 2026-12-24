@@ -96,7 +96,8 @@ vehicle that was never held.
 
 From 5b's list, points 1, 5, 7 and 8 are closed. Left:
 
-1. **A tap more than 120 s after the exit photo opens the barrier. This needs the user's decision before the first exit camera.** The photo is then
+1. **Closed on 2026-12-24, after this file was written:** the user chose the cure below, without the condition that the last vehicle has left (design, section 17).
+   **A tap more than 120 s after the exit photo opens the barrier. This needs the user's decision before the first exit camera.** The photo is then
    too old to be found, the tap counts as a camera outage (R9), and the barrier opens, although the wrong plate was read.
    A thief can wait two minutes at the arm; an honest driver who looks for his card that long raises a false outage alert.
    Older than 5c, found and reproduced by its final review. A cure: when the gate's newest photo came after the last vehicle
@@ -172,7 +173,7 @@ The plan and the design left these open. Each with what it costs if it is wrong.
 12. A photo that began within 5 s after the last vehicle's tap may be of that vehicle, whatever plate it shows. Cost: section 6, the vehicle that comes so soon.
 13. At an entry a photo that was not analysed gives way to the good one before it, when that one is certainly not of the vehicle before. Cost: section 6, the
     vehicle that turned away.
-14. The 120 s of section 4 were not changed, because it is a rule of the exit. Cost: that way out stays open until it is decided.
+14. The 120 s of section 4 were not changed, because it is a rule of the exit. Cost: that way out stays open until it is decided. (Decided the same day: section 4, point 1.)
 15. In the user's own folders a photo at most 4 bits from the entry photo is a copy. Cost: two photos taken in one burst count as one.
 16. A plate that staff typed before the tap makes a failed photo a good one. Cost: none known.
 17. Doc 03 and the spec keep Appendix A's older figures as the dated measurement they are, beside today's.

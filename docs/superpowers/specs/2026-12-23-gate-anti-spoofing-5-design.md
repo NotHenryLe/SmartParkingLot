@@ -7,7 +7,8 @@
 **Changes:** ruling P4 of spec 4 ("the appearance never holds a barrier"). See §5.4.
 **Status:** approved by the user on 2026-12-23. A second reader checked it against the code before the approval, and
 the corrections are in. Plans 5a (`0285482`) and 5b (`f0519be`) are built and merged; 5c is built. §14 was added after the
-approval, while planning 5a, §15 and Appendix C while planning 5b, and §16, with a change of R9 by the user, while planning 5c.
+approval, while planning 5a, §15 and Appendix C while planning 5b, §16, with a change of R9 by the user, while planning 5c, and §17,
+also the user's choice, after it.
 
 ---
 
@@ -109,7 +110,7 @@ end-to-end run.
 | T11 | The camera misreads one side | Plate comparison | Held, as today | — |
 | T12 | Two vehicles are in the gate's zone | More than one plate (§5.2) | Unreadable | A second vehicle whose plate cannot be seen |
 | T13 | The card is tapped before the photo is ready | The tap waits (§5.1) | Judged normally | — |
-| T14 | The camera is switched off or unplugged | R9 | **Opens**, flagged, with an outage alert | The vehicle itself. The user chose this in R9. A card tapped more than 120 s after the exit photo opens the same way (§16) |
+| T14 | The camera is switched off or unplugged | R9 | **Opens**, flagged, with an outage alert | The vehicle itself. The user chose this in R9. Waiting at the arm until the photo is old is no longer the same thing (§17) |
 | T15 | A held vehicle's driver taps another card whose vehicle is still inside | A hold nobody has answered (§16) | The tap is refused, and the guard is told | A guard who answers "wrong vehicle" and then does not watch the lane |
 
 T6, T7 and T14 are the honest limits. T14 is worth a guard's attention: an outage alert at a gate that
@@ -758,9 +759,8 @@ Added on 2026-12-24. **The first two points were asked of the user, who chose th
   A second photo without a readable plate hides the good one before it.
   A copied plate that goes in right behind the original, at the same gate within 30 s, gets no plate at the entry and is
   held at the exit as unreadable, without the "already inside" alert.
-  And, older than 5c: **a tap more than 120 s after the exit photo finds no photo, counts as a camera outage, and the barrier
-  opens, although the wrong plate was read.** A thief can wait two minutes at the arm. This is a rule of the exit, so changing
-  it is the user's decision.
+  And, older than 5c: a tap more than 120 s after the exit photo found no photo, counted as a camera outage, and opened the
+  barrier, although the wrong plate was read. The user settled this one after 5c (§17).
 - **The measuring tool lives in `ml/`** and imports the platform's own rule functions. It takes a list of pairs; a second
   command makes the list from folders of photos. The first report uses public photos of cars and says that it decides
   nothing at a gate.
@@ -770,6 +770,60 @@ Added on 2026-12-24. **The first two points were asked of the user, who chose th
   each refuses taps without a photo at its gate. Older code cannot load alerts of the kinds `card_while_held` and
   `entry_camera_outage`, and its alert list then fails: delete them before going back to an older backend, or before a
   downgrade below `0009`.
+
+---
+
+## 17. Decided after plan 5c: a card tapped long after the exit photo
+
+Added on 2026-12-24. **The user chose the rule that day,** from the three ways below. It changes the exit, not the entry.
+
+**The fault.** An exit looked for its photo at most 120 s before the tap. The camera reads the wrong plate, the driver waits
+121 s at the arm and taps: no photo was found, so the tap counted as a camera outage and R9 opened the barrier. An honest
+driver who looked for the card that long left with a false outage alert and a flagged session. The fault is older than plan 5.
+
+**The ways considered:**
+
+| Way | Wrong plate, late tap | Its price |
+|---|---|---|
+| **1. The newest photo counts, however old it is (chosen)** | Held | A leftover photo can hold one vehicle that has no photo of its own |
+| 2. The same, up to 30 minutes | Held, then opens | The same price for 30 minutes, and a thief who waits 30 minutes |
+| 3. The barrier opens as before, and the guard is told while a vehicle stands there without a card | Opens | A guard who does not look |
+
+**The rule.** At an exit whose camera sends photos, when the gate's newest photo belongs to no session, the tap is judged on it
+as if the driver had tapped right after it. The 120 s count from that photo then, not from the tap. So every rule of §15
+holds for a late tap too: a wrong plate waits up to 5 s for a newer photo and is then held, a right plate opens at once
+without an alert, and a photo that was not analysed gives way to the one before it if that shows the expected plate.
+
+- **Only the newest one.** Once a vehicle has left or is held on it, the next vehicle has no photo, and what lies behind it is
+  not looked for beyond the 120 s. So a dead camera still costs one wait and one alert, however many photos nobody used.
+- **Only the camera's own photos,** real or simulated as the tap is. An upload or a test client's photo that is older than 120 s
+  stands in for nothing. One that failed after the tap is not the newest.
+- **Gates whose camera sends no photos** look back 120 s as before. Their captures come from the simulators.
+- **Not kept: "after the last vehicle had left".** The first idea asked that the photo be newer than the last exit. A motorbike
+  that is photographed while the one before it is still held would then get out by waiting: that one's release comes after its photo.
+- **A leftover is not put aside because it shows the plate of the vehicle before.** Within 120 s it never was (§15), and a
+  copied plate would make use of it.
+- **The guard is told how old the photo is.** When it is older than 120 s, the alert of the hold ends with "The photo was taken
+  3 h before the tap and may show another vehicle."
+
+**The price.** A photo is left over when a vehicle is photographed and backs out, when the guard opens the barrier by hand, or
+when the camera photographs a vehicle once more as it drives off or after it has left. If the next vehicle's own photo does not
+come, that vehicle is judged on the leftover and most likely held. The guard sees another vehicle in the photo and opens. Each
+leftover costs at most one such hold, which counts as a false alarm in the gate checks. A camera that dies right after one is
+reported a vehicle later. In the first 120 s all of this was so before.
+
+**The clock.** A node's clock that is fast no longer hides the photo from an exit. One that is more than 30 s slow still does.
+
+**What this does not solve.** A vehicle that was photographed, lets another one leave on a newer photo, and comes back to the arm
+without being photographed again finds no photo after 120 s and leaves as in an outage. A camera that works photographs whoever comes to the
+arm. And as before, a photo that was not analysed opens for a wrong plate when it is the newest one before the tap.
+
+**A leftover of the right vehicle hides an unplugged camera (T14).** A thief has his own vehicle photographed at the exit, backs it out,
+unplugs the camera, and taps his card with another vehicle: the leftover shows the right plate, and the barrier opens without the
+outage alert and without a flag. Before, he got out too, but the alert was raised once the leftover was older than 120 s. Flagging every exit on
+an old photo would show it, at the price of a flag on every honest driver who looks for the card.
+
+**Rollout and rollback.** No migration, no setting. Every gate is off today, so nothing changes until a camera is switched on.
 
 ---
 

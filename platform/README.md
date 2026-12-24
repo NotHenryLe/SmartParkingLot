@@ -248,9 +248,9 @@ that is off works over MQTT as before.
    its MQTT events are dropped, so every capture is lost. Card taps still work: vehicles go in without a
    plate, and leave as in a camera outage. The backend logs a warning about this when it starts.
 2. **The clock.** Run NTP on the gate's node. The time of a tap comes from the node, the time of a photo
-   from the platform. At an exit a tap finds no photo when the node is more than 30 s slow or 120 s fast,
-   at an entry when it is more than 60 s fast and the tap does not name its photo's session. Vehicles then
-   go in and out as if the camera were dead. An entry also goes wrong when the node is more than about 5 s
+   from the platform. At an exit a tap finds no photo when the node is more than 30 s slow, at an entry
+   when it is more than 60 s fast and the tap does not name its photo's session. Vehicles then go in and
+   out as if the camera were dead. An entry also goes wrong when the node is more than about 5 s
    slow: the platform then cannot always tell a late photo of the last vehicle from one of the next, and a
    wrong plate can pass from one vehicle to another. A second or two can matter too: the platform compares
    the two times to tell whose photo it is.
@@ -282,6 +282,11 @@ docker compose exec backend python -m scripts.gate_camera off gate-car-in
 - The gate's next analysed photo closes an outage alert by itself. When you acknowledge one while the
   camera is still dead, the next tap waits its 5 s again and raises a new one.
 - An entry camera that dies right after a good photo is reported one or two vehicles later.
+- A card may be tapped long after the exit photo: the gate's newest photo that belongs to no vehicle counts
+  however old it is, so waiting at the arm opens nothing. A photo can also be left over, from a vehicle that
+  backed out or that was let out by hand. When the next vehicle's own photo does not come, it is judged on the
+  leftover and most likely held, and the alert says how old the photo was. If the exit photo shows another
+  vehicle than the one at the arm, check that vehicle yourself, then the camera.
 - A `card_while_held` refusal ends when an operator answers at the exit, releases the vehicle or closes its
   session. "Wrong vehicle" marked while it was still parked does not count: undo it and mark it again.
 - Opening the barrier by hand (the gate strip, `POST /api/v1/gates/{id}/open`) lets a held vehicle out, but
