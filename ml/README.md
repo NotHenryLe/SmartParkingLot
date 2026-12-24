@@ -113,7 +113,13 @@ different vehicles.
 
 ### How to photograph
 
-A phone is enough.
+A phone is enough. Before the first photo:
+
+- Photograph a vehicle only **if its owner knows** about it.
+- On an iPhone, open Settings, Camera, Formats and choose **Most Compatible**. The tool cannot read
+  HEIC photos. It reads `.jpg`, `.jpeg` and `.png`.
+
+Then, for the photos:
 
 - Take **two photos of the rear** of each vehicle.
 - Take them **at least an hour apart**, or in clearly different light.
@@ -123,13 +129,9 @@ A phone is enough.
   photo is another person.
 - Start with **130 motorbikes**. Then do **130 cars**. With 130 vehicles and no false hold, the
   95 % interval ends at 2.9 %.
-- Photograph a vehicle only **if its owner knows** about it.
 
 You do not have to make pairs of different vehicles. The tool makes them from any two vehicles of
 the same class.
-
-On an iPhone, open Settings, Camera, Formats and choose **Most Compatible** before you start.
-The tool cannot read HEIC photos. It reads `.jpg`, `.jpeg` and `.png`.
 
 ### Where the files go
 

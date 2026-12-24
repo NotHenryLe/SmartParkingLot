@@ -1,5 +1,7 @@
 import csv
+import io
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -115,6 +117,67 @@ def test_models_csv_names_the_models(tmp_path):
     vehicles, left_out = own_vehicles(tmp_path)
     assert {v.name: v.model for v in vehicles} == {"đỏ": "vision red", "x": None}
     assert left_out == ["models.csv: car/ghost: there is no such vehicle"]
+
+
+def test_a_name_the_console_cannot_show_does_not_stop_the_list(tmp_path, monkeypatch):
+    touch(
+        tmp_path / "raw" / "gate_pairs",
+        "motorbike/xe đỏ của Hoàng/1.jpg",
+        "motorbike/good/1.jpg",
+        "motorbike/good/2.jpg",
+    )
+    # A redirected or piped output on Windows.
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", out)
+    assert main(["own", "--data", str(tmp_path)]) == 0
+    assert (tmp_path / "gate_pairs" / "own.csv").is_file()
+    out.flush()
+    assert "motorbike/xe đỏ của Hoàng: needs two photos" in out.buffer.getvalue().decode("utf-8")
+
+
+def test_a_folder_inside_a_vehicle_folder_is_not_called_a_bad_photo(tmp_path):
+    touch(
+        tmp_path / "raw" / "gate_pairs",
+        "car/x/1.jpg",
+        "car/x/2.jpg",
+        "car/x/night/3.jpg",
+    )
+    vehicles, left_out = own_vehicles(tmp_path)
+    assert [v.name for v in vehicles] == ["x"]
+    assert left_out == ["car/x/night: a folder; put the photos directly in the vehicle's folder"]
+
+
+def test_models_csv_is_found_whatever_the_case_of_its_name(tmp_path):
+    root = tmp_path / "raw" / "gate_pairs"
+    touch(root, "car/x/1.jpg", "car/x/2.jpg")
+    (root / "Models.csv").write_text("vehicle_class,vehicle,model\ncar,x,wave\n", encoding="utf-8")
+    vehicles, left_out = own_vehicles(tmp_path)
+    assert [v.model for v in vehicles] == ["wave"]
+    assert left_out == []
+
+
+def test_blank_rows_of_models_csv_are_skipped(tmp_path):
+    root = tmp_path / "raw" / "gate_pairs"
+    touch(root, "car/x/1.jpg", "car/x/2.jpg")
+    (root / "models.csv").write_text(
+        "vehicle_class,vehicle,model\ncar,x,wave\n,,\n\ncar,,\n", encoding="utf-8"
+    )
+    vehicles, left_out = own_vehicles(tmp_path)
+    assert [v.model for v in vehicles] == ["wave"]
+    assert left_out == []
+
+
+def test_the_class_is_accepted_in_any_case(tmp_path):
+    root = tmp_path / "raw" / "gate_pairs"
+    touch(root, "Motorbike/x/1.jpg", "Motorbike/x/2.jpg")
+    (root / "models.csv").write_text(
+        "vehicle_class,vehicle,model\nMOTORBIKE,x,wave\n", encoding="utf-8"
+    )
+    vehicles, left_out = own_vehicles(tmp_path)
+    assert [(v.vehicle_class, v.model, v.entry) for v in vehicles] == [
+        (MOTO, "wave", "raw/gate_pairs/Motorbike/x/1.jpg")
+    ]
+    assert left_out == []
 
 
 def test_models_csv_with_other_columns_is_a_message(tmp_path, capsys):

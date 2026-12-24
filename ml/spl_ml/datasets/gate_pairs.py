@@ -31,10 +31,12 @@ from pathlib import Path
 from PIL import Image
 from sp_schemas.enums import VehicleClass
 
+from spl_ml.console import utf8_output
 from spl_ml.datasets.body_type import (
     MAX_DISTANCE,
     NEGATIVE,
     VTID2,
+    VTID2_VERSION,
     images_under,
     perceptual_hash,
     vtid2_label,
@@ -150,7 +152,9 @@ def _vehicle(
     photos: list[Path] = []
     for path in _listed(folder):
         name = f"{where}/{path.name}"
-        if path.suffix.lower() not in PHOTO_SUFFIXES or not path.is_file():
+        if path.is_dir():
+            left_out.append(f"{name}: a folder; put the photos directly in the vehicle's folder")
+        elif path.suffix.lower() not in PHOTO_SUFFIXES:
             left_out.append(f"{name}: not a .jpg, .jpeg or .png; save it as JPEG")
         elif len(photos) == 2:
             left_out.append(f"{name}: only the first two photos of a vehicle are used")
@@ -173,10 +177,12 @@ def _models(path: Path) -> dict[tuple[str, str], str]:
                     f"{path}: the first line must be {','.join(MODEL_COLUMNS)} (with commas)"
                 )
             rows = [[(row[column] or "").strip() for column in MODEL_COLUMNS] for row in reader]
+            # Excel leaves rows of commas behind.
+            rows = [row for row in rows if row[1] or row[2]]
     except UnicodeDecodeError as error:
         raise ValueError(f"{path}: not UTF-8; save it as 'CSV UTF-8'") from error
     # One letter with its marks can be written in two ways; a folder name and a typed one differ.
-    return {(c, unicodedata.normalize("NFC", name)): model for c, name, model in rows}
+    return {(c.casefold(), unicodedata.normalize("NFC", name)): model for c, name, model in rows}
 
 
 def own_vehicles(data: Path) -> tuple[list[Vehicle], list[str]]:
@@ -189,22 +195,26 @@ def own_vehicles(data: Path) -> tuple[list[Vehicle], list[str]]:
         return vehicles, left_out
     misplaced = "put it in a folder of its vehicle, inside car or motorbike"
     classes = {c.value: c for c in VehicleClass}
+    models_file = None
     for folder in _listed(root):
         if not folder.is_dir():
-            if folder.name != "models.csv":
+            if folder.name.casefold() == "models.csv":
+                models_file = folder
+            else:
                 left_out.append(f"{folder.name}: {misplaced}")
             continue
-        if folder.name not in classes:
+        vehicle_class = classes.get(folder.name.casefold())
+        if vehicle_class is None:
             expected = " or ".join(sorted(classes))
             left_out.append(f"{folder.name}: not a vehicle class, expected {expected}")
             continue
         for path in _listed(folder):
             if not path.is_dir():
                 left_out.append(f"{folder.name}/{path.name}: {misplaced}")
-            elif vehicle := _vehicle(path, classes[folder.name], data, left_out):
+            elif vehicle := _vehicle(path, vehicle_class, data, left_out):
                 vehicles.append(vehicle)
-    if (root / "models.csv").is_file():
-        models = _models(root / "models.csv")
+    if models_file:
+        models = _models(models_file)
         for i, v in enumerate(vehicles):
             key = (v.vehicle_class.value, unicodedata.normalize("NFC", v.name))
             if model := models.pop(key, None):
@@ -313,6 +323,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("command", choices=("own", "vtid2"))
     parser.add_argument("--data", type=Path, default=DATA)
     args = parser.parse_args(argv)
+    utf8_output()
 
     try:
         if args.command == "own":
@@ -339,9 +350,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "licence": VTID2.licence,
                 "gate_set": False,
                 "same_by": f"two photos of one folder whose perceptual hashes are 1 to"
-                f" {MAX_DISTANCE} bits apart, each pair then looked at by eye; most pairs are one"
-                " camera frame saved twice, so the same vehicle looks far more alike than at a"
-                " gate, and the plates are blurred",
+                f" {MAX_DISTANCE} bits apart; the pairs that VTID2 version {VTID2_VERSION} gives"
+                " with all its photos readable were looked at by eye, and those showing two cars,"
+                " or a car already listed, are left out by name; most pairs are one camera frame"
+                " saved twice, so the same vehicle looks far more alike than at a gate, and the"
+                " plates are blurred",
             }
         about["vehicles"] = dict(Counter(v.vehicle_class.value for v in vehicles))
         rows = pairs_of(vehicles)
