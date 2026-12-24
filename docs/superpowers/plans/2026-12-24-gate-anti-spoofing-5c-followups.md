@@ -120,6 +120,10 @@ From 5b's list, points 1, 5, 7 and 8 are closed. Left:
 
 With them go the two changes made after this file was written: the late tap (section 4, point 1) and the colour (section 6).
 
+**Live since 2026-12-24 16:08Z,** at the user's word, with main at 6d454eb and the database at `0009`; about 20 s without the backend. No real vehicle was
+held. Backup: `D:/spl-backups/spl-0008-before-5bc-2026-12-24.dump`. The images from before are kept as
+`smartparkinglot-{backend,frontend,mock,recognizer}:before-5bc`. Every gate's camera is off and `GATE_CAPTURE_SECRET` is not set.
+
 - **Before.** A backup. Look for vehicles that are held now: every real session that is open, has an `exit_hold_reason` and no answer.
   With 5c each of them refuses taps without a photo at its gate:
   `SELECT id, exit_gate, exit_hold_reason FROM sessions WHERE status = 'open' AND exit_hold_reason IS NOT NULL AND exit_verdict IS NULL AND NOT sim;`
