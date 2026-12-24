@@ -429,9 +429,10 @@ Appendix A has the method.
   near-identical frames are easier than a morning and an evening photo.
 - **More than a third of random swaps are held, and most of the rest are warned.** The table was measured
   before plan 5a stopped counting weak reads that differ (§5.3), so its "49.8 %" is no longer today's figure.
-  With the rules as built, two different cars are held in 37.3 % of the pairs, warned in 47.8 %, passed in
-  13.4 % and not compared in 1.5 % (16,770 pairs of 130 cars, `ml/reports/2026-12-24-gate-pairs-vtid2.md`,
-  again public photos and not a gate's). A thief who picks a vehicle of the same type and colour is usually
+  With the rules as built, two different cars are held in 35.4 % of the pairs, warned in 45.0 %, passed in
+  18.0 % and not compared in 1.5 % (16,770 pairs of 130 cars,
+  `ml/reports/2026-12-24-gate-pairs-vtid2-new-colours.md`, again public photos and not a gate's).
+  Before the colour fix of 2026-12-24 it was 37.3, 47.8, 13.4 and 1.5 %. A thief who picks a vehicle of the same type and colour is usually
   not held. This check raises the cost of a swap; it does not end them.
 - **The detector missed the car in 6 of 152 small, tightly cropped photos.** Under P2 each miss at an exit
   would hold an honest driver. That is why the gate's picture has to show the whole vehicle, and why §7
@@ -491,7 +492,8 @@ A threshold is chosen on one half of the vehicles and reported on the other half
 photos (`own`) or from public ones (`vtid2`), and `ml/spl_ml/eval/gate_pairs.py` reads the photos and writes the
 report. The first report, `ml/reports/2026-12-24-gate-pairs-vtid2.md`, is on public photos of cars. It shows how
 often two different cars are held, and gives no rate of false holds: most of its 130 pairs of the same car
-are one camera frame saved twice. It has no motorbike. `ml/README.md` says how to take the photos and run both.
+are one camera frame saved twice. It has no motorbike. It was measured again after the colour fix of the same day
+(`2026-12-24-gate-pairs-vtid2-new-colours.md`). `ml/README.md` says how to take the photos and run both.
 
 ### 7.4 When a check may hold
 

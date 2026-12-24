@@ -79,6 +79,11 @@ With the platform's own `compare_vehicles` and its shipped settings on the pairs
 Different cars pass more often because cars of one colour no longer look different by chance. The warnings on the same car went up: seen at an angle, a car's
 lit and shaded sides are almost equally large in the band, and either can win.
 
+The tool `ml/spl_ml/eval/gate_pairs.py` encodes each photo again first, as a gate does, so its figures differ a little: different cars held
+37.3 → 35.4 %, warned 47.8 → 45.0 %, passed 13.4 → 18.0 %; the same car warned 5 → 7 of 130, held 0 → 0. Its reports are
+`2026-12-24-gate-pairs-vtid2.md` (before) and `2026-12-24-gate-pairs-vtid2-new-colours.md` (after). With the old colour rules in place
+of the new ones, today's code gives the earlier report's figures exactly, so the colour alone makes the difference.
+
 ## Thresholds this moves
 
 None was changed. `color_read` (0.35) and `color_high` (0.60) are compared with the share of the winning cluster, and that share fell:

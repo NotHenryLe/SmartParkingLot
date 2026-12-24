@@ -88,7 +88,8 @@ vehicle that was never held.
 - **130 motorbikes, two photos each** (the rear, at least an hour apart or in other light, the plate readable, half of them with a
   rider), then 130 cars. `ml/README.md` has the folders and the two commands. Until then the motorbike hold stays off, and how often
   an honest driver would be held is unknown.
-- **What the first report says and what it does not:** two different cars are held in 37.3 % of 16,770 pairs, warned in 47.8 %, passed in 13.4 %,
+- **What the first report says and what it does not:** (measured again after the colour fix: 35.4 % held, 45.0 % warned, 18.0 % passed,
+  1.5 % not compared, `ml/reports/2026-12-24-gate-pairs-vtid2-new-colours.md`) two different cars are held in 37.3 % of 16,770 pairs, warned in 47.8 %, passed in 13.4 %,
   not compared in 1.5 %. These are roadside photos of cars, not gate photos. They say nothing about honest drivers and nothing about
   motorbikes.
 
@@ -130,7 +131,8 @@ From 5b's list, points 1, 5, 7 and 8 are closed. Left:
 ## 6. Small points left open
 
 **Found while building, older than 5c**
-- **The colour.** The recognizer read 104 of 257 cars as blue; of the 24 looked at, one or two are blue. The likely cause, not traced: for a
+- **Closed on 2026-12-24, after this file was written** (`ml/reports/2026-12-24-colour-roi.md`; the cause was the one below).
+  **The colour.** The recognizer read 104 of 257 cars as blue; of the 24 looked at, one or two are blue. The likely cause, not traced: for a
   front or rear view the colour is read from a band of the box that is mostly window glass (`spl_recognizer/colour.py`). The white
   sedan of section 2 is one of them. It weakens the colour half of the vehicle check. Worth a task of its own.
 - `POSTGRES_PORT` in `.env` is the port on the host and, through `env_file`, the backend's too: with any value but 5432 the backend

@@ -243,4 +243,5 @@ to another split.
 | `reports/2026-12-24-colour-roi.md` | the colour rules before and after the front and rear bands moved below the glass, on hand-labelled cars |
 | `reports/2026-11-24-body-type.md` | trained SigLIP 2 head against zero-shot, and the `other` rejection |
 | `reports/2026-11-25-export.md` | each model file, its contract, parity and CPU latency |
-| `reports/2026-12-24-gate-pairs-vtid2.md` | the vehicle check on public car photos: what it does with two different cars. Not gate photos, so it decides nothing |
+| `reports/2026-12-24-gate-pairs-vtid2.md` | the vehicle check on public car photos: what it does with two different cars. Not gate photos, so it decides nothing. Measured before the colour fix |
+| `reports/2026-12-24-gate-pairs-vtid2-new-colours.md` | the same pairs after the colour fix |

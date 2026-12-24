@@ -7,6 +7,8 @@
 
 ## Read this first
 
+**Measured before the colour fix of the same day. The figures of today's code are in `2026-12-24-gate-pairs-vtid2-new-colours.md`.**
+
 The photos: Vehicle Type Image Dataset (Version 2): VTID2, version 3, by N. Boonsirisumpun and O. Surinta (Mendeley Data, doi:10.17632/htsngg9tpc.3), https://data.mendeley.com/datasets/htsngg9tpc.
 
 **These are not gate photos. The figures show that the tool works and roughly how the rules behave; they decide nothing at a gate.**
