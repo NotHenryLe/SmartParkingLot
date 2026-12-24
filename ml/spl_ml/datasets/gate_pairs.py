@@ -29,7 +29,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from PIL import Image
+import imagehash
+from PIL import Image, ImageOps
 from sp_schemas.enums import VehicleClass
 
 from spl_ml.console import utf8_output
@@ -162,11 +163,19 @@ def pairs_of(vehicles: Sequence[Vehicle]) -> list[dict[str, str]]:
     return rows
 
 
-def _hash_or_none(path: Path) -> int | None:
+def _upright_hash(path: Path) -> int:
+    """perceptual_hash() of the picture as it is shown: a phone often saves it lying down and
+    says in the EXIF data how to turn it."""
+    with Image.open(path) as image:
+        image.draft("RGB", (256, 256))
+        return int(str(imagehash.phash(ImageOps.exif_transpose(image))), 16)
+
+
+def _hash_or_none(path: Path, *, upright: bool = False) -> int | None:
     """None for a file that cannot be opened. ImportError too: once Ultralytics is imported, its
     own Image.open asks for a HEIC package when it does not know the file."""
     try:
-        return perceptual_hash(path)
+        return _upright_hash(path) if upright else perceptual_hash(path)
     except (OSError, SyntaxError, ValueError, ImportError, Image.DecompressionBombError):
         return None
 
@@ -194,7 +203,7 @@ def _listed(folder: Path) -> list[Path]:
 def _is_copy(photo: Path, first: Path) -> bool:
     """Whether this is the first photo again: a second download, or a phone's edited copy. A file
     that cannot be opened is none: it stays in the list, and the measuring tool names it."""
-    hashes = [_hash_or_none(path) for path in (photo, first)]
+    hashes = [_hash_or_none(path, upright=True) for path in (photo, first)]
     return None not in hashes and _near(*hashes)
 
 

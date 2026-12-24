@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import ExifTags, Image
 from sp_schemas.enums import ColorName, PlateBgClass, VehicleClass, VehicleType, VehicleView
 from sp_schemas.recognition import (
     AnalyzeResult,
@@ -20,6 +20,7 @@ from sp_schemas.recognition import (
 )
 
 from spl_ml.datasets import gate_pairs
+from spl_ml.datasets.body_type import MAX_DISTANCE, perceptual_hash
 from spl_ml.datasets.gate_pairs import (
     COLUMNS,
     Vehicle,
@@ -135,6 +136,23 @@ def test_a_copy_of_the_first_photo_is_not_the_second_one(tmp_path):
     ]
 
 
+def test_a_copy_that_was_saved_upright_is_a_copy(tmp_path):
+    """A phone held upright saves the picture lying down and says how to turn it. An edited copy
+    is often saved upright, with nothing to turn."""
+    red = tmp_path / "raw" / "gate_pairs" / "motorbike" / "red"
+    upright = shot(red / "IMG_1-edited.jpg", 1)
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6  # turn it a quarter to the right to see it upright
+    with Image.open(upright) as image:
+        image.transpose(Image.Transpose.ROTATE_90).save(red / "IMG_1.jpg", exif=exif)
+    shot(red / "IMG_2.jpg", 2)
+    lying = perceptual_hash(red / "IMG_1.jpg")
+    assert (lying ^ perceptual_hash(upright)).bit_count() > MAX_DISTANCE
+    [v], left_out = own_vehicles(tmp_path)
+    assert (Path(v.entry).name, Path(v.exit).name) == ("IMG_1-edited.jpg", "IMG_2.jpg")
+    assert left_out == ["motorbike/red/IMG_1.jpg: nearly the same picture as IMG_1-edited.jpg"]
+
+
 def test_a_vehicle_with_only_copies_has_one_photo(tmp_path, capsys):
     one = tmp_path / "raw" / "gate_pairs" / "car" / "one"
     shutil.copy(shot(one / "1.jpg", 1), one / "2.jpg")
@@ -154,7 +172,7 @@ def test_pictures_more_than_four_bits_apart_are_two_photos(tmp_path, monkeypatch
     """The bound of the VTID2 list."""
     touch(tmp_path / "raw" / "gate_pairs" / "car" / "x", "1.jpg", "2.jpg", "3.jpg")
     hashes = {"1.jpg": 0, "2.jpg": (1 << bits) - 1, "3.jpg": 0xFFFF}
-    monkeypatch.setattr(gate_pairs, "perceptual_hash", lambda path: hashes[path.name])
+    monkeypatch.setattr(gate_pairs, "_upright_hash", lambda path: hashes[path.name])
     [x], _ = own_vehicles(tmp_path)
     assert Path(x.exit).name == used
 
