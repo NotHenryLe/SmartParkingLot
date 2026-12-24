@@ -299,8 +299,9 @@ real. A session with no expected plate is not compared.
 1. The barrier opens. An entry is never blocked, and the honest driver may be the second to arrive.
 2. A **case** is recorded for each pair: the earlier session, the later session, and for each of them whether
    it has been checked. With three vehicles on one plate there are three cases.
-3. Both sessions are flagged for review, and one `duplicate_plate` alert (warning) names the sessions, their
-   gates and their entry times.
+3. The session that was checked is flagged for review. The other one's flag stays as it is, and its case puts it
+   in the review queue. One `duplicate_plate` alert (warning) names the sessions, their gates and their entry
+   times.
 
 **A session is held at the exit while any open case has it unchecked.** A pair gets at most one case, ever, so
 confirming the plate again in the review queue does not reopen a settled one.
@@ -488,7 +489,7 @@ A threshold is chosen on one half of the vehicles and reported on the other half
 **As built in 5c,** `ml/spl_ml/datasets/gate_pairs.py` makes the list of pairs, from folders of the user's own
 photos (`own`) or from public ones (`vtid2`), and `ml/spl_ml/eval/gate_pairs.py` reads the photos and writes the
 report. The first report, `ml/reports/2026-12-24-gate-pairs-vtid2.md`, is on public photos of cars. It shows how
-often two different cars are held, and gives no rate of false holds: about 116 of its 130 pairs of the same car
+often two different cars are held, and gives no rate of false holds: most of its 130 pairs of the same car
 are one camera frame saved twice. It has no motorbike. `ml/README.md` says how to take the photos and run both.
 
 ### 7.4 When a check may hold
@@ -722,7 +723,8 @@ Added on 2026-12-24. **The first two points were asked of the user, who chose th
 - **A second photo of one vehicle never gives its plate to the next one.** A photo whose plate is that of the vehicle that went
   in through this gate at most 30 s before makes no session. When a card opens a session, the older photos waiting at that
   gate go with it, and so does a newer one with the same readable plate. When either plate was not read, nobody can tell whose
-  photo it is, so the next tap waits up to 5 s for a newer one and takes the newest there is.
+  photo it is, so the next tap waits up to 5 s for a newer one and takes the newest there is. Only a photo from before the tap
+  can be of the vehicle before: one that began after the tap is of the vehicle that tapped, so the tap waits no longer.
 - **What counts as an answer.** Only one given after the hold began, which its own alert marks; no column was added. "Wrong
   vehicle" marked while the vehicle was still parked says nothing about the vehicle at the arm. Marking "wrong" again on a
   vehicle that is marked already changes nothing, so at the exit the guard undoes the mark and marks again, releases the

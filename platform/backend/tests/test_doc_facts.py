@@ -1,6 +1,8 @@
-"""Docs 02, 06 and 07 state facts that mirror the code exactly - spec 2026-10-04
+"""Docs 02 and 07 state facts that mirror the code exactly - spec 2026-10-04
 section 10. A later change to an enum, or to the lot's topology, fails here
 until the docs follow, and the failure names the doc and the section to edit.
+Doc 06 is checked one way only: it must name every value of the gate checks'
+enums, but a value it names that the code no longer has is not noticed.
 
 Prose is checked by review, not here. Without docs/ - the backend image ships
 none - every test skips."""

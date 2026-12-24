@@ -94,7 +94,8 @@ services:
 
   # Vehicle and plate recognition (plan 4c). The backend reaches it at RECOGNIZER_URL and
   # nothing publishes its port. There is no depends_on from the backend: the platform
-  # works without the recognizer, and only the recognition page needs it (spec 6.2).
+  # works without the recognizer. The recognition page needs it (spec 6.2), and so do the
+  # gates whose camera sends photos (plan 5b).
   recognizer:
     build:
       context: .

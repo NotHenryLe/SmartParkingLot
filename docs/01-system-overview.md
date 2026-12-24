@@ -187,16 +187,16 @@ flowchart TD
     K -- No --> L[Session ABANDONED<br/>no card dispensed<br/>barrier stays closed<br/>alert rejected_full]
     K -- Yes --> M[Driver takes a guest card<br/>or taps a registered tag]
     M --> N[Reader publishes card_uid]
-    N --> O{Card blocked or lost?}
+    N --> N1{Camera sends its photos, and one is being read<br/>or this vehicle's has not begun?}
+    N1 -- Yes --> N2[The tap waits, at most 20 s in all: always for one being read,<br/>up to 5 s for one that has not begun, but not for that<br/>when the card will be refused or the class is full]
+    N2 --> O
+    N1 -- No --> O{Card blocked or lost?}
     O -- Yes --> P[Reject CARD_BLOCKED<br/>alert operator]
     O -- No --> Q{card_uid already in<br/>an OPEN session?}
     Q -- Yes --> R[Reject DUPLICATE_CARD<br/>alert operator]
     Q -- No --> S{Still a free bay<br/>of the lane's class?}
     S -- No --> T[Reject LOT_FULL<br/>alert rejected_full]
-    S -- Yes --> S1{Camera sends its photos, and this<br/>vehicle's photo is not read yet?}
-    S1 -- Yes --> S2[The tap waits for it:<br/>up to 5 s when none has begun,<br/>20 s in all]
-    S2 --> U
-    S1 -- No --> U[Bind card_uid to session<br/>status = OPEN, entry_ts set<br/>store the card kind and the tag's plate]
+    S -- Yes --> U[Bind card_uid to session<br/>status = OPEN, entry_ts set<br/>store the card kind and the tag's plate]
     U --> V{Registered tag whose plate<br/>does not match the entry plate?}
     V -- Yes --> W[mismatch_flag, needs_review<br/>alert tag_vehicle_mismatch]
     V -- No --> V1{Another vehicle inside<br/>on the same plate?}
@@ -213,7 +213,7 @@ Timeout guard on the whole PENDING branch: if no card is taken within 60 s, expi
 
 Capacity is checked twice, per vehicle class (FR-1.9): when the capture creates the session, and again when the card is read, because the class may have filled while the driver reached for a card. A class with no active bays counts as full.
 
-At a gate whose camera sends its photos to the platform (FR-4.15), the card may be read before the photo. The tap then waits, for a photo that is being read and up to 5 s for one that has not begun, 20 s in all. A card that would be refused anyway, or a tap when the class is full, does not wait for a photo that has not begun.
+At a gate whose camera sends its photos to the platform (FR-4.15), the card may be read before the photo. The tap always waits for a photo that is being read. It also waits up to 5 s for one that has not begun, unless the card will be refused anyway (blocked, lost or already inside) or the lane's class is full. It waits at most 20 s in all, and only then are the checks above made.
 
 A card read with no capture to bind (the plate pipeline is down) still opens a session, with `plate = UNKNOWN` and `needs_review` (FR-1.5). At a gate whose camera sends photos, this also raises one `entry_camera_outage` alert, and while it is open the next taps do not wait. A registered tag on the wrong vehicle, or a plate that is already inside, is flagged, never refused (FR-2.7, FR-4.14): a model's reading must not gate a physical barrier at the entry, and the honest driver may be the second to arrive.
 
@@ -253,7 +253,7 @@ flowchart TD
     O --> P[Availability counter +1 confirmed<br/>by the slot loop, not assumed]
 ```
 
-The comparison is FR-4.5's. `plates_match` compares the normalised plates after positional correction, and also accepts two reads that differ only by a known OCR confusion at the one position correction cannot settle (doc `03` §2.1). A plate that was captured but cannot be read, on either side, holds the barrier until an operator has looked at the vehicle. With no capture at all the card opens it, so a dead camera does not strand every driver; the one exception is the refused tap above, because the driver of a held vehicle could otherwise tap a second card and leave. The vehicles are compared by their look (FR-4.11, doc `03` §9.6), and two motorbikes that only look unlike are flagged, not held, until an admin turns that hold on.
+The comparison is FR-4.5's. `plates_match` compares the normalised plates after positional correction, and also accepts two reads that differ only by a known OCR confusion at the one position correction cannot settle (doc `03` §2.1). A plate that was captured but cannot be read, on either side, holds the barrier until an operator has looked at the vehicle. With no capture at all the card opens it, so a dead camera does not strand every driver. There are two exceptions. A vehicle whose plate is already inside, and which nobody has checked, is held also without a capture (FR-4.14). And while another vehicle is held at that exit and nobody has answered for it, the tap is refused, because the driver of the held vehicle could otherwise tap a second card and leave. The vehicles are compared by their look (FR-4.11, doc `03` §9.6), and two motorbikes that only look unlike are flagged, not held, until an admin turns that hold on.
 
 Note the last box: **do not increment the free-slot counter from the exit event.** The counter is derived from slot state only. Deriving it from two places is how these systems drift out of sync by lunchtime.
 

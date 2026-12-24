@@ -292,8 +292,9 @@ class CardReader(Protocol):
 3. gate_node polls the reader for up to 60 s
 4. on UID read, gate_node publishes  entry.card  { gate_id, card_uid, ts,
                                                    session_id when the node knows it }
-5. at a gate whose camera sends photos, the card event first waits: for a photo
-   that is being read, and up to 5 s for one that has not begun, 20 s in all.
+5. at a gate whose camera sends photos, the card event first waits, at most 20 s
+   in all: always for a photo that is being read, and up to 5 s for one that has not
+   begun, unless the card will be refused below or the lane's class is full.
    Then backend validates, in this order:
       - card is blocked or lost                  → CARD_BLOCKED
       - card_uid is in an OPEN session           → DUPLICATE_CARD
@@ -317,7 +318,7 @@ class CardReader(Protocol):
 **Whose photo it is.** A camera may take several photos of one vehicle, and the next driver must not get the plate of the vehicle before. At a gate whose camera sends photos the backend therefore follows three rules:
 - When a card opens a session, the older photos that still wait at that gate are retired, and so is a newer one with the same readable plate.
 - A photo that comes within 30 s after a vehicle went in and shows that vehicle's plate makes no session. It is kept in the history.
-- When the waiting photo may be of the vehicle before, because its plate is the same or one of the two could not be read, the tap waits up to 5 s for a newer one.
+- When the waiting photo may be of the vehicle before, because its plate is the same or one of the two could not be read, the tap waits up to 5 s for a newer one. Only a photo from before the tap can be of the vehicle before: one that began after the tap is of the vehicle that tapped, so the tap waits no longer.
 
 Real and simulated events are kept apart in all three, so a photo that an admin sends to a gate never takes the place of a driver's own.
 
@@ -411,7 +412,7 @@ The vehicle and character detectors are trained with Ultralytics, which is AGPL-
 
 A gate judges a photo by the rules of FR-4.5, FR-4.11 and FR-4.16. The photo comes from the gate's own camera (FR-4.15) or is an upload that an admin sends to the gate (FR-4.10); both go through the same code.
 
-**Which vehicle and which plate.** Only vehicles of the lane's class count, and only plates whose centre lies in the gate's `capture_zone`, or anywhere in the picture when none is set. A plate is on a vehicle when it lies inside the vehicle's box, with 5 % of the box added on each side. A plate on no such vehicle is unreadable (`plate_not_on_vehicle`): it may be a loose plate held up to the camera. An admin can turn this check off (`require_plate_on_vehicle`). Two different valid numbers are unreadable too (`several_plates`), because nothing tells which of them belongs to the card. The vehicle that is compared is the one that carries the plate, or, with no plate in the picture, the first one of the class: the recognizer lists vehicles by the size of their box times the detector's score.
+**Which vehicle and which plate.** Only vehicles of the lane's class count, and only plates whose centre lies in the gate's `capture_zone`, or anywhere in the picture when none is set. A plate is on a vehicle when it lies inside the vehicle's box, with 5 % of the box added on each side. A plate on no such vehicle is unreadable (`plate_not_on_vehicle`): it may be a loose plate held up to the camera. An admin can turn this check off (`require_plate_on_vehicle`). The price: a loose plate is then accepted, no vehicle is chosen for it, and with nothing to compare the exit opens without a flag. Two different valid numbers are unreadable too (`several_plates`), because nothing tells which of them belongs to the card. The vehicle that is compared is the one that carries the plate, or, with no plate in the picture, the first one of the class: the recognizer lists vehicles by the size of their box times the detector's score.
 
 **The vehicle check** compares that vehicle at the exit with the one at the entry. The first row that fits decides:
 
@@ -425,11 +426,13 @@ A gate judges a photo by the rules of FR-4.5, FR-4.11 and FR-4.16. The photo com
 | Similarity 0.90 or more (`appearance_high`), and the colours do not clearly differ | `match` |
 | Anything else | `uncertain` |
 
+`mismatch` holds the barrier, and `uncertain` opens it and flags the session. `unknown` opens it like `match`, without a flag of its own.
+
 The similarity is the cosine of the two SigLIP 2 embeddings (§9.1). A colour or a type that differs counts only when both reads are strong enough: 0.35 for a colour (`color_read`), 0.85 for a body type (`type_read`). White and silver, silver and grey, and grey and black are neighbours that change places with the light, so such a pair does not count as different. When neither side has a photo, only the types and colours that the gates' nodes sent are compared.
 
 **What has been measured.** The tool `ml/spl_ml/eval/gate_pairs.py` gives pairs of photos to these same rules. Its first report (`ml/reports/2026-12-24-gate-pairs-vtid2.md`) uses 260 public roadside photos of 130 cars. Of 16,770 pairs of two different cars, 37.3 % would be held, 47.8 % would open with a warning, 13.4 % would pass unnoticed, and 1.5 % could not be compared. So the check makes a swapped vehicle riskier for a thief; it does not stop every one.
 
-**These are not gate photos.** The figures show roughly how the rules behave and decide nothing at a gate. They also say nothing about how often an honest driver would be held: about 116 of the 130 pairs of the same car are one camera frame saved twice. The plates in these photos are blurred, and there is no motorbike among them. The motorbike hold therefore stays off until 130 pairs of the same motorbike have been measured (FR-4.18). `ml/README.md` says which photos to take and how to run the tool.
+**These are not gate photos.** The figures show roughly how the rules behave and decide nothing at a gate. They also say nothing about how often an honest driver would be held: most of the 130 pairs of the same car are one camera frame saved twice. The plates in these photos are blurred, and there is no motorbike among them. The motorbike hold therefore stays off until 130 pairs of the same motorbike have been measured (FR-4.18). `ml/README.md` says which photos to take and how to run the tool.
 
 ---
 

@@ -212,12 +212,13 @@ acceptance), from the start of the upload:
 | Load | Until | p95 |
 |---|---|---|
 | One vehicle after another, entry (50 vehicles) | the barrier command | 1.26 s |
-| One vehicle after another, exit (26 vehicles) | the barrier command | 1.24 s |
+| One vehicle after another, exit (the 26 of 50 that opened; the other 24 were held) | the barrier command | 1.24 s |
 | All four gates take a photo in the same second (40 photos) | the photo's answer | 3.77 s |
 
-NFR-2's 1.5 s is met one vehicle at a time, and missed when all four gates fire at once.
-A script on the same PC sent the photos, so the time that a camera needs to take and send
-one is not in these figures (§9, row 6). The PC is not one of the tiers in the table above.
+One vehicle at a time it stays under NFR-2's 1.5 s, without the camera's own time; when all
+four gates fire at once it does not. A script on the same PC sent the photos, so the time that
+a camera needs to take and send one is not in these figures (§9, row 6). The PC is not one of
+the tiers in the table above.
 
 > The 1.00 s Pi 5 CPU figure is an estimate extrapolated from doc `07` §1's Pi 4
 > benchmark plus the OCR, type and colour stages. **Measure it before buying an
