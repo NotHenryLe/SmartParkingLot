@@ -574,7 +574,8 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
         return
 
     ps = await _find_pending(session, ev)
-    analysed = ps is not None and _captured(ps.plate_in_issues)
+    # An upload is not the camera's photo of a real vehicle.
+    photographed = ps is not None and ps.sim == ev.sim and _captured(ps.plate_in_issues)
     if ps is None:
         # No capture matched - the plate pipeline may be down entirely. FR-1.5
         # still requires the driver to get in, so open a session with no plate.
@@ -597,8 +598,8 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
 
     if await _sends_photos(session, ev.node_id):
         await _retire_older_captures(session, ev, ps)
-        if not analysed:
-            await _entry_outage(session, ev.node_id, ps.id)
+        if not photographed:
+            await _entry_outage(session, ev, ps.id)
 
     if card is None:
         # An unknown UID is a guest card; registered tags come only from the
@@ -1173,10 +1174,14 @@ async def _outage(session: AsyncSession, ps: ParkingSession, decision: ExitDecis
     )
 
 
-async def _entry_outage(session: AsyncSession, gate_id: str, session_id: int) -> None:
-    """Plan 5c: a vehicle went in without a photo, or with one that was not analysed. One
-    entry_camera_outage alert per gate, open as an exit's is."""
+async def _entry_outage(session: AsyncSession, ev: CardEvent, session_id: int) -> None:
+    """Plan 5c: a vehicle goes in without a photo of the camera's, or with one that was not
+    analysed. One entry_camera_outage alert per gate, open as an exit's is, and none when the
+    camera works."""
+    gate_id = ev.node_id
     if await _gate_alert_open(session, AlertKind.ENTRY_CAMERA_OUTAGE, gate_id):
+        return
+    if await _camera_works(session, ev, session_id):
         return
     await raise_alert(
         session, AlertKind.ENTRY_CAMERA_OUTAGE, AlertSeverity.WARNING,
@@ -1184,6 +1189,39 @@ async def _entry_outage(session: AsyncSession, gate_id: str, session_id: int) ->
         f"could be read. Vehicles that go in now will be held at the exit.",
         entity="gate", entity_id=gate_id,
     )
+
+
+async def _camera_works(session: AsyncSession, ev: CardEvent, session_id: int) -> bool:
+    """Whether the gate's newest camera photo was analysed and came after the vehicle before this
+    one (`session_id`) went in. Then only the photo's session is gone: the lot was full, the driver
+    tapped too late, or the photo was taken for the vehicle before's.
+
+    The photo that vehicle went in on is not such a one, though it is the later of the two when its
+    driver tapped first. A camera that dies right after such a photo is reported one vehicle
+    later."""
+    before = (
+        select(ParkingSession.id, ParkingSession.entry_ts)
+        .where(
+            ParkingSession.entry_gate == ev.node_id,
+            ParkingSession.sim == ev.sim,
+            ParkingSession.entry_ts.is_not(None),
+            ParkingSession.id != session_id,
+        )
+        .order_by(ParkingSession.entry_ts.desc())
+        .limit(1)
+    )
+    last = (await session.execute(before)).first()
+    photos = select(Detection.session_id, Detection.plate_issues).where(
+        Detection.gate_id == ev.node_id,
+        Detection.origin == DetectionOrigin.CAMERA,
+        Detection.sim == ev.sim,
+    )
+    if last is not None:
+        photos = photos.where(Detection.ts > last.entry_ts)
+    newest = (await session.execute(photos.order_by(Detection.ts.desc()).limit(1))).first()
+    if newest is None or (last is not None and newest.session_id == last.id):
+        return False
+    return _captured(newest.plate_issues)
 
 
 async def _end_outage(session: AsyncSession, gate_id: str, kind: AlertKind) -> None:

@@ -811,6 +811,102 @@ async def test_a_dead_entry_camera_costs_one_wait(recognizer, caplog, commands):
     assert alert.acknowledged_at is not None and alert.acknowledged_by is None
 
 
+async def test_a_dead_entry_camera_costs_one_wait_for_all_that_wait(
+    recognizer, caplog, monkeypatch
+):
+    with caplog.at_level(logging.INFO, logger="app.services.gate_taps"):
+        await tap(IN, "CARD-1")
+        # The second one's grace is long, so that nobody can take it for the first one's.
+        monkeypatch.setattr(settings, "gate_capture_grace_s", 8.0)
+        await tap(IN, "CARD-2")
+        await handled(IN)
+    for uid in ("CARD-1", "CARD-2"):
+        ps = await the_session(uid)
+        assert (ps.status, ps.plate_in) == (SessionStatus.OPEN, None)
+    assert len(await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE)) == 1
+    first, second = waits(caplog)
+    assert GRACE_S * 900 <= first and second < 5000
+
+
+async def photos_grow_old() -> None:
+    """The waiting photos are older than a tap looks back for."""
+    age = timedelta(seconds=settings.pending_session_timeout_s + 1)
+    async with WorkerSessionLocal() as db:
+        await db.execute(
+            update(ParkingSession)
+            .where(ParkingSession.status == SessionStatus.PENDING)
+            .values(created_at=datetime.now(UTC) - age)
+        )
+        await db.commit()
+
+
+@pytest.mark.parametrize(
+    "gone", ["the lot was full", "too old", "swept", "taken for the vehicle before's"]
+)
+async def test_a_photo_whose_session_is_gone_is_no_outage(recognizer, monkeypatch, gone):
+    """The camera works, so nobody is told that it does not, and the next early tap waits. When
+    nothing has come for that one either, it is reported."""
+    if gone == "the lot was full":
+        with monkeypatch.context() as patch:
+            patch.setattr(ingestor, "availability_snapshot", no_car_bay)
+            await accepted(IN)
+    elif gone == "taken for the vehicle before's":
+        await enter(recognizer, "CARD-1", "51K12345")
+        assert (await accepted(IN))["session_id"] is None
+    else:
+        await accepted(IN)
+        await photos_grow_old()
+        if gone == "swept":
+            async with WorkerSessionLocal() as db:
+                assert await session_engine.sweep_abandoned(db) == 1
+    await tap(IN, "CARD-2")
+    assert gate_taps.waiting(IN)
+    await handled(IN)
+    ps = await the_session("CARD-2")
+    assert (ps.status, ps.plate_in) == (SessionStatus.OPEN, None)
+    assert await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE) == []
+    await tap(IN, "CARD-3")
+    assert gate_taps.waiting(IN)
+    await handled(IN)
+    assert len(await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE)) == 1
+
+
+async def test_only_the_newest_photo_says_that_the_camera_works(recognizer):
+    await accepted(IN)
+    await not_analysed(recognizer, IN)
+    await photos_grow_old()
+    await tap(IN, "CARD-1")
+    await handled(IN)
+    assert (await the_session("CARD-1")).image_in_ref is None
+    assert len(await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE)) == 1
+
+
+async def test_a_test_clients_photo_does_not_say_that_the_camera_works(recognizer):
+    await accepted(IN, sim="true")
+    await tap(IN, "CARD-1")
+    await handled(IN)
+    assert (await the_session("CARD-1")).status is SessionStatus.OPEN
+    assert len(await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE)) == 1
+
+
+@pytest.mark.parametrize("tapped", ["after its photo", "before its photo"])
+async def test_a_camera_that_dies_is_reported_at_the_next_vehicle(recognizer, tapped):
+    """The last photo is the one the vehicle before went in on, also when its driver tapped first
+    and the photo is the later of the two."""
+    if tapped == "after its photo":
+        await enter(recognizer, "CARD-1", "51K12345")
+    else:
+        await tap(IN, "CARD-1")
+        await accepted(IN)
+        await handled(IN)
+        assert (await the_session("CARD-1")).plate_in == "51K12345"
+    assert await rows(Alert) == []
+    await tap(IN, "CARD-2")
+    await handled(IN)
+    [alert] = await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE)
+    assert f"session {(await the_session('CARD-2')).id} " in alert.message
+
+
 async def test_an_entry_without_photos_opens_at_once(no_hurry):
     """As before plan 5b: no wait, and no camera to report."""
     await configure(MOTO_IN, config={"direction": "entry", "accepts": "motorbike"})
@@ -894,17 +990,18 @@ async def test_a_card_that_will_be_refused_does_not_wait(recognizer, no_hurry, e
     assert len(data(events, "gate_reject")) == 1
 
 
+async def no_car_bay(_session) -> dict:
+    """A snapshot in which only the cars' lane is full."""
+    free = {"motorbike": 10, "car": 0}
+    return {"free": 10, "classes": [{"vehicle_class": c, "free": n} for c, n in free.items()]}
+
+
 @pytest.mark.parametrize("photo_first", [False, True], ids=["before", "after"])
 async def test_a_tap_at_a_full_lot_does_not_wait(
     no_hurry, events, commands, monkeypatch, photo_first
 ):
     """A full lot's photo leaves no session that waits for a card, so after it too the tap finds
     none."""
-
-    async def no_car_bay(_session):
-        free = {"motorbike": 10, "car": 0}
-        return {"free": 10, "classes": [{"vehicle_class": c, "free": n} for c, n in free.items()]}
-
     monkeypatch.setattr(ingestor, "availability_snapshot", no_car_bay)
     if photo_first:
         await accepted(IN)
@@ -1104,8 +1201,10 @@ async def test_a_real_tap_takes_the_real_photo_before_a_newer_upload(recognizer)
 
 
 async def test_an_upload_that_waits_alone_is_bound_by_a_real_tap(recognizer):
+    """After the wait for a photo of the camera's, which is reported: an upload is not one."""
     uploaded = (await upload_to_in(recognizer, "51K67890"))["session_id"]
     await tap(IN, "CARD-1")
     await handled(IN)
     ps = await the_session("CARD-1")
     assert (ps.id, ps.status, ps.plate_in) == (uploaded, SessionStatus.OPEN, "51K67890")
+    assert len(await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE)) == 1
