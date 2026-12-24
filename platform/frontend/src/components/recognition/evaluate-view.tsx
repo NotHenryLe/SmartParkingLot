@@ -69,10 +69,10 @@ function Confusion({ matrix }: { matrix: RecognitionConfusion }) {
 }
 
 export function EvaluateView() {
-  const [filters, setFilters] = useState({ model_set: "", date_from: "", date_to: "" });
+  const [filters, setFilters] = useState({ origin: "upload", model_set: "", date_from: "", date_to: "" });
   // A date filter is a day; the end day is included, so the upper bound is the start of the next one.
   const dates = { date_from: filters.date_from, date_to: dayAfter(filters.date_to) };
-  const query = qs({ model_set: filters.model_set, ...dates });
+  const query = qs({ origin: filters.origin, model_set: filters.model_set, ...dates });
   const stats = useQuery({
     queryKey: ["recognition-stats", query],
     queryFn: ({ signal }) => api.get<RecognitionStats>(`/api/v1/recognitions/stats${query}`, signal),
@@ -83,12 +83,31 @@ export function EvaluateView() {
   return (
     <div className="space-y-4">
       <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-        The accuracy figures come from uploaded photos (phones and laptops), not from gate cameras. FR-3.1&apos;s 92 %
-        target is about gate images and is not measured here.
+        {filters.origin === "camera" ? (
+          "These figures come from photos taken by the gate cameras."
+        ) : (
+          <>
+            The accuracy figures come from uploaded photos (phones and laptops), not from gate cameras. FR-3.1&apos;s
+            92 % target is about gate images and is not measured here.
+          </>
+        )}
       </p>
 
       <Card title="Filters">
         <div className="flex flex-wrap items-end gap-3">
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">Photos from</span>
+            <select
+              aria-label="Photos from"
+              className={clsx(inputClass, "w-auto")}
+              value={filters.origin}
+              // Model sets differ between the two, so a chosen one does not carry over.
+              onChange={(e) => setFilters((f) => ({ ...f, origin: e.target.value, model_set: "" }))}
+            >
+              <option value="upload">Uploads</option>
+              <option value="camera">Gate cameras</option>
+            </select>
+          </label>
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">Model set</span>
             <select

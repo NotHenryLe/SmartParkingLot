@@ -220,13 +220,13 @@ export default function ReviewPage() {
                   <CaptureImage
                     label="Entry capture"
                     recognitionId={current.recognition_in_id}
-                    imageRef={current.plate_crop_in_ref ?? current.image_in_ref}
+                    imageRef={current.image_in_ref ?? current.plate_crop_in_ref}
                     fallback={look(current.vehicle_type, current.color_name)}
                   />
                   <CaptureImage
                     label="Exit capture"
                     recognitionId={current.recognition_out_id}
-                    imageRef={current.plate_crop_out_ref ?? current.image_out_ref}
+                    imageRef={current.image_out_ref ?? current.plate_crop_out_ref}
                     fallback={look(current.vehicle_type_out, current.color_name_out)}
                   />
                 </div>

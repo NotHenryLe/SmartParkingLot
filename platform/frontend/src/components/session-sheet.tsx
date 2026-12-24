@@ -162,7 +162,7 @@ function ImagePanel({
 }) {
   return (
     <div className="space-y-1 rounded-lg border border-slate-200 p-2 dark:border-slate-800">
-      <CaptureImage label={label} recognitionId={recognitionId} imageRef={cropRef ?? imageRef} />
+      <CaptureImage label={label} recognitionId={recognitionId} imageRef={imageRef ?? cropRef} />
       <p className="text-center font-mono text-sm">{plate ?? "—"}</p>
       <div className="flex flex-wrap justify-center gap-1">
         {readable === false && <Badge tone="red">unreadable</Badge>}

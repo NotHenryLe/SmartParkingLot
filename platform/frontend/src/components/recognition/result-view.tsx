@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { api, can, tokens } from "@/lib/api";
 import { labelise } from "@/lib/format";
-import { mainSubject, vehicleTypeLabel } from "@/lib/recognition";
+import { gateNote, subjectOf, vehicleTypeLabel } from "@/lib/recognition";
 import type {
   FieldResult,
   PlateAnalysis,
@@ -20,7 +20,7 @@ import { PlateDisplay } from "./plate-display";
 import { QualityList } from "./quality-list";
 import { SendToGate } from "./send-to-gate";
 
-/** The uploaded image as an object URL, revoked when the result changes or goes away. */
+/** The stored image as an object URL, revoked when the result changes or goes away. */
 export function useImageUrl(path: string): { url: string | null; error: unknown } {
   const [state, setState] = useState<{ url: string | null; error: unknown }>({ url: null, error: null });
   useEffect(() => {
@@ -81,21 +81,25 @@ export function ResultView({
   /** A label was saved: the page puts the returned result in place. */
   onChanged: (out: RecognitionOut) => void;
 }) {
-  const [selected, setSelected] = useState(0);
+  const subject = subjectOf(out);
+  const start = subject.position ?? 0;
+  const [selected, setSelected] = useState(start);
   const image = useImageUrl(out.image_url);
   const editable = can(tokens.user()?.role, "operator");
 
-  // A different result starts at its main vehicle.
-  useEffect(() => setSelected(0), [out.id]);
+  // A different result starts at the vehicle it is about.
+  useEffect(() => setSelected(start), [out.id, start]);
 
-  const subject = mainSubject(out);
+  const camera = out.origin === "camera";
+  const note = gateNote(out);
+  const nothingFound = out.vehicles.length === 0 && out.standalone.length === 0;
   const { image_width: width, image_height: height } = out.analysis;
 
   const judgement = out.vehicles[selected];
   const vehicle: VehicleAnalysis | undefined = judgement ? out.analysis.vehicles[judgement.index] : undefined;
   const mainPlate: PlateAnalysis | undefined =
     judgement?.plate && vehicle ? vehicle.plates[judgement.plate.index] : undefined;
-  const standalone = subject?.kind === "plate" ? out.standalone[subject.index] : undefined;
+  const standalone = out.vehicles.length === 0 ? out.standalone[0] : undefined;
   const standalonePlate = standalone ? out.analysis.standalone_plates[standalone.plate.index] : undefined;
 
   return (
@@ -108,6 +112,7 @@ export function ResultView({
           }
         >
           <div className="space-y-3">
+            {note && <p className="text-sm text-slate-700 dark:text-slate-300">{note}</p>}
             {out.vehicles.length > 1 && (
               <div className="flex flex-wrap gap-1" role="tablist" aria-label="Vehicles">
                 {out.vehicles.map((v, position) => {
@@ -135,7 +140,7 @@ export function ResultView({
             <div className="relative overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">
               {image.url ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={image.url} alt="Uploaded" className="block h-auto w-full" />
+                <img src={image.url} alt={`Recognition ${out.id}`} className="block h-auto w-full" />
               ) : (
                 <div style={{ aspectRatio: `${width} / ${height}` }} className="w-full" />
               )}
@@ -148,15 +153,16 @@ export function ResultView({
                   <g key={i}>
                     <Box box={va.box} tone="vehicle" thick={judgement?.index === i} />
                     {va.plates.map((pa, j) => (
-                      <Box key={j} box={pa.box} tone="plate" />
+                      <Box key={j} box={pa.box} tone="plate" thick={camera && pa === subject.plate} />
                     ))}
                   </g>
                 ))}
                 {out.analysis.standalone_plates.map((pa, i) => (
-                  <Box key={i} box={pa.box} tone="plate" />
+                  <Box key={i} box={pa.box} tone="plate" thick={camera && pa === subject.plate} />
                 ))}
               </svg>
-              {!subject && (
+              {/* A photo that was not analysed found nothing because nothing looked. */}
+              {nothingFound && out.model_set !== "none" && (
                 <div className="absolute inset-x-0 top-0 bg-slate-900/70 px-3 py-2 text-center text-sm font-medium text-white">
                   No vehicle or plate found
                 </div>
@@ -205,7 +211,8 @@ export function ResultView({
         </div>
       </div>
 
-      {editable && <SendToGate recognitionId={out.id} />}
+      {/* Sending a camera's photo again would overwrite the event that makes repeats harmless. */}
+      {editable && !camera && <SendToGate recognitionId={out.id} />}
 
       <Card title="Confirm or correct">
         <LabelForm

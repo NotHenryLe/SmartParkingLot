@@ -21,7 +21,7 @@ export function History({
   selectedId: number | null;
   onOpen: (id: number) => void;
 }) {
-  const [filters, setFilters] = useState({ labelled: "", level: "", vehicle_class: "" });
+  const [filters, setFilters] = useState({ origin: "upload", labelled: "", level: "", vehicle_class: "" });
   const [page, setPage] = useState(1);
 
   const query = qs({ ...filters, page, page_size: PAGE_SIZE });
@@ -37,12 +37,23 @@ export function History({
 
   const items = list.data?.items ?? [];
   const pages = Math.max(1, Math.ceil((list.data?.total ?? 0) / PAGE_SIZE));
+  const camera = filters.origin === "camera";
+  const head = ["Time", ...(camera ? ["Gate"] : []), "Plate", "Class / type", "Colour", "Level", "Label"];
 
   return (
     <Card
       title="History"
       action={
         <div className="flex flex-wrap gap-2">
+          <select
+            aria-label="Photos from"
+            className={clsx(inputClass, "w-auto py-1")}
+            value={filters.origin}
+            onChange={(e) => update("origin", e.target.value)}
+          >
+            <option value="upload">Uploads</option>
+            <option value="camera">Gate cameras</option>
+          </select>
           <select
             aria-label="Labelled"
             className={clsx(inputClass, "w-auto py-1")}
@@ -83,7 +94,7 @@ export function History({
         <ErrorNote error={list.error} />
       ) : (
         <>
-          <Table head={["Time", "Plate", "Class / type", "Colour", "Level", "Label"]} empty={items.length === 0}>
+          <Table head={head} empty={items.length === 0}>
             {items.map((item) => (
               <tr
                 key={item.id}
@@ -94,6 +105,7 @@ export function History({
                 )}
               >
                 <td className="whitespace-nowrap px-3 py-2">{fmtDateTime(item.created_at)}</td>
+                {camera && <td className="whitespace-nowrap px-3 py-2">{item.gate_id ?? "—"}</td>}
                 <td className="px-3 py-2 font-mono">{item.plate_display ?? "—"}</td>
                 <td className="px-3 py-2">
                   {item.vehicle_class ? labelise(item.vehicle_class) : "—"}
@@ -103,7 +115,13 @@ export function History({
                   <ColorSwatch name={item.color} />
                 </td>
                 <td className="px-3 py-2">
-                  {item.plate_level ? <Badge tone={levelTone(item.plate_level)}>{item.plate_level}</Badge> : "—"}
+                  {item.model_set === "none" ? (
+                    <Badge tone="slate">not analysed</Badge>
+                  ) : item.plate_level ? (
+                    <Badge tone={levelTone(item.plate_level)}>{item.plate_level}</Badge>
+                  ) : (
+                    "—"
+                  )}
                 </td>
                 <td className="px-3 py-2">
                   {item.unusable ? (

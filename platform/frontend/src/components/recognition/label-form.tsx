@@ -6,7 +6,7 @@ import type { KeyboardEvent } from "react";
 
 import { api } from "@/lib/api";
 import { fmtDateTime, labelise } from "@/lib/format";
-import { mainSubject, vehicleTypeLabel } from "@/lib/recognition";
+import { subjectOf, vehicleTypeLabel } from "@/lib/recognition";
 import type {
   ColorName,
   PlateLineType,
@@ -55,7 +55,7 @@ interface Draft {
   unusable: boolean;
 }
 
-/** The form's starting point: the saved label, else what the model predicted for the selected subject. */
+/** The form's starting point: the saved label, else what the model predicted for the photo's subject. */
 function initialDraft(out: RecognitionOut): Draft {
   const label = out.label;
   if (label) {
@@ -68,33 +68,15 @@ function initialDraft(out: RecognitionOut): Draft {
       unusable: label.unusable,
     };
   }
-  const subject = mainSubject(out);
-  const judgement = subject?.kind === "vehicle" ? out.vehicles[0] : undefined;
-  if (judgement) {
-    const vehicle = out.analysis.vehicles[judgement.index];
-    const plate = judgement.plate ? vehicle.plates[judgement.plate.index] : undefined;
-    return {
-      plate: plate?.display ?? "",
-      lineType: plate?.line_type ?? "",
-      vehicleClass: vehicle.vehicle_class,
-      vehicleType: vehicle.vehicle_class === "car" ? (vehicle.vehicle_type ?? "") : "",
-      color: vehicle.color,
-      unusable: false,
-    };
-  }
-  const standalone = subject?.kind === "plate" ? out.standalone[subject.index] : undefined;
-  if (standalone) {
-    const plate = out.analysis.standalone_plates[standalone.plate.index];
-    return {
-      plate: plate?.display ?? "",
-      lineType: plate?.line_type ?? "",
-      vehicleClass: "",
-      vehicleType: "",
-      color: "",
-      unusable: false,
-    };
-  }
-  return { plate: "", lineType: "", vehicleClass: "", vehicleType: "", color: "", unusable: false };
+  const { vehicle, plate } = subjectOf(out);
+  return {
+    plate: plate?.display ?? "",
+    lineType: plate?.line_type ?? "",
+    vehicleClass: vehicle?.vehicle_class ?? "",
+    vehicleType: vehicle?.vehicle_class === "car" ? (vehicle.vehicle_type ?? "") : "",
+    color: vehicle?.color ?? "",
+    unusable: false,
+  };
 }
 
 export function LabelForm({
@@ -145,6 +127,7 @@ export function LabelForm({
   };
 
   const disabled = draft.unusable;
+  const { position } = subjectOf(out);
   const types = typeChoices(draft.vehicleClass);
 
   return (
@@ -159,9 +142,9 @@ export function LabelForm({
       <p className="text-xs text-slate-500 dark:text-slate-400">
         Prefilled from the prediction. Correct what is wrong and confirm; press Enter to save.
       </p>
-      {out.vehicles.length > 1 && (
+      {out.vehicles.length > 1 && position !== null && (
         <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-          This label describes Vehicle 1, the main subject.
+          This label describes Vehicle {position + 1}, the main subject.
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">

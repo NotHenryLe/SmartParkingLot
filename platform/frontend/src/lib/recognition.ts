@@ -8,11 +8,13 @@ import type {
   ConfidenceLevel,
   ExitHoldReason,
   MeasuredConfidence,
+  PlateAnalysis,
   PlateBgClass,
   PlateIssue,
   PlateLineType,
   RecognitionField,
   RecognitionOut,
+  VehicleAnalysis,
   VehicleType,
 } from "@/lib/recognition-types";
 
@@ -77,6 +79,51 @@ export function mainSubject(
   if (out.vehicles.length > 0) return { kind: "vehicle", index: out.vehicles[0].index };
   if (out.standalone.length > 0) return { kind: "plate", index: 0 };
   return null;
+}
+
+/**
+ * The vehicle and plate a photo is about: a gate camera's by the gate's choice, an upload's
+ * by its main ones. `position` counts in the judged list, as the page's tabs do.
+ */
+export function subjectOf(out: RecognitionOut): {
+  position: number | null;
+  vehicle: VehicleAnalysis | null;
+  plate: PlateAnalysis | null;
+} {
+  const { vehicles, standalone_plates } = out.analysis;
+  if (out.origin === "camera") {
+    const chosen = out.subject_vehicle;
+    const position = out.vehicles.findIndex((v) => v.index === chosen);
+    // The plate counts through every vehicle's plates, then those on none.
+    const plates = [...vehicles.flatMap((v) => v.plates), ...standalone_plates];
+    return {
+      position: position < 0 ? null : position,
+      vehicle: chosen === null ? null : (vehicles[chosen] ?? null),
+      plate: out.subject_plate === null ? null : (plates[out.subject_plate] ?? null),
+    };
+  }
+  const first = out.vehicles[0];
+  if (first) {
+    const vehicle = vehicles[first.index];
+    return { position: 0, vehicle, plate: first.plate ? vehicle.plates[first.plate.index] : null };
+  }
+  const alone = out.standalone[0];
+  return { position: null, vehicle: null, plate: alone ? standalone_plates[alone.plate.index] : null };
+}
+
+/** What a gate made of its camera's photo; nothing to say about an upload. */
+export function gateNote(out: RecognitionOut): string | null {
+  if (out.origin !== "camera") return null;
+  const say = (text: string) => `${out.gate_id}. ${text}`;
+  if (out.model_set === "none") return say("Not analysed: the recognizer did not answer in time.");
+  const { position, plate } = subjectOf(out);
+  const number = plate && (plate.display ?? plate.norm ?? "(unreadable)");
+  if (position !== null) {
+    const vehicle = `Judged on vehicle ${position + 1}`;
+    return say(plate ? `${vehicle} and plate ${number}.` : `${vehicle}; no plate was found.`);
+  }
+  if (plate) return say(`Judged on plate ${number}, which is not on a vehicle of this lane.`);
+  return say("No plate and no vehicle of this lane were found.");
 }
 
 export function plateStyle(bg: PlateBgClass): string {
