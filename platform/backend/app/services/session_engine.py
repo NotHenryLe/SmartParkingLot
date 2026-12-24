@@ -665,6 +665,7 @@ async def _find_pending(session: AsyncSession, ev: CardEvent) -> ParkingSession 
     or the reset retired a moment before is not bound. The newest-at-gate
     lookup then takes the next-newest PENDING capture at that gate inside the
     window, if one is left; otherwise the tap is treated as one with no capture.
+    A capture real or simulated as the tap is comes before a newer one that is not (plan 5c).
     """
     if ev.session_id is not None:
         ps = (
@@ -690,7 +691,9 @@ async def _find_pending(session: AsyncSession, ev: CardEvent) -> ParkingSession 
                 ParkingSession.entry_gate == ev.node_id,
                 ParkingSession.created_at >= cutoff,
             )
-            .order_by(ParkingSession.created_at.desc())
+            .order_by(
+                (ParkingSession.sim == ev.sim).desc(), ParkingSession.created_at.desc()
+            )
             .limit(1)
             .with_for_update()
             .execution_options(populate_existing=True)

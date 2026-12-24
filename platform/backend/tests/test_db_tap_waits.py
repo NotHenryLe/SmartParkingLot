@@ -863,22 +863,22 @@ async def test_a_tap_that_names_its_session_leaves_a_newer_one(recognizer):
     assert status == {older: SessionStatus.OPEN, newer: SessionStatus.PENDING}
 
 
-async def upload_opens_at_in(recognizer: Recognizer, plate: str) -> None:
-    """An admin's upload of a car with this plate, sent to the entry with a card."""
+async def upload_to_in(recognizer: Recognizer, plate: str, card_uid: str | None = None) -> dict:
+    """An admin's upload of a car with this plate, sent to the entry."""
     headers = await auth_headers()
     show(recognizer, plate)
     async with api() as client:
         stored = await upload(client, headers)
     assert stored.status_code == 201, stored.text
-    sent = await send(stored.json()["id"], IN, "UP-1", headers=headers)
+    sent = await send(stored.json()["id"], IN, card_uid, headers=headers)
     assert sent.status_code == 200, sent.text
-    assert sent.json()["status"] == "open"
+    return sent.json()
 
 
 async def test_an_upload_with_a_card_leaves_the_real_photo_waiting(recognizer):
     show(recognizer, "51K12345")
     await accepted(IN)
-    await upload_opens_at_in(recognizer, "51K67890")
+    assert (await upload_to_in(recognizer, "51K67890", "UP-1"))["status"] == "open"
     await tap(IN, "CARD-1")
     await handled(IN)
     ps = await the_session("CARD-1")
@@ -887,7 +887,7 @@ async def test_an_upload_with_a_card_leaves_the_real_photo_waiting(recognizer):
 
 async def test_an_upload_is_not_the_vehicle_that_just_went_in(recognizer):
     await enter(recognizer, "CARD-1", "51K12345")
-    await upload_opens_at_in(recognizer, "51K67890")
+    assert (await upload_to_in(recognizer, "51K67890", "UP-1"))["status"] == "open"
     show(recognizer, "51K12345")
     assert (await accepted(IN))["session_id"] is None
 
@@ -915,3 +915,23 @@ async def test_a_tap_does_not_wait_for_a_locked_older_session(recognizer):
             await handled(IN)
         status = {ps.id: ps.status for ps in await rows(ParkingSession)}
         assert status == {older: SessionStatus.PENDING, newer: SessionStatus.OPEN}
+
+
+async def test_a_real_tap_takes_the_real_photo_before_a_newer_upload(recognizer):
+    show(recognizer, "51K12345")
+    real = (await accepted(IN))["session_id"]
+    uploaded = (await upload_to_in(recognizer, "51K67890"))["session_id"]
+    await tap(IN, "CARD-1")
+    await handled(IN)
+    ps = await the_session("CARD-1")
+    assert (ps.id, ps.plate_in, ps.sim) == (real, "51K12345", False)
+    status = {ps.id: ps.status for ps in await rows(ParkingSession)}
+    assert status == {real: SessionStatus.OPEN, uploaded: SessionStatus.PENDING}
+
+
+async def test_an_upload_that_waits_alone_is_bound_by_a_real_tap(recognizer):
+    uploaded = (await upload_to_in(recognizer, "51K67890"))["session_id"]
+    await tap(IN, "CARD-1")
+    await handled(IN)
+    ps = await the_session("CARD-1")
+    assert (ps.id, ps.status, ps.plate_in) == (uploaded, SessionStatus.OPEN, "51K67890")
