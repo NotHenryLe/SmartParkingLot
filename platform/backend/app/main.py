@@ -34,7 +34,7 @@ from .core import bus
 from .core.logging import configure_logging
 from .core.mqtt import mqtt
 from .db import SessionLocal, dispose_engines
-from .services import availability, gate_taps, ingestor, scheduler
+from .services import availability, gate_capture, gate_taps, ingestor, scheduler
 from .services.recognition_images import FOLDER as RECOGNITIONS_FOLDER
 from .ws import admin as ws_admin
 from .ws import board as ws_board
@@ -60,6 +60,18 @@ async def lifespan(app: FastAPI):
             await availability.refresh(session, publish_board=False)
     except Exception:
         log.warning("could not warm availability snapshot at startup", exc_info=True)
+
+    try:
+        async with SessionLocal() as session:
+            refused = await gate_capture.gates_without_secret(session)
+        if refused:
+            log.warning(
+                "gates are set to send photos, but GATE_CAPTURE_SECRET is not set: "
+                "their photos are refused",
+                extra={"gates": refused},
+            )
+    except Exception:
+        log.warning("could not check the gates' photo settings at startup", exc_info=True)
 
     log.info("platform started", extra={"version": settings.version})
     try:

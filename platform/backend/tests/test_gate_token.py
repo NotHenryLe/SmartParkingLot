@@ -50,4 +50,4 @@ def test_another_settings_error_shows_no_secret(monkeypatch):
 
 def test_the_gate_waits_are_five_seconds():
     defaults = Settings()
-    assert (defaults.gate_analysis_timeout_s, defaults.exit_capture_grace_s) == (5.0, 5.0)
+    assert (defaults.gate_analysis_timeout_s, defaults.gate_capture_grace_s) == (5.0, 5.0)

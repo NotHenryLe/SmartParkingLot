@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 from pydantic import ValidationError
 from sp_schemas import topics
-from sp_schemas.enums import BarrierState, Source
+from sp_schemas.enums import BarrierState, Direction, Source
 from sp_schemas.mqtt import (
     CardEvent,
     GateEvent,
@@ -118,11 +118,11 @@ async def _on_card_event(session: AsyncSession, payload: bytes) -> None:
     # finds it. The third is for one that began during the second.
     if (
         gate_taps.waiting(ev.node_id)
-        or await session_engine.capture_expected(session, ev)
+        or await _photo_expected(session, ev)
         or gate_taps.waiting(ev.node_id)
     ):
         gate_taps.set_aside(
-            ev, _judge_later, expects=_expects_photo, grace_s=settings.exit_capture_grace_s
+            ev, _judge_later, expects=_expects_photo, grace_s=settings.gate_capture_grace_s
         )
     else:
         await _judge(session, ev)
@@ -134,11 +134,23 @@ async def _judge(session: AsyncSession, ev: CardEvent) -> None:
         await session_engine.on_card_event(session, ev, snapshot)
 
 
+async def _photo_expected(session: AsyncSession, ev: CardEvent) -> bool:
+    """Whether this tap waits for a photo. Not at an entry with no free bay: it is refused
+    whatever the photo shows, and that photo leaves no session to find, so the tap would wait after
+    it too. The free bays are asked for last, only for a tap that would wait."""
+    if not await session_engine.capture_expected(session, ev):
+        return False
+    if ev.direction is Direction.EXIT:
+        return True
+    snapshot = await availability_snapshot(session)
+    return not await session_engine.no_free_bay(session, ev.node_id, snapshot)
+
+
 async def _expects_photo(ev: CardEvent) -> bool:
     """Asked when a waiting tap's turn comes and again after each photo. In a session of its own,
     so that no transaction is open while the tap waits."""
     async with WorkerSessionLocal() as session:
-        return await session_engine.capture_expected(session, ev)
+        return await _photo_expected(session, ev)
 
 
 async def _judge_later(ev: CardEvent) -> None:

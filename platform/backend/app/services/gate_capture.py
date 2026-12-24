@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi.concurrency import run_in_threadpool
-from sp_schemas.enums import DetectionOrigin, Direction
+from sp_schemas.enums import DetectionOrigin, Direction, NodeKind
 from sp_schemas.recognition import AnalyzeResult
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -32,6 +32,7 @@ from . import (
 )
 from .recognition_images import UploadRejected
 from .send_to_gate import gate_event_from
+from .session_rules import sends_images
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +48,16 @@ def gate_token(gate_id: str) -> str | None:
     if not secret:
         return None
     return hmac.new(secret.encode(), gate_id.encode(), hashlib.sha256).hexdigest()
+
+
+async def gates_without_secret(session: AsyncSession) -> list[str]:
+    """The gates in service that are set to send photos while no secret is set, so that all their
+    photos are refused."""
+    if settings.gate_capture_secret:
+        return []
+    gates = select(Node).where(Node.kind == NodeKind.GATE, Node.retired_at.is_(None))
+    found = (await session.execute(gates.order_by(Node.id))).scalars()
+    return [gate.id for gate in found if sends_images(gate.config)]
 
 
 async def take(

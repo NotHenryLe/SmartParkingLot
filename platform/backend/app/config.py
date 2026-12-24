@@ -69,8 +69,8 @@ class Settings(BaseSettings):
     #: Plan 5b: a vehicle waits at the gate, so its photo gets less time than an upload.
     #: Not answered by then, the photo counts as not analysed.
     gate_analysis_timeout_s: float = 5.0
-    #: Plan 5b: how long an exit tap waits for a photo that has not started to arrive.
-    exit_capture_grace_s: float = 5.0
+    #: Plan 5b: how long a tap waits for a photo that has not started to arrive.
+    gate_capture_grace_s: float = 5.0
 
     # --- Behaviour thresholds (doc 01 section 5.2, doc 02) -----------------
     node_offline_after_s: int = Field(

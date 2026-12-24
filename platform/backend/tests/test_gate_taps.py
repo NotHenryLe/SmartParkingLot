@@ -596,6 +596,7 @@ async def test_the_server_stops_the_taps_between_mqtt_and_the_database(monkeypat
     monkeypatch.setattr(main.mqtt, "stop", noted("mqtt stops"))
     monkeypatch.setattr(main.scheduler, "start", lambda _tasks: None)
     monkeypatch.setattr(main.availability, "refresh", noted("refresh"))
+    monkeypatch.setattr(main.gate_capture, "gates_without_secret", noted("gates"))
     monkeypatch.setattr(gate_taps, "stop", noted("taps stop"))
     monkeypatch.setattr(main.bus, "close_redis", noted("redis closes"))
     monkeypatch.setattr(main, "dispose_engines", noted("database closes"))

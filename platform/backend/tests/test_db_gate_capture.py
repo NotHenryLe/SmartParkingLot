@@ -22,6 +22,7 @@ from sp_schemas import (
 )
 
 from app import db as app_db
+from app import main
 from app.api import gate_captures
 from app.config import settings
 from app.core import bus
@@ -166,6 +167,47 @@ async def test_a_test_client_does_not_lock_itself_out():
         [ps] = await rows(ParkingSession, ParkingSession.id == body["session_id"])
         assert ps.sim is True
     assert [d.sim for d in await rows(Detection)] == [True, True]
+
+
+async def test_the_gates_that_need_the_secret_are_named_when_it_is_missing(monkeypatch):
+    async def named() -> list[str]:
+        async with app_db.SessionLocal() as db:
+            return await gate_capture.gates_without_secret(db)
+
+    assert await named() == []
+    for unset in (None, ""):
+        monkeypatch.setattr(settings, "gate_capture_secret", unset)
+        assert await named() == [IN, OUT, "gate-moto-in", "gate-moto-out"]
+    await configure(IN, retired_at=datetime.now(UTC))
+    await configure(OUT, config={"direction": "exit", "accepts": "car", "sends_images": False})
+    assert await named() == ["gate-moto-in", "gate-moto-out"]
+
+
+async def test_the_start_warns_that_the_photos_are_refused(monkeypatch, caplog):
+    async def nothing(*_args, **_kwargs) -> None:
+        return None
+
+    monkeypatch.setattr(main.mqtt, "start", nothing)
+    monkeypatch.setattr(main.mqtt, "stop", nothing)
+    monkeypatch.setattr(main.scheduler, "start", lambda _tasks: None)
+    monkeypatch.setattr(main.availability, "refresh", nothing)
+
+    async def warnings() -> list[tuple[str, list[str]]]:
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="app.main"):
+            async with main.lifespan(app):
+                pass
+        return [(r.getMessage(), r.gates) for r in caplog.records if r.name == "app.main"]
+
+    assert await warnings() == []
+    monkeypatch.setattr(settings, "gate_capture_secret", None)
+    assert await warnings() == [
+        (
+            "gates are set to send photos, but GATE_CAPTURE_SECRET is not set: "
+            "their photos are refused",
+            [IN, OUT, "gate-moto-in", "gate-moto-out"],
+        )
+    ]
 
 
 # --- the body ------------------------------------------------------------------------------------

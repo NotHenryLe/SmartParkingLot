@@ -10,8 +10,10 @@ from itertools import product
 import pytest
 from sp_schemas import (
     AlertKind,
+    AlertSeverity,
     AppearanceVerdict,
     CardEvent,
+    CardStatus,
     ColorName,
     Direction,
     ExitHoldReason,
@@ -80,13 +82,13 @@ def mqtt_input(photo_gates, monkeypatch):
         return False
 
     monkeypatch.setattr(bus, "seen_before", never)
-    monkeypatch.setattr(settings, "exit_capture_grace_s", GRACE_S)
+    monkeypatch.setattr(settings, "gate_capture_grace_s", GRACE_S)
 
 
 @pytest.fixture
 def no_hurry(mqtt_input, monkeypatch):
     """A grace that does not run out: for a test in which a photo ends every wait."""
-    monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
+    monkeypatch.setattr(settings, "gate_capture_grace_s", 8.0)
 
 
 def card_event(gate: str, uid: str) -> CardEvent:
@@ -119,10 +121,10 @@ def show(recognizer: Recognizer, plate: str, car: dict = THE_CAR, **read) -> Non
     recognizer.result = analysis(vehicles=[vehicle_analysis(plates=plates, **car)])
 
 
-async def not_analysed(recognizer: Recognizer) -> None:
-    """A photo at the exit for which the recognizer gives no result."""
+async def not_analysed(recognizer: Recognizer, gate: str = OUT) -> None:
+    """A photo for which the recognizer gives no result."""
     recognizer.error = RecognizerUnavailable("down")
-    await accepted(OUT)
+    await accepted(gate)
     recognizer.error = None
 
 
@@ -313,7 +315,7 @@ async def test_a_photo_that_comes_after_all_costs_the_next_vehicle_a_wait(recogn
     assert (first.status, first.exit_capture_missing) == (SessionStatus.CLOSED, True)
     show(recognizer, "51K12345")
     await accepted(OUT)
-    monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
+    monkeypatch.setattr(settings, "gate_capture_grace_s", 8.0)
     await leaves_on_its_own_photo(recognizer, "CARD-2", "51K67890")
 
 
@@ -340,7 +342,7 @@ async def test_a_second_photo_of_a_vehicle_held_for_its_plate_costs_a_wait(
     assert held.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
     await accepted(OUT)
     ok(await release(held.id, await auth_headers()))
-    monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
+    monkeypatch.setattr(settings, "gate_capture_grace_s", 8.0)
     await leaves_on_its_own_photo(recognizer, "CARD-2", "51K67890")
 
 
@@ -365,8 +367,8 @@ async def test_the_plate_of_a_tag_is_the_one_waited_for(recognizer, no_hurry):
     await add_tag("CARD-2", "51K67890", CAR)
     await enter(recognizer, "CARD-1", "51K12345")
     recognizer.result = analysis(vehicles=[vehicle_analysis(plates=[])])
-    await accepted(IN)
-    await tap(IN, "CARD-2")
+    session_id = (await accepted(IN))["session_id"]
+    await arrives(card_event(IN, "CARD-2").model_copy(update={"session_id": session_id}))
     await judged_on_its_photo(recognizer, "CARD-1", "51K12345")
     await accepted(OUT)
     await leaves_on_its_own_photo(recognizer, "CARD-2", "51K67890")
@@ -486,7 +488,7 @@ async def test_a_leftover_is_not_waited_out_during_an_outage(recognizer, monkeyp
     await handled(OUT)
     # Judged on the failed one. The other is still there for the next.
     assert (await the_session("CARD-1")).exit_capture_missing is True
-    monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
+    monkeypatch.setattr(settings, "gate_capture_grace_s", 8.0)
     await tap(OUT, "CARD-2")
     assert not gate_taps.waiting(OUT)
     ps = await the_session("CARD-2")
@@ -507,7 +509,7 @@ async def test_a_held_vehicle_does_not_wait_for_its_next_photo(recognizer, monke
     await enter(recognizer)
     held = await judged_on_its_photo(recognizer, "CARD-1", "51K67890")
     await accepted(OUT)
-    monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
+    monkeypatch.setattr(settings, "gate_capture_grace_s", 8.0)
     await tap(OUT, "CARD-1")
     assert not gate_taps.waiting(OUT)
     assert (await the_session("CARD-1")).model_dump() == held.model_dump()
@@ -519,7 +521,7 @@ async def test_a_release_right_after_the_driver_tapped_again_raises_nothing(
     """The tap must not wait: it would find the session closed, and report an unknown card."""
     await enter(recognizer)
     held = await judged_on_its_photo(recognizer, "CARD-1", "51K67890")
-    monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
+    monkeypatch.setattr(settings, "gate_capture_grace_s", 8.0)
     await tap(OUT, "CARD-1")
     ok(await release(held.id, await auth_headers()))
     await handled(OUT)
@@ -668,7 +670,7 @@ async def test_a_dead_camera_costs_one_wait_for_all_that_wait(recognizer, caplog
     with caplog.at_level(logging.INFO, logger="app.services.gate_taps"):
         await tap(OUT, "CARD-1")
         # The second one's grace is long, so that nobody can take it for the first one's.
-        monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
+        monkeypatch.setattr(settings, "gate_capture_grace_s", 8.0)
         await tap(OUT, "CARD-2")
         await handled(OUT)
     for uid in ("CARD-1", "CARD-2"):
@@ -752,7 +754,7 @@ async def test_what_a_tap_costs_when_there_is_nothing_to_wait_for():
             return self.config and Node(id=node_id, config=self.config)
 
     for gate, config, reads in (
-        (IN, {"sends_images": True}, 0),
+        (IN, {"direction": "entry"}, 1),
         (OUT, {"direction": "exit"}, 1),
         (OUT, None, 1),
     ):
@@ -773,12 +775,184 @@ async def test_an_entry_tap_during_the_reading_gets_the_plate(recognizer):
     assert (ps.card_uid, ps.status, ps.plate_in) == ("CARD-1", SessionStatus.OPEN, "51K12345")
 
 
-async def test_an_entry_tap_before_the_photo_opens_at_once(recognizer):
-    """Only an exit has something to check. The driver gets in without a plate, as before."""
+async def test_an_entry_tap_before_the_photo_waits_for_it(recognizer, no_hurry):
     await tap(IN, "CARD-1")
-    assert not gate_taps.waiting(IN)
+    assert gate_taps.waiting(IN)
+    assert await rows(ParkingSession) == []
+    show(recognizer, "51K12345")
+    await accepted(IN)
+    await handled(IN)
+    ps = await the_session("CARD-1")
+    assert (ps.status, ps.plate_in) == (SessionStatus.OPEN, "51K12345")
+
+
+async def test_a_dead_entry_camera_costs_one_wait(recognizer, caplog, commands):
+    with caplog.at_level(logging.INFO, logger="app.services.gate_taps"):
+        await tap(IN, "CARD-1")
+        assert gate_taps.waiting(IN)
+        await handled(IN)
+        await tap(IN, "CARD-2")
+        assert not gate_taps.waiting(IN)
+    first, second = await the_session("CARD-1"), await the_session("CARD-2")
+    assert [(ps.status, ps.plate_in) for ps in (first, second)] == [(SessionStatus.OPEN, None)] * 2
+    assert [c[3] for c in commands] == [first.id, second.id]
+    [alert] = await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE)
+    assert (alert.severity, alert.entity, alert.entity_id) == (AlertSeverity.WARNING, "gate", IN)
+    assert alert.message == (
+        f"Entry camera outage at {IN}: session {first.id} went in without a photo that could be "
+        f"read. Vehicles that go in now will be held at the exit."
+    )
+    [waited_ms] = waits(caplog)
+    assert waited_ms >= GRACE_S * 900
+
+    show(recognizer, "51K12345")
+    await accepted(IN)
+    [alert] = await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE)
+    assert alert.acknowledged_at is not None and alert.acknowledged_by is None
+
+
+async def test_an_entry_without_photos_opens_at_once(no_hurry):
+    """As before plan 5b: no wait, and no camera to report."""
+    await configure(MOTO_IN, config={"direction": "entry", "accepts": "motorbike"})
+    await tap(MOTO_IN, "CARD-1")
+    assert not gate_taps.waiting(MOTO_IN)
     ps = await the_session("CARD-1")
     assert (ps.status, ps.plate_in) == (SessionStatus.OPEN, None)
+    assert await rows(Alert) == []
+
+
+async def test_a_failed_entry_photo_is_an_outage_too(recognizer, no_hurry):
+    """It does not make its own vehicle wait for a better one, and it does not end the outage."""
+    for uid in ("CARD-1", "CARD-2"):
+        await not_analysed(recognizer, IN)
+        await tap(IN, uid)
+        assert not gate_taps.waiting(IN)
+        assert (await the_session(uid)).status is SessionStatus.OPEN
+    [alert] = await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE)
+    assert alert.acknowledged_at is None
+
+
+@pytest.mark.parametrize("seen", ["its plate", "a weak read", "no plate"])
+async def test_a_leftover_photo_never_gives_its_plate_to_the_next_vehicle(
+    recognizer, no_hurry, seen
+):
+    await enter(recognizer, "CARD-1", "51K12345")
+    if seen == "a weak read":
+        show(recognizer, "51K12345", conf=0.1)
+    if seen == "no plate":
+        recognizer.result = analysis(vehicles=[vehicle_analysis(plates=[])])
+    await accepted(IN)
+    await tap(IN, "CARD-2")
+    assert gate_taps.waiting(IN)
+    show(recognizer, "51K67890")
+    await accepted(IN)
+    await handled(IN)
+    assert (await the_session("CARD-2")).plate_in == "51K67890"
+    assert await rows(ParkingSession, ParkingSession.status == SessionStatus.PENDING) == []
+
+
+async def test_a_photo_that_comes_after_all_is_not_the_next_vehicles(recognizer):
+    """The first one's plate is not known, so nothing says that a photo is not of it: the second
+    one waits out the grace, and gets the newest there is."""
+    await tap(IN, "CARD-1")
+    await handled(IN)
+    show(recognizer, "51K12345")
+    await accepted(IN)
+    await tap(IN, "CARD-2")
+    assert gate_taps.waiting(IN)
+    show(recognizer, "51K67890")
+    await accepted(IN)
+    await handled(IN)
+    plates = [(await the_session(uid)).plate_in for uid in ("CARD-1", "CARD-2")]
+    assert plates == [None, "51K67890"]
+
+
+async def test_an_unreadable_vehicle_right_behind_another_goes_in_on_its_own_photo(recognizer):
+    """Nobody can tell that it is not the first one again, so it waits. Nothing else comes."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    recognizer.result = analysis(vehicles=[vehicle_analysis(plates=[])])
+    await accepted(IN)
+    await tap(IN, "CARD-2")
+    assert gate_taps.waiting(IN)
+    await handled(IN)
+    ps = await the_session("CARD-2")
+    assert (ps.status, ps.plate_in) == (SessionStatus.OPEN, None)
+    assert ps.image_in_ref is not None
+    assert await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE) == []
+
+
+@pytest.mark.parametrize("card", ["already inside", "blocked", "lost"])
+async def test_a_card_that_will_be_refused_does_not_wait(recognizer, no_hurry, events, card):
+    if card == "already inside":
+        await enter(recognizer)
+    else:
+        async with WorkerSessionLocal() as db:
+            db.add(Card(uid="CARD-1", status=CardStatus(card)))
+            await db.commit()
+    await tap(IN, "CARD-1")
+    assert not gate_taps.waiting(IN)
+    assert len(data(events, "gate_reject")) == 1
+
+
+@pytest.mark.parametrize("photo_first", [False, True], ids=["before", "after"])
+async def test_a_tap_at_a_full_lot_does_not_wait(
+    no_hurry, events, commands, monkeypatch, photo_first
+):
+    """A full lot's photo leaves no session that waits for a card, so after it too the tap finds
+    none."""
+
+    async def no_car_bay(_session):
+        free = {"motorbike": 10, "car": 0}
+        return {"free": 10, "classes": [{"vehicle_class": c, "free": n} for c, n in free.items()]}
+
+    monkeypatch.setattr(ingestor, "availability_snapshot", no_car_bay)
+    if photo_first:
+        await accepted(IN)
+    await tap(IN, "CARD-1")
+    assert not gate_taps.waiting(IN)
+    [refused] = data(events, "gate_reject")
+    assert refused["reason"] == "LOT_FULL"
+    assert commands == []
+
+
+async def test_a_tap_with_its_photo_there_asks_for_the_free_bays_once(recognizer, monkeypatch):
+    """To be judged. Whether to wait for a photo is settled without them."""
+    asked = []
+
+    async def snapshot(_session):
+        asked.append(True)
+        return ROOMY
+
+    show(recognizer, "51K12345")
+    await accepted(IN)
+    monkeypatch.setattr(ingestor, "availability_snapshot", snapshot)
+    await tap(IN, "CARD-1")
+    assert (await the_session("CARD-1")).status is SessionStatus.OPEN
+    assert len(asked) == 1
+
+
+async def test_a_tap_that_names_its_session_does_not_wait(recognizer, no_hurry):
+    await enter(recognizer, "CARD-1", "51K12345")
+    recognizer.result = analysis(vehicles=[vehicle_analysis(plates=[])])
+    session_id = (await accepted(IN))["session_id"]
+    await arrives(card_event(IN, "CARD-2").model_copy(update={"session_id": session_id}))
+    assert not gate_taps.waiting(IN)
+    ps = await the_session("CARD-2")
+    assert (ps.id, ps.status) == (session_id, SessionStatus.OPEN)
+
+
+async def test_a_waiting_upload_does_not_keep_a_driver_from_waiting(recognizer, no_hurry):
+    """An upload is not the vehicle at the gate, whose photo may still come."""
+    uploaded = (await upload_to_in(recognizer, "51K67890"))["session_id"]
+    await tap(IN, "CARD-1")
+    assert gate_taps.waiting(IN)
+    show(recognizer, "51K12345")
+    await accepted(IN)
+    await handled(IN)
+    ps = await the_session("CARD-1")
+    assert (ps.plate_in, ps.sim) == ("51K12345", False)
+    [waits_on] = await rows(ParkingSession, ParkingSession.status == SessionStatus.PENDING)
+    assert waits_on.id == uploaded
 
 
 @pytest.mark.parametrize("known", [True, False], ids=["known card", "new card"])

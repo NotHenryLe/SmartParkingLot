@@ -288,21 +288,29 @@ async def on_gate_event(
 
     settings_ = await recognition_settings.load(session)
     await _check_unreadable_streak(session, ev.node_id, settings_)
+    # A camera capture the node could judge ends the gate's outage (R9); an upload is not
+    # the camera.
+    if origin is DetectionOrigin.CAMERA and _captured(ev.plate_issues):
+        await _end_outage(session, ev.node_id, _OUTAGE_ALERT[ev.direction])
 
     if ev.direction is Direction.EXIT:
         # The exit flow is driven by the card, not by the plate. The detection is
-        # persisted above and looked up when the driver taps. A camera capture the
-        # node could judge ends the gate's outage (R9); an upload is not the camera.
-        if origin is DetectionOrigin.CAMERA and _captured(ev.plate_issues):
-            await _end_outage(session, ev.node_id)
+        # persisted above and looked up when the driver taps.
         await session.commit()
         return None
 
     return await _create_pending(session, ev, snapshot, settings_, origin, recognition_id)
 
 
+#: The alert that says a gate's camera gives nothing to judge, by the gate's direction.
+_OUTAGE_ALERT = {
+    Direction.ENTRY: AlertKind.ENTRY_CAMERA_OUTAGE,
+    Direction.EXIT: AlertKind.EXIT_CAMERA_OUTAGE,
+}
+
+
 def _captured(issues: list | None) -> bool:
-    """A capture the exit can judge: the node's inference ran (spec 6.6, R9). Stored issues are
+    """A capture that can be judged: the node's inference ran (spec 6.6, R9). Stored issues are
     strings, which compare equal to their PlateIssue."""
     return PlateIssue.INFERENCE_FAILED not in (issues or [])
 
@@ -520,13 +528,25 @@ async def _reject(
     log.info("gate rejected", extra={"reason": reason.value, "card_uid": ev.card_uid})
 
 
+#: A card with one of these marks opens no entry.
+_REFUSED_CARDS = (CardStatus.BLOCKED, CardStatus.LOST)
+
+
+async def _inside_on(session: AsyncSession, card_uid: str) -> int | None:
+    """The id of the open session this card is bound to."""
+    query = select(ParkingSession.id).where(
+        ParkingSession.card_uid == card_uid, ParkingSession.status == SessionStatus.OPEN
+    )
+    return (await session.execute(query)).scalars().first()
+
+
 async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> None:
     lane = await _lane(session, ev.node_id)
     card = (
         await session.execute(select(Card).where(Card.uid == ev.card_uid))
     ).scalars().first()
 
-    if card is not None and card.status in (CardStatus.BLOCKED, CardStatus.LOST):
+    if card is not None and card.status in _REFUSED_CARDS:
         # A lost card is refused exactly as a blocked one, under the same reason
         # and alert kind, and keeps its lost mark (spec 2026-09-26 section 2.1).
         what = "Lost" if card.status is CardStatus.LOST else "Blocked"
@@ -538,14 +558,7 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
 
     # Anti-passback (FR-2.2): a UID already inside an OPEN session was never
     # returned, and accepting it would corrupt the session table.
-    duplicate = (
-        await session.execute(
-            select(ParkingSession.id).where(
-                ParkingSession.card_uid == ev.card_uid,
-                ParkingSession.status == SessionStatus.OPEN,
-            )
-        )
-    ).scalars().first()
+    duplicate = await _inside_on(session, ev.card_uid)
     if duplicate is not None:
         await _reject(
             session, ev, RejectReason.DUPLICATE_CARD, AlertKind.DUPLICATE_CARD,
@@ -561,6 +574,7 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
         return
 
     ps = await _find_pending(session, ev)
+    analysed = ps is not None and _captured(ps.plate_in_issues)
     if ps is None:
         # No capture matched - the plate pipeline may be down entirely. FR-1.5
         # still requires the driver to get in, so open a session with no plate.
@@ -583,6 +597,8 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
 
     if await _sends_photos(session, ev.node_id):
         await _retire_older_captures(session, ev, ps)
+        if not analysed:
+            await _entry_outage(session, ev.node_id, ps.id)
 
     if card is None:
         # An unknown UID is a guest card; registered tags come only from the
@@ -655,8 +671,11 @@ async def _bind_entry(session: AsyncSession, ev: CardEvent, snapshot: dict) -> N
     log.info("session open", extra={"session_id": ps.id, "card_uid": ev.card_uid})
 
 
-async def _find_pending(session: AsyncSession, ev: CardEvent) -> ParkingSession | None:
-    """Resolve which capture this tap belongs to, and lock it.
+async def _find_pending(
+    session: AsyncSession, ev: CardEvent, *, lock: bool = True
+) -> ParkingSession | None:
+    """Resolve which capture this tap belongs to, and lock it. Without `lock` it is only looked
+    at: the question whether to wait for a photo is asked about the one that would be bound.
 
     The gate node cannot know the id the server minted, so session_id is honoured
     when present and otherwise the newest PENDING session at this gate inside the
@@ -667,38 +686,27 @@ async def _find_pending(session: AsyncSession, ev: CardEvent) -> ParkingSession 
     window, if one is left; otherwise the tap is treated as one with no capture.
     A capture real or simulated as the tap is comes before a newer one that is not (plan 5c).
     """
+
+    async def first(query: Select[tuple[ParkingSession]]) -> ParkingSession | None:
+        if lock:
+            query = query.with_for_update()
+        query = query.execution_options(populate_existing=True)
+        return (await session.execute(query)).scalars().first()
+
+    waiting = select(ParkingSession).where(ParkingSession.status == SessionStatus.PENDING)
     if ev.session_id is not None:
-        ps = (
-            await session.execute(
-                select(ParkingSession)
-                .where(
-                    ParkingSession.id == ev.session_id,
-                    ParkingSession.status == SessionStatus.PENDING,
-                )
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        ).scalars().first()
+        ps = await first(waiting.where(ParkingSession.id == ev.session_id))
         if ps is not None:
             return ps
 
     cutoff = _utc(ev.ts) - timedelta(seconds=settings.pending_session_timeout_s)
-    return (
-        await session.execute(
-            select(ParkingSession)
-            .where(
-                ParkingSession.status == SessionStatus.PENDING,
-                ParkingSession.entry_gate == ev.node_id,
-                ParkingSession.created_at >= cutoff,
-            )
-            .order_by(
-                (ParkingSession.sim == ev.sim).desc(), ParkingSession.created_at.desc()
-            )
-            .limit(1)
-            .with_for_update()
-            .execution_options(populate_existing=True)
+    return await first(
+        waiting.where(
+            ParkingSession.entry_gate == ev.node_id, ParkingSession.created_at >= cutoff
         )
-    ).scalars().first()
+        .order_by((ParkingSession.sim == ev.sim).desc(), ParkingSession.created_at.desc())
+        .limit(1)
+    )
 
 
 async def _retire_older_captures(
@@ -801,22 +809,60 @@ def _shows_plate(detection: Detection, expected: str | None, s: RecognitionSetti
 
 
 async def capture_expected(session: AsyncSession, ev: CardEvent) -> bool:
-    """Whether the photo of the vehicle at this exit is still to come (plan 5b): the gate has a
-    camera that sends photos, and a newer one could still change the decision. Not while the gate
-    has an open outage alert: a dead camera makes one vehicle wait, not every one. During an
-    unanswered hold a tap without a photo is refused and raises no such alert, so each waits."""
-    if ev.direction is not Direction.EXIT:
-        return False
+    """Whether the photo of the vehicle at this gate is still to come (plan 5b, at an entry since
+    plan 5c): the gate has a camera that sends photos, and a newer one could still change what the
+    tap leads to. At an exit that is the decision, at an entry the photo and the plate the session
+    keeps. Not while the gate has an open outage alert of its direction: a dead camera makes one
+    vehicle wait, not every one. During an unanswered hold a tap at the exit without a photo is
+    refused and raises no such alert, so each waits.
+
+    A full lot is not looked for here: at an entry the caller asks about it when this says yes."""
     if not await _sends_photos(session, ev.node_id):
         return False
-    if not await _photo_could_decide(session, ev):
+    entry = ev.direction is Direction.ENTRY
+    could_change = _entry_photo_could_change if entry else _exit_photo_could_change
+    if not await could_change(session, ev):
         return False
-    return not await _gate_alert_open(session, AlertKind.EXIT_CAMERA_OUTAGE, ev.node_id)
+    return not await _gate_alert_open(session, _OUTAGE_ALERT[ev.direction], ev.node_id)
 
 
-async def _photo_could_decide(session: AsyncSession, ev: CardEvent) -> bool:
-    """Whether a newer photo could change what this tap leads to. Never for a held vehicle, which
-    only a release lets out. For any other card, always while there is none.
+async def no_free_bay(session: AsyncSession, gate_id: str, snapshot: dict) -> bool:
+    """Whether this entry refuses every vehicle now: its lane's class has no free bay."""
+    return free_for_class(snapshot, await _lane(session, gate_id)) <= 0
+
+
+async def _entry_photo_could_change(session: AsyncSession, ev: CardEvent) -> bool:
+    """Whether a newer photo could change what this tap at an entry leads to. Never for a card that
+    is refused whatever the photo shows, nor for a tap that names its photo's session. For any
+    other, always while no photo waits there. One that is not real or simulated as the tap is does
+    not count: it is an upload, say, and the tap takes it only when its own photo does not come.
+
+    With one there, it could when that one may be of the vehicle that went in before: the two
+    plates were not both read, or are the same. That it was not analysed is no reason by itself."""
+    marked = select(Card.uid).where(Card.uid == ev.card_uid, Card.status.in_(_REFUSED_CARDS))
+    if (await session.execute(marked)).first() is not None:
+        return False
+    if await _inside_on(session, ev.card_uid) is not None:
+        return False
+    pending = await _find_pending(session, ev, lock=False)
+    if pending is None:
+        return True
+    if pending.id == ev.session_id:
+        return False
+    if pending.sim != ev.sim:
+        return True
+    last = await _last_in(session, ev.node_id, pending.created_at, ev.sim)
+    if last is None:
+        return False
+    same = previous_vehicles_photo(
+        pending.plate_in, pending.plate_in_readable, last.plate_in, last.plate_in_readable
+    )
+    return same is not False
+
+
+async def _exit_photo_could_change(session: AsyncSession, ev: CardEvent) -> bool:
+    """The same at an exit. Never for a held vehicle, which only a release lets out. For any other
+    card, always while there is none.
 
     With one there, it could when that one was not analysed, or may be of the vehicle before: it
     does not show the plate this card's exit expects. Nothing tells that from the wrong vehicle,
@@ -1127,13 +1173,26 @@ async def _outage(session: AsyncSession, ps: ParkingSession, decision: ExitDecis
     )
 
 
-async def _end_outage(session: AsyncSession, gate_id: str) -> None:
-    """The gate captured again: its outage alert is acknowledged by the system (R9), so no user
-    is recorded."""
+async def _entry_outage(session: AsyncSession, gate_id: str, session_id: int) -> None:
+    """Plan 5c: a vehicle went in without a photo, or with one that was not analysed. One
+    entry_camera_outage alert per gate, open as an exit's is."""
+    if await _gate_alert_open(session, AlertKind.ENTRY_CAMERA_OUTAGE, gate_id):
+        return
+    await raise_alert(
+        session, AlertKind.ENTRY_CAMERA_OUTAGE, AlertSeverity.WARNING,
+        f"Entry camera outage at {gate_id}: session {session_id} went in without a photo that "
+        f"could be read. Vehicles that go in now will be held at the exit.",
+        entity="gate", entity_id=gate_id,
+    )
+
+
+async def _end_outage(session: AsyncSession, gate_id: str, kind: AlertKind) -> None:
+    """The gate captured again: its outage alert of this kind is acknowledged by the system (R9),
+    so no user is recorded."""
     await session.execute(
         update(Alert)
         .where(
-            Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE,
+            Alert.kind == kind,
             Alert.entity == "gate",
             Alert.entity_id == gate_id,
             Alert.acknowledged_at.is_(None),

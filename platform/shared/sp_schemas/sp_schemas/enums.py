@@ -240,6 +240,9 @@ class AlertKind(StrEnum):
     DUPLICATE_PLATE = "duplicate_plate"
     #: Plan 5c: a card tapped without a photo while another vehicle is held.
     CARD_WHILE_HELD = "card_while_held"
+    #: Plan 5c: a vehicle went in without a photo that was analysed, so with no plate to check
+    #: at the exit.
+    ENTRY_CAMERA_OUTAGE = "entry_camera_outage"
 
 
 class RejectReason(StrEnum):

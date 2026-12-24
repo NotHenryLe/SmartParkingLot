@@ -1433,7 +1433,7 @@ export interface components {
          * AlertKind
          * @enum {string}
          */
-        AlertKind: "node_offline" | "camera_degraded" | "duplicate_card" | "card_blocked" | "card_not_returned" | "plate_mismatch" | "rejected_full" | "unknown_card" | "link_ambiguous" | "session_abandoned" | "tag_vehicle_mismatch" | "plate_unreadable" | "entry_plate_unreadable" | "appearance_mismatch" | "exit_camera_outage" | "gate_unreadable_streak" | "duplicate_plate" | "card_while_held";
+        AlertKind: "node_offline" | "camera_degraded" | "duplicate_card" | "card_blocked" | "card_not_returned" | "plate_mismatch" | "rejected_full" | "unknown_card" | "link_ambiguous" | "session_abandoned" | "tag_vehicle_mismatch" | "plate_unreadable" | "entry_plate_unreadable" | "appearance_mismatch" | "exit_camera_outage" | "gate_unreadable_streak" | "duplicate_plate" | "card_while_held" | "entry_camera_outage";
         /** AlertOut */
         AlertOut: {
             /** Acknowledged At */

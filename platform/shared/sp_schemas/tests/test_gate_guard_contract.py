@@ -78,6 +78,10 @@ def test_the_values_of_a_second_card_while_a_vehicle_is_held():
     assert RejectReason.VEHICLE_HELD == "VEHICLE_HELD"
 
 
+def test_the_alert_of_an_entry_without_photos():
+    assert AlertKind.ENTRY_CAMERA_OUTAGE == "entry_camera_outage"
+
+
 def test_session_out_fills_the_new_lists():
     out = SessionOut.model_validate(
         {**OLD_FIELDS, "appearance_reasons": None, "duplicates": None}
