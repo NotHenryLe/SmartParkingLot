@@ -320,7 +320,7 @@ class CardReader(Protocol):
 - When a card opens a session, the older photos that still wait at that gate are retired, and so is a newer one with the same readable plate, or one from before the tap that was not analysed.
 - A photo that comes within 30 s after a vehicle went in and shows that vehicle's plate makes no session. It is kept in the history.
 - When the waiting photo may be of the vehicle before, the tap waits up to 5 s for a newer one. It may be when its plate is the same, when one of the two could not be read, or when it began within 5 s after that vehicle's tap. Only a photo from before the tap can be of the vehicle before: one that began after the tap is of the vehicle that tapped, so the tap waits no longer.
-- When the newest waiting photo was not analysed, the newest one that was takes its place, unless that may be of the vehicle before.
+- When the newest waiting photo was not analysed, the newest one that was takes its place, unless that may be of the vehicle before. A photo whose plate staff typed before the tap counts as analysed.
 
 Real and simulated events are kept apart in all four, so a photo that an admin sends to a gate never takes the place of a driver's own.
 
