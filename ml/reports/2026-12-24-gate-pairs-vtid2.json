@@ -1,0 +1,323 @@
+{
+  "title": "The vehicle check at the exits, on pairs of photos that are not gate photos",
+  "date": "2026-12-24",
+  "commit": "946a7df",
+  "test_sets": [
+    "Vehicle Type Image Dataset (Version 2): VTID2, version 3, by N. Boonsirisumpun and O. Surinta (Mendeley Data, doi:10.17632/htsngg9tpc.3), https://data.mendeley.com/datasets/htsngg9tpc; licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); 130 cars, 260 photos, 16900 pairs"
+  ],
+  "gate_set": false,
+  "same_by": "two photos of one folder whose perceptual hashes are 1 to 4 bits apart; the pairs that VTID2 version 3 gives with all its photos readable were looked at by eye, and those showing two cars, or a car already listed, are left out by name; most pairs are one camera frame saved twice, so the same vehicle looks far more alike than at a gate, and the plates are blurred",
+  "settings": {
+    "plate_read": 0.7,
+    "plate_high": 0.85,
+    "class_read": 0.5,
+    "class_high": 0.75,
+    "type_read": 0.85,
+    "type_high": 0.95,
+    "color_read": 0.35,
+    "color_high": 0.6,
+    "plate_width_warn_px": 100,
+    "plate_width_fail_px": 60,
+    "sharpness_warn": 750,
+    "sharpness_fail": 300,
+    "dark_warn": 0.4,
+    "dark_fail": 0.25,
+    "overexposed_warn": 0.35,
+    "overexposed_fail": 0.6,
+    "tilt_warn_deg": 10,
+    "tilt_fail_deg": 20,
+    "tilt_fail_deg_double": 15,
+    "area_frac_warn": 0.05,
+    "area_frac_fail": 0.01,
+    "closeup_frac": 0.85,
+    "short_side_warn_px": 480,
+    "short_side_fail_px": 240,
+    "require_plate_on_vehicle": true,
+    "appearance_low": 0.7,
+    "appearance_high": 0.9,
+    "motorbike_similarity_hold": false,
+    "streak_consecutive": 3,
+    "streak_window": 10,
+    "streak_share": 0.5
+  },
+  "models": {
+    "vehicle_detector": "vehicle_detector-20261125",
+    "plate_detector": "open-image-models-0.6.0:yolo-v9-t-640-license-plate-end2end",
+    "char_detector": "char_detector-20261125",
+    "image_encoder": "image_encoder-20261125",
+    "body_type_head": "body_type_head-20261125",
+    "zero_shot_text": "zero_shot_text-20261125"
+  },
+  "photos_not_opened": 0,
+  "pairs_left_out": 0,
+  "classes": {
+    "car": {
+      "outcomes": {
+        "same": {
+          "n": 130,
+          "held": {
+            "k": 0,
+            "share": 0.0,
+            "ci": [
+              0.0,
+              0.02870258574314712
+            ]
+          },
+          "warned": {
+            "k": 2,
+            "share": 0.015384615384615385,
+            "ci": [
+              0.0042291172310416104,
+              0.054359542796931754
+            ]
+          },
+          "passed": {
+            "k": 126,
+            "share": 0.9692307692307692,
+            "ci": [
+              0.9235543553908409,
+              0.9879709102963595
+            ]
+          },
+          "not_compared": {
+            "k": 2,
+            "share": 0.015384615384615385,
+            "ci": [
+              0.0042291172310416104,
+              0.054359542796931754
+            ]
+          }
+        },
+        "different": {
+          "n": 16770,
+          "held": {
+            "k": 6023,
+            "share": 0.3591532498509243,
+            "ci": [
+              0.3519250981021652,
+              0.3664459159653577
+            ]
+          },
+          "warned": {
+            "k": 7970,
+            "share": 0.4752534287418008,
+            "ci": [
+              0.46770161015116846,
+              0.4828165824136164
+            ]
+          },
+          "passed": {
+            "k": 2391,
+            "share": 0.14257602862254026,
+            "ci": [
+              0.1373659723374165,
+              0.1479498017187783
+            ]
+          },
+          "not_compared": {
+            "k": 386,
+            "share": 0.023017292784734644,
+            "ci": [
+              0.020854508838870134,
+              0.025398557006225245
+            ]
+          }
+        }
+      },
+      "plate": {
+        "photos": 260,
+        "n": 0,
+        "k": 0,
+        "share": null,
+        "ci": [
+          0.0,
+          1.0
+        ]
+      },
+      "appearance_low": {
+        "rows": [
+          {
+            "low": 0.5,
+            "false_holds": {
+              "n": 70,
+              "k": 0,
+              "share": 0.0,
+              "ci": [
+                0.0,
+                0.05202487486728348
+              ]
+            },
+            "catches": {
+              "n": 4830,
+              "k": 1021,
+              "share": 0.2113871635610766,
+              "ci": [
+                0.20010409490511194,
+                0.22312897090325046
+              ]
+            }
+          },
+          {
+            "low": 0.55,
+            "false_holds": {
+              "n": 70,
+              "k": 0,
+              "share": 0.0,
+              "ci": [
+                0.0,
+                0.05202487486728348
+              ]
+            },
+            "catches": {
+              "n": 4830,
+              "k": 1024,
+              "share": 0.21200828157349896,
+              "ci": [
+                0.20071237414134288,
+                0.22376194044935452
+              ]
+            }
+          },
+          {
+            "low": 0.6,
+            "false_holds": {
+              "n": 70,
+              "k": 0,
+              "share": 0.0,
+              "ci": [
+                0.0,
+                0.05202487486728348
+              ]
+            },
+            "catches": {
+              "n": 4830,
+              "k": 1094,
+              "share": 0.22650103519668738,
+              "ci": [
+                0.21491658640822564,
+                0.23852019977028716
+              ]
+            }
+          },
+          {
+            "low": 0.65,
+            "false_holds": {
+              "n": 70,
+              "k": 0,
+              "share": 0.0,
+              "ci": [
+                0.0,
+                0.05202487486728348
+              ]
+            },
+            "catches": {
+              "n": 4830,
+              "k": 1357,
+              "share": 0.28095238095238095,
+              "ci": [
+                0.2684544393619884,
+                0.2937984900678879
+              ]
+            }
+          },
+          {
+            "low": 0.7,
+            "false_holds": {
+              "n": 70,
+              "k": 0,
+              "share": 0.0,
+              "ci": [
+                0.0,
+                0.05202487486728348
+              ]
+            },
+            "catches": {
+              "n": 4830,
+              "k": 1888,
+              "share": 0.3908902691511387,
+              "ci": [
+                0.37722093368600684,
+                0.40473303021715457
+              ]
+            }
+          },
+          {
+            "low": 0.75,
+            "false_holds": {
+              "n": 70,
+              "k": 0,
+              "share": 0.0,
+              "ci": [
+                0.0,
+                0.05202487486728348
+              ]
+            },
+            "catches": {
+              "n": 4830,
+              "k": 2385,
+              "share": 0.4937888198757764,
+              "ci": [
+                0.4796993628855891,
+                0.5078881492910614
+              ]
+            }
+          },
+          {
+            "low": 0.8,
+            "false_holds": {
+              "n": 70,
+              "k": 0,
+              "share": 0.0,
+              "ci": [
+                0.0,
+                0.05202487486728348
+              ]
+            },
+            "catches": {
+              "n": 4830,
+              "k": 2668,
+              "share": 0.5523809523809524,
+              "ci": [
+                0.5383213446375223,
+                0.5663573026727247
+              ]
+            }
+          },
+          {
+            "low": 0.85,
+            "false_holds": {
+              "n": 70,
+              "k": 0,
+              "share": 0.0,
+              "ci": [
+                0.0,
+                0.05202487486728348
+              ]
+            },
+            "catches": {
+              "n": 4830,
+              "k": 2796,
+              "share": 0.5788819875776398,
+              "ci": [
+                0.564900196369187,
+                0.592738398987351
+              ]
+            }
+          }
+        ],
+        "chosen": null,
+        "checked": null
+      },
+      "may_hold": {
+        "look": {
+          "may": false,
+          "why": "These are not gate photos, so they decide nothing."
+        },
+        "plate": {
+          "may": false,
+          "why": "These are not gate photos, so they decide nothing."
+        }
+      }
+    }
+  }
+}
