@@ -731,8 +731,12 @@ async def _find_pending(
     return await first(newest)
 
 
-#: In a query: the photo of this session was not analysed, the opposite of _captured().
-_ENTRY_FAILED = ParkingSession.plate_in_issues.contains([PlateIssue.INFERENCE_FAILED.value])
+#: In a query: the photo of this session was not analysed, and no plate was typed for it. Staff can
+#: type one before the tap, and it then counts as read (NULL: nothing is known, so not read).
+_ENTRY_FAILED = and_(
+    ParkingSession.plate_in_issues.contains([PlateIssue.INFERENCE_FAILED.value]),
+    ParkingSession.plate_in_readable.is_not(True),
+)
 
 
 async def _good_photo_before(
@@ -740,7 +744,8 @@ async def _good_photo_before(
 ) -> int | None:
     """Plan 5c: a photo that was not analysed does not hide the good one taken before it, as at the
     exit. When the `newest` that waits is such a one, this is the session of the newest that was
-    analysed, if that is certainly not of the vehicle that went in before; else None.
+    analysed, if that is certainly not of the vehicle that went in before; else None. A plate that
+    staff typed for such a photo makes it a good one (_ENTRY_FAILED).
 
     Nothing is locked here. Locking the one and then the other could deadlock with
     sweep_abandoned, which locks several in another order."""

@@ -56,6 +56,7 @@ from .db_helpers import (
     wait_until_blocked_by,
 )
 from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
+from .test_db_duplicate_plates import patch
 from .test_db_exit_answer import ok, release
 from .test_db_recognitions_api import unit_vector, upload
 from .test_db_send_to_gate import send
@@ -122,11 +123,12 @@ def show(recognizer: Recognizer, plate: str, car: dict = THE_CAR, **read) -> Non
     recognizer.result = analysis(vehicles=[vehicle_analysis(plates=plates, **car)])
 
 
-async def not_analysed(recognizer: Recognizer, gate: str = OUT) -> None:
+async def not_analysed(recognizer: Recognizer, gate: str = OUT) -> dict:
     """A photo for which the recognizer gives no result."""
     recognizer.error = RecognizerUnavailable("down")
-    await accepted(gate)
+    answer = await accepted(gate)
     recognizer.error = None
+    return answer
 
 
 async def the_session(uid: str) -> ParkingSession:
@@ -911,12 +913,14 @@ async def test_a_camera_that_dies_is_reported_at_the_next_vehicle(recognizer, ta
     """The last photo is the one the vehicle before went in on, also when its driver tapped first
     and the photo is the later of the two."""
     if tapped == "after its photo":
-        await enter(recognizer, "CARD-1", "51K12345")
+        await enter(recognizer, "CARD-1", "51K12345", ago_s=0)
     else:
         await tap(IN, "CARD-1")
         await accepted(IN)
         await handled(IN)
         assert (await the_session("CARD-1")).plate_in == "51K12345"
+    [seen] = await rows(Detection)
+    assert (seen.ts < (await the_session("CARD-1")).entry_ts) is (tapped == "after its photo")
     assert await rows(Alert) == []
     await tap(IN, "CARD-2")
     await handled(IN)
@@ -1269,6 +1273,47 @@ async def test_a_good_photo_that_may_be_anothers_stands_in_for_nothing(
     waits_on = why == "an upload"
     assert older.status is (SessionStatus.PENDING if waits_on else SessionStatus.ABANDONED)
     assert len(await rows(Alert, Alert.kind == AlertKind.ENTRY_CAMERA_OUTAGE)) == 1
+
+
+@pytest.mark.parametrize("then", ["", "one more photo fails", "the tap names the older session"])
+async def test_a_plate_typed_on_a_failed_photo_counts_as_read(recognizer, no_hurry, then):
+    """Another vehicle was photographed and left. Then the photo failed, and staff typed the plate
+    before the driver tapped: he gets that one, and a tap that names the older session leaves it."""
+    named = then == "the tap names the older session"
+    show(recognizer, "51K11111")
+    left = (await accepted(IN))["session_id"]
+    typed = (await not_analysed(recognizer, IN))["session_id"]
+    await patch(typed, await auth_headers(), plate_in="51K22222")
+    if then == "one more photo fails":
+        await not_analysed(recognizer, IN)
+    ev = card_event(IN, "CARD-2")
+    await arrives(ev.model_copy(update={"session_id": left}) if named else ev)
+    assert not gate_taps.waiting(IN)
+    ps = await the_session("CARD-2")
+    status = {ps.id: ps.status for ps in await rows(ParkingSession)}
+    if named:
+        assert (ps.id, ps.plate_in) == (left, "51K11111")
+        assert status[typed] is SessionStatus.PENDING
+    else:
+        assert (ps.id, ps.plate_in) == (typed, "51K22222")
+        assert SessionStatus.PENDING not in status.values()
+
+
+async def test_a_failed_photo_with_nothing_said_about_its_plate_is_a_failed_one(recognizer):
+    """plate_in_readable can be empty in the database, which is neither yes nor no."""
+    show(recognizer, "51K12345")
+    await accepted(IN)
+    failed = (await not_analysed(recognizer, IN))["session_id"]
+    async with WorkerSessionLocal() as db:
+        await db.execute(
+            update(ParkingSession)
+            .where(ParkingSession.id == failed)
+            .values(plate_in_readable=None)
+        )
+        await db.commit()
+    await tap(IN, "CARD-1")
+    assert (await the_session("CARD-1")).plate_in == "51K12345"
+    assert await rows(ParkingSession, ParkingSession.status == SessionStatus.PENDING) == []
 
 
 async def test_a_good_photo_that_was_just_retired_is_not_used(recognizer):
