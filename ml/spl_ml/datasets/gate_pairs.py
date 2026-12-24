@@ -12,8 +12,9 @@ vehicle gives two photos, and each entry photo is put against every exit photo o
   most of these pairs are one camera frame saved twice (another crop, another blur over the
   plate), so the two photos of a car are far more alike than two photos from two gates.
 
-Writes ml/data/gate_pairs/<command>.csv (the pairs) and .json (what the list is). Both are under
-ml/data, so git ignores them: photos of real vehicles hold plates and faces. Nothing is downloaded.
+Writes ml/data/gate_pairs/<command>.csv (the pairs) and .json (what the list is, and what it
+cannot show); `read_list` reads them back. Both are under ml/data, so git ignores them: photos of
+real vehicles hold plates and faces. Nothing is downloaded.
 """
 
 import argparse
@@ -44,6 +45,9 @@ from spl_ml.datasets.body_type import (
 from spl_ml.paths import DATA
 
 COLUMNS = ("photo_a", "photo_b", "vehicle_a", "vehicle_b", "vehicle_class", "same_model")
+#: What the .json beside a list must say. It may also hold `limits`, a list of sentences: what
+#: the list cannot show.
+ABOUT = ("source", "licence", "gate_set", "same_by")
 #: The photos of the user's own vehicles that the tool opens.
 PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png"}
 MODEL_COLUMNS = ("vehicle_class", "vehicle", "model")
@@ -100,6 +104,18 @@ SAME_CAR: frozenset[str] = frozenset(
         "Seden/PHOTO_1158.jpg",
     }
 )
+#: What the VTID2 list cannot show, for the report. (SAME_CAR names both photos of each car.)
+VTID2_LIMITS = [
+    "The body-type model was trained on part of these photos, so its body types are better here"
+    " than at a gate.",
+    "The recognizer misreads the colour of many of these cars: many come out blue that are not."
+    " Different cars then look alike in colour, which makes the check look worse.",
+    f"{len(SAME_CAR) // 2} cars were left out because the list already had them. They were found"
+    " by eye, among the pairs that the check's own image comparison ranked as most alike. So a"
+    " few different cars that look alike may have gone with them, which makes the check look"
+    " better, and a few cars may still be in the list twice, which makes it look worse.",
+    "The plates are blurred, so these photos say nothing about reading plates.",
+]
 
 
 @dataclass(frozen=True)
@@ -109,6 +125,22 @@ class Vehicle:
     entry: str  # both photos relative to the data folder, with forward slashes
     exit: str
     model: str | None = None
+
+
+@dataclass(frozen=True)
+class Pair:
+    """One row of a list, as `read_list` gives it."""
+
+    vehicle_class: VehicleClass
+    entry: str
+    exit: str
+    vehicle_a: str
+    vehicle_b: str
+    same_model: bool  # two vehicles that are known to be of one model
+
+    @property
+    def same(self) -> bool:
+        return self.vehicle_a == self.vehicle_b
 
 
 def pairs_of(vehicles: Sequence[Vehicle]) -> list[dict[str, str]]:
@@ -318,6 +350,39 @@ def write(out: Path, rows: list[dict[str, str]], about: dict) -> None:
     out.with_suffix(".json").write_text(text, encoding="utf-8")
 
 
+def read_list(path: Path) -> tuple[list[Pair], dict]:
+    """The pairs of <path>.csv, and what the .json beside it says the list is."""
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        if not set(COLUMNS) <= set(reader.fieldnames or ()):
+            raise ValueError(f"{path}: the first line must be {','.join(COLUMNS)} (with commas)")
+        pairs = [
+            Pair(
+                VehicleClass(row["vehicle_class"]),
+                row["photo_a"],
+                row["photo_b"],
+                row["vehicle_a"],
+                row["vehicle_b"],
+                row["same_model"] == "1",
+            )
+            for row in reader
+        ]
+    if not pairs:
+        raise ValueError(f"{path}: no pairs in it")
+    beside = path.with_suffix(".json")
+    try:
+        said = json.loads(beside.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{beside}: {error}") from error
+    if missing := [key for key in ABOUT if key not in said]:
+        raise ValueError(f"{beside}: does not say {', '.join(missing)}")
+    about = {key: said[key] for key in ABOUT}
+    # Only a plain true makes the figures count for a gate.
+    about["gate_set"] = said["gate_set"] is True
+    about["limits"] = said.get("limits", [])
+    return pairs, about
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("own", "vtid2"))
@@ -342,6 +407,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "licence": "private: taken with the owners' knowledge, not to be shared",
                 "gate_set": True,
                 "same_by": "one folder for each vehicle, filled by the person who took the photos",
+                "limits": [],
             }
         else:
             vehicles = vtid2_vehicles(args.data)
@@ -355,6 +421,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 " or a car already listed, are left out by name; most pairs are one camera frame"
                 " saved twice, so the same vehicle looks far more alike than at a gate, and the"
                 " plates are blurred",
+                "limits": VTID2_LIMITS,
             }
         about["vehicles"] = dict(Counter(v.vehicle_class.value for v in vehicles))
         rows = pairs_of(vehicles)

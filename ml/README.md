@@ -190,7 +190,8 @@ plates are blurred, so they say nothing about reading plates.
 It reads each photo once with the recognizer (one to two seconds a photo) and gives every pair to
 the rules that the platform itself uses, with the settings it ships. It writes
 `ml/reports/<date>-gate-pairs-own.md` and `.json`. Read the lines that start with `left out:`: each
-one names a photo that could not be opened. The report itself names no photo, no plate and no
+one names a photo that could not be opened, and why. The tool refuses what a gate refuses, such as
+a photo of more than 15 MB or 50 megapixels. The report itself names no photo, no plate and no
 vehicle, so it can go into git.
 
 How to read the report:
@@ -200,16 +201,24 @@ How to read the report:
   to wait for the guard. For different vehicles, "held" is a catch, "warned" opens the barrier and
   tells the guard, and "passed" is a swap that nobody notices.
 - **A plate without a vehicle**: how often the plate was read but no vehicle was found around it. A
-  gate holds such a vehicle too.
+  gate holds such a vehicle too. This table counts photos.
 - **Other values of `appearance_low`**: a higher value catches more and also holds more honest
-  drivers. The value is chosen on one half of your vehicles and checked on the other half.
-- **May the check hold?** says yes when at least 130 cases give an interval that ends at or below
-  3 %. A pair in which no vehicle was found does not count, so a few vehicles more than 130 are
-  useful.
+  drivers. A value is chosen on one half of your vehicles and checked on the other half. Under it
+  stands whether the check may hold with that value. This needs 130 vehicles in the second half
+  alone, so with 130 vehicles in all the answer is no; with about 260 it can be yes.
+- **May the check hold?** says yes when at least 130 pairs of the same vehicle give an interval that
+  ends at or below 3 %. The answer for the look is for the shipped `appearance_low` only. A pair in
+  which no vehicle was found does not count there. For the plate, a vehicle counts when its plate
+  was readable in both photos, and it is a false hold when one of the two shows no vehicle around
+  the plate. So a few vehicles more than 130 are useful.
 
 The tool changes nothing. If the report leads to a change, an admin makes it on the Settings page,
-under "Appearance": the value "Appearance low" (`appearance_low`), or the switch "Hold motorbikes on
-low similarity" (`motorbike_similarity_hold`) once the look of motorbikes has a yes.
+under "Appearance":
+
+- the switch "Hold motorbikes on low similarity" (`motorbike_similarity_hold`), when the look of
+  motorbikes has a yes under "May the check hold?";
+- the value "Appearance low" (`appearance_low`), when the chosen value has a yes of its own, under
+  the table of values. One value serves cars and motorbikes.
 
 ## Retraining on collected images (G6, plan 4c)
 

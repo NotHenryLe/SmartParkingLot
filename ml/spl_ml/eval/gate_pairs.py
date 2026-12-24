@@ -12,9 +12,7 @@ It changes no setting: an admin does, in Settings. The report names no photo, pl
 
 import argparse
 import base64
-import csv
 import hashlib
-import json
 import sys
 from collections import Counter
 from collections.abc import Iterable, Sequence
@@ -27,8 +25,7 @@ from sp_schemas.enums import AppearanceVerdict, PlateIssue, VehicleClass
 from sp_schemas.recognition import RecognitionSettings, VehicleAnalysis
 
 from spl_ml.console import utf8_output
-from spl_ml.datasets.body_type import VTID2
-from spl_ml.datasets.gate_pairs import COLUMNS, SAME_CAR
+from spl_ml.datasets.gate_pairs import Pair, read_list
 from spl_ml.eval.report import write_report
 from spl_ml.metrics import wilson_interval
 from spl_ml.paths import BACKEND, DATA, MODELS_OUT
@@ -38,18 +35,18 @@ from spl_recognizer.pipeline import ImageError, Models, ModelsError, analyze
 sys.path.append(str(BACKEND))
 
 from app.services.gate_subject import all_plates, gate_subject
+from app.services.recognition_images import UploadRejected, prepare
 from app.services.recognition_rules import check_plate, compare_vehicles, plate_readable
 from app.services.session_rules import EntryFacts, ExitFacts, exit_decision
 
-#: A check may hold when this many cases give an interval that ends at or below LIMIT (spec 7.4).
+#: A check may hold when this many pairs of the same vehicle give an interval of false holds that
+#: ends at or below LIMIT (spec 7.4).
 ENOUGH, LIMIT = 130, 0.03
 _LIMIT = f"{100 * LIMIT:.0f} %"
 #: The values of `appearance_low` that are tried.
 LOWS = (0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85)
 #: Any valid plate: read on both sides, so that only the look of the vehicles decides.
 _PLATE = "51K12345"
-#: What the list's .json must say.
-_ABOUT = ("source", "licence", "gate_set", "same_by")
 PROGRESS_EVERY = 20
 
 
@@ -82,6 +79,7 @@ _LOOK_SETTINGS = (
     "motorbike_similarity_hold",
 )
 _PLATE_SETTINGS = (
+    "require_plate_on_vehicle",
     "plate_read",
     "plate_width_fail_px",
     "sharpness_fail",
@@ -98,22 +96,8 @@ class Look:
 
     vehicle: VehicleAnalysis | None
     vector: list[float] | None
-    plate_read: bool  # a readable plate was chosen
+    plate_read: bool  # a plate that the gate reads, or would if it were on a vehicle
     plate_off_vehicle: bool  # and no vehicle of the class is around it
-
-
-@dataclass(frozen=True)
-class Pair:
-    vehicle_class: VehicleClass
-    entry: str  # both photos relative to the data folder
-    exit: str
-    vehicle_a: str
-    vehicle_b: str
-    same_model: bool  # two vehicles that are known to be of one model
-
-    @property
-    def same(self) -> bool:
-        return self.vehicle_a == self.vehicle_b
 
 
 #: The Look of each photo that could be opened.
@@ -124,16 +108,22 @@ Looks = dict[tuple[VehicleClass, str], Look]
 
 
 def look(models: Models, photo: bytes, vehicle_class: VehicleClass, s: RecognitionSettings) -> Look:
-    """The vehicle and the plate that a gate of this class would choose in the photo."""
-    analysis = analyze(models, photo)
+    """The vehicle and the plate that a gate of this class would choose in the photo.
+
+    The gate's route checks each photo and encodes it again before the recognizer sees it, so it
+    is done here too: UploadRejected for a photo that the gate would refuse."""
+    analysis = analyze(models, prepare(photo).jpeg)
     subject = gate_subject(analysis, vehicle_class, None)
     vehicle = None if subject.vehicle is None else analysis.vehicles[subject.vehicle]
     vector = None
     if vehicle is not None and vehicle.embedding_b64:
         vector = np.frombuffer(base64.b64decode(vehicle.embedding_b64), "<f4").tolist()
     plate = None if subject.plate is None else all_plates(analysis)[subject.plate]
-    read = plate is not None and plate_readable(plate, check_plate(plate, s), s)
-    return Look(vehicle, vector, read, read and PlateIssue.PLATE_NOT_ON_VEHICLE in subject.issues)
+    # A plate with any issue is unreadable to the gate. One of them is what the report measures.
+    off = PlateIssue.PLATE_NOT_ON_VEHICLE in subject.issues
+    others = set(subject.issues) - {PlateIssue.PLATE_NOT_ON_VEHICLE}
+    read = plate is not None and not others and plate_readable(plate, check_plate(plate, s), s)
+    return Look(vehicle, vector, read, read and off)
 
 
 def outcome(entry: Look, exit: Look, s: RecognitionSettings) -> Outcome:
@@ -218,6 +208,24 @@ def may_hold(
     return False, f"{why}, above {_LIMIT}."
 
 
+def _answer(
+    held: dict, gate_set: bool, what: str = "compared pairs of the same vehicle"
+) -> dict:
+    may, why = may_hold(held["k"], held["n"], gate_set, what)
+    return {"may": may, "why": why}
+
+
+def _plate_pairs(pairs: Sequence[Pair], looks: Looks) -> dict:
+    """The same vehicles whose plate was readable in both photos, and how many of them a gate
+    holds because one photo shows no vehicle around it. One miss is enough to hold the driver."""
+    same = [
+        (looks[p.vehicle_class, p.entry], looks[p.vehicle_class, p.exit]) for p in pairs if p.same
+    ]
+    read = [(entry, exit) for entry, exit in same if entry.plate_read and exit.plate_read]
+    held = sum(entry.plate_off_vehicle or exit.plate_off_vehicle for entry, exit in read)
+    return {"n": len(read), **_part(held, len(read))}
+
+
 def _measure_class(
     vehicle_class: VehicleClass,
     pairs: Sequence[Pair],
@@ -237,23 +245,27 @@ def _measure_class(
     read = [one for one in photos if one.plate_read]
     off = sum(one.plate_off_vehicle for one in read)
     result["plate"] = {"photos": len(photos), "n": len(read), **_part(off, len(read))}
+    result["plate_pairs"] = _plate_pairs(pairs, looks)
 
     halves = [
         [p for p in pairs if half(p.vehicle_a) == half(p.vehicle_b) == side] for side in (0, 1)
     ]
     rows = [_at(low, halves[0], looks, as_held) for low in LOWS]
     chosen = choose(rows) if gate_set else None
-    checked = None if chosen is None else _at(chosen, halves[1], looks, as_held)
+    checked = None
+    if chosen is not None:
+        checked = _at(chosen, halves[1], looks, as_held)
+        checked["may_hold"] = _answer(checked["false_holds"], gate_set)
     result["appearance_low"] = {"rows": rows, "chosen": chosen, "checked": checked}
 
-    false_holds = _held(judged["same"])
-    lines = {
-        "look": may_hold(
-            false_holds["k"], false_holds["n"], gate_set, "compared pairs of the same vehicle"
+    result["may_hold"] = {
+        "look": _answer(_held(judged["same"]), gate_set),
+        "plate": _answer(
+            result["plate_pairs"],
+            gate_set,
+            "pairs of the same vehicle with a readable plate in both photos",
         ),
-        "plate": may_hold(off, len(read), gate_set, "photos with a readable plate"),
     }
-    result["may_hold"] = {check: {"may": may, "why": why} for check, (may, why) in lines.items()}
     return result
 
 
@@ -324,13 +336,18 @@ def _read_first(classes: dict[VehicleClass, dict], about: dict) -> str:
 
 
 def _barrier(classes: dict[VehicleClass, dict], about: dict, s: RecognitionSettings) -> str:
+    not_compared = "This check then lets the vehicle out."
+    if s.require_plate_on_vehicle:
+        not_compared = (
+            "This check then lets the vehicle out, but the plate check usually holds it: a gate"
+            " does not accept a plate that is on no vehicle."
+        )
     lines = [
         "Each pair is an entry photo and an exit photo. It is judged as if the plate had been read"
         " on both and matched, so only the look of the vehicles decides. **Held**: the barrier"
         " stays closed until a guard answers. **Warned**: it opens and the guard is told."
         " **Passed**: it opens. **Not compared**: no vehicle was chosen in one of the photos."
-        " This check then lets the vehicle out, but the plate check usually holds it: a gate does"
-        " not accept a plate that is on no vehicle.",
+        f" {not_compared}",
         "",
         "Each cell is a count, its share and the 95 % Wilson interval.",
         "",
@@ -346,9 +363,18 @@ def _barrier(classes: dict[VehicleClass, dict], about: dict, s: RecognitionSetti
 
 
 def _plates(classes: dict[VehicleClass, dict], s: RecognitionSettings) -> str:
+    if s.require_plate_on_vehicle:
+        what = (
+            "A gate does not accept a readable plate when no vehicle of its class is found around"
+            " it. When the vehicle is there and the detector missed it, an honest driver is held."
+        )
+    else:
+        what = (
+            "`require_plate_on_vehicle` is off, so a gate does not apply this check. The table"
+            " shows how often it would find no vehicle around a readable plate."
+        )
     lines = [
-        "A gate does not accept a readable plate when no vehicle of its class is found around it."
-        " When the vehicle is there and the detector missed it, an honest driver is held.",
+        what + " A photo with two different numbers is not counted: a gate reads neither.",
         "",
         _settings(s, _PLATE_SETTINGS),
         "",
@@ -364,18 +390,26 @@ def _plates(classes: dict[VehicleClass, dict], s: RecognitionSettings) -> str:
     return "\n".join(lines)
 
 
-def _chosen(low: dict) -> str:
+def _chosen(low: dict, s: RecognitionSettings) -> str:
     if low["chosen"] is None:
         if not low["rows"][0]["false_holds"]["n"]:
             return f"Nothing is chosen: {_FEW} of the same vehicle."
         return f"Nothing is chosen: every value holds more than {_LIMIT} of them wrongly."
     held, caught = low["checked"]["false_holds"], low["checked"]["catches"]
-    return (
+    answer = low["checked"]["may_hold"]
+    text = (
         f"Chosen: {low['chosen']:.2f}, the highest value that wrongly holds at most {_LIMIT} in"
         " this half. On the other half of the vehicles it gives:"
         f"\n\n- false holds, of {held['n']} pairs: {_cell(held, held['n'])}"
         f"\n- catches, of {caught['n']} pairs: {_cell(caught, caught['n'])}"
+        f"\n\nMay it hold with this value? {'Yes' if answer['may'] else 'No'}: {answer['why']}"
     )
+    if low["chosen"] == s.appearance_low:
+        text += (
+            " That is the shipped value, so there is nothing to change; the next section judges"
+            " it on all the vehicles."
+        )
+    return text
 
 
 def _other_values(classes: dict[VehicleClass, dict], about: dict, s: RecognitionSettings) -> str:
@@ -411,10 +445,13 @@ def _other_values(classes: dict[VehicleClass, dict], about: dict, s: Recognition
                 f" {caught['n']} | {_cell(caught, caught['n'])} |"
             )
         if about["gate_set"]:
-            lines += ["", _chosen(low)]
+            lines += ["", _chosen(low, s)]
     lines.append("")
     if about["gate_set"]:
-        lines.append("This tool changes nothing: an admin sets the value in Settings.")
+        lines.append(
+            "This tool changes nothing: an admin sets the value in Settings. One value serves cars"
+            " and motorbikes."
+        )
     else:
         lines.append(
             "The false holds are of the same pairs as in the tables above, so the warning there"
@@ -423,13 +460,19 @@ def _other_values(classes: dict[VehicleClass, dict], about: dict, s: Recognition
     return "\n".join(lines)
 
 
-def _may_hold(classes: dict[VehicleClass, dict], about: dict) -> str:
+def _may_hold(classes: dict[VehicleClass, dict], about: dict, s: RecognitionSettings) -> str:
     if not about["gate_set"]:
         [why] = {line["why"] for result in classes.values() for line in result["may_hold"].values()}
         return f"{why} The settings stay as they are."
     lines = [
-        f"The design's line: at least {ENOUGH} cases, and a 95 % interval of false holds that ends"
-        f" at or below {_LIMIT}. Until motorbikes reach it, the check only warns about them; an"
+        f"The design's line: at least {ENOUGH} pairs of the same vehicle, and a 95 % interval of"
+        f" false holds that ends at or below {_LIMIT}. The look is judged with `appearance_low`"
+        f" {s.appearance_low:g}, the shipped value, and the answer holds for that value only.",
+        "",
+        "The plate is judged by vehicles, not by photos: when one of the two photos shows no"
+        " vehicle around the plate, this check holds the driver.",
+        "",
+        "Until the look of motorbikes reaches the line, the check only warns about them; an"
         " admin then turns `motorbike_similarity_hold` on in Settings. Cars are held from the"
         " start, so a \"no\" for them means: not confirmed, look at this before a real gate"
         " depends on it.",
@@ -447,7 +490,7 @@ def _may_hold(classes: dict[VehicleClass, dict], about: dict) -> str:
     return "\n".join(lines)
 
 
-def _limits(about: dict, not_opened: int, pairs_left_out: int) -> str:
+def _limits(listed: list[str], not_opened: int, pairs_left_out: int) -> str:
     limits = [
         "Pairs of different vehicles share their photos, so they are not independent, and their"
         " intervals are narrower than they should be.",
@@ -457,51 +500,10 @@ def _limits(about: dict, not_opened: int, pairs_left_out: int) -> str:
         limits.append(f"{photos} could not be opened; {pairs_left_out} pairs are left out.")
     else:
         limits.append("Every photo could be opened.")
-    if VTID2.title in about["source"]:
-        limits += [
-            "The body-type model was trained on part of these photos, so its body types are better"
-            " here than at a gate.",
-            f"{len(SAME_CAR) // 2} cars were left out because the list already had them. They were"
-            " found by eye, among the pairs that the check's own image comparison ranked as most"
-            " alike. So a few different cars that look alike may have gone with them, which makes"
-            " the check look better, and a few cars may still be in the list twice, which makes it"
-            " look worse.",
-            "The plates are blurred, so these photos say nothing about reading plates.",
-        ]
-    return "\n".join(f"- {limit}" for limit in limits)
+    return "\n".join(f"- {limit}" for limit in limits + listed)
 
 
 # --- the command -----------------------------------------------------------------------------
-
-
-def read_list(path: Path) -> tuple[list[Pair], dict]:
-    """The pairs of <path>.csv, and what the .json beside it says the list is."""
-    with path.open(newline="", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        if not set(COLUMNS) <= set(reader.fieldnames or ()):
-            raise ValueError(f"{path}: the first line must be {','.join(COLUMNS)} (with commas)")
-        pairs = [
-            Pair(
-                VehicleClass(row["vehicle_class"]),
-                row["photo_a"],
-                row["photo_b"],
-                row["vehicle_a"],
-                row["vehicle_b"],
-                row["same_model"] == "1",
-            )
-            for row in reader
-        ]
-    if not pairs:
-        raise ValueError(f"{path}: no pairs in it")
-    beside = path.with_suffix(".json")
-    try:
-        about = json.loads(beside.read_text(encoding="utf-8"))
-    except ValueError as error:
-        raise ValueError(f"{beside}: {error}") from error
-    if missing := [key for key in _ABOUT if key not in about]:
-        raise ValueError(f"{beside}: does not say {', '.join(missing)}")
-    # Only a plain true makes the figures count for a gate.
-    return pairs, {key: about[key] for key in _ABOUT} | {"gate_set": about["gate_set"] is True}
 
 
 def _look_at_all(
@@ -513,7 +515,7 @@ def _look_at_all(
             looks[vehicle_class, photo] = look(
                 models, (data / photo).read_bytes(), vehicle_class, s
             )
-        except ImageError as error:
+        except (ImageError, UploadRejected) as error:
             print(f"left out: {photo}: {error}")
         if i % PROGRESS_EVERY == 0 or i == len(photos):
             print(f"{i} of {len(photos)} photos", flush=True)
@@ -570,6 +572,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "same_by": about["same_by"],
         "settings": s.model_dump(),
         "models": models.versions,
+        "limits": about["limits"],
         "photos_not_opened": not_opened,
         "pairs_left_out": left_out,
         "classes": {c.value: result for c, result in classes.items()},
@@ -579,8 +582,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("What the barrier would do", _barrier(classes, about, s)),
         ("A plate without a vehicle", _plates(classes, s)),
         ("Other values of `appearance_low`", _other_values(classes, about, s)),
-        ("May the check hold?", _may_hold(classes, about)),
-        ("Limits", _limits(about, not_opened, left_out)),
+        ("May the check hold?", _may_hold(classes, about, s)),
+        ("Limits", _limits(about["limits"], not_opened, left_out)),
     ]
     title = "The vehicle check at the exits, on pairs of photos"
     if not about["gate_set"]:

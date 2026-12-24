@@ -588,7 +588,7 @@ def test_the_rules_need_no_database():
         "for name in ('sqlmodel', 'sqlalchemy', 'pydantic_settings', 'fastapi'):\n"
         "    sys.modules[name] = None\n"
         "import app.services.gate_subject, app.services.recognition_rules\n"
-        "import app.services.session_rules\n"
+        "import app.services.recognition_images, app.services.session_rules\n"
     )
     done = subprocess.run([sys.executable, "-c", code], cwd=BACKEND, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr

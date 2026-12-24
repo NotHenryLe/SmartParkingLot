@@ -18,13 +18,13 @@ from sp_schemas.recognition import (
 )
 
 from spl_ml.datasets import gate_pairs
-from spl_ml.datasets.body_type import VTID2
 from spl_ml.datasets.gate_pairs import (
     COLUMNS,
     Vehicle,
     main,
     own_vehicles,
     pairs_of,
+    read_list,
     vtid2_vehicles,
 )
 from spl_ml.eval import gate_pairs as measure
@@ -218,8 +218,16 @@ def test_the_own_command_writes_the_list_and_what_it_is(tmp_path):
         rows = list(reader)
     assert tuple(reader.fieldnames) == COLUMNS and len(rows) == 4
     about = json.loads((tmp_path / "gate_pairs" / "own.json").read_text(encoding="utf-8"))
-    assert set(about) == {"source", "licence", "gate_set", "same_by", "vehicles"}
+    assert set(about) == {"source", "licence", "gate_set", "same_by", "limits", "vehicles"}
     assert about["gate_set"] is True and about["vehicles"] == {"motorbike": 2}
+    pairs, read = read_list(tmp_path / "gate_pairs" / "own.csv")
+    assert [(p.vehicle_a, p.vehicle_b, p.same) for p in pairs] == [
+        ("a", "a", True),
+        ("a", "b", False),
+        ("b", "a", False),
+        ("b", "b", True),
+    ]
+    assert read["gate_set"] is True and read["limits"] == []
 
 
 def test_an_empty_folder_is_a_message_and_not_an_empty_list(tmp_path, capsys):
@@ -302,6 +310,13 @@ def test_the_vtid2_command_says_these_are_not_gate_photos(vtid2_data):
     about = json.loads((vtid2_data / "gate_pairs" / "vtid2.json").read_text(encoding="utf-8"))
     assert about["gate_set"] is False and about["vehicles"] == {"car": 3}
     assert "CC BY 4.0" in about["licence"]
+    limits = "\n".join(about["limits"])
+    assert "trained on part of these photos" in limits
+    assert "17 cars were left out" in limits
+    assert "misreads the colour" in limits
+    assert "plates are blurred" in limits
+    # The tool prints each as one item of a list.
+    assert all(limit.endswith(".") and "\n" not in limit for limit in about["limits"])
 
 
 def test_vtid2_that_is_not_on_the_disk_is_not_downloaded(tmp_path, capsys):
@@ -350,6 +365,7 @@ HALF_LIKE_IT = seen(0.80)
 BLACK_SUV = seen(0.0, color=ColorName.BLACK, vehicle_type=VehicleType.SUV_CROSSOVER)
 MOTO_A, UNLIKE_MOTO = motorbike(1.0), motorbike(0.0)
 NO_VEHICLE = Look(None, None, False, False)
+OFF_VEHICLE = Look(None, None, True, True)
 
 
 def test_outcome_is_what_the_barrier_would_do():
@@ -397,8 +413,9 @@ def test_the_threshold_is_the_highest_that_keeps_false_holds_low():
 # --- one photo ---
 
 
-def photo_with(plate_box: tuple, conf: float = 0.9) -> AnalyzeResult:
-    """A car in the left half of the picture, and one plate."""
+def photo_with(plate_box: tuple, conf: float = 0.9, also: str | None = None) -> AnalyzeResult:
+    """A car in the left half of the picture, and one plate; `also` is the number of a second
+    one on the car."""
     embedding = base64.b64encode(struct.pack("<2f", 0.0, 1.0)).decode("ascii")
     car = WHITE_SEDAN.vehicle.model_copy(update={"embedding_b64": embedding})
     plate = PlateAnalysis(
@@ -418,18 +435,25 @@ def photo_with(plate_box: tuple, conf: float = 0.9) -> AnalyzeResult:
         clipped_frac=0.0,
         tilt_deg=0.0,
     )
+    second = plate.model_copy(update={"norm": also, "box": (100.0, 50.0, 300.0, 100.0)})
     return AnalyzeResult(
         image_width=1000,
         image_height=300,
         working_scale=1.0,
         vehicles=[car],
-        standalone_plates=[plate],
+        standalone_plates=[plate, second] if also else [plate],
         models={},
         timings_ms={},
     )
 
 
 ON_THE_CAR, BESIDE_IT = (100.0, 200.0, 300.0, 250.0), (700.0, 200.0, 900.0, 250.0)
+
+
+def picture(kind: str) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (40, 30), "red").save(out, kind)
+    return out.getvalue()
 
 
 @pytest.mark.parametrize(
@@ -439,13 +463,18 @@ ON_THE_CAR, BESIDE_IT = (100.0, 200.0, 300.0, 250.0), (700.0, 200.0, 900.0, 250.
         (photo_with(BESIDE_IT), CAR, False, True, True),
         (photo_with(BESIDE_IT, conf=0.1), CAR, False, False, False),
         (photo_with(ON_THE_CAR), MOTO, False, True, True),
+        # Two numbers: the gate reads neither, so this photo says nothing about the check.
+        (photo_with(ON_THE_CAR, also="51K99999"), CAR, True, False, False),
+        (photo_with(BESIDE_IT, also="51K99999"), CAR, False, False, False),
+        # The same number twice is one plate.
+        (photo_with(ON_THE_CAR, also="51K12345"), CAR, True, True, False),
     ],
 )
 def test_look_keeps_what_the_gate_would_choose(
     monkeypatch, found, lane, vehicle, plate_read, plate_off_vehicle
 ):
     monkeypatch.setattr(measure, "analyze", lambda models, photo: found)
-    got = look(None, b"", lane, RecognitionSettings())
+    got = look(None, picture("JPEG"), lane, RecognitionSettings())
     assert (got.vehicle is not None, got.plate_read, got.plate_off_vehicle) == (
         vehicle,
         plate_read,
@@ -454,9 +483,23 @@ def test_look_keeps_what_the_gate_would_choose(
     assert got.vector == ([0.0, 1.0] if vehicle else None)
 
 
+def test_the_recognizer_gets_the_photo_as_a_gate_sends_it(monkeypatch):
+    """The gate's route checks each photo and encodes it again before it is analysed."""
+    given = []
+    monkeypatch.setattr(
+        measure, "analyze", lambda models, photo: given.append(photo) or photo_with(ON_THE_CAR)
+    )
+    look(None, picture("PNG"), CAR, RecognitionSettings())
+    [photo] = given
+    assert Image.open(io.BytesIO(photo)).format == "JPEG"
+    with pytest.raises(measure.UploadRejected):
+        look(None, picture("GIF"), CAR, RecognitionSettings())
+
+
 # --- the whole tool, with the recognizer's answers given ---
 
 SOURCE, SAME_BY = "photos of this test", "the test says so"
+LIMIT_OF_THE_LIST = "The photos of this test are made up."
 
 
 class Bench:
@@ -492,6 +535,7 @@ class Bench:
             "licence": "none",
             "gate_set": gate_set,
             "same_by": SAME_BY,
+            "limits": [LIMIT_OF_THE_LIST],
             "vehicles": {},
         }
         gate_pairs.write(self.pairs, [r for r in pairs_of(listed) if keep(r)], about)
@@ -528,6 +572,8 @@ def counts(t: dict) -> tuple:
     return t["n"], *(t[o.value]["k"] for o in Outcome)
 
 
+#: What stands above the second table of motorbikes.
+MOTORBIKES_HELD = "With `motorbike_similarity_hold` on:"
 FOUR = {
     "a": (WHITE_SEDAN, WHITE_SEDAN),
     "b": (WHITE_SEDAN, HALF_LIKE_IT),
@@ -549,7 +595,7 @@ def test_the_report_counts_every_pair(bench):
     table = section(markdown, "What the barrier would do")
     assert "| different vehicles | 12 | 5 (41.7 %; 19.3-68.0 %) | 2 (16.7 %; " in table
     assert "| different vehicles of the same model | 2 | 0 (" in table
-    assert "motorbike_similarity_hold on" not in table
+    assert MOTORBIKES_HELD not in table
     # 8 photos: 7 with a readable plate, all on a vehicle.
     assert (cars["plate"]["photos"], cars["plate"]["n"], cars["plate"]["k"]) == (8, 7, 0)
     assert "4 cars, 8 photos, 16 pairs" in data["test_sets"][0]
@@ -561,8 +607,21 @@ def test_the_report_names_the_settings_it_used(bench):
     markdown, data = bench.report()
     s = RecognitionSettings()
     assert f"`appearance_low` {s.appearance_low}" in section(markdown, "What the barrier would do")
-    assert f"`plate_read` {s.plate_read}" in section(markdown, "A plate without a vehicle")
+    plates = section(markdown, "A plate without a vehicle")
+    assert f"`plate_read` {s.plate_read}" in plates
+    assert "`require_plate_on_vehicle` on" in plates and "does not apply this check" not in plates
     assert data["settings"] == s.model_dump()
+
+
+def test_a_check_that_is_switched_off_is_said_to_be_off(bench, monkeypatch):
+    shipped = RecognitionSettings(require_plate_on_vehicle=False)
+    monkeypatch.setattr(measure, "RecognitionSettings", lambda: shipped)
+    bench.write(FOUR)
+    assert bench.run() == 0
+    markdown, _ = bench.report()
+    plates = section(markdown, "A plate without a vehicle")
+    assert "`require_plate_on_vehicle` off" in plates and "does not apply this check" in plates
+    assert "the plate check usually holds it" not in markdown
 
 
 def test_motorbikes_are_shown_with_the_setting_off_and_on(bench):
@@ -572,7 +631,7 @@ def test_motorbikes_are_shown_with_the_setting_off_and_on(bench):
     bikes = data["classes"]["motorbike"]
     assert counts(bikes["outcomes"]["different"]) == (2, 0, 2, 0, 0)
     assert counts(bikes["outcomes_if_motorbikes_may_be_held"]["different"]) == (2, 2, 0, 0, 0)
-    assert "`motorbike_similarity_hold` on" in section(markdown, "What the barrier would do")
+    assert MOTORBIKES_HELD in section(markdown, "What the barrier would do")
 
 
 def test_whether_motorbikes_may_be_held_is_judged_as_if_they_were(bench):
@@ -589,7 +648,7 @@ def test_whether_motorbikes_may_be_held_is_judged_as_if_they_were(bench):
 
 
 def named(side: int, how_many: int) -> list[str]:
-    return [name for name in (f"v{i}" for i in range(40)) if half(name) == side][:how_many]
+    return [name for name in (f"v{i}" for i in range(400)) if half(name) == side][:how_many]
 
 
 def halves() -> dict:
@@ -613,7 +672,28 @@ def test_a_value_is_chosen_on_one_half_and_checked_on_the_other(bench):
     assert (low["checked"]["catches"]["n"], low["checked"]["catches"]["k"]) == (2, 2)
     text = section(markdown, "Other values of `appearance_low`")
     assert "| 0.70 (shipped) | 3 | 0 (" in text
-    assert "Chosen: 0.70" in text
+    assert "Chosen: 0.70" in text and "That is the shipped value" in text
+    # The answer for this value is under it, from the pairs that checked it.
+    assert low["checked"]["may_hold"] == {
+        "may": False,
+        "why": "2 compared pairs of the same vehicle; 130 are needed.",
+    }
+    assert "May it hold with this value? No: 2 compared pairs of the same vehicle;" in text
+
+
+def test_the_two_answers_name_the_value_they_are_for(bench):
+    """130 vehicles that check the value 0.85, and one that chooses it."""
+    names = named(0, 1) + named(1, 130)
+    bench.write({name: (WHITE_SEDAN, WHITE_SEDAN) for name in names}, keep=same_vehicle)
+    assert bench.run() == 0
+    markdown, data = bench.report()
+    result = data["classes"]["car"]
+    assert result["appearance_low"]["chosen"] == 0.85
+    assert result["appearance_low"]["checked"]["may_hold"]["may"] is True
+    text = section(markdown, "Other values of `appearance_low`")
+    assert "May it hold with this value? Yes: 0 of 130 held wrongly;" in text
+    assert "That is the shipped value" not in text
+    assert "`appearance_low` 0.7, the shipped value" in section(markdown, "May the check hold?")
 
 
 def test_photos_that_are_not_from_a_gate_choose_and_decide_nothing(bench):
@@ -649,7 +729,7 @@ def test_a_gate_list_says_which_checks_may_hold(bench):
         "may": True,
         "why": "0 of 130 held wrongly; the interval ends at 2.9 %.",
     }
-    assert may["plate"]["may"] is True and may["plate"]["why"].startswith("0 of 260 held wrongly")
+    assert may["plate"]["may"] is True and may["plate"]["why"].startswith("0 of 130 held wrongly")
     assert measure.NOT_GATE_PHOTOS not in markdown and "Do not read" not in markdown
     assert f"How the same vehicle is known: {SAME_BY}." in section(markdown, "Read this first")
 
@@ -658,11 +738,41 @@ def test_pairs_that_were_not_compared_are_no_evidence_that_the_check_may_hold(be
     vehicles = {f"v{i}": (WHITE_SEDAN, WHITE_SEDAN) for i in range(129)}
     bench.write(vehicles | {"w": (WHITE_SEDAN, NO_VEHICLE)}, keep=same_vehicle)
     assert bench.run() == 0
-    look_ = bench.report()[1]["classes"]["car"]["may_hold"]["look"]
-    assert look_ == {
+    may = bench.report()[1]["classes"]["car"]["may_hold"]
+    assert may["look"] == {
         "may": False,
         "why": "129 compared pairs of the same vehicle; 130 are needed.",
     }
+    assert may["plate"] == {
+        "may": False,
+        "why": "129 pairs of the same vehicle with a readable plate in both photos;"
+        " 130 are needed.",
+    }
+
+
+def test_the_plate_check_is_judged_by_vehicles_and_not_by_photos(bench):
+    """One miss in either photo holds the driver: 2 of 130 drivers, not 2 of 260 photos."""
+    vehicles = {f"v{i}": (WHITE_SEDAN, WHITE_SEDAN) for i in range(128)}
+    missed = {"x": (OFF_VEHICLE, WHITE_SEDAN), "y": (WHITE_SEDAN, OFF_VEHICLE)}
+    bench.write(vehicles | missed, keep=same_vehicle)
+    assert bench.run() == 0
+    markdown, data = bench.report()
+    cars = data["classes"]["car"]
+    assert (cars["plate"]["n"], cars["plate"]["k"]) == (260, 2)
+    assert "| Cars | 260 | 260 | 2 (0.8 %; " in section(markdown, "A plate without a vehicle")
+    assert may_hold(2, 260, True)[0] is True  # what counting photos would say
+    assert cars["may_hold"]["plate"] == {
+        "may": False,
+        "why": "2 of 130 held wrongly; the interval ends at 5.4 %, above 3 %.",
+    }
+
+
+def test_a_vehicle_missed_in_both_photos_is_one_driver(bench):
+    bench.write({"x": (OFF_VEHICLE, OFF_VEHICLE), "y": (WHITE_SEDAN, WHITE_SEDAN)})
+    assert bench.run() == 0
+    cars = bench.report()[1]["classes"]["car"]
+    assert (cars["plate"]["n"], cars["plate"]["k"]) == (4, 2)
+    assert (cars["plate_pairs"]["n"], cars["plate_pairs"]["k"]) == (2, 1)
 
 
 def test_a_photo_that_cannot_be_opened_is_left_out_and_counted(bench, capsys):
@@ -674,6 +784,20 @@ def test_a_photo_that_cannot_be_opened_is_left_out_and_counted(bench, capsys):
     assert data["classes"]["car"]["outcomes"]["same"]["n"] == 3
     assert data["classes"]["car"]["outcomes"]["different"]["n"] == 9
     assert "raw/a/1.jpg" in capsys.readouterr().out
+
+
+def test_a_photo_the_gate_would_refuse_is_left_out_too(bench, monkeypatch, capsys):
+    monkeypatch.setattr(measure, "look", look)
+    monkeypatch.setattr(measure, "analyze", lambda models, photo: photo_with(ON_THE_CAR))
+    bench.write(FOUR)
+    for path in bench.root.glob("raw/*/*.jpg"):
+        path.write_bytes(picture("JPEG"))
+    (bench.root / "raw/a/1.jpg").write_bytes(b"no picture")
+    assert bench.run() == 0
+    markdown, data = bench.report()
+    assert "1 photo could not be opened" in section(markdown, "Limits")
+    assert data["photos_not_opened"] == 1
+    assert "raw/a/1.jpg: Only JPEG, PNG and WebP" in capsys.readouterr().out
 
 
 def test_a_list_without_a_pair_of_the_same_vehicle_is_no_error(bench):
@@ -742,16 +866,25 @@ def test_the_report_names_no_photo_and_no_vehicle(bench, monkeypatch):
     assert bench.run() == 0
     markdown, data = bench.report()
     text = markdown + json.dumps(data, ensure_ascii=False)
-    for secret in ("59X1", "Hoàng", ".jpg", "raw/", str(bench.root), bench.root.as_posix()):
+    # The folder's name alone: in JSON the backslashes of a whole path are doubled.
+    for secret in ("59X1", "Hoàng", ".jpg", "raw/", bench.root.name):
         assert secret not in text
 
 
-def test_vtid2s_own_limits_are_named(bench):
-    bench.write(FOUR, gate_set=False)
-    about = bench.pairs.with_suffix(".json")
-    listed = json.loads(about.read_text(encoding="utf-8"))
-    about.write_text(json.dumps(listed | {"source": f"{VTID2.title}, x"}), encoding="utf-8")
+def test_the_limits_of_the_list_are_printed(bench):
+    bench.write(FOUR)
     assert bench.run() == 0
-    limits = section(bench.report()[0], "Limits")
-    assert "trained on part of these photos" in limits
-    assert "17 cars were left out" in limits
+    markdown, data = bench.report()
+    assert f"\n- {LIMIT_OF_THE_LIST}" in section(markdown, "Limits")
+    assert data["limits"] == [LIMIT_OF_THE_LIST]
+
+
+def test_a_list_from_before_the_limits_still_works(bench):
+    bench.write(FOUR)
+    beside = bench.pairs.with_suffix(".json")
+    about = json.loads(beside.read_text(encoding="utf-8"))
+    del about["limits"]
+    beside.write_text(json.dumps(about), encoding="utf-8")
+    assert bench.run() == 0
+    markdown, data = bench.report()
+    assert data["limits"] == [] and LIMIT_OF_THE_LIST not in markdown
