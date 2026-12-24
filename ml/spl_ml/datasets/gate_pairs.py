@@ -109,7 +109,8 @@ VTID2_LIMITS = [
     "The body-type model was trained on part of these photos, so its body types are better here"
     " than at a gate.",
     "The recognizer misreads the colour of many of these cars: many come out blue that are not."
-    " Different cars then look alike in colour, which makes the check look worse.",
+    " A misread colour can make two different cars look alike, and two alike look different, so it"
+    " works both ways.",
     f"{len(SAME_CAR) // 2} cars were left out because the list already had them. They were found"
     " by eye, among the pairs that the check's own image comparison ranked as most alike. So a"
     " few different cars that look alike may have gone with them, which makes the check look"

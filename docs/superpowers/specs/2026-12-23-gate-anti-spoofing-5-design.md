@@ -109,7 +109,7 @@ end-to-end run.
 | T11 | The camera misreads one side | Plate comparison | Held, as today | — |
 | T12 | Two vehicles are in the gate's zone | More than one plate (§5.2) | Unreadable | A second vehicle whose plate cannot be seen |
 | T13 | The card is tapped before the photo is ready | The tap waits (§5.1) | Judged normally | — |
-| T14 | The camera is switched off or unplugged | R9 | **Opens**, flagged, with an outage alert | The vehicle itself. The user chose this in R9 |
+| T14 | The camera is switched off or unplugged | R9 | **Opens**, flagged, with an outage alert | The vehicle itself. The user chose this in R9. A card tapped more than 120 s after the exit photo opens the same way (§16) |
 | T15 | A held vehicle's driver taps another card whose vehicle is still inside | A hold nobody has answered (§16) | The tap is refused, and the guard is told | A guard who answers "wrong vehicle" and then does not watch the lane |
 
 T6, T7 and T14 are the honest limits. T14 is worth a guard's attention: an outage alert at a gate that
@@ -758,6 +758,9 @@ Added on 2026-12-24. **The first two points were asked of the user, who chose th
   A second photo without a readable plate hides the good one before it.
   A copied plate that goes in right behind the original, at the same gate within 30 s, gets no plate at the entry and is
   held at the exit as unreadable, without the "already inside" alert.
+  And, older than 5c: **a tap more than 120 s after the exit photo finds no photo, counts as a camera outage, and the barrier
+  opens, although the wrong plate was read.** A thief can wait two minutes at the arm. This is a rule of the exit, so changing
+  it is the user's decision.
 - **The measuring tool lives in `ml/`** and imports the platform's own rule functions. It takes a list of pairs; a second
   command makes the list from folders of photos. The first report uses public photos of cars and says that it decides
   nothing at a gate.

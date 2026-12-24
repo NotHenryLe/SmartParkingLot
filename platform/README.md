@@ -250,8 +250,10 @@ that is off works over MQTT as before.
 2. **The clock.** Run NTP on the gate's node. The time of a tap comes from the node, the time of a photo
    from the platform. At an exit a tap finds no photo when the node is more than 30 s slow or 120 s fast,
    at an entry when it is more than 60 s fast and the tap does not name its photo's session. Vehicles then
-   go in and out as if the camera were dead. A second or two can matter too: the platform compares the two
-   times to tell whose photo it is.
+   go in and out as if the camera were dead. An entry also goes wrong when the node is more than about 30 s
+   slow: the platform then no longer sees which vehicle went in last, and the next driver can get that
+   one's plate. A second or two can matter too: the platform compares the two times to tell whose photo it
+   is.
 3. **No simulator.** Stop a simulation that drives the gate, then wait 5 minutes. Until then the photo
    route answers 409.
 4. **The switch,** for both gates of a lane. With a photo at one side only, the vehicles are not compared.
