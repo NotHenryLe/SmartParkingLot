@@ -211,6 +211,8 @@ zone when its centre is.
   plate to the first box that contains it, usually the largest, so a motorbike standing in front of a car can
   lose its plate to the car. At a gate, when several boxes contain the plate, one of the lane's class wins.
 - Only plates with a valid grammar count towards `several_plates`, so a sticker or an advert does not.
+- The detector finds the plates of two vehicles, but it was seen to miss a second plate on the same car (4 of 4 places
+  tried, 2026-12-24).
 - A lane with no class accepts a vehicle of any class.
 - Both new values join `PlateIssue`. A plate with any issue is unreadable by the rule in place
   (`event_readable`), so the entry is flagged, the exit is held as `plate_unreadable`, and the guard
@@ -677,11 +679,16 @@ Added on 2026-12-23, after the approval. None of these changes a decision of §1
   every photo that ends. The limit of 20 s in all stays.
 - **A photo of the vehicle before must not judge the next one.** A camera may take a second photo of a vehicle that is
   driving off, and a slow photo may arrive after its own tap was let out as an outage. Nothing in such a photo says
-  whose it is. So a tap whose newest photo was read, and does not show the plate its card expects, waits up to 5 s for
-  a newer photo, and is then judged on the newest there is. A left-over photo can make the next vehicle wait. It cannot
-  open the barrier for it. The price is that a vehicle that will be held anyway is held up to 5 s later.
-- **A photo that was not analysed and came after the tap** is used only when there is no other. Otherwise a second
-  photo that fails would turn a held vehicle into an outage.
+  whose it is. So a tap whose newest photo does not show the plate its card expects, or was not analysed, waits up to
+  5 s for a newer photo, and is then judged on the newest there is. A left-over photo can make the next vehicle wait. It
+  cannot open the barrier for it. The price is that a vehicle that will be held anyway is held up to 5 s later, and that
+  the first vehicle at a recognizer that has stopped waits 5 s more: its outage alert spares the next ones.
+- **A photo that was not analysed does not hide the one before it.** When the exit would be judged on a failed photo,
+  the newest one that was analysed takes its place if it shows the plate the card expects, and the tap does not wait.
+  Without this, a second photo that fails would let a held vehicle out as an outage. An older photo behind that one is
+  not looked for: the car that was seen last is not the one it shows. A failed photo that came after the tap is used
+  only when there is no other.
+- **A vehicle that is already held waits for no photo:** only a release lets it out.
 - **The photo of a vehicle that is still inside is kept** past the 30 days, until its session ends (§5.8).
 
 ---

@@ -51,7 +51,7 @@ from sp_schemas.ids import uuid7
 from sp_schemas.mqtt import CardEvent, GateCommand, GateEvent
 from sp_schemas.plate import format_plate, normalise_plate, plates_match
 from sp_schemas.recognition import AnalyzeResult, RecognitionSettings
-from sqlalchemy import and_, case, select, update
+from sqlalchemy import Select, and_, case, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -651,70 +651,105 @@ async def _find_pending(session: AsyncSession, ev: CardEvent) -> ParkingSession 
     ).scalars().first()
 
 
-async def _latest_exit_detection(
-    session: AsyncSession, gate_id: str, at: datetime
-) -> Detection | None:
-    """The plate read for the car currently at the exit arm.
+def _exit_detections(gate_id: str, at: datetime) -> Select[tuple[Detection]]:
+    """The captures that can be of the car currently at the exit arm.
 
     Looked up from the detections hypertable rather than held in memory, so a
     backend restart between the capture and the card tap does not lose it.
-
-    The newest one. But one that came after the tap and was not analysed is the last choice: a
-    vehicle held on what was seen must not leave as an outage because the next photo failed.
     """
-    window = at - timedelta(seconds=120)
-    failed_later = and_(
-        Detection.ts > at, Detection.plate_issues.contains([PlateIssue.INFERENCE_FAILED.value])
+    return select(Detection).where(
+        Detection.gate_id == gate_id,
+        Detection.direction == Direction.EXIT.value,
+        # A capture already linked belongs to an earlier car: a car with no capture of
+        # its own is an outage (R9), not judged on the previous car's.
+        Detection.session_id.is_(None),
+        Detection.ts >= at - timedelta(seconds=120),
+        Detection.ts <= at + timedelta(seconds=30),
     )
-    return (
-        await session.execute(
-            select(Detection)
-            .where(
-                Detection.gate_id == gate_id,
-                Detection.direction == Direction.EXIT.value,
-                # A capture already linked belongs to an earlier car: a car with no capture of
-                # its own is an outage (R9), not judged on the previous car's.
-                Detection.session_id.is_(None),
-                Detection.ts >= window,
-                Detection.ts <= at + timedelta(seconds=30),
-            )
-            .order_by(case((failed_later, 1), else_=0), Detection.ts.desc())
-            .limit(1)
-        )
-    ).scalars().first()
+
+
+#: In a query: the capture was not analysed, the opposite of _captured().
+_FAILED = Detection.plate_issues.contains([PlateIssue.INFERENCE_FAILED.value])
+
+
+async def _latest_exit_detection(
+    session: AsyncSession, gate_id: str, at: datetime
+) -> Detection | None:
+    """The newest capture. But one that came after the tap and was not analysed is the last
+    choice: a vehicle held on what was seen must not leave as an outage because the next photo
+    failed."""
+    failed_later = and_(Detection.ts > at, _FAILED)
+    query = _exit_detections(gate_id, at).order_by(
+        case((failed_later, 1), else_=0), Detection.ts.desc()
+    )
+    return (await session.execute(query.limit(1))).scalars().first()
+
+
+async def _judged_detection(
+    session: AsyncSession, ps: ParkingSession, gate_id: str, at: datetime, s: RecognitionSettings
+) -> Detection | None:
+    """The capture this session's exit is judged on, None with none there. The question whether
+    a better one is still to come is asked about the same one.
+
+    It is the latest. When that was not analysed, the newest that was stands in for it if it
+    shows the plate this card expects: a failed photo must not hide the car that was seen just
+    before it. One with another plate or none stands in for nothing, for it may be of the vehicle
+    before. Nor is an older one looked for behind it: the car that was seen last is not that one.
+    """
+    latest = await _latest_exit_detection(session, gate_id, at)
+    if latest is None or _captured(latest.plate_issues):
+        return latest
+    query = _exit_detections(gate_id, at).where(_FAILED.is_not(True))
+    query = query.order_by(Detection.ts.desc()).limit(1)
+    analysed = (await session.execute(query)).scalars().first()
+    if analysed is not None and _shows_plate(analysed, expected_exit_plate(entry_facts(ps, s)), s):
+        return analysed
+    return latest
+
+
+def _shows_plate(detection: Detection, expected: str | None, s: RecognitionSettings) -> bool:
+    """Whether this capture shows the expected plate, read well enough to trust."""
+    seen = _exit_facts(detection, s)
+    return expected is not None and seen.readable and plates_match(expected, seen.plate)
 
 
 async def capture_expected(session: AsyncSession, ev: CardEvent) -> bool:
     """Whether the photo of the vehicle at this exit is still to come (plan 5b): the gate has a
-    camera that sends photos, and none is there for this tap or only one that may be a leftover.
-    Not while the gate has an open outage alert: a dead camera makes one vehicle wait, not every
-    one."""
+    camera that sends photos, and a newer one could still change the decision. Not while the gate
+    has an open outage alert: a dead camera makes one vehicle wait, not every one."""
     if ev.direction is not Direction.EXIT:
         return False
     node = await session.get(Node, ev.node_id)
     if node is None or not sends_images(node.config):
         return False
-    detection = await _latest_exit_detection(session, ev.node_id, _utc(ev.ts))
-    if detection is not None and not await _may_be_leftover(session, ev.card_uid, detection):
+    if not await _photo_could_decide(session, ev):
         return False
     return not await _gate_alert_open(session, AlertKind.EXIT_CAMERA_OUTAGE, ev.node_id)
 
 
-async def _may_be_leftover(session: AsyncSession, card_uid: str, detection: Detection) -> bool:
-    """Whether this capture may be of the vehicle before: it does not show the plate this card's
-    exit expects. Nothing tells that from the wrong vehicle, so it is never put aside. It only
-    gives a newer photo time to come, where one could still change the decision."""
-    if not _captured(detection.plate_issues):
-        return False
+async def _photo_could_decide(session: AsyncSession, ev: CardEvent) -> bool:
+    """Whether a newer photo could change what this tap leads to. Never for a held vehicle, which
+    only a release lets out. For any other card, always while there is none.
+
+    With one there, it could when that one was not analysed, or may be of the vehicle before: it
+    does not show the plate this card's exit expects. Nothing tells that from the wrong vehicle,
+    so it is never put aside: it only gives a newer photo time to come. A card with no open
+    session is refused whatever the photo shows."""
+    at = _utc(ev.ts)
     query = select(ParkingSession).where(
-        ParkingSession.card_uid == card_uid, ParkingSession.status == SessionStatus.OPEN
+        ParkingSession.card_uid == ev.card_uid, ParkingSession.status == SessionStatus.OPEN
     )
     ps = (await session.execute(query)).scalars().first()
-    if ps is None or is_held(ps):
+    if ps is None:
+        return await _latest_exit_detection(session, ev.node_id, at) is None
+    if is_held(ps):
         return False
     s = await recognition_settings.load(session)
-    expected, seen = expected_exit_plate(entry_facts(ps, s)), _exit_facts(detection, s)
-    return expected is not None and not (seen.readable and plates_match(expected, seen.plate))
+    detection = await _judged_detection(session, ps, ev.node_id, at, s)
+    if detection is None or not _captured(detection.plate_issues):
+        return True
+    expected = expected_exit_plate(entry_facts(ps, s))
+    return expected is not None and not _shows_plate(detection, expected, s)
 
 
 async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
@@ -749,7 +784,7 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
 
     now = _utc(ev.ts)
     s = await recognition_settings.load(session)
-    detection = await _latest_exit_detection(session, ev.node_id, now)
+    detection = await _judged_detection(session, ps, ev.node_id, now, s)
     if detection is not None:
         ps.plate_out = detection.plate_norm
         ps.plate_out_conf = detection.plate_conf

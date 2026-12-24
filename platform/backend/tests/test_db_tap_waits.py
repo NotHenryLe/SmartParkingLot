@@ -4,25 +4,30 @@ is in test_gate_taps.py."""
 
 import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import product
 
 import pytest
 from sp_schemas import (
     AlertKind,
+    AppearanceVerdict,
     CardEvent,
+    ColorName,
     Direction,
     ExitHoldReason,
+    GateEvent,
     PlateIssue,
     SessionStatus,
+    VehicleType,
     uuid7,
 )
 from sqlalchemy import delete, text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.api import gate_captures
 from app.config import settings
 from app.core import bus
-from app.db import WorkerSessionLocal
+from app.db import WorkerSessionLocal, worker_engine
 from app.models import Alert, Card, Detection, Node, ParkingSession
 from app.services import gate_taps, ingestor, session_engine
 from app.services.recognizer_client import RecognizerUnavailable
@@ -38,7 +43,6 @@ from .db_helpers import (
     auth_headers,
     backend_pid,
     bearer,
-    capture,
     configure,
     data,
     photo,
@@ -48,11 +52,21 @@ from .db_helpers import (
 )
 from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
 from .test_db_exit_answer import ok, release
+from .test_db_recognitions_api import unit_vector
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("photo_gates")]
 
 MOTO_IN, MOTO_OUT = "gate-moto-in", "gate-moto-out"
 GRACE_S = 0.3
+#: The car that goes in, and one that looks different.
+THE_CAR = {
+    "vehicle_type": VehicleType.SEDAN, "color": ColorName.WHITE, "embedding_b64": unit_vector(0)
+}
+ANOTHER_CAR = {
+    "vehicle_type": VehicleType.SUV_CROSSOVER,
+    "color": ColorName.BLACK,
+    "embedding_b64": unit_vector(1),
+}
 
 
 @pytest.fixture(autouse=True)
@@ -81,8 +95,11 @@ def card_event(gate: str, uid: str) -> CardEvent:
 
 async def tap(gate: str, uid: str) -> None:
     """A tap as the gate publishes it. Back when the MQTT handler is, so not always handled."""
-    payload = card_event(gate, uid).model_dump_json().encode()
-    await ingestor.handle(f"spl/v1/gate/{gate}/card", payload)
+    await arrives(card_event(gate, uid))
+
+
+async def arrives(ev: CardEvent) -> None:
+    await ingestor.handle(f"spl/v1/gate/{ev.node_id}/card", ev.model_dump_json().encode())
 
 
 async def handled(*gates: str) -> None:
@@ -93,10 +110,17 @@ async def handled(*gates: str) -> None:
                 await asyncio.sleep(0.01)
 
 
-def show(recognizer: Recognizer, plate: str, **read) -> None:
+def show(recognizer: Recognizer, plate: str, car: dict = THE_CAR, **read) -> None:
     """From now on the photos show a car with this plate; `read` overrides how it was read."""
     plates = [plate_analysis(raw=plate, norm=plate, display=plate, **read)]
-    recognizer.result = analysis(vehicles=[vehicle_analysis(plates=plates)])
+    recognizer.result = analysis(vehicles=[vehicle_analysis(plates=plates, **car)])
+
+
+async def not_analysed(recognizer: Recognizer) -> None:
+    """A photo at the exit for which the recognizer gives no result."""
+    recognizer.error = RecognizerUnavailable("down")
+    await accepted(OUT)
+    recognizer.error = None
 
 
 async def the_session(uid: str) -> ParkingSession:
@@ -370,34 +394,91 @@ async def test_a_photo_is_never_taken_for_another_vehicles(
         assert second.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
 
 
-async def test_a_photo_that_was_not_analysed_is_not_waited_out(recognizer, no_hurry):
-    """The camera works, the model does not: that never keeps a barrier down."""
+async def test_photos_that_are_not_analysed_cost_one_wait(recognizer, caplog):
+    """The camera works, the model does not: that never keeps a barrier down. The first vehicle
+    waits for a better photo, and the alert it leaves spares the next one the wait."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    with caplog.at_level(logging.INFO, logger="app.services.gate_taps"):
+        await not_analysed(recognizer)
+        await tap(OUT, "CARD-1")
+        assert gate_taps.waiting(OUT)
+        await handled(OUT)
+        await not_analysed(recognizer)
+        await tap(OUT, "CARD-2")
+        assert not gate_taps.waiting(OUT)
+    for uid in ("CARD-1", "CARD-2"):
+        ps = await the_session(uid)
+        assert (ps.status, ps.exit_capture_missing) == (SessionStatus.CLOSED, True)
+        assert ps.needs_review is True
+    assert len(await rows(Alert, Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE)) == 1
+    [waited_ms] = waits(caplog)
+    assert waited_ms >= GRACE_S * 900
+
+
+async def test_a_failed_photo_that_nobody_used_does_not_free_the_next_vehicle(
+    recognizer, no_hurry
+):
+    """Its card was refused, so the photo is still there when the next driver taps early."""
     await enter(recognizer)
-    recognizer.error = RecognizerUnavailable("down")
+    await not_analysed(recognizer)
+    await tap(OUT, "CARD-9")
+    assert len(await rows(Alert, Alert.kind == AlertKind.UNKNOWN_CARD)) == 1
+    await leaves_on_its_own_photo(recognizer, "CARD-1", "51K12345")
+    assert await rows(Alert, Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE) == []
+
+
+@pytest.mark.parametrize("tapped", ["after both", "between them"])
+@pytest.mark.parametrize("car", [ANOTHER_CAR, THE_CAR], ids=["another car", "the right car"])
+async def test_a_failed_photo_does_not_hide_the_one_before_it(recognizer, no_hurry, car, tapped):
+    """Two photos of whoever stands there, and only the first one was analysed. It shows the plate
+    this card expects, so the exit is judged on it at once. The tap between them is late: it comes
+    in when the second photo is already there."""
+    await enter(recognizer)
+    show(recognizer, "51K12345", car)
     await accepted(OUT)
-    await tap(OUT, "CARD-1")
+    between = card_event(OUT, "CARD-1")
+    await asyncio.sleep(0.05)
+    await not_analysed(recognizer)
+    await arrives(between if tapped == "between them" else card_event(OUT, "CARD-1"))
     assert not gate_taps.waiting(OUT)
+
     ps = await the_session("CARD-1")
-    assert (ps.status, ps.exit_capture_missing) == (SessionStatus.CLOSED, True)
+    if car is ANOTHER_CAR:
+        assert ps.status is SessionStatus.OPEN
+        assert ps.exit_hold_reason is ExitHoldReason.APPEARANCE_MISMATCH
+    else:
+        assert ps.status is SessionStatus.CLOSED
+        assert ps.appearance_verdict is AppearanceVerdict.MATCH
+    assert (ps.plate_out, ps.exit_capture_missing) == ("51K12345", False)
+    assert await rows(Alert, Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE) == []
+    photos = await rows(Detection, Detection.gate_id == OUT)
+    # The one it was judged on is this session's, the failed one nobody's.
+    assert {(d.plate_norm, d.session_id) for d in photos} == {("51K12345", ps.id), (None, None)}
 
 
-async def test_a_leftover_is_not_waited_out_during_an_outage(recognizer, no_hurry):
+async def test_a_leftover_is_not_waited_out_during_an_outage(recognizer, monkeypatch):
     await enter(recognizer, "CARD-1", "51K12345")
     await enter(recognizer, "CARD-2", "51K67890")
     show(recognizer, "51K99999")
     await accepted(OUT)
-    recognizer.error = RecognizerUnavailable("down")
-    await accepted(OUT)
+    await not_analysed(recognizer)
     await tap(OUT, "CARD-1")
+    await handled(OUT)
+    # Judged on the failed one. The other is still there for the next.
     assert (await the_session("CARD-1")).exit_capture_missing is True
+    monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
     await tap(OUT, "CARD-2")
     assert not gate_taps.waiting(OUT)
     ps = await the_session("CARD-2")
     assert (ps.plate_out, ps.exit_hold_reason) == ("51K99999", ExitHoldReason.PLATE_MISMATCH)
 
 
-async def test_an_unknown_card_does_not_wait_when_a_photo_is_there(recognizer, no_hurry):
-    await accepted(OUT)
+@pytest.mark.parametrize("analysed", [True, False], ids=["analysed", "not analysed"])
+async def test_an_unknown_card_does_not_wait_when_a_photo_is_there(
+    recognizer, no_hurry, analysed
+):
+    await (accepted(OUT) if analysed else not_analysed(recognizer))
     await tap(OUT, "CARD-1")
     assert not gate_taps.waiting(OUT)
     assert len(await rows(Alert, Alert.kind == AlertKind.UNKNOWN_CARD)) == 1
@@ -413,6 +494,20 @@ async def test_a_held_vehicle_does_not_wait_for_its_next_photo(recognizer, monke
     assert (await the_session("CARD-1")).model_dump() == held.model_dump()
 
 
+async def test_a_release_right_after_the_driver_tapped_again_raises_nothing(
+    recognizer, monkeypatch
+):
+    """The tap must not wait: it would find the session closed, and report an unknown card."""
+    await enter(recognizer)
+    held = await judged_on_its_photo(recognizer, "CARD-1", "51K67890")
+    monkeypatch.setattr(settings, "exit_capture_grace_s", 8.0)
+    await tap(OUT, "CARD-1")
+    ok(await release(held.id, await auth_headers()))
+    await handled(OUT)
+    assert (await the_session("CARD-1")).status is SessionStatus.CLOSED
+    assert await rows(Alert, Alert.kind == AlertKind.UNKNOWN_CARD) == []
+
+
 async def test_a_vehicle_that_came_in_without_a_plate_is_held_at_once(recognizer, no_hurry):
     """No photo at the exit can match what the entry did not read."""
     show(recognizer, "51K12345", conf=0.1)
@@ -426,61 +521,97 @@ async def test_a_vehicle_that_came_in_without_a_plate_is_held_at_once(recognizer
     assert ps.exit_hold_reason is ExitHoldReason.PLATE_UNREADABLE
 
 
-#: What a photo at the exit can be for the vehicle that taps: it shows the plate, or another one,
-#: or none that can be read, or was not analysed.
+RIGHT, WRONG = {"plate_norm": "51K12345"}, {"plate_norm": "51K67890"}
+SAME_LOOK = {"vehicle_type": VehicleType.SEDAN, "color_name": ColorName.WHITE}
+OTHER_LOOK = {"vehicle_type": VehicleType.SUV_CROSSOVER, "color_name": ColorName.BLACK}
+#: What a photo at the exit can be for the vehicle that taps: it shows the right plate on the right
+#: car or on another one, or a wrong plate, or none that can be read, or was not analysed.
 PHOTOS = {
-    "R": {"plate": "51K12345"},
-    "W": {"plate": "51K67890"},
-    "U": {"plate": "51K12345", "conf": 0.1},
-    "F": {"plate": None, "issues": [PlateIssue.INFERENCE_FAILED]},
+    "R": {**RIGHT, **SAME_LOOK},
+    "X": {**RIGHT, **OTHER_LOOK},
+    "W": {**WRONG, **OTHER_LOOK},
+    "U": {**RIGHT, **SAME_LOOK, "plate_conf": 0.1},
+    "F": {"plate_issues": [PlateIssue.INFERENCE_FAILED]},
 }
 
 
-async def ends_held(read: bool, before: str, after: str) -> bool:
-    """Whether the barrier stays down for a vehicle whose plate the entry did or did not `read`,
-    with these photos before its tap and after it. The wait of gate_taps, without the clock: the
-    question is asked first and again after each photo."""
-    async with WorkerSessionLocal() as db:
+async def ending(connection: AsyncConnection, read: bool, before: str, after: str) -> str:
+    """How the exit ends for a vehicle whose plate the entry did or did not `read`, with these
+    photos before its tap and after it. The wait of gate_taps, without the clock: the question is
+    asked first and again after each photo."""
+    ev = card_event(OUT, "CARD-1")
+    async with WorkerSessionLocal(bind=connection) as db:
+
+        async def comes(kind: str, seconds: int) -> None:
+            photo = GateEvent(
+                event_id=uuid7(), node_id=OUT, ts=ev.ts + timedelta(seconds=seconds), sim=True,
+                direction=Direction.EXIT, **PHOTOS[kind],
+            )
+            await session_engine.on_gate_event(db, photo, ROOMY)
+
         for table in (Detection, Alert, ParkingSession):
             await db.execute(delete(table))
         ps = ParkingSession(
             card_uid="CARD-1", status=SessionStatus.OPEN, vehicle_class=CAR, entry_gate=IN,
-            entry_ts=datetime.now(UTC), plate_in="51K12345", plate_in_readable=read,
+            entry_ts=ev.ts, plate_in="51K12345", plate_in_readable=read,
         )
         db.add(ps)
+        await db.flush()
+        entry = dict(gate_id=IN, direction=Direction.ENTRY.value, session_id=ps.id, **SAME_LOOK)
+        db.add(Detection(ts=ev.ts, event_id=uuid7(), **entry))
         await db.commit()
-    for kind in before:
-        await capture(OUT, Direction.EXIT, **PHOTOS[kind])
-    ev = card_event(OUT, "CARD-1")
-    for kind in after:
-        async with WorkerSessionLocal() as db:
+
+        for i, kind in enumerate(before):
+            await comes(kind, i - len(before))
+        for i, kind in enumerate(after):
             if not await session_engine.capture_expected(db, ev):
                 break
-        await capture(OUT, Direction.EXIT, **PHOTOS[kind])
-    async with WorkerSessionLocal() as db:
+            await comes(kind, i + 1)
         await session_engine.on_card_event(db, ev, ROOMY)
-    return session_engine.is_held(await the_session("CARD-1"))
+        await db.refresh(ps)
+        if session_engine.is_held(ps):
+            return "held"
+        return "outage" if ps.exit_capture_missing else "leaves"
+
+
+def ruled(read: bool, before: str, after: str) -> str:
+    """How it must end."""
+    if read:
+        # On the first photo of its plate: the newest one that was analysed when it taps, or one
+        # that comes while it waits.
+        for kind in before.rstrip("F")[-1:] + after:
+            if kind in "RX":
+                return "leaves" if kind == "R" else "held"
+    # Else on the newest one there is. What failed after the tap counts only when alone.
+    newest = after.replace("F", "")[-1:] or before[-1:] or "F"
+    return "outage" if newest == "F" else "held"
 
 
 @pytest.mark.parametrize("read", [True, False], ids=["plate read", "no plate at the entry"])
-async def test_waiting_opens_only_on_a_photo_of_the_right_plate(read):
-    """Every order of up to two photos around one tap. Without the wait for a better photo the
-    exit was judged on the newest one there, or else on the first that came. What that held stays
-    held, unless the expected plate is seen after the tap."""
+async def test_how_the_photos_around_a_tap_decide(read):
+    """Every order of up to two photos around one tap, and the orders of three in which a failed
+    photo must not bring an older one back: whoever was photographed last is not that vehicle."""
     async with WorkerSessionLocal() as db:
         db.add(Card(uid="CARD-1"))
         await db.commit()
-    wrong = []
-    for photos in (order for n in range(3) for order in product(PHOTOS, repeat=n)):
-        for tapped in range(len(photos) + 1):
-            before, after = "".join(photos[:tapped]), "".join(photos[tapped:])
-            judged_on = before[-1:] or after[:1] or "F"
-            held = judged_on in ("WU" if read else "RWU")
-            if read and "R" in after:
-                held = False
-            if await ends_held(read, before, after) is not held:
-                wrong.append(f"{before}|{after}")
-    assert wrong == []
+    orders = [
+        ("".join(photos[:tapped]), "".join(photos[tapped:]))
+        for n in range(3)
+        for photos in product(PHOTOS, repeat=n)
+        for tapped in range(n + 1)
+    ]
+    orders += [("RWF", ""), ("RUF", ""), ("RW", "F"), ("RU", "F")]
+    # One connection for them all: a new one for every transaction takes most of the time.
+    async with worker_engine.connect() as connection:
+        ends = {
+            f"{b}|{a}": (await ending(connection, read, b, a), ruled(read, b, a))
+            for b, a in orders
+        }
+    assert {order: end for order, (end, rule) in ends.items() if end != rule} == {}
+    if read:
+        # Another car with the right plate: only a photo of the right car opens for it.
+        freed = [order for order, (end, _) in ends.items() if "X" in order and end != "held"]
+        assert [order for order in freed if "R" not in order] == []
 
 
 async def test_a_photo_that_begins_while_the_handler_looks_is_waited_for(recognizer, monkeypatch):
@@ -571,10 +702,9 @@ async def test_a_held_vehicle_stays_held_when_its_driver_taps_again(recognizer, 
     held = await the_session("CARD-1")
     assert held.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
     events.clear()
-    # The photo belongs to the first tap, so the camera gets its moment. Then nothing changes.
+    # The photo belongs to the first tap, so there is none, and a held vehicle waits for none.
     await tap(OUT, "CARD-1")
-    assert gate_taps.waiting(OUT)
-    await handled(OUT)
+    assert not gate_taps.waiting(OUT)
     assert (await the_session("CARD-1")).model_dump() == held.model_dump()
     assert events == []
 
