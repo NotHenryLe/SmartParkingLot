@@ -5,7 +5,7 @@ events)."""
 
 import asyncio
 import io
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -97,13 +97,14 @@ async def capture(
     image_ref: str | None = None,
     vehicle_type: VehicleType | None = None,
     color: ColorName | None = None,
+    ago_s: float = 0,
 ) -> int | None:
-    """A gate capture; `conf` defaults to 0.95 with a plate. Returns the new session id at an
-    entry, else None."""
+    """A gate capture, taken `ago_s` seconds ago; `conf` defaults to 0.95 with a plate. Returns the
+    new session id at an entry, else None."""
     if conf is ...:
         conf = 0.95 if plate else None
     event = GateEvent(
-        event_id=uuid7(), node_id=gate, ts=datetime.now(UTC), sim=sim,
+        event_id=uuid7(), node_id=gate, ts=datetime.now(UTC) - timedelta(seconds=ago_s), sim=sim,
         direction=direction, plate_norm=plate, plate_text=plate,
         plate_conf=conf, vehicle_class=reported, plate_issues=issues, image_ref=image_ref,
         vehicle_type=vehicle_type, color_name=color,

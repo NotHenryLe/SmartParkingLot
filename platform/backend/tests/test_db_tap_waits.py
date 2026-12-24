@@ -15,6 +15,7 @@ from sp_schemas import (
     CardEvent,
     CardStatus,
     ColorName,
+    DetectionOrigin,
     Direction,
     ExitHoldReason,
     GateEvent,
@@ -575,16 +576,18 @@ PHOTOS = {
 }
 
 
-async def ending(connection: AsyncConnection, read: bool, before: str, after: str) -> str:
+async def ending(
+    connection: AsyncConnection, read: bool, before: str, after: str, late_s: int
+) -> str:
     """How the exit ends for a vehicle whose plate the entry did or did not `read`, with these
-    photos before its tap and after it. The wait of gate_taps, without the clock: the question is
-    asked first and again after each photo."""
+    photos before its tap, the last of them `late_s` before it, and after it. The wait of
+    gate_taps, without the clock: the question is asked first and again after each photo."""
     ev = card_event(OUT, "CARD-1")
     async with WorkerSessionLocal(bind=connection) as db:
 
         async def comes(kind: str, seconds: int) -> None:
             photo = GateEvent(
-                event_id=uuid7(), node_id=OUT, ts=ev.ts + timedelta(seconds=seconds), sim=True,
+                event_id=uuid7(), node_id=OUT, ts=ev.ts + timedelta(seconds=seconds),
                 direction=Direction.EXIT, **PHOTOS[kind],
             )
             await session_engine.on_gate_event(db, photo, ROOMY)
@@ -602,7 +605,7 @@ async def ending(connection: AsyncConnection, read: bool, before: str, after: st
         await db.commit()
 
         for i, kind in enumerate(before):
-            await comes(kind, i - len(before))
+            await comes(kind, i - len(before) + 1 - late_s)
         for i, kind in enumerate(after):
             if not await session_engine.capture_expected(db, ev):
                 break
@@ -627,10 +630,12 @@ def ruled(read: bool, before: str, after: str) -> str:
     return "outage" if newest == "F" else "held"
 
 
+@pytest.mark.parametrize("late_s", [1, 3 * 3600], ids=["tapped at once", "tapped hours later"])
 @pytest.mark.parametrize("read", [True, False], ids=["plate read", "no plate at the entry"])
-async def test_how_the_photos_around_a_tap_decide(read):
+async def test_how_the_photos_around_a_tap_decide(read, late_s):
     """Every order of up to two photos around one tap, and the orders of three in which a failed
-    photo must not bring an older one back: whoever was photographed last is not that vehicle."""
+    photo must not bring an older one back: whoever was photographed last is not that vehicle.
+    How long the driver looks for the card changes none of them."""
     async with WorkerSessionLocal() as db:
         db.add(Card(uid="CARD-1"))
         await db.commit()
@@ -644,7 +649,7 @@ async def test_how_the_photos_around_a_tap_decide(read):
     # One connection for them all: a new one for every transaction takes most of the time.
     async with worker_engine.connect() as connection:
         ends = {
-            f"{b}|{a}": (await ending(connection, read, b, a), ruled(read, b, a))
+            f"{b}|{a}": (await ending(connection, read, b, a, late_s), ruled(read, b, a))
             for b, a in orders
         }
     assert {order: end for order, (end, rule) in ends.items() if end != rule} == {}
@@ -652,6 +657,208 @@ async def test_how_the_photos_around_a_tap_decide(read):
         # Another car with the right plate: only a photo of the right car opens for it.
         freed = [order for order, (end, _) in ends.items() if "X" in order and end != "held"]
         assert [order for order in freed if "R" not in order] == []
+
+
+# --- a tap long after the photo at the exit ------------------------------------------------------
+
+HOUR_S = 3600
+
+
+async def taken_ago(monkeypatch, ago_s: float, gate: str = OUT, **fields) -> dict:
+    """A photo that arrived so long ago."""
+    then = datetime.now(UTC) - timedelta(seconds=ago_s)
+    with monkeypatch.context() as patch:
+        patch.setattr(gate_captures, "utcnow", lambda: then)
+        return await accepted(gate, **fields)
+
+
+async def left_as_an_outage(uid: str) -> None:
+    ps = await the_session(uid)
+    assert (ps.status, ps.exit_capture_missing) == (SessionStatus.CLOSED, True)
+    assert ps.plate_out is None
+
+
+@pytest.mark.parametrize("ago_s", [121, 3 * HOUR_S, 40 * 24 * HOUR_S], ids=["2 min", "3 h", "40 d"])
+@pytest.mark.parametrize(
+    ("seen", "reason"),
+    [
+        ("another plate", ExitHoldReason.PLATE_MISMATCH),
+        ("another car", ExitHoldReason.APPEARANCE_MISMATCH),
+        ("no plate", ExitHoldReason.PLATE_UNREADABLE),
+    ],
+)
+async def test_waiting_at_the_arm_does_not_open_it(
+    recognizer, monkeypatch, commands, seen, reason, ago_s
+):
+    """The camera saw what stands there. The driver taps long after."""
+    await enter(recognizer)
+    commands.clear()
+    show(recognizer, "51K12345", ANOTHER_CAR if seen == "another car" else THE_CAR)
+    if seen == "another plate":
+        show(recognizer, "51K99999")
+    if seen == "no plate":
+        recognizer.result = analysis(vehicles=[vehicle_analysis(plates=[], **THE_CAR)])
+    await taken_ago(monkeypatch, ago_s)
+    await tap(OUT, "CARD-1")
+    await handled(OUT)
+    ps = await the_session("CARD-1")
+    assert (ps.status, ps.exit_hold_reason) == (SessionStatus.OPEN, reason)
+    assert ps.exit_capture_missing is False
+    assert commands == []
+    assert await rows(Alert, Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE) == []
+
+
+async def test_a_driver_who_looks_for_the_card_leaves_without_an_alert(
+    recognizer, no_hurry, monkeypatch, commands
+):
+    await enter(recognizer)
+    commands.clear()
+    await taken_ago(monkeypatch, 900)
+    await tap(OUT, "CARD-1")
+    assert not gate_taps.waiting(OUT)
+    ps = await the_session("CARD-1")
+    assert (ps.status, ps.plate_out) == (SessionStatus.CLOSED, "51K12345")
+    assert (ps.exit_capture_missing, ps.needs_review) == (False, False)
+    assert [c[3] for c in commands] == [ps.id]
+    assert await rows(Alert) == []
+
+
+async def test_a_photo_that_somebody_left_on_does_not_judge_a_dead_camera(
+    recognizer, monkeypatch, caplog
+):
+    """The camera's newest photo is the first vehicle's. That one was left over just before it
+    changes nothing: a dead camera costs one wait and one alert, whatever nobody used."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    await enter(recognizer, "CARD-3", "51K55555")
+    show(recognizer, "51K99999")
+    await taken_ago(monkeypatch, 3 * HOUR_S + 60)
+    show(recognizer, "51K12345")
+    await taken_ago(monkeypatch, 3 * HOUR_S)
+    await tap(OUT, "CARD-1")
+    assert (await the_session("CARD-1")).exit_capture_missing is False
+
+    with caplog.at_level(logging.INFO, logger="app.services.gate_taps"):
+        await tap(OUT, "CARD-2")
+        assert gate_taps.waiting(OUT)
+        await handled(OUT)
+        await tap(OUT, "CARD-3")
+        assert not gate_taps.waiting(OUT)
+    await left_as_an_outage("CARD-2")
+    await left_as_an_outage("CARD-3")
+    assert len(await rows(Alert, Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE)) == 1
+    [waited_ms] = waits(caplog)
+    assert waited_ms >= GRACE_S * 900
+
+
+@pytest.mark.parametrize("second_shows", ["51K67890", "51K99999"], ids=["right", "wrong"])
+async def test_two_late_vehicles_are_each_judged_on_their_own_photo(
+    recognizer, monkeypatch, second_shows
+):
+    """The second one was photographed before the first had left: motorbikes stand close."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    show(recognizer, "51K12345")
+    await taken_ago(monkeypatch, 600)
+    await tap(OUT, "CARD-1")
+    show(recognizer, second_shows)
+    await taken_ago(monkeypatch, 300)
+    await tap(OUT, "CARD-2")
+    await handled(OUT)
+    first, second = await the_session("CARD-1"), await the_session("CARD-2")
+    assert (first.status, first.plate_out) == (SessionStatus.CLOSED, "51K12345")
+    assert (second.plate_out, second.exit_capture_missing) == (second_shows, False)
+    if second_shows == "51K67890":
+        assert second.status is SessionStatus.CLOSED
+    else:
+        assert second.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
+
+
+async def test_an_old_leftover_is_not_used_when_the_vehicles_own_photo_comes(
+    recognizer, no_hurry, monkeypatch
+):
+    """Somebody was photographed and backed out, hours ago."""
+    await enter(recognizer)
+    show(recognizer, "51K99999")
+    await taken_ago(monkeypatch, 3 * HOUR_S)
+    await leaves_on_its_own_photo(recognizer, "CARD-1", "51K12345")
+
+
+async def test_an_old_leftover_holds_one_vehicle_and_says_how_old_it_is(recognizer, monkeypatch):
+    """The price of the rule: a leftover, and then no photo of the next vehicle."""
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    show(recognizer, "51K99999")
+    await taken_ago(monkeypatch, 3 * HOUR_S)
+    await tap(OUT, "CARD-1")
+    await handled(OUT)
+    held = await the_session("CARD-1")
+    assert held.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
+    [alert] = await rows(Alert, Alert.kind == AlertKind.PLATE_MISMATCH)
+    assert alert.message.endswith(
+        "The photo was taken 3 h before the tap and may show another vehicle."
+    )
+    ok(await release(held.id, await auth_headers()))
+    await tap(OUT, "CARD-2")
+    await handled(OUT)
+    await left_as_an_outage("CARD-2")
+
+
+async def test_a_photo_that_fails_after_a_late_tap_opens_nothing(
+    recognizer, no_hurry, monkeypatch, commands
+):
+    """The vehicle that is there was seen. That the next photo fails does not make it unseen."""
+    await enter(recognizer)
+    commands.clear()
+    monkeypatch.setattr(settings, "gate_capture_grace_s", 1.0)
+    show(recognizer, "51K99999")
+    await taken_ago(monkeypatch, 121)
+    await tap(OUT, "CARD-1")
+    assert gate_taps.waiting(OUT)
+    await not_analysed(recognizer)
+    await handled(OUT)
+    ps = await the_session("CARD-1")
+    assert (ps.status, ps.exit_hold_reason) == (SessionStatus.OPEN, ExitHoldReason.PLATE_MISMATCH)
+    assert commands == []
+
+
+async def test_a_test_clients_old_photo_does_not_judge_a_real_vehicle(recognizer, monkeypatch):
+    await enter(recognizer)
+    show(recognizer, "51K99999")
+    await taken_ago(monkeypatch, 3 * HOUR_S, sim="true")
+    await tap(OUT, "CARD-1")
+    await handled(OUT)
+    await left_as_an_outage("CARD-1")
+
+
+@pytest.mark.parametrize("other", ["an upload", "a test client's photo"])
+async def test_nothing_older_stands_in_for_the_cameras_photo(recognizer, monkeypatch, other):
+    """It shows the right plate, and it is newer than what the camera saw."""
+    await enter(recognizer)
+    show(recognizer, "51K99999")
+    await taken_ago(monkeypatch, 600)
+    if other == "an upload":
+        await capture(OUT, Direction.EXIT, "51K12345", origin=DetectionOrigin.UPLOAD, ago_s=300)
+    else:
+        show(recognizer, "51K12345")
+        await taken_ago(monkeypatch, 300, sim="true")
+    await tap(OUT, "CARD-1")
+    await handled(OUT)
+    ps = await the_session("CARD-1")
+    assert (ps.plate_out, ps.exit_hold_reason) == ("51K99999", ExitHoldReason.PLATE_MISMATCH)
+
+
+async def test_a_gate_without_photos_looks_back_two_minutes_as_before(recognizer):
+    """Its captures come over MQTT, from a simulator."""
+    await configure(MOTO_OUT, config={"direction": "exit", "accepts": "motorbike"})
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    await capture(MOTO_OUT, Direction.EXIT, "51K99999", sim=False, ago_s=125)
+    await tap(MOTO_OUT, "CARD-1")
+    await left_as_an_outage("CARD-1")
+    await capture(MOTO_OUT, Direction.EXIT, "51K99999", sim=False, ago_s=100)
+    await tap(MOTO_OUT, "CARD-2")
+    assert (await the_session("CARD-2")).exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
 
 
 async def test_a_photo_that_begins_while_the_handler_looks_is_waited_for(recognizer, monkeypatch):
