@@ -397,7 +397,8 @@ def test_the_vtid2_command_says_these_are_not_gate_photos(vtid2_data):
     limits = "\n".join(about["limits"])
     assert "trained on part of these photos" in limits
     assert "17 cars were left out" in limits
-    assert "misreads the colour" in limits
+    assert "another colour for about one in five" in limits
+    assert "blue" not in limits  # fixed on 2026-12-24: it was the sky in the windows
     assert "plates are blurred" in limits
     # The tool prints each as one item of a list.
     assert all(limit.endswith(".") and "\n" not in limit for limit in about["limits"])
