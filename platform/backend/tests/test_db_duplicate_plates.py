@@ -535,13 +535,17 @@ async def test_db_a_duplicate_without_a_capture_is_held_and_reports_the_outage(
     fresh_db, events, commands
 ):
     """Switching off the exit camera does not get round a case, and the dead camera is still
-    reported, once for the gate (R9)."""
+    reported (R9). The second card at that gate is refused (plan 5c): its session is not held for
+    the vehicle in front of the arm."""
     first, second = await two_inside()
     await tap(MOTO_OUT, Direction.EXIT, "GUEST-1")
     await tap(MOTO_OUT, Direction.EXIT, "GUEST-2")
 
-    for session_id in (first, second):
-        assert (await assert_held(session_id)).exit_capture_missing is True
+    assert (await assert_held(first)).exit_capture_missing is True
+    other = await session_row(second)
+    assert (other.status, other.exit_hold_reason) == (SessionStatus.OPEN, None)
+    [refused] = data(events, "gate_reject")
+    assert refused["reason"] == "VEHICLE_HELD"
     assert at_exits(commands) == []
     [outage] = await alerts_of(AlertKind.EXIT_CAMERA_OUTAGE)
     assert (outage.severity, outage.entity, outage.entity_id) == (
@@ -550,7 +554,7 @@ async def test_db_a_duplicate_without_a_capture_is_held_and_reports_the_outage(
     assert outage.message == (
         f"Exit camera outage at {MOTO_OUT}: session {first} had no capture to check"
     )
-    assert len(await alerts_of(DUPLICATE)) == 3
+    assert len(await alerts_of(DUPLICATE)) == 2, "the entry's and the first hold's"
 
 
 async def test_db_two_entries_at_once_open_one_case(fresh_db, events, commands):

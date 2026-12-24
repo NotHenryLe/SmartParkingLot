@@ -13,6 +13,7 @@ from sp_schemas import (
     ExitVerdict,
     GateCheck,
     PlateIssue,
+    RejectReason,
     colours_compatible,
 )
 from sp_schemas.api import DuplicateOut, SessionOut
@@ -70,6 +71,11 @@ def test_the_new_values():
     assert [c.value for c in GateCheck] == [
         "plate_mismatch", "plate_unreadable", "appearance", "duplicate_plate",
     ]
+
+
+def test_the_values_of_a_second_card_while_a_vehicle_is_held():
+    assert AlertKind.CARD_WHILE_HELD == "card_while_held"
+    assert RejectReason.VEHICLE_HELD == "VEHICLE_HELD"
 
 
 def test_session_out_fills_the_new_lists():

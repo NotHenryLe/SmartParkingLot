@@ -341,6 +341,20 @@ async def test_a_second_photo_of_a_vehicle_held_for_its_plate_costs_a_wait(
     await leaves_on_its_own_photo(recognizer, "CARD-2", "51K67890")
 
 
+async def test_a_second_card_during_a_hold_waits_and_is_refused(recognizer, commands):
+    await enter(recognizer, "CARD-1", "51K12345")
+    await enter(recognizer, "CARD-2", "51K67890")
+    held = await judged_on_its_photo(recognizer, "CARD-1", "51K99999")
+    assert held.exit_hold_reason is ExitHoldReason.PLATE_MISMATCH
+    commands.clear()
+    await tap(OUT, "CARD-2")
+    assert gate_taps.waiting(OUT)
+    await handled(OUT)
+    assert (await the_session("CARD-2")).status is SessionStatus.OPEN
+    assert commands == []
+    assert await rows(Alert, Alert.kind == AlertKind.EXIT_CAMERA_OUTAGE) == []
+
+
 async def test_the_plate_of_a_tag_is_the_one_waited_for(recognizer, no_hurry):
     """It stands in for a plate the entry could not read."""
     await add_tag("CARD-2", "51K67890", CAR)

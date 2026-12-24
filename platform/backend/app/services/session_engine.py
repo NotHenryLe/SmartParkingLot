@@ -11,7 +11,8 @@ Two rules dominate this file:
   * A model must never gate the barrier (FR-1.5). Every path where inference
     failed still ends with the arm going up and needs_review set. Since plan 4d
     a plate that was captured but cannot be read holds the exit (R4), while no
-    capture at all still opens it (R9); spec 2026-11-24 section 6.6. Since plan
+    capture at all still opens it (R9), unless another vehicle is held at that gate
+    and no guard has answered for it (plan 5c); spec 2026-11-24 section 6.6. Since plan
     5a two more things hold it (spec 2026-12-23 section 5.4): a vehicle that is
     clearly different, though never a comparison that could not be made; and a
     plate that is already inside, with a capture or without one.
@@ -785,6 +786,19 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
     now = _utc(ev.ts)
     s = await recognition_settings.load(session)
     detection = await _judged_detection(session, ps, ev.node_id, now, s)
+    exit_facts = _exit_facts(detection, s)
+    # Plan 5c: with no photo, nobody can tell that this card is not opening for the vehicle held
+    # at the arm. Refused before anything is written to the session or to the capture.
+    if not exit_facts.captured:
+        held = await _unanswered_hold(session, ev.node_id, sim=ps.sim)
+        if held is not None:
+            await _reject(
+                session, ev, RejectReason.VEHICLE_HELD, AlertKind.CARD_WHILE_HELD,
+                f"Card {ev.card_uid} (session {ps.id}) was tapped at {ev.node_id} without a "
+                f"photo while session {held} is held there. The barrier stays closed until a "
+                f"guard answers for session {held}.",
+            )
+            return
     if detection is not None:
         ps.plate_out = detection.plate_norm
         ps.plate_out_conf = detection.plate_conf
@@ -798,7 +812,6 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
     # and a clearly different vehicle hold the barrier, and a missing capture opens
     # it (FR-1.5). The entry side is what the entry stored, card facts included
     # (spec 2026-10-01 section 5.1), not the card's registration now.
-    exit_facts = _exit_facts(detection, s)
     looks = await _appearance(session, ps, detection, s)
     others = await duplicate_plates.blocking(session, ps.id)
     decision = exit_decision(
@@ -830,6 +843,20 @@ async def _close_exit(session: AsyncSession, ev: CardEvent) -> None:
         await raise_alert(session, kind, severity, message, "session", str(ps.id))
     await finalise(session, ps, now, SessionStatus.CLOSED)
     await send_gate_command(ev.node_id, GateAction.OPEN, "session_closed", ps.id)
+
+
+async def _unanswered_hold(session: AsyncSession, gate_id: str, *, sim: bool) -> int | None:
+    """The oldest session held at this exit that no guard has answered for, None with none. A
+    simulated hold counts for simulated taps only, and a real one for real taps: no real vehicle
+    stands behind a simulated one."""
+    query = select(ParkingSession.id).where(
+        ParkingSession.exit_gate == gate_id,
+        ParkingSession.status == SessionStatus.OPEN,
+        ParkingSession.exit_hold_reason.is_not(None),
+        ParkingSession.exit_verdict.is_(None),
+        ParkingSession.sim.is_(sim),
+    )
+    return (await session.execute(query.order_by(ParkingSession.id).limit(1))).scalar_one_or_none()
 
 
 def _exit_facts(detection: Detection | None, s: RecognitionSettings) -> ExitFacts:

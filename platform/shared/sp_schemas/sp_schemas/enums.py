@@ -238,6 +238,8 @@ class AlertKind(StrEnum):
     GATE_UNREADABLE_STREAK = "gate_unreadable_streak"
     #: Plan 5a: a plate entered while a session with it is still inside.
     DUPLICATE_PLATE = "duplicate_plate"
+    #: Plan 5c: a card tapped without a photo while another vehicle is held.
+    CARD_WHILE_HELD = "card_while_held"
 
 
 class RejectReason(StrEnum):
@@ -249,6 +251,8 @@ class RejectReason(StrEnum):
     LOT_FULL = "LOT_FULL"
     NO_OPEN_SESSION = "NO_OPEN_SESSION"
     PLATE_MISMATCH = "PLATE_MISMATCH"
+    #: Plan 5c: a card tapped without a photo while another vehicle is held.
+    VEHICLE_HELD = "VEHICLE_HELD"
 
 
 class QualityCheck(StrEnum):
