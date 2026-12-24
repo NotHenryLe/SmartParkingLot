@@ -7,6 +7,7 @@ the stats and the comparison all judge the same way.
 
 import math
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from sp_schemas import (
     VEHICLE_TYPE_CLASS,
@@ -37,8 +38,11 @@ from sp_schemas.recognition import (
     VehicleJudgement,
 )
 
-from app.models import ParkingSession
 from app.services.session_rules import EntryFacts, ExitFacts, exit_decision, outcome_sentence
+
+if TYPE_CHECKING:
+    # Never at run time: ml/ imports this module where there are no database packages.
+    from app.models import ParkingSession
 
 _PASS, _WARN, _FAIL = CheckStatus.PASS, CheckStatus.WARN, CheckStatus.FAIL
 _SEVERITY = {_PASS: 0, _WARN: 1, _FAIL: 2}
@@ -290,7 +294,7 @@ def event_readable(
     return plate_conf is None or plate_conf >= s.plate_read
 
 
-def entry_facts(ps: ParkingSession, s: RecognitionSettings) -> EntryFacts:
+def entry_facts(ps: "ParkingSession", s: RecognitionSettings) -> EntryFacts:
     """The entry side of the exit decision, from what the session stored.
 
     A session opened before plan 4d has no plate_in_readable (migration 0007 left it NULL):

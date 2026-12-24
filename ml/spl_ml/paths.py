@@ -10,6 +10,7 @@ DATA = ML / "data"
 RUNS = ML / "runs"
 REPORTS = ML / "reports"
 MODELS_OUT = REPO / "platform/recognizer/models"
+BACKEND = REPO / "platform/backend"
 
 
 def repo_relative_text(text: str) -> str:

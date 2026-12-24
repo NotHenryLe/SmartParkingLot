@@ -1,5 +1,9 @@
 """Judging a recognizer result - plan 4c, spec section 6. Every function is pure."""
 
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from sp_schemas import (
     AppearanceVerdict,
@@ -40,6 +44,7 @@ from app.services.recognition_rules import (
     wilson,
 )
 
+BACKEND = Path(__file__).resolve().parents[1]
 S = RecognitionSettings()
 PASS, WARN, FAIL = CheckStatus.PASS, CheckStatus.WARN, CheckStatus.FAIL
 HIGH, MEDIUM, LOW = ConfidenceLevel.HIGH, ConfidenceLevel.MEDIUM, ConfidenceLevel.LOW
@@ -571,3 +576,19 @@ def test_readability_agrees_between_a_recognition_and_its_gate_event():
     assert plate_readable(None, [], S) == event_readable(
         None, None, plate_issues_from(None, [], S), S
     )
+
+
+# --- plan 5c: the tool in ml/ imports these modules ------------------------------------------
+
+
+def test_the_rules_need_no_database():
+    """ml/ measures with these very functions, in an environment that has no database packages."""
+    code = (
+        "import sys\n"
+        "for name in ('sqlmodel', 'sqlalchemy', 'pydantic_settings', 'fastapi'):\n"
+        "    sys.modules[name] = None\n"
+        "import app.services.gate_subject, app.services.recognition_rules\n"
+        "import app.services.session_rules\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], cwd=BACKEND, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

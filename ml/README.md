@@ -13,7 +13,7 @@ against the manifest's SHA-256s.
 |---|---|
 | `datasets/` | `winter2897`, `ocr_common`, `build_ocr`, `synthetic_plates` (the OCR set), `body_type` (the body-type set) and `gate_pairs` (lists of photo pairs for the gate check) |
 | `train/` | `ocr_chars` (YOLO11n character detector) and `body_type` (SigLIP 2 embeddings, logistic-regression head, zero-shot text embeddings) |
-| `eval/` | `plate` (trained against baseline), `latency` and `report` (the shared report writer) |
+| `eval/` | `plate` (trained against baseline), `latency`, `gate_pairs` (how often the vehicle check at the gates is wrong) and `report` (the shared report writer) |
 | `export/` | `export_all` (every model file and the manifest), `parity`, and `recipes` (a re-export of `spl_recognizer.preprocess`, the name the export report gives) |
 | `paths`, `gpu_check`, `metrics` | the data layout, a one-step GPU proof, and the Wilson interval, F1 and the like |
 
@@ -165,7 +165,7 @@ ignored, so keep the photos there and nowhere else in the repository.
 
 ### Make the list
 
-From the repository root, with `PY` as under "Rebuilding the models" below:
+From the repository root, with `PY` as under "Rebuilding the models" above:
 
     PY -I -m spl_ml.datasets.gate_pairs own
 
@@ -174,7 +174,7 @@ lines that start with `left out:`. Each one names a file or folder that is not i
 why.
 
 Until you have your own photos, there is a stand-in from public road photos (VTID2, downloaded by
-step 5 below):
+step 5 above):
 
     PY -I -m spl_ml.datasets.gate_pairs vtid2
 
@@ -182,6 +182,34 @@ It takes two photos that look nearly the same to be one car. They are not gate p
 from them show that the tool works, and decide nothing at a gate. Most of its pairs are one camera
 frame saved twice, so they say almost nothing about how often the right vehicle is held. Its
 plates are blurred, so they say nothing about reading plates.
+
+### Measure
+
+    PY -I -m spl_ml.eval.gate_pairs --pairs ml/data/gate_pairs/own.csv --name gate-pairs-own
+
+It reads each photo once with the recognizer (one to two seconds a photo) and gives every pair to
+the rules that the platform itself uses, with the settings it ships. It writes
+`ml/reports/<date>-gate-pairs-own.md` and `.json`. Read the lines that start with `left out:`: each
+one names a photo that could not be opened. The report itself names no photo, no plate and no
+vehicle, so it can go into git.
+
+How to read the report:
+
+- **Read this first** says where the photos come from, and the main figures.
+- **What the barrier would do**: for the same vehicle, "held" is a false hold: an honest driver has
+  to wait for the guard. For different vehicles, "held" is a catch, "warned" opens the barrier and
+  tells the guard, and "passed" is a swap that nobody notices.
+- **A plate without a vehicle**: how often the plate was read but no vehicle was found around it. A
+  gate holds such a vehicle too.
+- **Other values of `appearance_low`**: a higher value catches more and also holds more honest
+  drivers. The value is chosen on one half of your vehicles and checked on the other half.
+- **May the check hold?** says yes when at least 130 cases give an interval that ends at or below
+  3 %. A pair in which no vehicle was found does not count, so a few vehicles more than 130 are
+  useful.
+
+The tool changes nothing. If the report leads to a change, an admin makes it on the Settings page,
+under "Appearance": the value "Appearance low" (`appearance_low`), or the switch "Hold motorbikes on
+low similarity" (`motorbike_similarity_hold`) once the look of motorbikes has a yes.
 
 ## Retraining on collected images (G6, plan 4c)
 
