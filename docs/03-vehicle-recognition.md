@@ -226,14 +226,14 @@ Do not run k-means on the whole vehicle bounding box. It will return black or gr
 
 **Step 1 — ROI selection.** From the vehicle box `(x, y, w, h)`, take the region:
 - horizontally: the central 60 % (`x + 0.2w` to `x + 0.8w`)
-- vertically: `y + 0.15h` to `y + 0.45h` for a frontal view (bonnet/upper front panel), or `y + 0.10h` to `y + 0.35h` for a rear view (boot lid/upper rear panel)
-- then **subtract** the plate bounding box and any detected window region.
+- vertically: `y + 0.45h` to `y + 0.70h` for a front or a rear view (below the glass), and `y + 0.25h` to `y + 0.55h` for a side view
+- then **subtract** the plate bounding box.
 
-This ROI is body paint with high probability.
+This ROI is mostly body paint. Until 2026-12-24 the front band was 0.15 to 0.45 and the rear band 0.10 to 0.35. Those are the windscreen and the rear window, which show the sky: 107 of 439 hand-labelled cars read as blue and were not, against 15 now (`ml/reports/2026-12-24-colour-roi.md`).
 
 **Step 2 — white balance.** Apply gray-world or Shades-of-Gray normalisation. Skipping this is the number-one cause of "every car is beige at night under sodium lights". Log the pre- and post-correction result for the report; it is a good figure.
 
-**Step 3 — cluster.** Convert to CIELAB. Run k-means with `k = 3`. Take the cluster with the largest population that is not a specular highlight (`L* > 95`) and not a shadow (`L* < 10`).
+**Step 3 — cluster.** Convert to CIELAB. Run k-means with `k = 3`. Take the cluster with the largest population that is not a specular highlight (`L* > 95`) and not a shadow (`L* < 10`). Highlights and shadows are small: when more than 15 % of the ROI is beyond one of these limits it is the paint, white in the sun or black, and it stays in.
 
 **Step 4 — name it.** Decide achromatic vs chromatic first, because that is where the errors are:
 
@@ -463,3 +463,4 @@ The similarity is the cosine of the two SigLIP 2 embeddings (§9.1). A colour or
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §5) | §2, §2.1, §6.2, §7 | Motorbike plates (the series digit of `59-F1 234.56`), the plate grammar and its five forms. The corrector fixes only the positions every legal reading agrees on, after the old rule was found mangling valid car and motorbike plates (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §4.2–§4.4). The binding protocol gains lost cards, capacity per class and the registered-tag check. §7 points at doc `08`. |
 | 2026-11-29 | 4e (`docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md` §11) | §4, §4.1, §9 | What plan 4 built against §4's recommendation: a YOLO11n character detector for the plate, SigLIP 2 with a small head for the car body type, and the colour rules capped at medium for motorbikes, with no motorbike subtypes (the user's decision R2). §9 also gives the public-split results, which do not measure FR-3.1, the quality checks and their thresholds, how confidence is measured from confirmed uploads, and the licences. |
 | 2026-12-24 | 5c (`docs/superpowers/specs/2026-12-23-gate-anti-spoofing-5-design.md`) | §4, §6.2, §9, §9.3, §9.4, §9.6 | The binding protocol gains the photo a gate's camera posts, the tap that waits for it, and the rules that keep one vehicle's photo from the next; the photo route answers with the session id, which an MQTT publish cannot. §9.6 is new: how a gate chooses the vehicle and the plate, the vehicle check with its thresholds, and the first report on public car photos. Gate photos are counted apart from uploads (§9.4). |
+| 2026-12-24 | Colour fix (`ml/reports/2026-12-24-colour-roi.md`) | §5 | The front and rear bands moved below the glass, and very bright or very dark pixels stay when they are the paint. Before, many cars read as blue because the windows show the sky. |

@@ -35,11 +35,67 @@ def test_near_black_paint_is_black():
     assert read_colour(img, (0, 0, 300, 300), "rear", VehicleClass.CAR).name == ColorName.BLACK
 
 
-def test_plate_region_is_masked_out():
-    img = np.full((400, 600, 3), (30, 30, 200), np.uint8)
-    img[130:220, 200:400] = 255                                 # a big white plate in the ROI
-    plate = (200, 130, 400, 220)
-    r = read_colour(img, (0, 0, 600, 400), "front", VehicleClass.CAR, plate_box=plate)
+#: BGR. Glass under an open sky, as measured on the photos that read "blue" and were not.
+SKY_IN_GLASS = (190, 160, 110)
+
+
+def car_with_windows(body, box=(100, 40, 500, 360)):
+    """A car from the front or the rear: glass between 12 % and 42 % of the box, paint below."""
+    img = np.full((400, 600, 3), 128, np.uint8)
+    x1, y1, x2, y2 = box
+    w, h = x2 - x1, y2 - y1
+    img[y1:y2, x1:x2] = body
+    img[y1 + round(0.12 * h) : y1 + round(0.42 * h), x1 + round(0.1 * w) : x2 - round(0.1 * w)] = (
+        SKY_IN_GLASS
+    )
+    return img, box
+
+
+@pytest.mark.parametrize("view", ["front", "rear"])
+@pytest.mark.parametrize("body, name", [
+    ((235, 235, 235), ColorName.WHITE), ((25, 25, 25), ColorName.BLACK),
+    ((30, 30, 200), ColorName.RED), ((70, 110, 135), ColorName.BROWN_BEIGE),
+])
+def test_the_sky_in_the_windows_is_not_the_cars_colour(view, body, name):
+    img, box = car_with_windows(body)
+    r = read_colour(img, box, view, VehicleClass.CAR)
+    assert r.name == name and r.conf > 0.8
+
+
+@pytest.mark.parametrize("view", ["front", "rear"])
+def test_a_blue_car_still_reads_blue(view):
+    img, box = car_with_windows((170, 70, 25))
+    assert read_colour(img, box, view, VehicleClass.CAR).name == ColorName.BLUE
+
+
+@pytest.mark.parametrize("paint", [248, 255])
+def test_white_paint_in_the_sun_is_not_dropped_as_glare(paint):
+    img, box = car_with_windows((paint, paint, paint))
+    img[190:260, 180:285] = (45, 45, 45)                        # the grille: under half of the ROI
+    r = read_colour(img, box, "front", VehicleClass.CAR)
+    assert r.name == ColorName.WHITE and r.conf > 0.5
+
+
+def test_a_spot_of_glare_does_not_make_a_dark_car_white():
+    img, box = car_with_windows((25, 25, 25))
+    img[190:220, 300:400] = 255
+    assert read_colour(img, box, "front", VehicleClass.CAR).name == ColorName.BLACK
+
+
+@pytest.mark.parametrize("view, roi", [
+    ("front", (20, 90, 80, 140)), ("rear", (20, 90, 80, 140)),   # below the glass
+    ("side", (20, 50, 80, 110)), ("unknown", (20, 50, 80, 110)),
+])
+def test_car_roi_per_view(view, roi):
+    assert colour_roi((0, 0, 100, 200), view, VehicleClass.CAR) == roi
+
+
+@pytest.mark.parametrize("view", ["front", "rear"])
+def test_plate_region_is_masked_out(view):
+    img, box = car_with_windows((30, 30, 200))
+    img[190:260, 190:410] = (170, 70, 25)                       # a blue plate, most of the ROI
+    assert read_colour(img, box, view, VehicleClass.CAR).name != ColorName.RED
+    r = read_colour(img, box, view, VehicleClass.CAR, plate_box=(190, 190, 410, 260))
     assert r.name == ColorName.RED
 
 
@@ -101,7 +157,7 @@ def test_float_boxes_from_a_detector_are_accepted():
 
 def test_plate_box_outside_the_roi_is_ignored():
     img = np.full((400, 600, 3), 128, np.uint8)
-    img[60:180, 0:600] = (30, 30, 200)
+    img[180:280, 0:600] = (30, 30, 200)
     r = read_colour(img, (0, 0, 600, 400), "front", VehicleClass.CAR, plate_box=(10, 380, 40, 399))
     assert r.name == ColorName.RED and r.conf > 0.8
 

@@ -17,10 +17,11 @@ from sp_schemas.enums import ColorName, VehicleClass
 #: plan 4c swaps in the VehicleView enum with the same values.
 View = Literal["front", "rear", "side", "unknown"]
 
-#: Vertical band of the box (top, bottom fractions) per view.
+#: Vertical band of the box (top, bottom fractions) per view. From the front and the rear it starts
+#: below the windscreen or rear window: glass shows the sky, and many cars then read as blue.
 _BANDS: dict[str, tuple[float, float]] = {
-    "front": (0.15, 0.45),
-    "rear": (0.10, 0.35),
+    "front": (0.45, 0.70),
+    "rear": (0.45, 0.70),
     "side": (0.25, 0.55),
     "unknown": (0.25, 0.55),
 }
@@ -30,6 +31,9 @@ _H_BAND = (0.2, 0.8)
 #: Pixels outside these L* bounds (specular glare, deep shadow) are dropped.
 _L_MAX = 95.0
 _L_MIN = 10.0
+#: On a vehicle, pixels beyond a bound are glare or shadow only while they are a smaller part of the
+#: region than this. A larger part is the paint: white in the sun, or black.
+_EXTREME_SHARE = 0.15
 #: Below this many usable pixels the L* filter is skipped.
 _MIN_PIXELS = 50
 #: k-means works on at most this many pixels (a strided sample).
@@ -101,9 +105,13 @@ def name_colour(h_deg: float, s: float, v: float) -> ColorName:
 
 
 def dominant_colour(
-    bgr: np.ndarray, mask: np.ndarray | None = None, k: int = 3
+    bgr: np.ndarray, mask: np.ndarray | None = None, k: int = 3, extreme_share: float = 1.0
 ) -> tuple[tuple[int, int, int], float] | None:
-    """The BGR centre of the largest cluster and its share of the usable pixels."""
+    """The BGR centre of the largest cluster and its share of the usable pixels.
+
+    The pixels above ``_L_MAX``, and those below ``_L_MIN``, are left out unless they are more than
+    ``extreme_share`` of the region.
+    """
     pixels = bgr.reshape(-1, 3)
     if mask is not None:
         pixels = pixels[mask.reshape(-1).astype(bool)]
@@ -111,7 +119,10 @@ def dominant_colour(
         return None
     lab = cv2.cvtColor(pixels.reshape(-1, 1, 3), cv2.COLOR_BGR2LAB).reshape(-1, 3)
     l_star = lab[:, 0].astype(np.float32) * 100.0 / 255.0
-    keep = (l_star <= _L_MAX) & (l_star >= _L_MIN)
+    keep = np.ones(len(pixels), bool)
+    for extreme in (l_star > _L_MAX, l_star < _L_MIN):
+        if extreme.mean() <= extreme_share:
+            keep &= ~extreme
     if keep.sum() >= _MIN_PIXELS:
         pixels, lab = pixels[keep], lab[keep]
     if len(pixels) > _MAX_SAMPLES:
@@ -168,7 +179,7 @@ def read_colour(
             max(0, px1 - rx1) : max(0, px2 - rx1),
         ] = 0
 
-    found = dominant_colour(roi, mask)
+    found = dominant_colour(roi, mask, extreme_share=_EXTREME_SHARE)
     if found is None:
         return _OTHER
     (b, g, r), share = found
