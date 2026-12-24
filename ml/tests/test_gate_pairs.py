@@ -792,7 +792,9 @@ def test_a_photo_the_gate_would_refuse_is_left_out_too(bench, monkeypatch, capsy
     bench.write(FOUR)
     for path in bench.root.glob("raw/*/*.jpg"):
         path.write_bytes(picture("JPEG"))
-    (bench.root / "raw/a/1.jpg").write_bytes(b"no picture")
+    # Not bytes that are no picture at all: once another test has imported Ultralytics, its own
+    # Image.open tries to install a package for those.
+    (bench.root / "raw/a/1.jpg").write_bytes(picture("GIF"))
     assert bench.run() == 0
     markdown, data = bench.report()
     assert "1 photo could not be opened" in section(markdown, "Limits")
