@@ -688,7 +688,7 @@ Added on 2026-12-23, after the approval. None of these changes a decision of §1
   Without this, a second photo that fails would let a held vehicle out as an outage. An older photo behind that one is
   not looked for: the car that was seen last is not the one it shows. A failed photo that came after the tap is used
   only when there is no other.
-- **A vehicle that is already held waits for no photo:** only a release lets it out.
+- **A vehicle that is already held does not wait for a photo that has not begun:** only a release lets it out.
 - **The photo of a vehicle that is still inside is kept** past the 30 days, until its session ends (§5.8).
 
 ---
