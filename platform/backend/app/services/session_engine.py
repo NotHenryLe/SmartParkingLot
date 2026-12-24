@@ -1115,7 +1115,7 @@ async def _appearance(
                 Detection.direction == Direction.ENTRY.value,
             )
             .order_by(Detection.ts.desc())
-            .limit(1)
+            # No LIMIT 1, which can make this read the whole table: see newest_detection.
         )
     ).scalars().first()
     ids = (entry.recognition_id if entry else None, detection.recognition_id)

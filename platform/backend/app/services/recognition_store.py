@@ -1,6 +1,6 @@
 """Turning a recognizer result into a stored row, and a stored row into the shapes
-the API sends - plan 4c, Task 7. Nothing here runs a query; recognition_of builds a column
-for the caller's."""
+the API sends - plan 4c, Task 7. Nothing here runs a query; newest_detection and recognition_of
+build a column for the caller's."""
 
 import base64
 import hashlib
@@ -18,7 +18,8 @@ from sp_schemas.recognition import (
     RecognitionSummary,
     VehicleAnalysis,
 )
-from sqlalchemy import ScalarSelect, select
+from sqlalchemy import ColumnElement, ScalarSelect, select
+from sqlalchemy.orm import InstrumentedAttribute
 
 from ..models import Detection, ParkingSession, Recognition
 from .gate_subject import all_plates
@@ -93,19 +94,37 @@ def vector_of(row: Recognition, analysis: AnalyzeResult) -> list[float] | None:
     return gate_choice(row, analysis)[1]
 
 
-def recognition_of(direction: Direction) -> ScalarSelect[int]:
-    """A column for a query on ParkingSession: the recognition id of the session's newest
-    detection on one side, if it came from one."""
-    return (
-        select(Detection.recognition_id)
+def newest_detection[T](
+    column: InstrumentedAttribute[T], direction: Direction, *where: ColumnElement[bool]
+) -> ScalarSelect[T]:
+    """A column for a query on ParkingSession: `column` of the session's newest detection on one
+    side, of those that `where` lets through.
+
+    Two SELECTs, which OFFSET 0 keeps the planner from merging, so that it has to find the
+    session's detections first and sort them after. As one, with ORDER BY ts LIMIT 1, it may walk
+    back through every week until it meets a detection of this session. It did while the newest
+    week was almost empty, and a session that has none then costs a read of the whole table
+    (tests/test_db_detection_lookups.py).
+    """
+    found = (
+        select(column.label("value"), Detection.ts.label("at"))
         .where(
             Detection.session_id == ParkingSession.id,
             Detection.direction == direction.value,
-            Detection.recognition_id.is_not(None),
+            *where,
         )
-        .order_by(Detection.ts.desc())
-        .limit(1)
-        .scalar_subquery()
+        .correlate(ParkingSession)
+        .offset(0)
+        .subquery()
+    )
+    return select(found.c.value).order_by(found.c.at.desc()).limit(1).scalar_subquery()
+
+
+def recognition_of(direction: Direction) -> ScalarSelect[int]:
+    """A column for a query on ParkingSession: the recognition id of the session's newest
+    detection on one side, if it came from one."""
+    return newest_detection(
+        Detection.recognition_id, direction, Detection.recognition_id.is_not(None)
     )
 
 

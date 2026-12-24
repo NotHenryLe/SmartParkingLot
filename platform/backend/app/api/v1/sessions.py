@@ -23,7 +23,7 @@ from sqlalchemy.orm import aliased
 from ...core import bus
 from ...models import Detection, ParkingSession, Slot, User
 from ...services import duplicate_plates, linker, recognition_settings, session_engine
-from ...services.recognition_store import recognition_of
+from ...services.recognition_store import newest_detection, recognition_of
 from ...services.session_rules import tag_mismatch_at_entry, typed_plate_readable
 from ..deps import CurrentUser, DbSession, RequireOperator, audit
 from ..errors import UNPROCESSABLE
@@ -72,16 +72,7 @@ def _held():
 
 def _exit_capture(column):
     """One column of the session's newest exit capture."""
-    return (
-        select(column)
-        .where(
-            Detection.session_id == ParkingSession.id,
-            Detection.direction == Direction.EXIT.value,
-        )
-        .order_by(Detection.ts.desc())
-        .limit(1)
-        .scalar_subquery()
-    )
+    return newest_detection(column, Direction.EXIT)
 
 
 def _held_at():
