@@ -7,7 +7,13 @@ from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile, 
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sp_schemas.api import Page
-from sp_schemas.enums import ConfidenceLevel, Direction, NodeKind, VehicleClass
+from sp_schemas.enums import (
+    ConfidenceLevel,
+    DetectionOrigin,
+    Direction,
+    NodeKind,
+    VehicleClass,
+)
 from sp_schemas.recognition import (
     AnalyzeResult,
     CompareIn,
@@ -114,10 +120,11 @@ async def list_recognitions(
     date_from: datetime | None = None,
     date_to: datetime | None = None,
     model_set: str | None = None,
+    origin: DetectionOrigin = DetectionOrigin.UPLOAD,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=500),
 ) -> Page[RecognitionSummary]:
-    filters = []
+    filters = [Recognition.origin == origin]
     if labelled is True:
         filters.append(Recognition.labelled_at.is_not(None))
     elif labelled is False:
@@ -173,12 +180,17 @@ async def _row_or_404(session: DbSession, recognition_id: int) -> Recognition:
 async def _stats(
     session: DbSession,
     s: RecognitionSettings,
+    origin: DetectionOrigin,
     model_set: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
 ) -> RecognitionStats:
-    """The statistics of the labelled rows; the model-set list ignores ``model_set``."""
-    window = []
+    """The statistics of one origin's labelled rows; the model-set list ignores
+    ``model_set``. A photo the recognizer did not analyse has nothing to count."""
+    window = [
+        Recognition.origin == origin,
+        Recognition.model_set != recognition_store.NOT_ANALYSED,
+    ]
     if date_from:
         window.append(Recognition.created_at >= date_from)
     if date_to:
@@ -188,12 +200,17 @@ async def _stats(
         labelled.append(Recognition.model_set == model_set)
     rows = (await session.execute(select(Recognition).where(*labelled))).scalars().all()
     usable = [r for r in rows if not r.label_unusable]
-    per_row = [
-        recognition_stats.outcomes(
-            AnalyzeResult.model_validate(r.analysis), recognition_store.label_of(r, None), s
+    per_row = []
+    for r in usable:
+        analysis = AnalyzeResult.model_validate(r.analysis)
+        per_row.append(
+            recognition_stats.outcomes(
+                analysis,
+                recognition_store.label_of(r, None),
+                s,
+                recognition_store.subjects_of(r, analysis),
+            )
         )
-        for r in usable
-    ]
 
     sets = await session.execute(
         select(
@@ -226,8 +243,9 @@ async def _stats(
 
 
 async def _measured_for_row(session: DbSession, row: Recognition) -> recognition_store.Measured:
-    """The lookup of measured accuracy under the row's own model set."""
-    stats = await _stats(session, await recognition_settings.load(session), row.model_set)
+    """The lookup of measured accuracy under the row's own origin and model set."""
+    s = await recognition_settings.load(session)
+    stats = await _stats(session, s, row.origin, row.model_set)
 
     def measured(field, conf):
         return recognition_stats.measured_for(stats, field, conf)
@@ -242,9 +260,10 @@ async def recognition_statistics(
     model_set: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
+    origin: DetectionOrigin = DetectionOrigin.UPLOAD,
 ) -> RecognitionStats:
     s = await recognition_settings.load(session)
-    return await _stats(session, s, model_set, date_from, date_to)
+    return await _stats(session, s, origin, model_set, date_from, date_to)
 
 
 @router.get("/recognitions/gate-checks", response_model=GateCheckStats)
@@ -264,15 +283,30 @@ async def compare_recognitions(
 ) -> CompareOut:
     row_a = await _row_or_404(session, body.a)
     row_b = await _row_or_404(session, body.b)
+    analysis_a, subjects_a, vector_a = _compared(row_a)
+    analysis_b, subjects_b, vector_b = _compared(row_b)
     return compare_results(
         body.a,
-        AnalyzeResult.model_validate(row_a.analysis),
-        recognition_store.embedding_at(row_a.embeddings, 0),
+        analysis_a,
+        vector_a,
         body.b,
-        AnalyzeResult.model_validate(row_b.analysis),
-        recognition_store.embedding_at(row_b.embeddings, 0),
+        analysis_b,
+        vector_b,
         await recognition_settings.load(session),
+        subjects_a=subjects_a,
+        subjects_b=subjects_b,
     )
+
+
+def _compared(row: Recognition) -> tuple:
+    """One side of a comparison: the analysis, the vehicle and plate the photo is about and
+    that vehicle's vector. An upload's is the main vehicle's, the first one stored."""
+    analysis = AnalyzeResult.model_validate(row.analysis)
+    if row.origin is DetectionOrigin.CAMERA:
+        vector = recognition_store.gate_choice(row, analysis)[1]
+    else:
+        vector = recognition_store.embedding_at(row.embeddings, 0)
+    return analysis, recognition_store.subjects_of(row, analysis), vector
 
 
 @router.get("/recognitions/{recognition_id}", response_model=RecognitionOut)
@@ -299,6 +333,11 @@ async def send_recognition_to_gate(
     user: RequireOperator,
 ) -> SendToGateOut:
     row = await _row_or_404(session, recognition_id)
+    if row.origin is DetectionOrigin.CAMERA:
+        # Sending it would overwrite the event id that makes the camera's repeats harmless.
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "A gate camera's photo cannot be sent to a gate"
+        )
     node = await session.get(Node, body.gate_id)
     if node is None or node.kind is not NodeKind.GATE or node.retired_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Gate not found")

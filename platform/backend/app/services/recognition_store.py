@@ -23,7 +23,7 @@ from sqlalchemy import ScalarSelect, select
 
 from ..models import Detection, ParkingSession, Recognition
 from .gate_subject import all_plates
-from .recognition_rules import judge, main_subjects
+from .recognition_rules import judge, main_subjects, plate_field
 
 EMBEDDING_DIM = 768
 EMBEDDING_BYTES = EMBEDDING_DIM * 4
@@ -146,6 +146,11 @@ def label_of(row: Recognition, labeller: str | None) -> RecognitionLabel | None:
     )
 
 
+def _gate_of(row: Recognition) -> str | None:
+    """The gate that took the photo. An upload sent to a gate was not taken by it."""
+    return row.sent_gate_id if row.origin is DetectionOrigin.CAMERA else None
+
+
 def _with_measured(field: FieldResult, measured: Measured | None) -> FieldResult:
     if measured is None or field.conf is None:
         return field
@@ -167,9 +172,14 @@ def to_out(
         vehicle.fields = [_with_measured(f, measured) for f in vehicle.fields]
     for item in standalone:
         item.field = _with_measured(item.field, measured)
+    camera = row.origin is DetectionOrigin.CAMERA
     return RecognitionOut(
         id=row.id,
         created_at=row.created_at,
+        origin=row.origin,
+        gate_id=_gate_of(row),
+        subject_vehicle=row.subject_vehicle if camera else None,
+        subject_plate=row.subject_plate if camera else None,
         uploaded_by=uploader,
         image_url=image_url(row.id),
         original_name=row.original_name,
@@ -182,23 +192,17 @@ def to_out(
     )
 
 
-def _plate_field(result: AnalyzeResult, s: RecognitionSettings) -> FieldResult | None:
-    """The plate field of the main vehicle, or of the standalone plate."""
-    _, vehicles, standalone = judge(result, s)
-    if result.vehicles:
-        judgement = vehicles[0]
-        return next((f for f in judgement.fields if f.field == RecognitionField.PLATE), None)
-    return standalone[0].field if standalone else None
-
-
 def to_summary(
     row: Recognition, s: RecognitionSettings, *, uploader: str | None = None
 ) -> RecognitionSummary:
-    analysis = AnalyzeResult.model_validate(row.analysis)
-    field = _plate_field(analysis, s)
+    vehicle, plate = subjects_of(row, AnalyzeResult.model_validate(row.analysis))
+    # With no vehicle and no plate there is nothing to judge, so not even a low level.
+    field = plate_field(plate, s) if vehicle or plate else None
     return RecognitionSummary(
         id=row.id,
         created_at=row.created_at,
+        origin=row.origin,
+        gate_id=_gate_of(row),
         uploaded_by=uploader,
         plate_display=field.value if field else None,
         plate_level=field.level if field else None,

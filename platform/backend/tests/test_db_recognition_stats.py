@@ -5,10 +5,18 @@ import struct
 
 import pytest
 
+from app.services import recognizer_client
+
 from .db_helpers import api, auth_headers
 from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
 from .test_db_recognition_labels import uploaded
-from .test_db_recognitions_api import no_stored_files, stub_analyze  # noqa: F401
+from .test_db_recognitions_api import (
+    gate_photo,
+    no_stored_files,  # noqa: F401
+    stub_analyze,
+    two_vehicles,
+    upload,
+)
 
 pytestmark = pytest.mark.db
 
@@ -111,8 +119,6 @@ async def test_db_upload_response_has_a_measured_line(fresh_db, monkeypatch):
     headers = await auth_headers()
     async with api() as client:
         stub_analyze(monkeypatch)
-        from .test_db_recognitions_api import upload
-
         body = (await upload(client, headers)).json()
     plate = next(f for f in body["vehicles"][0]["fields"] if f["field"] == "plate")
     assert plate["measured"]["n"] == 0
@@ -207,3 +213,75 @@ async def test_db_compare_unknown_id(fresh_db, monkeypatch):
             "/api/v1/recognitions/compare", json={"a": a, "b": 9999}, headers=headers
         )
     assert response.status_code == 404
+
+
+# --- gate photos beside uploads (plan 5b) -----------------------------------------------------
+
+
+async def stats_of(client, headers, origin: str | None = None) -> dict:
+    params = {"origin": origin} if origin else {}
+    response = await client.get("/api/v1/recognitions/stats", params=params, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def measured_plate(client, headers, rid: int) -> int:
+    """How many labelled cases stand behind this result's plate."""
+    body = (await client.get(f"/api/v1/recognitions/{rid}", headers=headers)).json()
+    fields = body["vehicles"][body["subject_vehicle"] or 0]["fields"]
+    return next(f for f in fields if f["field"] == "plate")["measured"]["n"]
+
+
+async def test_statistics_never_mix_the_origins(photo_gates, recognizer):
+    headers = await auth_headers()
+    async with api() as client:
+        recognizer.result = analysis()
+        right = (await upload(client, headers)).json()["id"]
+        await label(client, headers, right, plate="51K12345")
+        before = await stats_of(client, headers)
+
+        # Another model set, so that it would show in the uploads' list.
+        models = {"vehicle_detector": "2", "plate_detector": "1", "plate_reader": "1"}
+        camera = await gate_photo(recognizer, analysis(models=models))
+        await label(client, headers, camera, plate="51K99999")
+
+        assert await stats_of(client, headers) == before
+        assert await stats_of(client, headers, "upload") == before
+        gates = await stats_of(client, headers, "camera")
+        plate = field_stats(gates, "plate")
+        assert (plate["n"], plate["correct"]) == (1, 0)
+        assert [m["n"] for m in gates["model_sets"]] == [1]
+        assert gates["model_sets"][0]["model_set"] != before["model_sets"][0]["model_set"]
+
+        # Each result is measured against its own origin.
+        assert await measured_plate(client, headers, right) == 1
+        assert await measured_plate(client, headers, camera) == 1
+
+
+async def test_a_photo_that_was_not_analysed_is_in_no_statistic(photo_gates, recognizer):
+    headers = await auth_headers()
+    down = recognizer_client.RecognizerUnavailable("Recognizer is not reachable: x")
+    rid = await gate_photo(recognizer, error=down)
+    async with api() as client:
+        await label(client, headers, rid, plate="51K12345", vehicle_class="car")
+        got = await stats_of(client, headers, "camera")
+        listed = (await client.get("/api/v1/recognitions?origin=camera", headers=headers)).json()
+        body = (await client.get(f"/api/v1/recognitions/{rid}", headers=headers)).json()
+        await label(client, headers, rid, unusable=True)
+        unusable = await stats_of(client, headers, "camera")
+    assert (got["n_confirmed"], got["n_unusable"], got["model_sets"]) == (0, 0, [])
+    assert [f["n"] for f in got["fields"]] == [0] * len(got["fields"])
+    assert unusable["n_unusable"] == 0
+    assert [(i["id"], i["model_set"]) for i in listed["items"]] == [(rid, "none")]
+    assert body["model_set"] == "none"
+
+
+async def test_a_gate_photo_is_measured_on_the_vehicle_the_gate_chose(photo_gates, recognizer):
+    headers = await auth_headers()
+    rid = await gate_photo(recognizer, two_vehicles())
+    async with api() as client:
+        await label(client, headers, rid, plate="51K12345", vehicle_class="car", color="white")
+        got = await stats_of(client, headers, "camera")
+    for name in ("plate", "vehicle_class", "color"):
+        row = field_stats(got, name)
+        assert (name, row["n"], row["correct"]) == (name, 1, 1)

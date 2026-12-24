@@ -214,6 +214,9 @@ class RecognitionLabel(RecognitionLabelIn):
 class RecognitionOut(APIModel):
     id: int
     created_at: datetime
+    origin: DetectionOrigin
+    #: The gate that took the photo; null for an upload, also one sent to a gate.
+    gate_id: str | None
     uploaded_by: str | None
     image_url: str
     original_name: str | None
@@ -222,12 +225,18 @@ class RecognitionOut(APIModel):
     image_checks: list[QualityCheckResult]
     vehicles: list[VehicleJudgement]
     standalone: list[StandalonePlateJudgement]
+    #: The vehicle and plate the gate chose, the plate counted through all plates of the
+    #: picture; null for an upload, and where none was chosen.
+    subject_vehicle: int | None
+    subject_plate: int | None
     label: RecognitionLabel | None
 
 
 class RecognitionSummary(APIModel):
     id: int
     created_at: datetime
+    origin: DetectionOrigin
+    gate_id: str | None
     uploaded_by: str | None
     plate_display: str | None
     plate_level: ConfidenceLevel | None

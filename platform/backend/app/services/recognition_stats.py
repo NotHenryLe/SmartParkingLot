@@ -19,12 +19,14 @@ from sp_schemas.recognition import (
     FieldStats,
     MeasuredConfidence,
     ModelSetInfo,
+    PlateAnalysis,
     PlateLineStats,
     QualityStats,
     RecognitionConfusion,
     RecognitionLabel,
     RecognitionSettings,
     RecognitionStats,
+    VehicleAnalysis,
 )
 
 from .recognition_rules import (
@@ -72,12 +74,16 @@ def _truth_line_type(label: RecognitionLabel, plate) -> PlateLineType | None:
 
 
 def outcomes(
-    analysis: AnalyzeResult, label: RecognitionLabel, s: RecognitionSettings
+    analysis: AnalyzeResult,
+    label: RecognitionLabel,
+    s: RecognitionSettings,
+    subjects: tuple[VehicleAnalysis | None, PlateAnalysis | None] | None = None,
 ) -> list[Outcome]:
-    """One outcome per field the label states; none for an unusable label."""
+    """One outcome per field the label states; none for an unusable label. ``subjects`` is
+    the vehicle and plate the photo is about; left out, they are the main ones."""
     if label.unusable:
         return []
-    vehicle, plate = main_subjects(analysis)
+    vehicle, plate = main_subjects(analysis) if subjects is None else subjects
     image_checks = check_image(analysis.image_width, analysis.image_height, s)
     result: list[Outcome] = []
 

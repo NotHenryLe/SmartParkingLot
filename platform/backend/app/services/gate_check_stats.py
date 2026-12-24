@@ -126,7 +126,8 @@ def summarise(rows: list[HeldRow], cases: list[CaseRow]) -> GateCheckStats:
 
 def _origin(entry: DetectionOrigin | None, sim: bool) -> DetectionOrigin | None:
     """The group a session belongs to; None for the simulators, for which nobody answers.
-    `entry` is where its entry detection came from."""
+    `entry` is where its entry detection came from. A gate camera's photo is camera traffic;
+    one that a test client posts with `sim` is left out, as a simulator's is."""
     if entry is DetectionOrigin.UPLOAD:
         return DetectionOrigin.UPLOAD
     return None if sim else DetectionOrigin.CAMERA

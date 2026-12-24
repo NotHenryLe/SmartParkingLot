@@ -389,6 +389,11 @@ def _plate_field(
     )
 
 
+def plate_field(plate: PlateAnalysis | None, s: RecognitionSettings) -> FieldResult:
+    """The plate field of this plate, judged by its own checks."""
+    return _plate_field(plate, check_plate(plate, s) if plate else [], s)
+
+
 def _plate_judgement(
     index: int, plate: PlateAnalysis, checks: list[QualityCheckResult], s: RecognitionSettings
 ) -> PlateJudgement:
@@ -706,10 +711,15 @@ def compare_results(
     b: AnalyzeResult,
     embedding_b: list[float] | None,
     s: RecognitionSettings,
+    *,
+    subjects_a: tuple[VehicleAnalysis | None, PlateAnalysis | None] | None = None,
+    subjects_b: tuple[VehicleAnalysis | None, PlateAnalysis | None] | None = None,
 ) -> CompareOut:
-    """Whether two results show the same vehicle, from each side's main vehicle and plate."""
-    vehicle_a, plate_a = main_subjects(a)
-    vehicle_b, plate_b = main_subjects(b)
+    """Whether two results show the same vehicle, from each side's vehicle and plate:
+    ``subjects_a`` and ``subjects_b``, or the main ones where they are left out. The
+    embeddings are those vehicles' own."""
+    vehicle_a, plate_a = main_subjects(a) if subjects_a is None else subjects_a
+    vehicle_b, plate_b = main_subjects(b) if subjects_b is None else subjects_b
     norm_a = plate_a.norm if plate_a else None
     norm_b = plate_b.norm if plate_b else None
     reasons: list[str] = []

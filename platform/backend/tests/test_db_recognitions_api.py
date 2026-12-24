@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from sp_schemas import UserRole
+from sp_schemas import UserRole, VehicleClass
+from sp_schemas.recognition import AnalyzeResult
 from sqlalchemy import func, select
 
 from app.config import settings
@@ -18,7 +19,7 @@ from app.db import WorkerSessionLocal
 from app.models import Recognition
 from app.services import recognizer_client
 
-from .db_helpers import api, auth_headers, png_bytes
+from .db_helpers import IN, accepted, api, auth_headers, png_bytes
 from .recognition_fixtures import analysis, empty_analysis, plate_analysis, vehicle_analysis
 from .test_recognition_images import jpeg_with_exif
 
@@ -228,3 +229,164 @@ async def test_db_main_vehicle_is_the_first_one(fresh_db, monkeypatch):
         "low",
         "red",
     )
+
+
+# --- gate photos beside uploads (plan 5b) -----------------------------------------------------
+
+
+def two_vehicles() -> AnalyzeResult:
+    """A motorbike nearest to the camera and a car behind it: a car lane chooses the car,
+    vehicle 1, and its plate, plate 1."""
+    bike = vehicle_analysis(
+        vehicle_class=VehicleClass.MOTORBIKE,
+        vehicle_type=None,
+        color="red",
+        box=(600.0, 0.0, 900.0, 300.0),
+        plates=[
+            plate_analysis(
+                box=(610.0, 10.0, 710.0, 60.0),
+                det_conf=0.95,
+                norm="29A11111",
+                raw="29A11111",
+                display="29A-111.11",
+                width_px=100.0,
+            )
+        ],
+        embedding_b64=unit_vector(1),
+    )
+    car = vehicle_analysis(embedding_b64=unit_vector(0))
+    return analysis(vehicles=[bike, car])
+
+
+def unit_vector(axis: int) -> str:
+    values = [0.0] * 768
+    values[axis] = 1.0
+    return base64.b64encode(struct.pack("<768f", *values)).decode()
+
+
+async def newest_id() -> int:
+    async with WorkerSessionLocal() as db:
+        return (await db.execute(select(func.max(Recognition.id)))).scalar_one()
+
+
+async def gate_photo(recognizer, result=None, error: Exception | None = None) -> int:
+    """A photo from the car entry gate; its recognition id."""
+    recognizer.result = result if result is not None else analysis()
+    recognizer.error = error
+    await accepted(IN)
+    return await newest_id()
+
+
+async def test_the_list_shows_uploads_unless_asked(photo_gates, recognizer):
+    headers = await auth_headers()
+    camera = await gate_photo(recognizer, two_vehicles())
+    recognizer.result = analysis()
+    async with api() as client:
+        plain = (await upload(client, headers)).json()["id"]
+        sent = (await upload(client, headers)).json()["id"]
+        response = await client.post(
+            f"/api/v1/recognitions/{sent}/send-to-gate", json={"gate_id": IN}, headers=headers
+        )
+        assert response.status_code == 200, response.text
+
+        uploads = (await client.get("/api/v1/recognitions", headers=headers)).json()
+        assert [i["id"] for i in uploads["items"]] == [sent, plain]
+        assert uploads["total"] == 2
+        assert [(i["origin"], i["gate_id"]) for i in uploads["items"]] == [("upload", None)] * 2
+        gates = (await client.get("/api/v1/recognitions?origin=camera", headers=headers)).json()
+        assert [(i["id"], i["origin"], i["gate_id"]) for i in gates["items"]] == [
+            (camera, "camera", IN)
+        ]
+        assert gates["total"] == 1
+
+        for rid, origin, gate, subjects in (
+            (sent, "upload", None, (None, None)),
+            (camera, "camera", IN, (1, 1)),
+        ):
+            body = (await client.get(f"/api/v1/recognitions/{rid}", headers=headers)).json()
+            assert (body["origin"], body["gate_id"]) == (origin, gate)
+            assert (body["subject_vehicle"], body["subject_plate"]) == subjects
+            # Every vehicle of the picture is still judged.
+            assert len(body["vehicles"]) == len(body["analysis"]["vehicles"])
+
+
+async def test_the_summary_shows_the_plate_the_gate_chose(photo_gates, recognizer):
+    headers = await auth_headers()
+    rid = await gate_photo(recognizer, two_vehicles())
+    async with api() as client:
+        listed = (await client.get("/api/v1/recognitions?origin=camera", headers=headers)).json()
+        low = (
+            await client.get("/api/v1/recognitions?origin=camera&level=low", headers=headers)
+        ).json()
+    [item] = listed["items"]
+    assert (item["id"], item["plate_display"], item["plate_level"]) == (rid, "51K-123.45", "high")
+    assert item["vehicle_class"] == "car"
+    assert low["total"] == 0
+
+
+async def test_gate_photos_without_a_vehicle_or_a_plate(photo_gates, recognizer):
+    """A gate may choose a plate on no vehicle, or nothing at all."""
+    headers = await auth_headers()
+    bare = await gate_photo(
+        recognizer, analysis(vehicles=[], standalone_plates=[plate_analysis()])
+    )
+    # The only vehicle is of the other lane's class, and there is no plate to choose.
+    nothing = await gate_photo(
+        recognizer,
+        analysis(
+            vehicles=[
+                vehicle_analysis(
+                    vehicle_class=VehicleClass.MOTORBIKE, vehicle_type=None, plates=[]
+                )
+            ]
+        ),
+    )
+    async with api() as client:
+        listed = (await client.get("/api/v1/recognitions?origin=camera", headers=headers)).json()
+        shown = {i["id"]: (i["plate_display"], i["plate_level"]) for i in listed["items"]}
+        assert shown == {bare: ("51K-123.45", "high"), nothing: (None, None)}
+        for rid, subjects in ((bare, (None, 0)), (nothing, (None, None))):
+            body = await client.get(f"/api/v1/recognitions/{rid}", headers=headers)
+            assert body.status_code == 200, body.text
+            body = body.json()
+            assert (body["subject_vehicle"], body["subject_plate"]) == subjects
+        compared = await client.post(
+            "/api/v1/recognitions/compare", json={"a": bare, "b": nothing}, headers=headers
+        )
+    assert compared.status_code == 200, compared.text
+    got = compared.json()
+    assert (got["plate_a"], got["plate_b"]) == ("51K12345", None)
+    assert got["class_agree"] is None
+    assert got["appearance"] == "unknown"
+
+
+async def test_gate_photos_are_compared_on_the_chosen_vehicle(photo_gates, recognizer):
+    headers = await auth_headers()
+    first = await gate_photo(recognizer, two_vehicles())
+    recognizer.result = analysis(vehicles=[vehicle_analysis(embedding_b64=unit_vector(0))])
+    async with api() as client:
+        second = (await upload(client, headers)).json()["id"]
+        got = (
+            await client.post(
+                "/api/v1/recognitions/compare",
+                json={"a": first, "b": second},
+                headers=headers,
+            )
+        ).json()
+    assert (got["plate_a"], got["class_agree"]) == ("51K12345", True)
+    assert got["similarity"] == pytest.approx(1.0)
+
+
+async def test_a_gate_photo_cannot_be_sent_to_a_gate(photo_gates, recognizer):
+    headers = await auth_headers()
+    rid = await gate_photo(recognizer)
+    async with WorkerSessionLocal() as db:
+        before = (await db.get(Recognition, rid)).sent_event_id
+    async with api() as client:
+        response = await client.post(
+            f"/api/v1/recognitions/{rid}/send-to-gate", json={"gate_id": IN}, headers=headers
+        )
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A gate camera's photo cannot be sent to a gate"
+    async with WorkerSessionLocal() as db:
+        assert (await db.get(Recognition, rid)).sent_event_id == before

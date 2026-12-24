@@ -2843,6 +2843,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Gate Id */
+            gate_id: string | null;
             /** Id */
             id: number;
             /** Image Checks */
@@ -2852,10 +2854,15 @@ export interface components {
             label: components["schemas"]["RecognitionLabel"] | null;
             /** Model Set */
             model_set: string;
+            origin: components["schemas"]["DetectionOrigin"];
             /** Original Name */
             original_name: string | null;
             /** Standalone */
             standalone: components["schemas"]["StandalonePlateJudgement"][];
+            /** Subject Plate */
+            subject_plate: number | null;
+            /** Subject Vehicle */
+            subject_vehicle: number | null;
             /** Uploaded By */
             uploaded_by: string | null;
             /** Vehicles */
@@ -3051,12 +3058,15 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Gate Id */
+            gate_id: string | null;
             /** Id */
             id: number;
             /** Labelled */
             labelled: boolean;
             /** Model Set */
             model_set: string;
+            origin: components["schemas"]["DetectionOrigin"];
             /** Plate Display */
             plate_display: string | null;
             plate_level: components["schemas"]["ConfidenceLevel"] | null;
@@ -4784,6 +4794,7 @@ export interface operations {
                 date_from?: string | null;
                 date_to?: string | null;
                 model_set?: string | null;
+                origin?: components["schemas"]["DetectionOrigin"];
                 page?: number;
                 page_size?: number;
             };
@@ -4917,6 +4928,7 @@ export interface operations {
                 model_set?: string | null;
                 date_from?: string | null;
                 date_to?: string | null;
+                origin?: components["schemas"]["DetectionOrigin"];
             };
             header?: never;
             path?: never;

@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 
+import pytest
 from sp_schemas import (
     CheckStatus,
     ColorName,
@@ -13,8 +14,10 @@ from sp_schemas import (
 )
 from sp_schemas.recognition import RecognitionLabel, RecognitionSettings
 
-from app.services.recognition_rules import BUCKETS, compare_results
+from app.models import Recognition
+from app.services.recognition_rules import BUCKETS, compare_results, plate_field
 from app.services.recognition_stats import Outcome, aggregate, measured_for, outcomes
+from app.services.recognition_store import to_summary
 
 from .recognition_fixtures import analysis, plate_analysis, vehicle_analysis
 
@@ -294,3 +297,57 @@ def test_confusion_keeps_an_unexpected_label():
     matrix = next(m for m in aggregate(rows, 0, []).confusion if m.field == F.VEHICLE_TYPE)
     assert matrix.labels == ["sedan", "scooter"]
     assert matrix.counts == [[0, 1], [0, 0]]
+
+
+@pytest.mark.parametrize(
+    ("result", "shown", "level"),
+    [
+        (analysis(), "51K-123.45", "high"),
+        (analysis(vehicles=[vehicle_analysis(plates=[])]), None, "low"),
+        (analysis(vehicles=[], standalone_plates=[plate_analysis()]), "51K-123.45", "high"),
+        # No vehicle and no plate: nothing to judge, not even a low level.
+        (analysis(vehicles=[], standalone_plates=[]), None, None),
+        # Only the main vehicle's plate counts for an upload.
+        (
+            analysis(
+                vehicles=[vehicle_analysis(plates=[])], standalone_plates=[plate_analysis()]
+            ),
+            None,
+            "low",
+        ),
+    ],
+)
+def test_an_uploads_summary_plate(result, shown, level):
+    row = Recognition(
+        id=1,
+        created_at=datetime(2026, 11, 26, tzinfo=UTC),
+        image_ref="x",
+        model_set="m",
+        analysis=result.model_dump(mode="json"),
+    )
+    got = to_summary(row, S)
+    assert (got.plate_display, got.plate_level) == (shown, level)
+
+
+def test_outcomes_follow_the_given_subjects():
+    seen = analysis()
+    truth = label(plate="51K12345", vehicle_class=VehicleClass.CAR)
+    # Left out means the main ones; two Nones mean that nothing was chosen.
+    assert [o.correct for o in outcomes(seen, truth, S)] == [True, True]
+    nothing = outcomes(seen, truth, S, (None, None))
+    assert [o.predicted for o in nothing] == [None, None]
+
+
+def test_compare_takes_the_given_subjects():
+    seen = analysis()
+    other = plate_analysis(norm="30A99999", raw="30A99999", display="30A-999.99")
+    got = compare_results(1, seen, None, 2, seen, None, S, subjects_b=(None, other))
+    assert (got.plate_a, got.plate_b) == ("51K12345", "30A99999")
+    assert got.class_agree is None
+    got = compare_results(1, seen, None, 2, seen, None, S, subjects_a=(None, None))
+    assert (got.plate_a, got.plate_b) == (None, "51K12345")
+
+
+def test_plate_field_without_a_plate():
+    got = plate_field(None, S)
+    assert (got.value, got.level, got.reasons) == (None, "low", ["No plate found."])
