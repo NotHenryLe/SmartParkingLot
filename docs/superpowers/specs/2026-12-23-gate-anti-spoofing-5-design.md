@@ -6,7 +6,7 @@
 §6.5 to §6.9; doc `02` FR-1.5, FR-4.5, FR-4.11 and FR-4.13; doc `08` §7.
 **Changes:** ruling P4 of spec 4 ("the appearance never holds a barrier"). See §5.4.
 **Status:** approved by the user on 2026-12-23. A second reader checked it against the code before the approval, and
-the corrections are in. Plans 5a (`0285482`) and 5b (`f0519be`) are built and merged; 5c is not. §14 was added after the
+the corrections are in. Plans 5a (`0285482`) and 5b (`f0519be`) are built and merged; 5c is built. §14 was added after the
 approval, while planning 5a, §15 and Appendix C while planning 5b, and §16, with a change of R9 by the user, while planning 5c.
 
 ---
@@ -169,8 +169,9 @@ the exit opens as an outage.
 - A tap that arrives while a capture is in progress at that gate is set aside and handled as soon as the
   capture is done. This holds for entry and exit.
 - At an exit whose gate sends photos, a tap with no capture yet waits up to 5 s for one to start
-  (`exit_capture_grace_s`). The wait is skipped while that gate has an open `exit_camera_outage` alert,
-  so a dead camera costs 5 s once, not for every vehicle. Since 5c an entry does the same (§16).
+  (`gate_capture_grace_s`, named `exit_capture_grace_s` until 5c). The wait is skipped while that gate has an
+  open `exit_camera_outage` alert, so a dead camera costs 5 s once, not for every vehicle. Since 5c an entry
+  does the same (§16).
 - The wait must not run inside the MQTT handler. Messages are handled one at a time, so a wait there
   would stop the whole lot's events.
 - The state is in memory. The backend runs as one process, and what a restart loses is a tap that is
@@ -424,8 +425,12 @@ Appendix A has the method.
 
 - **No honest car was held, but 78 pairs is few.** The 95 % interval for "0 of 78" still reaches 4.7 %, and
   near-identical frames are easier than a morning and an evening photo.
-- **Half of random swaps are held, and most of the rest are warned.** A thief who picks a vehicle of the
-  same type and colour is usually not held. This check raises the cost of a swap; it does not end them.
+- **More than a third of random swaps are held, and most of the rest are warned.** The table was measured
+  before plan 5a stopped counting weak reads that differ (§5.3), so its "49.8 %" is no longer today's figure.
+  With the rules as built, two different cars are held in 37.3 % of the pairs, warned in 47.8 %, passed in
+  13.4 % and not compared in 1.5 % (16,770 pairs of 130 cars, `ml/reports/2026-12-24-gate-pairs-vtid2.md`,
+  again public photos and not a gate's). A thief who picks a vehicle of the same type and colour is usually
+  not held. This check raises the cost of a swap; it does not end them.
 - **The detector missed the car in 6 of 152 small, tightly cropped photos.** Under P2 each miss at an exit
   would hold an honest driver. That is why the gate's picture has to show the whole vehicle, and why §7
   measures this first.
@@ -479,6 +484,12 @@ recognizer and the **shipped** comparison rules, and writes a report to `ml/repo
 - a table of false holds against catches for other values of `appearance_low`.
 
 A threshold is chosen on one half of the vehicles and reported on the other half.
+
+**As built in 5c,** `ml/spl_ml/datasets/gate_pairs.py` makes the list of pairs, from folders of the user's own
+photos (`own`) or from public ones (`vtid2`), and `ml/spl_ml/eval/gate_pairs.py` reads the photos and writes the
+report. The first report, `ml/reports/2026-12-24-gate-pairs-vtid2.md`, is on public photos of cars. It shows how
+often two different cars are held, and gives no rate of false holds: about 116 of its 130 pairs of the same car
+are one camera frame saved twice. It has no motorbike. `ml/README.md` says how to take the photos and run both.
 
 ### 7.4 When a check may hold
 
@@ -700,8 +711,8 @@ Added on 2026-12-24. **The first two points were asked of the user, who chose th
 
 - **A second card does not open for a held vehicle** (T15). A held vehicle's photo belongs to its session, so another card
   tapped in front of it found no photo, counted as a dead camera, and opened the barrier. Now a tap without a photo, or
-  with one that was not analysed, is refused while another vehicle is held at that gate and no guard has answered for it.
-  The tap changes nothing on the card's own session: its owner's vehicle is still parked. The guard gets a
+  with one that was not analysed, is refused while another vehicle is held at that gate and no guard has answered for it
+  since the hold began. The tap changes nothing on the card's own session: its owner's vehicle is still parked. The guard gets a
   `card_while_held` warning. Once the guard has answered, right or wrong, R9 is back as it was. The price: when the
   camera is really dead at that moment, the vehicles behind also wait for the guard, and the held vehicle was blocking
   them already. Simulated holds refuse only simulated taps.
@@ -710,14 +721,38 @@ Added on 2026-12-24. **The first two points were asked of the user, who chose th
   warning per gate tells the staff, and the next vehicles do not wait. The setting is now `gate_capture_grace_s`.
 - **A second photo of one vehicle never gives its plate to the next one.** A photo whose plate is that of the vehicle that went
   in through this gate at most 30 s before makes no session. When a card opens a session, the older photos waiting at that
-  gate go with it. When either plate was not read, nobody can tell whose photo it is, so the next tap waits up to 5 s for a
-  newer one and takes the newest there is.
+  gate go with it, and so does a newer one with the same readable plate. When either plate was not read, nobody can tell whose
+  photo it is, so the next tap waits up to 5 s for a newer one and takes the newest there is.
+- **What counts as an answer.** Only one given after the hold began, which its own alert marks; no column was added. "Wrong
+  vehicle" marked while the vehicle was still parked says nothing about the vehicle at the arm. Marking "wrong" again on a
+  vehicle that is marked already changes nothing, so at the exit the guard undoes the mark and marks again, releases the
+  vehicle, or force-closes its session.
+- **A hold has no age limit.** Opening the barrier by hand lets the vehicle out but leaves its session open and held. Until staff
+  answer or close it, taps without a photo are refused at that gate, and each alert names the session.
+- **During an unanswered hold with a dead camera** each tap waits its 5 s, because a refused tap raises no outage alert. Of two
+  vehicles on one plate, the first is held and the second is refused, not held.
+- **Who does not wait at an entry:** a card that is refused anyway (blocked, lost, already inside) and a tap at a full lot. One
+  photo that was not analysed does not make an entry wait for a newer one. An exit does wait then.
+- **Real and simulated stay apart at an entry too.** Only sessions of the same kind as the photo or the tap count as the vehicle
+  that just went in, and only those are retired. A real tap takes a real photo before a newer upload, which is always
+  simulated. An upload that waits alone is still taken.
+- **A working entry camera is not reported as dead.** There is no `entry_camera_outage` when the gate's newest camera photo was
+  analysed and came after the last vehicle went in: the lot was full, the tap came more than 60 s after the photo, or it was a
+  second photo of the vehicle before. The price: a camera that dies right after such a photo is reported one or two vehicles
+  later.
+- **The backend warns at its start** when gates are set to send photos and `GATE_CAPTURE_SECRET` is not set.
 - **What this does not solve.** A second photo in which the plate is read wrongly, one character off, counts as a new vehicle.
   A copied plate that goes in right behind the original, at the same gate within 30 s, gets no plate at the entry and is
   held at the exit as unreadable, without the "already inside" alert.
 - **The measuring tool lives in `ml/`** and imports the platform's own rule functions. It takes a list of pairs; a second
   command makes the list from folders of photos. The first report uses public photos of cars and says that it decides
   nothing at a gate.
+- **What the 130 of §7.4 counts.** Pairs that could not be compared do not count. The plate check is judged by vehicles, not by
+  photos. Choosing a new `appearance_low` on one half and proving it on the other needs about 260 vehicles.
+- **Rollout and rollback.** 5c has no migration. Before the rollout, look for real sessions that are open, held and unanswered:
+  each refuses taps without a photo at its gate. Older code cannot load alerts of the kinds `card_while_held` and
+  `entry_camera_outage`, and its alert list then fails: delete them before going back to an older backend, or before a
+  downgrade below `0009`.
 
 ---
 

@@ -64,6 +64,7 @@ role check can be exercised without creating one by hand.
 | `db` | PostgreSQL 16 + TimescaleDB. Relational tables and four hypertables in one database, so the comparison study is a SQL join rather than an ETL job. |
 | `redis` | Idempotency guard (`SETNX` on `event_id`), the live availability snapshot, and pub/sub fan-out to WebSocket clients. |
 | `backend` | FastAPI. Ingestor, session engine, availability aggregator, linker, fee, health. Runs migrations on start. |
+| `recognizer` | Reads photos: uploads, and the photos a gate's camera sends. Optional; see [Recognizer](#recognizer). |
 | `frontend` | Next.js. `/admin/*` authenticated, `/board` public. |
 | `mock` | Fake nodes (profile `sim`). Not started by default. |
 
@@ -181,10 +182,13 @@ what it saw, the platform decides which source is shown.
   number as current.
 - **A model failure never strands a driver.** With ANPR down, a card tap still opens a
   session with `plate = UNKNOWN` and `needs_review = true` (FR-1.5). At the exit
-  the same holds for an outage, no capture or a node's `inference_failed`: the card
-  opens the barrier and an `exit_camera_outage` alert is raised. A capture whose
-  plate cannot be read is different: it holds the barrier until an operator
-  releases the vehicle (FR-4.5, FR-4.13).
+  the same holds for an outage, no capture or one that was not analysed: the card
+  opens the barrier and an `exit_camera_outage` alert is raised. There is one
+  exception: while another vehicle is held at that exit and no operator has answered
+  for it, a tap without a photo is refused (FR-4.5).
+- **A doubtful vehicle does wait at the exit.** The barrier stays closed until an operator
+  has answered when the plate cannot be read or differs, when the vehicle is clearly a
+  different one, and when another vehicle inside carries the same plate (FR-4.5, FR-4.14).
 - **Adding slot 11** is a row in `slots` plus a polygon drawn in the dashboard.
   It is never a code change (NFR-10).
 - **Plain MQTT on 1883** is acceptable on an isolated LAN for the pilot and is
@@ -196,8 +200,10 @@ what it saw, the platform decides which source is shown.
 ## Recognizer
 
 `recognizer` is an optional service (plan 4c) that reads a photo: vehicles, plates, plate text,
-body type and colour. The platform runs without it; only the recognition page
-(`/admin/recognition`) needs it, and uploads return 503 while it is down. Nothing publishes its port.
+body type and colour. The platform runs without it. Two things need it: the recognition page
+(`/admin/recognition`), whose uploads return 503 while it is down, and a gate whose camera sends its
+photos, whose photos then count as not analysed (see [A gate's camera](#a-gates-camera)). Nothing
+publishes its port.
 
 - **Models.** Six ONNX files in `recognizer/models/`, pinned by `manifest.json`. They are git-ignored,
   rebuilt by `ml/` (see `ml/README.md`) and mounted read-only at `/models`; the service refuses to
@@ -209,8 +215,10 @@ body type and colour. The platform runs without it; only the recognition page
   then `docker compose -p smartparkinglot -f <same absolute path> cp backend:/tmp/recognitions <repo>/ml/data/collected` (see the script's docstring).
 
 **Held vehicles and the simulators (plan 4d).**
-- A held vehicle leaves only through `POST /api/v1/sessions/{id}/release` (the panel's Release
-  button) or a force-close. The mock and Unity act as the guard: about 60–120 s after a hold they call
+- A held vehicle leaves only through `POST /api/v1/sessions/{id}/release` (the panel's
+  **Right vehicle: open**, or **Open with a note** after **Wrong vehicle: keep closed**). A force-close
+  ends its session but opens no barrier. The mock and Unity act as the guard: about 60–120 s after a
+  hold they call
   `POST /api/internal/sim/release` with the same `SIM_CONTROL_TOKEN` as `sim/reset`. Without the token
   they release nothing, and each hold times out on the simulator's side after 180 s while the session
   stays held until the 2-hour sweep.
@@ -218,7 +226,75 @@ body type and colour. The platform runs without it; only the recognition page
   stops, so stop the simulation and wait before sending uploads to a gate.
 - **Rollback of migration `0007`.** Its downgrade refuses while any session is held. Release or
   force-close the held sessions first, then run `alembic downgrade 0006` inside the backend container,
-  then redeploy the previous images.
+  then redeploy the previous images. Newer migrations are undone first; see
+  [Rollback of plan 5](#a-gates-camera) below.
+
+---
+
+## A gate's camera
+
+A gate's camera can send its photo to the platform, which reads it with the recognizer and judges the
+card tap on it (plan 5, FR-4.15). The route, its fields and its answers are in
+`docs/06-iot-platform-claude-code-guide.md` §6.1. Every gate is off until it is switched on, and a gate
+that is off works over MQTT as before.
+
+**Switch a gate on.**
+
+1. **The secret.** Set `GATE_CAPTURE_SECRET` in `.env` (`openssl rand -hex 32`; at least 32 characters)
+   and run `docker compose up -d backend`. Every gate's token is made from it, so a new secret means new
+   tokens for all of them. Do not remove it while a gate is on: that gate's photos are then refused, and
+   its MQTT events are dropped, so nothing is recorded. The backend logs a warning about this when it
+   starts.
+2. **The clock.** Run NTP on the gate's node. The time of a tap comes from the node, the time of a photo
+   from the platform. At an exit a node that is more than 30 s slow never finds its photo, and every
+   vehicle there counts as a camera outage.
+3. **No simulator.** Stop a simulation that drives the gate, then wait 5 minutes. Until then the photo
+   route answers 409.
+4. **The switch,** for both gates of a lane. With a photo at one side only, the vehicles are not compared.
+
+```bash
+docker compose exec backend python -m scripts.gate_camera on gate-car-in --zone 0 0.2 1 1
+docker compose exec backend python -m scripts.gate_camera token gate-car-in    # what its camera presents
+docker compose exec backend python -m scripts.gate_camera off gate-car-in
+```
+
+- `--zone` is the part of the picture where the vehicle stands: left, top, right and bottom, each from 0
+  to 1. Set it when the neighbouring lane is in the picture. `on` without `--zone` uses the whole picture
+  and removes a zone saved before.
+- The token is that gate's password. Keep it on the gate's node only.
+- From the moment a gate is on, its MQTT `event` messages are dropped. Its card taps still come over MQTT.
+- Vehicles that went in before have no entry photo, so their look is not compared at the exit.
+
+**What the alerts mean.**
+
+| Alert | What happened | What to do |
+|---|---|---|
+| `entry_camera_outage` | A vehicle went in without a photo, or with one that was not analysed. While the alert is open the next taps do not wait. These vehicles have no plate, so they are held at the exit | Check the camera, its network and the recognizer. Type the plates in the review queue while the vehicles are parked |
+| `exit_camera_outage` | The same at an exit. The card opened the barrier, the session is flagged, and the vehicle was not checked | Check as above, and look at the flagged sessions |
+| `card_while_held` | A card was tapped without a photo while another vehicle is held at that exit. The tap was refused | Answer for the held vehicle, which the alert names. If the camera is dead, the vehicles behind it wait until then |
+
+- The gate's next analysed photo closes an outage alert by itself. When you acknowledge one while the
+  camera is still dead, the next tap waits its 5 s again and raises a new one.
+- A camera that dies right after a good photo is reported one or two vehicles later.
+- A `card_while_held` refusal ends when an operator answers at the exit, releases the vehicle or closes its
+  session. "Wrong vehicle" marked while it was still parked does not count: undo it and mark it again.
+- Opening the barrier by hand (the gate strip, `POST /api/v1/gates/{id}/open`) lets a held vehicle out, but
+  its session stays open and held, and taps without a photo stay refused at that gate. Answer for that
+  vehicle or close its session afterwards.
+
+**Rollback of plan 5.** Take a backup first. Do these in order, with the newer images still running:
+
+1. Switch every gate off, and release or force-close every held vehicle. Deal by hand with parked vehicles
+   that were marked as the wrong one: the older code does not know that mark.
+2. Delete the alerts that a backend from before plan 5c cannot load, also when no migration is undone. With
+   one left, its alert list fails:
+   `docker compose exec db psql -U spl -d spl -c "DELETE FROM alerts WHERE kind IN ('card_while_held', 'entry_camera_outage')"`
+3. For a backend from before migration `0009`, run `alembic downgrade 0008` inside the backend container.
+   Gate photos become uploads for good.
+4. For one from before migration `0008`, then run `alembic downgrade 0007`. It refuses while a vehicle is
+   held for its look or for a duplicate plate. The operators' answers, the duplicate-plate cases and their
+   alerts are lost.
+5. Redeploy the previous images.
 
 ---
 

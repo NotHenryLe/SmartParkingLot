@@ -61,6 +61,7 @@ platform/
 │       │   │   ├── evaluation.py  export.py  users.py   audit.py
 │       │   │   ├── recognitions.py # uploads, labels, compare, stats, send-to-gate
 │       │   ├── internal.py         # simulator control: sim/reset, sim/release
+│       │   ├── gate_captures.py    # a gate camera's photo
 │       │   └── public.py           # unauthenticated board API
 │       ├── services/
 │       │   ├── ingestor.py         # MQTT → DB → Redis
@@ -68,6 +69,10 @@ platform/
 │       │   ├── session_rules.py    # the exit decision and other pure rules
 │       │   ├── recognition_rules.py# judging a recognizer result: levels, readability
 │       │   ├── send_to_gate.py     # an upload as a gate capture
+│       │   ├── gate_capture.py     # a gate camera's photo: store, analyse, hand on
+│       │   ├── gate_subject.py     # which vehicle and plate a gate's photo is about
+│       │   ├── gate_taps.py        # a card tap that waits for its photo
+│       │   ├── duplicate_plates.py # a plate that is already inside
 │       │   ├── availability.py     # aggregator + snapshot
 │       │   ├── fee.py
 │       │   ├── linker.py           # session ↔ slot soft link
@@ -152,8 +157,12 @@ nodes(id TEXT PK, kind, label, fw_version, ip, last_seen, online BOOL,
 -- retired_at: set when an admin retires the node, or by the seed for a node
 --   nodes.yaml leaves out that no zone or active slot uses; a retired node
 --   stays retired whatever it publishes
--- config on a gate: accepts (the vehicle class its lane admits) and
---   map_xy (its barrier on the lot plan)
+-- config on a gate: direction ('entry' or 'exit'), accepts (the vehicle class
+--   its lane admits) and map_xy (its barrier on the lot plan);
+--   sends_images (true when its camera posts its photos to the platform,
+--   FR-4.15) and capture_zone ([x0, y0, x1, y1] as fractions 0 to 1: the part
+--   of the picture where its vehicle stands, FR-4.16; left out = the whole
+--   picture), both set by backend/scripts/gate_camera.py
 
 zones(id, name, camera_url, calibration_frame_ref, node_id FK,
       accepts, map_label NULL, created_at)
@@ -203,8 +212,9 @@ sessions(id, card_uid FK NULL, vehicle_id FK NULL, slot_id FK NULL,
          plate_in_readable, plate_in_issues JSONB, plate_in_source,
          plate_out_readable, plate_out_issues JSONB,
          exit_hold_reason NULL, exit_capture_missing BOOL,
-         appearance_verdict, appearance_score,
+         appearance_verdict, appearance_score, appearance_reasons JSONB,
          released_by FK NULL, released_by_sim BOOL, released_at,
+         exit_verdict NULL, exit_verdict_by FK NULL, exit_verdict_at,
          created_at)
 -- status ∈ ('pending','open','closed','abandoned','force_closed')
 -- vehicle_class: the entry lane's class
@@ -212,30 +222,58 @@ sessions(id, card_uid FK NULL, vehicle_id FK NULL, slot_id FK NULL,
 --   re-read from the card later
 -- plate_in_source ∈ ('ocr','manual'): manual when staff typed the plate,
 --   which makes the entry readable (FR-4.12)
--- exit_hold_reason ∈ ('plate_mismatch','plate_unreadable'): set on an OPEN
---   session held at the exit barrier; only a release or a force-close
---   leaves that state (FR-4.5, FR-4.13)
--- appearance_verdict ∈ ('match','uncertain','mismatch','unknown') (FR-4.11)
+-- exit_hold_reason ∈ ('plate_mismatch','plate_unreadable',
+--   'appearance_mismatch','duplicate_plate'): set on an OPEN session held at
+--   the exit barrier; only a release or a force-close leaves that state
+--   (FR-4.5, FR-4.13)
+-- appearance_verdict ∈ ('match','uncertain','mismatch','unknown') (FR-4.11);
+--   appearance_reasons: the sentences that explain it
 -- released_by / released_by_sim / released_at: who released a held vehicle
 --   (a user, or the simulator) and when (migration 0007)
+-- exit_verdict ∈ ('right_vehicle','wrong_vehicle'): the operator's answer about
+--   this vehicle, with who and when; empty when nobody answered (FR-4.17)
+-- appearance_reasons and exit_verdict* come from migration 0008
 
-recognitions(id, created_at, uploaded_by FK NULL, image_ref, original_name,
-             model_set, analysis JSONB, embeddings BYTEA,
+duplicate_plate_cases(id, earlier_session_id, later_session_id, plate,
+                      earlier_checked BOOL, later_checked BOOL, opened_at,
+                      outcome NULL, closed_by FK NULL, closed_at,
+                      UNIQUE(earlier_session_id, later_session_id))
+-- two sessions that carry one plate (FR-4.14); no foreign key on the session
+--   columns, so that two gates never wait for each other's rows
+-- *_checked: a person has looked at that vehicle, so the case no longer holds it
+-- outcome ∈ ('stale_session','misread','copied_plate','both_right'): what was
+--   found; empty while the case is open, and when no person decided it
+-- the table comes from migration 0008
+
+recognitions(id, created_at, origin, uploaded_by FK NULL, image_ref,
+             original_name, model_set, analysis JSONB, embeddings BYTEA,
+             subject_vehicle NULL, subject_plate NULL,
              plate_norm, plate_conf, vehicle_class, vehicle_type, color,
              label_plate, label_line_type, label_class, label_type,
              label_color, label_unusable BOOL, labelled_by FK NULL,
              labelled_at,
              sent_gate_id, sent_direction, sent_event_id, sent_session_id)
--- one uploaded photo and the recognizer's full AnalyzeResult (FR-3.11);
---   the main vehicle's fields are copied out for filtering
+-- one photo and the recognizer's full AnalyzeResult: an upload (FR-3.11) or a
+--   gate camera's (FR-4.15); the fields of the vehicle and plate it is judged
+--   on are copied out for filtering
+-- origin ∈ ('camera','upload'); uploaded_by and original_name are empty for a
+--   camera's photo
+-- subject_vehicle, subject_plate: which of the analysis' vehicles and plates
+--   the gate chose (FR-4.16); empty for an upload that was not sent to a gate,
+--   and when the gate could choose none
 -- embeddings: each vehicle's SigLIP 2 embedding, never sent to the browser
 -- label_*: the confirmed truth, the data of measured confidence (FR-3.12)
--- sent_*: where it went when sent to a gate (FR-4.10)
--- the table comes from migration 0006, the sent_* columns from 0007
+-- sent_*: where it went when sent to a gate (FR-4.10); for a camera's photo, its
+--   own gate and event. A partial unique index on sent_event_id gives one event
+--   one camera photo, however often the gate sends it
+-- the table comes from migration 0006, the sent_* columns from 0007, origin and
+--   subject_* from 0009
 
 recognition_settings(id = 1, values JSONB, updated_at, updated_by FK NULL)
 -- one row: the read and high thresholds, the quality and appearance
---   thresholds and the streak alert's numbers; editable by admins
+--   thresholds, the switches require_plate_on_vehicle and
+--   motorbike_similarity_hold, and the streak alert's numbers; editable by
+--   admins
 
 fee_policy(id, name, vehicle_class, mode, is_active, currency DEFAULT 'VND',
            flat_fee, night_flat_fee, night_from, night_basis, curfew_at,
@@ -276,9 +314,13 @@ detections(ts, gate_id, session_id, plate_text, plate_conf,
            vehicle_type, type_conf, color_name, color_hex,
            bbox JSONB, image_ref, sim BOOL,
            origin, recognition_id NULL, plate_issues JSONB)
--- origin ∈ ('camera','upload'); recognition_id: the upload it came from,
---   a plain integer with no foreign key; plate_issues: why the plate could
---   not be read, as the GateEvent said (migration 0007)
+-- origin ∈ ('camera','upload'); recognition_id: the photo it came from, an
+--   upload or a gate camera's, a plain integer with no foreign key; empty for
+--   an event a node read itself
+-- plate_issues: why the plate could not be read, as the GateEvent said, any of
+--   ('no_plate','plate_too_small','plate_blurry','plate_too_dark',
+--    'plate_overexposed','plate_tilted','plate_not_on_vehicle',
+--    'several_plates','inference_failed')
 SELECT create_hypertable('detections','ts');
 
 node_health(ts, node_id, online, cpu_pct, mem_pct, temp_c, rssi, fw_version)
@@ -312,6 +354,8 @@ spl/v1/board/{board_id}/display      srv→edge  QoS1 RET    what the board show
 ```
 
 `{zone_id}` is the zone's integer id; `{slot_code}` is a slot code such as `M1-01`.
+
+**A gate whose config has `sends_images`** posts its photo to `POST /api/internal/gates/{id}/captures` (§6.1) instead of publishing `…/event`. The platform reads the photo and makes the same `GateEvent` from it. An `…/event` message from such a gate is dropped, and the backend logs a warning, so that one vehicle never gives two events. Its `card`, `cmd` and `status` topics do not change.
 
 Every node registers an **LWT** on `spl/v1/node/{node_id}/health` with `{"online": false}`, and publishes its heartbeat there, retained, every 5 s. The health service:
 - marks a node offline once its heartbeat has been silent for `NODE_OFFLINE_AFTER_S` (18 s), and flips its slots to `UNKNOWN`, inside the 30 s of FR-5.7;
@@ -378,9 +422,13 @@ A heartbeat's `ts` is UTC with an offset, from a synchronised clock; a `ts` with
 | Service | Responsibility |
 |---|---|
 | `ingestor` | Subscribe to all edge topics. Validate against `sp_schemas`. Deduplicate on `event_id` (Redis SETNX, 10 min TTL). Write to DB. Publish to Redis pub/sub for WS fan-out. |
-| `session_engine` | PENDING creation, card binding with `DUPLICATE_CARD`/`CARD_BLOCKED` checks, 60 s abandonment sweep, exit lookup, close, force-close. The exit decision of FR-4.5 (`session_rules.exit_decision`): hold on a differing or unreadable plate, open and flag on an outage or a different-looking vehicle, raise the plate, outage and streak alerts. Release of a held vehicle by an operator or the simulator (FR-4.13). Emits gate `cmd`. |
+| `session_engine` | PENDING creation, card binding with `DUPLICATE_CARD`/`CARD_BLOCKED` checks, 60 s abandonment sweep, exit lookup, close, force-close. The exit decision of FR-4.5 (`session_rules.exit_decision`): hold on a differing or unreadable plate, a clearly different vehicle, or a plate that another vehicle inside carries too; open and flag on an outage or a vehicle that may differ. A tap without a photo is refused with `VEHICLE_HELD` while another vehicle is held at that exit and nobody has answered for it, and a `card_while_held` alert names that vehicle. At an entry whose camera sends photos, a session that opens without an analysed photo raises `entry_camera_outage`. It also raises the plate, exit outage and streak alerts. Release of a held vehicle by an operator or the simulator (FR-4.13). Emits gate `cmd`. |
+| `duplicate_plates` | Finds a second open session with the same plate at the card tap and when staff type or correct an entry plate, opens the case and raises one `duplicate_plate` alert. Settles the case when both vehicles are checked, one is marked as wrong, a plate is corrected, or the vehicle that is not in the lot is closed (FR-4.14). |
+| `gate_capture` | Takes a gate camera's photo: checks and stores it as an upload is stored, has the recognizer read it for at most `GATE_ANALYSIS_TIMEOUT_S` (5 s), and passes the `GateEvent` to `session_engine`. Photos of one gate are handled one at a time. A photo that was not analysed in time still makes an event, with the issue `inference_failed` (FR-4.15). |
+| `gate_subject` | Chooses the vehicle and the plate a gate's photo is about, by the lane's class and the gate's `capture_zone` (FR-4.16). A pure function; send-to-gate uses it too. |
+| `gate_taps` | Holds a card tap that came before its photo, until the photo has been read, for `GATE_CAPTURE_GRACE_S` (5 s) when none has begun and 20 s in all. Waiting taps are kept in memory, and the taps of the whole lot are judged one at a time (FR-4.15). |
 | `send_to_gate` | Turns an analysed upload into a `GateEvent` (and a `CardEvent` when a card UID is given) and passes it through the same ingest path as a camera's; refuses a gate a simulator drives (FR-4.10). |
-| `recognizer` | A separate service (`platform/recognizer/`), on the compose network only, with no published port. FastAPI with onnxruntime on the CPU: `POST /v1/analyze` measures vehicles, plates, plate text, body type, colour, the view and the image-quality values; the backend judges them (`recognition_rules`), so thresholds change without a restart. Its models are pinned by `models/manifest.json`, and it refuses to start on a missing file or a hash mismatch. The platform runs without it; only uploads need it (503 while it is down). |
+| `recognizer` | A separate service (`platform/recognizer/`), on the compose network only, with no published port. FastAPI with onnxruntime on the CPU: `POST /v1/analyze` measures vehicles, plates, plate text, body type, colour, the view and the image-quality values; the backend judges them (`recognition_rules`), so thresholds change without a restart. Its models are pinned by `models/manifest.json`, and it refuses to start on a missing file or a hash mismatch. The platform runs without it. An upload is refused with 503 while it is down; a gate's photo is kept and judged as one that was not analysed. |
 | `availability` | Maintain the live snapshot in Redis: total/free/occupied/unknown per zone and overall, derived **only** from `slot_state`. Publish `spl/v1/board/{id}/display` on change. |
 | `linker` | On FREE→OCCUPIED, find sessions that opened 5–120 s ago; link with `high`/`low` confidence per doc `01` §5.3. |
 | `fee` | Compute fee from `fee_policy` and duration. Pure function, unit-tested. |
@@ -410,16 +458,21 @@ POST   /api/v1/auth/login | refresh | logout
 GET    /api/v1/sessions?from&to&status&plate&card&type&color&flag&page
 GET    /api/v1/sessions/{id}
 PATCH  /api/v1/sessions/{id}          # correct plate, resolve review, force-close
-GET    /api/v1/sessions/review         # needs review, flagged or held; held first
+GET    /api/v1/sessions/review         # needs review, flagged, held, or on a plate that
+                                       #   is already inside; held first
 GET    /api/v1/sessions/held           # held at the exit, the longest held first
-POST   /api/v1/sessions/{id}/release   # open a held barrier; records the approver
+POST   /api/v1/sessions/{id}/release   # "right vehicle": opens a held barrier; records the approver
+POST   /api/v1/sessions/{id}/exit-verdict       # right | wrong | null (undo) + note; opens nothing
+POST   /api/v1/sessions/{id}/duplicate-checked  # this vehicle of a duplicate-plate case was checked
 POST   /api/v1/recognitions            # upload a photo → RecognitionOut
-GET    /api/v1/recognitions?labelled&level&vehicle_class&date_from&date_to&model_set&page
+GET    /api/v1/recognitions?labelled&level&vehicle_class&date_from&date_to&model_set&origin&page
+                                       # origin=upload (default) | camera
 GET    /api/v1/recognitions/{id} | /{id}/image
 PATCH  /api/v1/recognitions/{id}/label        # confirm or correct; audited
 POST   /api/v1/recognitions/{id}/send-to-gate # as if the gate's camera took it
 POST   /api/v1/recognitions/compare           # two ids → CompareOut
-GET    /api/v1/recognitions/stats             # measured confidence (FR-3.12)
+GET    /api/v1/recognitions/stats?model_set&date_from&date_to&origin   # measured confidence (FR-3.12)
+GET    /api/v1/recognitions/gate-checks?date_from&date_to   # what operators answered (FR-4.17)
 GET    /api/v1/settings/recognition | PUT     # thresholds; PUT is admin-only
 GET    /api/v1/vehicles?q=&page
 GET    /api/v1/vehicles/{id}/sessions
@@ -455,6 +508,19 @@ POST   /api/internal/sim/reset        # retire the previous simulator run's sess
 POST   /api/internal/sim/release      # the simulated guard releases its own held vehicle
 ```
 
+**Internal, for a gate's camera (bearer: that gate's own token; not in the OpenAPI document; 404 when `GATE_CAPTURE_SECRET` is unset):**
+```
+POST   /api/internal/gates/{gate_id}/captures
+       multipart: image (JPEG, PNG or WebP, up to 15 MB and 50 megapixels),
+                  event_id (UUID), sim ("true" | "false", default false)
+       → { event_id, session_id }
+```
+- The token is the hex HMAC-SHA256 of the gate id under `GATE_CAPTURE_SECRET`, so a token of one gate does not work at another. `scripts.gate_camera token` prints it (`platform/README.md`).
+- The answer comes after the photo has been read. At an entry, `session_id` is the session the photo made. It is null at an exit, where the card tap decides, and for a second photo of the vehicle that just went in, which makes no session.
+- The same `event_id` sent again gets the same answer and changes nothing, so a gate may repeat a post that failed.
+- Refusals: 401 for a wrong token; 404 for an unknown or retired gate; 409 for a gate that is not set to send photos, a gate a simulator drives, or an `event_id` used at another gate; 408 when the body takes longer than 10 s; 413 and 415 for a picture that is too large or of another format; 422 for an unusable form or a gate without a direction. A refused photo makes no event.
+- The photo's time is the moment its upload reached the platform. The card tap's time comes from the node, so the node's clock must be synchronised (`platform/README.md`).
+
 ---
 
 ## 7. Frontend — Admin view
@@ -469,16 +535,18 @@ Route group `(admin)`, authenticated, dark/light aware, sidebar navigation.
 - **Activity ticker:** the last 20 session events, gate rejections and alerts, streaming over WS.
 - **Node health strip:** one chip per node that is not retired, green (online), red (offline) or grey (not seen yet), with last-seen age.
 - **Alert banner:** unacknowledged alerts; operators and admins acknowledge one with a button.
-- **Held at exit:** shown only while a vehicle is held at an exit barrier (FR-4.5), the longest held first. Each card shows the entry and exit captures side by side, both plates with their readability and reasons, the appearance verdict, the hold reason, how long it has been held, and a **Release** form for operators with an optional note and a typed exit plate (FR-4.13). It refreshes on the `session_held` and `session_closed` events.
+- **Held at exit:** shown only while a vehicle is held at an exit barrier (FR-4.5), the longest held first. Each card shows the entry and exit captures side by side, both plates with their readability and reasons, the appearance verdict with a "Why:" line, the hold reason and how long it has been held. The reasons are "Plates differ", "Plate unreadable", "Vehicle looks different" and "Plate already inside". An operator has two buttons (FR-4.13, FR-4.17): **Right vehicle: open** releases the vehicle, with an optional note and exit plate, and **Wrong vehicle: keep closed** records that answer and opens nothing. After "Wrong vehicle" the card shows the badge "Wrong vehicle", **Undo**, and **Open with a note**, which needs a note. On a duplicate plate the card links to the other session and asks the operator to compare the registration papers. It refreshes on the `session_held`, `session_answered`, `duplicate_plate` and `session_closed` events.
 
 ### 7.2 `/admin/sessions` — Entry/exit history
 Table columns: thumbnail · plate (display form) · type · colour swatch + name · card UID · entry time · exit time · duration · fee · slot · flags (`needs_review`, `mismatch`, `sim`).
 Filters: date range, status, plate contains, card, type, colour, flags-only. Server-side pagination. CSV export of the current filter. Row click → detail drawer with entry and exit images side by side and the full event timeline.
 
 ### 7.3 `/admin/review` — Review queue
-Only `needs_review` or `mismatch_flag` sessions, plus held ones. Large plate crop, an editable text field pre-filled with the OCR guess, keyboard-first (`Enter` = confirm, `↓` = next). A session whose registered tag belongs to another plate shows a "tag on another vehicle" badge; it reads the stored verdict (`sessions.tag_mismatch`), and correcting `plate_in` recomputes it. Every correction writes to `audit_log` and **keeps the original OCR value** so you can measure how often the model was wrong.
+Only `needs_review` or `mismatch_flag` sessions, plus held ones and those on a plate that is already inside. Large plate crop, an editable text field pre-filled with the OCR guess, keyboard-first (`Enter` = confirm, `↓` = next). A session whose registered tag belongs to another plate shows a "tag on another vehicle" badge; it reads the stored verdict (`sessions.tag_mismatch`), and correcting `plate_in` recomputes it. Every correction writes to `audit_log` and **keeps the original OCR value** so you can measure how often the model was wrong.
 
-Since plan 4: the "Held at exit" panel of §7.1 sits at the top, and held sessions lead the queue, where Confirm is disabled because only a release opens a held barrier. An unreadable entry plate shows an "entry plate unreadable" badge with its reasons, and a plate typed here makes the entry readable (FR-4.12). The current session is tracked by id, so a hold or a release elsewhere never changes the session on screen; after an operator clicks a queue item, Skip or Confirm, focus returns to the plate field, unless the operator has moved it elsewhere meanwhile, so the next `Enter` confirms the session on screen. The queue's `Enter` and `↓` act only on the plate field and the page itself: on a button, a link or another field the key is that element's own.
+Since plan 4: the "Held at exit" panel of §7.1 sits at the top, and held sessions lead the queue, where Confirm is disabled because only "Right vehicle: open" opens a held barrier. An unreadable entry plate shows an "entry plate unreadable" badge with its reasons, and a plate typed here makes the entry readable (FR-4.12). The current session is tracked by id, so a hold or a release elsewhere never changes the session on screen; after an operator clicks a queue item, Skip or Confirm, focus returns to the plate field, unless the operator has moved it elsewhere meanwhile, so the next `Enter` confirms the session on screen. The queue's `Enter` and `↓` act only on the plate field and the page itself: on a button, a link or another field the key is that element's own.
+
+Since plan 5: a session on a plate that another vehicle inside carries too shows the badge "Plate already inside" (FR-4.14). While that vehicle is parked, the operator goes to its bay and answers with **Checked: right vehicle** or **Wrong vehicle**, or presses **Not in the lot: close this session**, which closes the session after a second click, charges its fee and opens no barrier. A session that left with a warning can still be answered with **Right vehicle** or **Wrong vehicle**; this only records the answer (FR-4.17).
 
 ### 7.4 `/admin/vehicles`
 Searchable registry by plate. Per-vehicle: visit count, first/last seen, type, colour, full visit history, and a flag if the type/colour has ever been inconsistent across visits (a useful data-quality signal).
@@ -513,17 +581,17 @@ Node table: id, kind, state, last seen, firmware, IP, CPU, memory, temperature, 
 - Cost/scalability calculator: inputs (number of slots, cost per sensor, cost per camera, slots per camera, labour hours per unit) → the two cost curves plotted together. Hard-code nothing; let the report author change assumptions live.
 
 ### 7.9 `/admin/settings`
-Fee policy editor, retention settings, thresholds (`T_occupied`, `T_free`, tick interval, sonar mount height per slot) pushed to nodes as config, users and roles, audit log viewer. A **Recognition** section holds the recognition thresholds (`GET`/`PUT /api/v1/settings/recognition`): read and high levels per field, the image-quality thresholds, the appearance thresholds and the streak alert's numbers; editable by admins, read-only for operators, and not shown to viewers.
+Fee policy editor, retention settings, thresholds (`T_occupied`, `T_free`, tick interval, sonar mount height per slot) pushed to nodes as config, users and roles, audit log viewer. A **Recognition** section holds the recognition thresholds (`GET`/`PUT /api/v1/settings/recognition`): read and high levels per field, the image-quality thresholds, the appearance thresholds and the streak alert's numbers, with two switches: "Require the plate to be on a vehicle" (`require_plate_on_vehicle`, on, FR-4.16) and "Hold motorbikes on low similarity" (`motorbike_similarity_hold`, off, FR-4.11); editable by admins, read-only for operators, and not shown to viewers.
 
 ### 7.10 `/admin/cards`
 Card inventory: UID, kind, status, the vehicle a registered tag belongs to. Operators block a card or mark it lost (FR-2.3), and register a tag to a vehicle by plate or unregister it (FR-2.6). A change that would disturb a session in progress is refused (409), and the page shows the API's reason.
 
 ### 7.11 `/admin/recognition`
-"Recognition" in the navigation (FR-3.11 to FR-3.13, FR-4.10). Three tabs, with the history inside the first:
+"Recognition" in the navigation (FR-3.11 to FR-3.13, FR-4.10, FR-4.17). Three tabs, with the history inside the first:
 - **Analyze.** Upload a photo by drag and drop, paste or the file picker. The image is drawn with its vehicle and plate boxes; the main vehicle's panel shows the plate laid out on one or two lines like the real plate, car or motorbike, a car's body type with its top three, and the colour with a swatch, each with its confidence, level badge, reasons and measured-confidence line. A checklist gives every quality check with its value, threshold and a plain sentence. Other vehicles are tabs. Actions: confirm or correct (Enter confirms; "unusable image" is an option), send as gate camera (a gate picker showing each gate's direction, and an optional card UID, then a link to the session or the reason it is held), and compare with another image.
-- **Compare.** Two images side by side: the plate comparison, the class, type and colour agreement, the similarity and verdict, and the sentence the exit decision would give, image A as the entry and B as the exit.
-- **Evaluate.** The measured confidence of FR-3.12, with a model-version filter; a note above it says these figures are not FR-3.1's.
-- **History** (in Analyze). Recent uploads with filters, labelled and unlabelled marked.
+- **Compare.** Two images side by side: the plate comparison, the class, type and colour agreement, the similarity and verdict, and the sentence the exit decision would give, image A as the entry and B as the exit. Only uploads can be chosen.
+- **Evaluate.** The measured confidence of FR-3.12, with a model-version filter; a note above it says these figures are not FR-3.1's. "Photos from" switches between uploads and gate cameras; the two are never added together. The **Gate checks** card below shows FR-4.17's table: for each check and class, how many vehicles were held or warned about, the operators' answers, the share of false alarms with its interval, and the median hold. Gate cameras and uploads sent to a gate are separate groups.
+- **History** (in Analyze). Recent uploads with filters, labelled and unlabelled marked. "Photos from" also shows the photos of the gate cameras, with their gate. A gate's photo is confirmed or corrected like an upload, with a thicker frame around the vehicle and the plate it was judged on; it cannot be sent to a gate again.
 
 ---
 
@@ -690,7 +758,7 @@ Build: the training workspace `ml/` (datasets, the YOLO11n character detector, t
 
 **DoD**
 - [x] Uploads analyse within the budget: p95 950 ms at 1080p and 1116 ms at 12 MP in the container (plan 4c's acceptance, 2026-11-26)
-- [x] Send-to-gate drives the exit decision end to end for an unreadable entry left unfixed (held, R4), an entry plate typed by staff (R5) and a different-looking vehicle (P4) (plan 4d's acceptance, 2026-11-28); the unreadable-exit row is covered by the `db` tests
+- [x] Send-to-gate drives the exit decision end to end for an unreadable entry left unfixed (held, R4), an entry plate typed by staff (R5) and a different-looking vehicle, which opened with a warning under plan 4's ruling P4 (plan 4d's acceptance, 2026-11-28); the unreadable-exit row is covered by the `db` tests. Since plan 5a a clearly different vehicle is held instead (ruling U3 of the plan 5 spec)
 - [x] A held vehicle is released from the panel, and the approver is recorded (plan 4d's acceptance, 2026-11-28)
 - [x] The simulated guard releases held vehicles in 60–120 s: in a 20-minute soak, 3 holds were released after 67, 98 and 116 s (2026-11-28)
 - [ ] At least 30 of the user's own phone photos confirmed, with their measured confidence marked as phone photos
@@ -703,7 +771,7 @@ Build: the training workspace `ml/` (datasets, the YOLO11n character detector, t
 1. **Contract first.** Before writing any handler, define its payload in `shared/sp_schemas`. If a field is not there, add it there — never inline a dict.
 2. **Do not merge the two sources.** `slot_events` keeps both. Only `slot_state` collapses them, and only according to `slots.primary_source`. If you find yourself writing an `UPSERT` that lets one source overwrite the other in `slot_events`, stop — that breaks requirement #5.
 3. **Fail safe, not silent.** Any uncertainty becomes `UNKNOWN` and is surfaced. Never hold a stale value and present it as current.
-4. **Never let a model failure strand a driver.** Inference failure must still allow entry, and an exit with no capture opens on the card. Only a plate that was captured but cannot be read holds the exit barrier, for a person to check (FR-4.5).
+4. **Never let a model failure strand a driver.** Inference failure must still allow entry, and an exit with no capture opens on the card. A doubt is for a person to settle: a captured plate that differs or cannot be read, a clearly different vehicle, and a plate that another vehicle inside carries too hold the exit barrier until an operator has answered (FR-4.5). While a held vehicle waits for that answer, another card without a capture is refused at that exit.
 5. **Idempotency everywhere.** Every MQTT handler deduplicates on `event_id`. QoS 1 is at-least-once.
 6. **UTC in the database, `Asia/Ho_Chi_Minh` in the UI.** Store `timestamptz`, format at the edge of the system only.
 7. **Vietnamese text is UTF-8 end to end.** Set the DB encoding, the CSV BOM, and the HTTP charset. Test with `Đỗ xe · Bãi đầy`.
@@ -804,3 +872,4 @@ section and what you assumed rather than guessing silently.
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §7) | §4.1, §4.3, §5, §5.1, §6.1, §7.1, §7.3, §7.5, §7.6, §7.10, §8, §9 | The data model, topics, routes and pages that plans 1 to 2c-4 added: vehicle classes, registered tags, per-class fee policies, the lot plan, the session's card facts and the node lifecycle. The health rules for retained heartbeats and LWTs. The volume check measured on the simulated lot. §8's dated notes moved to this table. §7.1 and §7.5 describe the pages as built: gate thumbnails, vertex dragging and the inference test button were never built and are no longer described. |
 | 2026-10-05 | 3 (`docs/superpowers/specs/2026-10-05-unity-lot-simulation-3-design.md` §10) | §9 | Phase 6 describes the delivered Unity simulation of the 60-bay lot, and its DoD records what plan 3's acceptance run showed. |
 | 2026-11-29 | 4e (`docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md` §11) | §2, §4.1, §4.2, §6, §6.1, §7.1, §7.3, §7.9, §7.11, §9, §10, §11 | What plan 4 added: the `recognizer` service and the `ml/` workspace, the `recognitions` and `recognition_settings` tables of migration `0006` and the session, detection and `recognitions.sent_*` columns of `0007`, the recognition, held-session and release routes and the internal simulator routes, the held-vehicle panel, the review queue's held sessions and focus rule, the Recognition settings and page, Phase 8 with what plans 4c and 4d's acceptance runs showed, and §10's rule 4, since an unreadable plate now holds the exit barrier. |
+| 2026-12-24 | 5c (`docs/superpowers/specs/2026-12-23-gate-anti-spoofing-5-design.md`) | §2, §4.1, §4.2, §5, §6, §6.1, §7.1, §7.3, §7.9, §7.11, §9, §10 | What plans 5a to 5c built. The two new hold reasons, the operator's answer and the duplicate plate cases of migration `0008`; the origin, vehicle and plate of a gate camera's photo of migration `0009`; the gate's `sends_images` and `capture_zone`; every plate issue. The photo route, the two answer routes and the gate checks. The services that take a gate's photo, choose its vehicle and plate, and let a tap wait. The held panel's two buttons, the duplicate-plate badge, the two new settings and the `origin` filter. Phase 8's line on the different-looking vehicle and §10's rule 4 follow the new exit rule. |

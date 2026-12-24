@@ -190,7 +190,7 @@ The question you asked was whether to build your own models or use what exists. 
 | **Colour** | **Build rule-based, then compare against a CNN** | VCoR / UFPR-VCR for the CNN variant | HSV/Lab ROI method (§5), then a small CNN; report both | 4 h + 6 h |
 | **Slot occupancy** | **Reuse detector + build the logic** | YOLO11n-seg COCO weights | Polygon fill-ratio + hysteresis state machine (doc `04`) | 8 h |
 
-What plan 4 built differs from this recommendation in places; see §9.
+What was built differs from this recommendation in places; see §9.
 
 **Reasoning behind "spend your effort on OCR".**
 
@@ -280,28 +280,48 @@ class CardReader(Protocol):
 ### 6.2 The binding protocol
 
 ```
-1. gate_node publishes  entry.detected  { gate_id, plate, plate_conf, type, color,
-                                          image_refs, ts }
+1. the vehicle is seen, in one of two ways:
+      - gate_node reads it and publishes  entry.detected  { gate_id, plate,
+        plate_conf, type, color, image_refs, ts }
+      - the gate's camera posts its photo with an event_id (doc 06 §6.1); the
+        backend's recognizer reads it, and the answer carries the session_id
 2. backend creates session status=PENDING, class = the lane's class
       - no free bay of the lane's class          → ABANDONED, rejected_full alert
+      - a gate camera's second photo of the vehicle that went in here within the
+        last 30 s (the same readable plate)      → no second session
 3. gate_node polls the reader for up to 60 s
 4. on UID read, gate_node publishes  entry.card  { gate_id, card_uid, ts,
                                                    session_id when the node knows it }
-5. backend validates, in this order:
+5. at a gate whose camera sends photos, the card event first waits: for a photo
+   that is being read, and up to 5 s for one that has not begun, 20 s in all.
+   Then backend validates, in this order:
       - card is blocked or lost                  → CARD_BLOCKED
       - card_uid is in an OPEN session           → DUPLICATE_CARD
       - no free bay of the lane's class          → LOT_FULL
       - the PENDING session to bind: the one named, else the newest PENDING
-        capture at this gate within 60 s, else a new session with no plate
+        capture at this gate within 60 s (a real one before a simulated one for a
+        real card event), else a new session with no plate
 6. backend sets status=OPEN, entry_ts = the card event's ts, and stores the
    card's kind and, for a registered tag, the tag's plate
 7. registered tag whose plate does not match the entry plate (plates_match)
       → mismatch_flag, needs_review, tag_vehicle_mismatch alert; carry on
+   another vehicle inside on the same plate
+      → needs_review, duplicate_plate alert, both held at their exits until an
+        operator has checked them (FR-4.14); carry on
 8. backend publishes gate cmd { action: "open" }
 9. gate_node raises the barrier
 ```
 
-**Why the session ID travels with the card event, when it can.** Without it, two vehicles arriving 4 s apart at one lane could have their cards crossed; carrying `session_id` makes the binding explicit rather than inferred from timing. But MQTT has no reply to a publish, so a node often cannot know the id the backend minted. Then the backend binds the newest PENDING capture at that same gate within the 60 s window, or the next-newest if that one was retired a moment before.
+**Why the session ID travels with the card event, when it can.** Without it, two vehicles arriving 4 s apart at one lane could have their cards crossed; carrying `session_id` makes the binding explicit rather than inferred from timing. The answer to a posted photo carries that id. An MQTT publish has no reply, so a node that publishes `entry.detected` often cannot know it. Without an id the backend binds the newest PENDING capture at that same gate within the 60 s window, or the next-newest if that one was retired a moment before.
+
+**Whose photo it is.** A camera may take several photos of one vehicle, and the next driver must not get the plate of the vehicle before. At a gate whose camera sends photos the backend therefore follows three rules:
+- When a card opens a session, the older photos that still wait at that gate are retired, and so is a newer one with the same readable plate.
+- A photo that comes within 30 s after a vehicle went in and shows that vehicle's plate makes no session. It is kept in the history.
+- When the waiting photo may be of the vehicle before, because its plate is the same or one of the two could not be read, the tap waits up to 5 s for a newer one.
+
+Real and simulated events are kept apart in all three, so a photo that an admin sends to a gate never takes the place of a driver's own.
+
+**At the exit** the tap waits in the same way: while there is no photo, when the photo was not analysed, and when it does not show the plate the card expects. If no better photo comes, the tap is judged on what is there (FR-4.5).
 
 **Idempotency.** Every event carries a client-generated `event_id` (UUIDv7). The backend deduplicates on it. This matters because MQTT QoS 1 is *at-least-once* — a redelivered card event must not open a second session.
 
@@ -349,9 +369,9 @@ Doc `08` compares the gate camera options for the lot's four lanes, prices them,
 
 ---
 
-## 9. What plan 4 built
+## 9. What plans 4 and 5 built
 
-Plan 4 (`docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md`, built in plans 4b to 4d, November 2026) built the recognition module before any gate camera exists: an admin uploads a photo and the platform reads it, and an upload can be sent to a gate as if its camera had captured it. Sections 1 to 8 above are the recommendation it started from. This section records where the build differs, what it measured, and what it has not measured yet.
+Plan 4 (`docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md`, built in plans 4b to 4d, November 2026) built the recognition module before any gate camera exists: an admin uploads a photo and the platform reads it, and an upload can be sent to a gate as if its camera had captured it. Sections 1 to 8 above are the recommendation it started from. This section records where the build differs, what it measured, and what it has not measured yet. §9.6 is about the checks at the gates, which plan 5 added in December 2026.
 
 ### 9.1 Built against §4
 
@@ -377,15 +397,39 @@ Every figure here was measured on a public test split, not on gate images. FR-3.
 
 The recognizer measures and the backend judges, so a threshold changes in Settings without a restart and old results can be judged again. Seven measurements: plate width, sharpness (the variance of the Laplacian), brightness (mean V and the blown-out fraction), the tilt of the character rows, whether the vehicle box touches the image edge, the vehicle's share of the image, and the image's short side. The starting thresholds, set from the 1,882 real plate regions of the training and validation data: plate width warns below 100 px and fails below 60 px; sharpness warns below 750 and fails below 300; mean brightness warns below 0.40 and fails below 0.25; glare warns above 0.35 and fails above 0.60; tilt warns above 10° and fails above 15° on a 2-line plate and 20° on a 1-line plate.
 
-A field is **high** when its score is at or above the high threshold (0.85 for the plate) and no relevant check failed; **low** when the score is below the read threshold (0.70), the plate grammar is invalid, or a relevant check failed; **medium** otherwise. A plate is **readable**, the term the exit decision uses, when it was found, is valid after correction, has a confidence at or above the read threshold, and no plate check failed.
+A field is **high** when its score is at or above the high threshold (0.85 for the plate) and no relevant check failed; **low** when the score is below the read threshold (0.70), the plate grammar is invalid, or a relevant check failed; **medium** otherwise. A plate is **readable**, the term the exit decision uses, when it was found, is valid after correction, has a confidence at or above the read threshold, and no plate check failed. At a gate it must also be on a vehicle, and be the only number in the picture (§9.6).
 
 ### 9.4 Measured confidence
 
-Every confirmed upload is labelled data. From them the platform reports, per field, n, the accuracy and its Wilson 95 % interval; a reliability table over the confidence buckets 0–0.5, 0.5–0.7, 0.7–0.85, 0.85–0.95 and 0.95–1; the accuracy by quality status; and the confusion matrices. Each single result shows its bucket ("of N confirmed results at a similar confidence, K were right"), or "not enough data yet" below 20. The first real figure waits for the user's step of spec §10.5: at least 30 of their own phone photos, labelled and marked as phone photos. That figure still is not FR-3.1's, which needs gate images.
+Every confirmed upload is labelled data. A gate camera's photos can be confirmed in the same way; they are counted and listed apart from the uploads, and the two are never added together. From the confirmed results the platform reports, per field, n, the accuracy and its Wilson 95 % interval; a reliability table over the confidence buckets 0–0.5, 0.5–0.7, 0.7–0.85, 0.85–0.95 and 0.95–1; the accuracy by quality status; and the confusion matrices. Each single result shows its bucket ("of N confirmed results at a similar confidence, K were right"), or "not enough data yet" below 20. The first real figure waits for the user's step of spec §10.5: at least 30 of their own phone photos, labelled and marked as phone photos. That figure still is not FR-3.1's, which needs gate images.
 
 ### 9.5 Licences
 
 The vehicle and character detectors are trained with Ultralytics, which is AGPL-3.0. The `fast-plate-ocr` global model, used only as the baseline, was trained on CC-BY-NC-ND data. SigLIP 2 is Apache-2.0, and the plate detector is MIT. Both restrictions are acceptable for an academic pilot that redistributes nothing; each model's source and licence is recorded in `platform/recognizer/models/manifest.json`.
+
+### 9.6 The checks at a gate
+
+A gate judges a photo by the rules of FR-4.5, FR-4.11 and FR-4.16. The photo comes from the gate's own camera (FR-4.15) or is an upload that an admin sends to the gate (FR-4.10); both go through the same code.
+
+**Which vehicle and which plate.** Only vehicles of the lane's class count, and only plates whose centre lies in the gate's `capture_zone`, or anywhere in the picture when none is set. A plate is on a vehicle when it lies inside the vehicle's box, with 5 % of the box added on each side. A plate on no such vehicle is unreadable (`plate_not_on_vehicle`): it may be a loose plate held up to the camera. An admin can turn this check off (`require_plate_on_vehicle`). Two different valid numbers are unreadable too (`several_plates`), because nothing tells which of them belongs to the card. The vehicle that is compared is the one that carries the plate, or, with no plate in the picture, the first one of the class: the recognizer lists vehicles by the size of their box times the detector's score.
+
+**The vehicle check** compares that vehicle at the exit with the one at the entry. The first row that fits decides:
+
+| The two vehicles | Verdict |
+|---|---|
+| No vehicle could be chosen in one of the photos, or only one side has a photo | `unknown` |
+| A car and a motorbike | `mismatch` |
+| The colours differ and the body types differ, both clearly | `mismatch` |
+| Seen from different sides | The similarity is not used: `match` when the colour or the type agrees and neither clearly differs, else `uncertain` |
+| Similarity below 0.70 (`appearance_low`) | `mismatch`; for two motorbikes `uncertain`, until `motorbike_similarity_hold` is on |
+| Similarity 0.90 or more (`appearance_high`), and the colours do not clearly differ | `match` |
+| Anything else | `uncertain` |
+
+The similarity is the cosine of the two SigLIP 2 embeddings (§9.1). A colour or a type that differs counts only when both reads are strong enough: 0.35 for a colour (`color_read`), 0.85 for a body type (`type_read`). White and silver, silver and grey, and grey and black are neighbours that change places with the light, so such a pair does not count as different. When neither side has a photo, only the types and colours that the gates' nodes sent are compared.
+
+**What has been measured.** The tool `ml/spl_ml/eval/gate_pairs.py` gives pairs of photos to these same rules. Its first report (`ml/reports/2026-12-24-gate-pairs-vtid2.md`) uses 260 public roadside photos of 130 cars. Of 16,770 pairs of two different cars, 37.3 % would be held, 47.8 % would open with a warning, 13.4 % would pass unnoticed, and 1.5 % could not be compared. So the check makes a swapped vehicle riskier for a thief; it does not stop every one.
+
+**These are not gate photos.** The figures show roughly how the rules behave and decide nothing at a gate. They also say nothing about how often an honest driver would be held: about 116 of the 130 pairs of the same car are one camera frame saved twice. The plates in these photos are blurred, and there is no motorbike among them. The motorbike hold therefore stays off until 130 pairs of the same motorbike have been measured (FR-4.18). `ml/README.md` says which photos to take and how to run the tool.
 
 ---
 
@@ -413,3 +457,4 @@ The vehicle and character detectors are trained with Ultralytics, which is AGPL-
 |---|---|---|---|
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §5) | §2, §2.1, §6.2, §7 | Motorbike plates (the series digit of `59-F1 234.56`), the plate grammar and its five forms. The corrector fixes only the positions every legal reading agrees on, after the old rule was found mangling valid car and motorbike plates (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §4.2–§4.4). The binding protocol gains lost cards, capacity per class and the registered-tag check. §7 points at doc `08`. |
 | 2026-11-29 | 4e (`docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md` §11) | §4, §4.1, §9 | What plan 4 built against §4's recommendation: a YOLO11n character detector for the plate, SigLIP 2 with a small head for the car body type, and the colour rules capped at medium for motorbikes, with no motorbike subtypes (the user's decision R2). §9 also gives the public-split results, which do not measure FR-3.1, the quality checks and their thresholds, how confidence is measured from confirmed uploads, and the licences. |
+| 2026-12-24 | 5c (`docs/superpowers/specs/2026-12-23-gate-anti-spoofing-5-design.md`) | §4, §6.2, §9, §9.3, §9.4, §9.6 | The binding protocol gains the photo a gate's camera posts, the tap that waits for it, and the rules that keep one vehicle's photo from the next; the photo route answers with the session id, which an MQTT publish cannot. §9.6 is new: how a gate chooses the vehicle and the plate, the vehicle check with its thresholds, and the first report on public car photos. Gate photos are counted apart from uploads (§9.4). |

@@ -204,6 +204,21 @@ ample headroom.
 
 Uplink is negligible either way: 18 KB/s at peak for full frames.
 
+**What is built.** The platform's `recognizer` service is this shared node. A gate's
+camera posts its photo to the platform (doc `06` §6.1), and the service reads **one
+photo at a time**, on the CPU. Measured on the development PC on 2026-12-24 (plan 5b's
+acceptance), from the start of the upload:
+
+| Load | Until | p95 |
+|---|---|---|
+| One vehicle after another, entry (50 vehicles) | the barrier command | 1.26 s |
+| One vehicle after another, exit (26 vehicles) | the barrier command | 1.24 s |
+| All four gates take a photo in the same second (40 photos) | the photo's answer | 3.77 s |
+
+NFR-2's 1.5 s is met one vehicle at a time, and missed when all four gates fire at once.
+A script on the same PC sent the photos, so the time that a camera needs to take and send
+one is not in these figures (§9, row 6). The PC is not one of the tiers in the table above.
+
 > The 1.00 s Pi 5 CPU figure is an estimate extrapolated from doc `07` §1's Pi 4
 > benchmark plus the OCR, type and colour stages. **Measure it before buying an
 > accelerator** — doc `07` §1: *"Buy it as a reaction to a measurement, not as
@@ -254,5 +269,14 @@ and it would delete the project's main technical contribution.
 | 3 | Shortest shutter reaching usable exposure with the 850 nm lamp on | Whether 1/500 s is achievable, and so whether Option A is viable |
 | 4 | Trigger → frame-captured latency, RTSP vs ESP32 vs CSI | How much of the 1,500 ms budget the camera path consumes |
 | 5 | Exact-string and character-level accuracy, per camera, same held-out set | FR-3.1, FR-3.2, and the Option A vs baseline verdict |
+| 6 | Shutter → photo at the platform → barrier command, with a real camera on the gate's network, one vehicle at a time and with all four gates at once | Whether NFR-2 still holds with the camera's own time in it, which the figures of §7 leave out |
 
 Every row is a figure the report needs anyway.
+
+---
+
+## Revision history
+
+| Date | Plan | Sections | Change |
+|---|---|---|---|
+| 2026-12-24 | 5c (`docs/superpowers/specs/2026-12-23-gate-anti-spoofing-5-design.md`) | §7, §9 | The platform's recognizer is the shared node of §7 and reads the photos that a gate's camera sends (plan 5b). §7 has the times measured on the development PC, and §9 a new row, because no real camera was part of that measurement. |

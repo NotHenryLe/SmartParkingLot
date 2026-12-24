@@ -89,7 +89,8 @@ The project is deliberately built as a **comparison experiment**, not just a wor
 ├──────────────────────────────────────────────────────────────────────┤
 │ L4  APPLICATION / IoT PLATFORM  (self-hosted, Docker Compose)        │
 │     FastAPI REST + WebSocket · MQTT ingestor · session engine ·      │
-│     fee engine · availability aggregator · auth/RBAC · audit         │
+│     fee engine · availability aggregator · auth/RBAC · audit ·       │
+│     recognizer (uploaded photos, and photos a gate's camera sends)   │
 ├──────────────────────────────────────────────────────────────────────┤
 │ L3  DATA                                                             │
 │     PostgreSQL 16 + TimescaleDB (hypertables) · Redis (pub/sub,      │
@@ -113,7 +114,7 @@ The project is deliberately built as a **comparison experiment**, not just a wor
 
 | ID | Decision | Rationale |
 |---|---|---|
-| AD-1 | **Inference at the edge, not on the server.** Nodes publish *results* (plate string, slot states), not video. | A 10 m gate→server video stream is wasteful and fragile; results are ~1 KB/event. Keeps the platform hardware-independent. |
+| AD-1 | **Inference at the edge, not on the server.** Nodes publish *results* (plate string, slot states), not video. A gate without a computer for recognition is the exception: its camera sends one photo per capture, and the platform's recognizer reads it (FR-4.15). | A 10 m gate→server video stream is wasteful and fragile; results are ~1 KB/event. Keeps the platform hardware-independent. |
 | AD-2 | **MQTT for device↔platform, REST/WS for browser↔platform.** | MQTT gives LWT (offline detection for free), retained messages (a new subscriber immediately learns current state), and QoS. Browsers get a clean HTTP/WS surface without an MQTT client. |
 | AD-3 | **Both monitoring sources write to the same `slot_events` hypertable with a `source` column; neither overwrites the other.** A configurable `primary_source` per slot decides what the dashboard shows. | This single decision is what makes lecturer requirement #5 (the comparison) a SQL query rather than a separate experiment. Do not let the two solutions share a "current state" row. |
 | AD-4 | **One PostgreSQL + TimescaleDB, not Postgres + InfluxDB.** | Sessions/vehicles are relational; slot events and sensor readings are time-series. TimescaleDB gives hypertables, `time_bucket`, continuous aggregates and retention policies inside the same database, so a comparison join across relational and time-series data needs no ETL. |
@@ -153,7 +154,7 @@ The camera fires when the vehicle is detected at the gate; the card UID only app
 → **Fix:** insert `available_slots > 0?` before dispensing the card. On false: board shows `FULL`, barrier stays closed, event logged.
 
 **(6) No failure branch for ANPR.** Plates fail: rain, glare, a bent plate, a motorbike in front. If the diagram has no branch, the physical barrier deadlocks with a car in front of it.
-→ **Fix:** retry burst up to 3×; on final failure create the session with `plate = UNKNOWN`, `needs_review = true`, store the image, **and still open the barrier**. The operator corrects it later from the dashboard. *Never* let a model's confidence gate a physical barrier.
+→ **Fix:** retry burst up to 3×; on final failure create the session with `plate = UNKNOWN`, `needs_review = true`, store the image, **and still open the barrier**. The operator corrects it later from the dashboard. *Never* let a model's confidence keep an entry barrier closed. At the exit a doubtful plate or vehicle holds the barrier, and a person decides (FR-4.5).
 
 **(7) No anti-passback / duplicate-card check.** If a card UID is already inside an OPEN session, it was never returned — accepting it corrupts the session table.
 → **Fix:** check the UID against open sessions before binding; reject and alert.
@@ -192,11 +193,17 @@ flowchart TD
     Q -- Yes --> R[Reject DUPLICATE_CARD<br/>alert operator]
     Q -- No --> S{Still a free bay<br/>of the lane's class?}
     S -- No --> T[Reject LOT_FULL<br/>alert rejected_full]
-    S -- Yes --> U[Bind card_uid to session<br/>status = OPEN, entry_ts set<br/>store the card kind and the tag's plate]
+    S -- Yes --> S1{Camera sends its photos, and this<br/>vehicle's photo is not read yet?}
+    S1 -- Yes --> S2[The tap waits for it:<br/>up to 5 s when none has begun,<br/>20 s in all]
+    S2 --> U
+    S1 -- No --> U[Bind card_uid to session<br/>status = OPEN, entry_ts set<br/>store the card kind and the tag's plate]
     U --> V{Registered tag whose plate<br/>does not match the entry plate?}
     V -- Yes --> W[mismatch_flag, needs_review<br/>alert tag_vehicle_mismatch]
-    V -- No --> X
-    W --> X[Barrier opens<br/>close after pass-through OR 15 s timeout]
+    V -- No --> V1{Another vehicle inside<br/>on the same plate?}
+    W --> V1
+    V1 -- Yes --> V2[alert duplicate_plate<br/>both held at their exits until checked]
+    V2 --> X
+    V1 -- No --> X[Barrier opens<br/>close after pass-through OR 15 s timeout]
     X --> Y[Vehicle drives about 39–66 m to its bay]
     Y --> Z([handled by the slot-monitoring loop])
     L --> A
@@ -206,7 +213,9 @@ Timeout guard on the whole PENDING branch: if no card is taken within 60 s, expi
 
 Capacity is checked twice, per vehicle class (FR-1.9): when the capture creates the session, and again when the card is read, because the class may have filled while the driver reached for a card. A class with no active bays counts as full.
 
-A card read with no capture to bind (the plate pipeline is down) still opens a session, with `plate = UNKNOWN` and `needs_review` (FR-1.5). A registered tag on the wrong vehicle is flagged, never refused (FR-2.7): a model's reading must not gate a physical barrier at the entry.
+At a gate whose camera sends its photos to the platform (FR-4.15), the card may be read before the photo. The tap then waits, for a photo that is being read and up to 5 s for one that has not begun, 20 s in all. A card that would be refused anyway, or a tap when the class is full, does not wait for a photo that has not begun.
+
+A card read with no capture to bind (the plate pipeline is down) still opens a session, with `plate = UNKNOWN` and `needs_review` (FR-1.5). At a gate whose camera sends photos, this also raises one `entry_camera_outage` alert, and while it is open the next taps do not wait. A registered tag on the wrong vehicle, or a plate that is already inside, is flagged, never refused (FR-2.7, FR-4.14): a model's reading must not gate a physical barrier at the entry, and the honest driver may be the second to arrive.
 
 ### 4.5 Exit activity diagram (missing from your version)
 
@@ -218,20 +227,33 @@ flowchart TD
     D --> E[Reader publishes card_uid]
     E --> F{Open session for this card_uid?}
     F -- No --> G[Reject: unknown / already-closed card<br/>alert operator, barrier stays closed]
-    F -- Yes --> H[Load session: plate_in, entry_ts,<br/>the card kind and tag plate stored at entry]
+    F -- Yes --> H[Load session: plate_in, entry_ts,<br/>the card kind and tag plate stored at entry<br/>the tap waits for its photo as at the entry]
     H --> I[Expected plate = plate_in, or the tag's<br/>plate when no entry plate was read]
-    I --> J{Expected plate and plate_out<br/>both read, and plates_match fails?}
-    J -- Yes --> K[mismatch_flag = true<br/>alert plate_mismatch with both crops<br/>require manual release]
-    J -- No --> L[duration = exit_ts - entry_ts<br/>fee = the class's fee policy]
-    K --> M{Operator approves?}
-    M -- No --> G
+    I --> R{No capture, and another vehicle is held<br/>here that nobody has answered for?}
+    R -- Yes --> R1[Reject VEHICLE_HELD<br/>alert card_while_held<br/>barrier stays closed]
+    R -- No --> J{Expected plate and plate_out<br/>both read, and plates_match fails?}
+    J -- Yes --> K[Hold: exit_hold_reason, needs_review, alert<br/>mismatch_flag when the plates differ<br/>entry and exit photos side by side]
+    J -- No --> P1{Another vehicle inside on this plate,<br/>and this one not checked yet?}
+    P1 -- Yes --> K
+    P1 -- No --> C1{A capture to judge?}
+    C1 -- No --> C2[exit_capture_missing, needs_review<br/>alert exit_camera_outage]
+    C2 --> L
+    C1 -- Yes --> U1{Expected plate or plate_out<br/>could not be read?}
+    U1 -- Yes --> K
+    U1 -- No --> V1{Exit vehicle compared<br/>with the entry vehicle}
+    V1 -- clearly different --> K
+    V1 -- may differ --> V2[needs_review, warning]
+    V2 --> L
+    V1 -- alike, or not compared --> L[duration = exit_ts - entry_ts<br/>fee = the class's fee policy]
+    K --> M{Operator: right vehicle?}
     M -- Yes --> L
+    M -- No --> W[Answer recorded, barrier stays closed<br/>opening it later needs a note]
     L --> N[status = CLOSED, card status = AVAILABLE]
     N --> O[Barrier opens, display duration + fee]
     O --> P[Availability counter +1 confirmed<br/>by the slot loop, not assumed]
 ```
 
-The comparison is FR-4.5's. `plates_match` compares the normalised plates after positional correction, and also accepts two reads that differ only by a known OCR confusion at the one position correction cannot settle (doc `03` §2.1). A plate missing on either side is an unknown, never a mismatch: holding the barrier whenever a camera is dirty would strand every driver.
+The comparison is FR-4.5's. `plates_match` compares the normalised plates after positional correction, and also accepts two reads that differ only by a known OCR confusion at the one position correction cannot settle (doc `03` §2.1). A plate that was captured but cannot be read, on either side, holds the barrier until an operator has looked at the vehicle. With no capture at all the card opens it, so a dead camera does not strand every driver; the one exception is the refused tap above, because the driver of a held vehicle could otherwise tap a second card and leave. The vehicles are compared by their look (FR-4.11, doc `03` §9.6), and two motorbikes that only look unlike are flagged, not held, until an admin turns that hold on.
 
 Note the last box: **do not increment the free-slot counter from the exit event.** The counter is derived from slot state only. Deriving it from two places is how these systems drift out of sync by lunchtime.
 
@@ -273,7 +295,7 @@ NONE ─────────▶ PENDING ────────────
                ABANDONED             FORCE_CLOSED
 ```
 
-`PENDING` also carries `needs_review` when the plate failed. A `CLOSED` session with `mismatch_flag = true` stays visible in a dedicated dashboard filter.
+`PENDING` also carries `needs_review` when the plate failed. A `CLOSED` session with `mismatch_flag = true` stays visible in a dedicated dashboard filter. A vehicle held at the exit keeps its session `OPEN`, with `exit_hold_reason` set; only a release or a force-close ends that.
 
 ### 5.2 Slot
 
@@ -330,13 +352,18 @@ Gate-side ANPR is stricter (a driver is waiting): **budget 1.5 s** from presence
 | Ultrasonic node offline | LWT | Camera remains primary; comparison study marks the window as excluded |
 | Broker down | Node reconnect loop with backoff | Nodes buffer up to 500 events locally and replay on reconnect |
 | Backend down | Frontend WS reconnect | Board shows last known values **with a visible "as of hh:mm:ss" timestamp**, greys out after 30 s |
-| ANPR fails | Confidence + format validation | Session opens with `UNKNOWN` plate, `needs_review`; barrier still opens |
+| ANPR fails | Confidence + format validation, and the image-quality checks | At the entry the session opens with an `UNKNOWN` plate and `needs_review`, and the barrier opens. That vehicle is held at its exit (`plate_unreadable`), unless staff type its plate before or a registered tag supplies it. At the exit an unreadable plate holds the barrier until an operator has looked at the vehicle |
+| Entry camera or recognizer dead, at a gate whose camera sends photos | No photo within 5 s of the tap, or one that was not analysed | The barrier opens with an `UNKNOWN` plate, and one `entry_camera_outage` alert is raised. While it is open the next taps do not wait; the gate's next analysed photo ends it. These vehicles are held at their exits, as above |
+| Exit camera or recognizer dead | No capture for the tap, or one that was not analysed | The card opens the barrier; the session gets `exit_capture_missing` and `needs_review`, and one `exit_camera_outage` alert is raised for the gate. A vehicle whose plate is already inside is still held |
 | Guest card not returned | Open session > 24 h | `card_not_returned` alert; the card is auto-blocked |
 | Registered tag inside > 24 h | Open session > 24 h | One `card_not_returned` alert per session; the tag stays active, since blocking it would refuse its own vehicle at the next entry |
 | Lost card presented at entry | Card status | Refused as a blocked card is (`CARD_BLOCKED`); the card keeps its lost mark |
 | Card presented twice | Open-session lookup | Rejected, `DUPLICATE_CARD` event |
 | No free bay of the lane's class | Per-class availability, when the capture arrives and again when the card is read | Entry refused: at the capture the session is abandoned, at the card read the tap is rejected `LOT_FULL`, with a `rejected_full` alert either way. A class with no active bays counts as full |
-| Plate mismatch at exit | `plates_match` after normalisation, against the entry plate, or against a registered tag's plate when no entry plate was read | Barrier held, operator sees entry and exit crops side by side. A plate missing on either side never holds the barrier |
+| Plate mismatch at exit | `plates_match` after normalisation, against the entry plate, or against a registered tag's plate when no entry plate was read | Barrier held, operator sees entry and exit crops side by side and answers whether it is the right vehicle (FR-4.17) |
+| A clearly different vehicle on the right plate | The exit photo's vehicle compared with the entry photo's (FR-4.11) | Barrier held (`appearance_mismatch`). When the vehicles only may differ, the barrier opens and the session is flagged |
+| A plate that is already inside | The expected plates of the open sessions, compared at the card tap and when staff type or correct an entry plate | The entry opens with one `duplicate_plate` alert; each of the two vehicles is held at its exit until an operator has checked it (FR-4.14) |
+| A second card while a vehicle is held | A tap without a photo at an exit where a held vehicle has no answer yet | Rejected `VEHICLE_HELD`, with a `card_while_held` alert that names the held vehicle. If the camera is really dead, the vehicles behind wait until the operator has answered |
 | Slot occupied by a non-vehicle (rubbish bin, a pallet) | fill_ratio from vehicle-class masks only | Non-vehicle → no mask → slot stays FREE. Ultrasonic *will* report occupied. **This is a real disagreement case and belongs in the comparison chapter.** |
 
 ---
@@ -363,3 +390,4 @@ P6 can start any time after P1 and is what lets P5 be developed without waiting 
 | Date | Plan | Sections | Change |
 |---|---|---|---|
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §4) | §1, §1.1, §1.2, §2, §4.4, §4.5, §7 | Motorbikes moved into scope on 2026-09-09 (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §1), because a Vietnamese university lot is mostly two-wheelers: the lot became 50 motorbike and 10 car bays with four lanes, and the comparison moved to a ten-bay motorbike pilot. The entry and exit diagrams follow the session engine that plans 2b to 2c-4 built: capacity per class, lost cards, registered tags and the exit comparison of FR-4.5. |
+| 2026-12-24 | 5c (`docs/superpowers/specs/2026-12-23-gate-anti-spoofing-5-design.md`) | §3.1, AD-1, §4.2, §4.4, §4.5, §5.1, §7 | The gates as plans 4 and 5 built them. The exit diagram has the whole decision of FR-4.5: the plate, a plate that is already inside, the outage, the look of the vehicle, and the operator's answer. §4.5 and §7 still said that a missing plate never holds the barrier, which has been wrong since plan 4. The entry diagram has the tap that waits for its photo. §7 has five new rows. A gate's camera may send its photo to the platform, an exception to AD-1. |

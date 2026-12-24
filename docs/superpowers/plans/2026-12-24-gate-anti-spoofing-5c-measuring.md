@@ -60,7 +60,8 @@ document, §4 to §7, lists what they left.
 1. **The second card is refused, not held.** Holding its session would punish the owner of that card, whose vehicle is
    still parked. The tap changes nothing on that session; the driver taps again once the guard has answered.
 2. **"Answered" is `exit_verdict`.** A release or a force-close ends the hold. "Wrong vehicle" keeps the vehicle held but
-   is an answer: the guard is there, and the old rule is back for the vehicles behind.
+   is an answer: the guard is there, and the old rule is back for the vehicles behind. Sharpened while building: only an
+   answer given after the hold began counts, not "wrong vehicle" marked while the vehicle was still parked.
 3. **A photo that was not analysed counts as no photo** here too, as everywhere in R9.
 4. **A simulated hold does not refuse a real tap, nor a real hold a simulated one:** no real vehicle stands there.
 5. **A second photo of the vehicle that just went in makes no session.** It is that vehicle's when both plates were read

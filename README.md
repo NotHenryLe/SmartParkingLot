@@ -67,6 +67,7 @@ Open `.env` and replace **every `CHANGEME`**. Nothing in it has a working defaul
 | `MQTT_PASSWORD_SIMULATOR` | Must equal the `simulator` password in `MQTT_USERS`. |
 | `JWT_SECRET` | At least 32 characters. |
 | `SIM_CONTROL_TOKEN` | 64 hex characters. The backend and the simulators share it. |
+| `GATE_CAPTURE_SECRET` | Leave it empty until a gate has a camera that sends photos. Then 64 hex characters; see [`platform/README.md`](platform/README.md#a-gates-camera). |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | The first admin account, created when the backend starts. |
 | `POSTGRES_PORT` | Only if 5432 is taken (section 1). |
 
@@ -81,8 +82,8 @@ the broker are created with these passwords.
 
 ### 4. The recognizer's models (optional)
 
-The recognition page (`/admin/recognition`) needs six model files in `platform\recognizer\models\`,
-about 409 MB in all. They are not in Git:
+The recognition page (`/admin/recognition`), and a gate whose camera sends photos, need six model files
+in `platform\recognizer\models\`, about 409 MB in all. They are not in Git:
 
 - `vehicle_detector.onnx`
 - `plate_detector.onnx`

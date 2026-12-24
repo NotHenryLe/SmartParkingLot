@@ -1,4 +1,4 @@
-"""Docs 02 and 07 state facts that mirror the code exactly - spec 2026-10-04
+"""Docs 02, 06 and 07 state facts that mirror the code exactly - spec 2026-10-04
 section 10. A later change to an enum, or to the lot's topology, fails here
 until the docs follow, and the failure names the doc and the section to edit.
 
@@ -10,7 +10,15 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from sp_schemas.enums import VEHICLE_TYPE_CLASS, ColorName, VehicleClass
+from sp_schemas.enums import (
+    VEHICLE_TYPE_CLASS,
+    ColorName,
+    DuplicateOutcome,
+    ExitHoldReason,
+    ExitVerdict,
+    PlateIssue,
+    VehicleClass,
+)
 
 from scripts.gen_nodes import load_nodes
 from scripts.lot_geometry import GATES, ZONES, slots_for
@@ -88,6 +96,16 @@ def test_doc_02_lists_exactly_the_colour_names():
         "doc 02 section 4.2 must list exactly the ColorName values.\n"
         f"  doc:  {sorted(listed)}\n  code: {sorted(expected)}"
     )
+
+
+DOC_06 = "06-iot-platform-claude-code-guide.md"
+
+
+@pytest.mark.parametrize("values", [ExitHoldReason, ExitVerdict, DuplicateOutcome, PlateIssue])
+def test_doc_06_names_every_value_of_the_gate_checks(values):
+    text = "\n".join(section(DOC_06, "## 4. Data model"))
+    missing = [v.value for v in values if f"'{v.value}'" not in text]
+    assert not missing, f"doc 06 section 4 does not name {missing} of {values.__name__}"
 
 
 #: The pilot: finger M1 and its class's two lanes (spec 2026-10-04 decision S6).
