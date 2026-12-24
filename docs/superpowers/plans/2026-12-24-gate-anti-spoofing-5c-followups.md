@@ -149,10 +149,10 @@ held. Backup: `D:/spl-backups/spl-0008-before-5bc-2026-12-24.dump`. The images f
 - `POSTGRES_PORT` in `.env` is the port on the host and, through `env_file`, the backend's too: with any value but 5432 the backend
   waits for the database for ever.
 - `_create_pending` updates `detections` by `event_id` without the time, so it looks through every chunk of the table.
-- **Found in the rehearsal of 2026-12-24, older than plan 5: a CSV export stops the whole backend.** `api/v1/export.py` formats every row without a pause:
-  21 s for `slot_events.csv`, 4.5 s for `sensor_readings.csv`, 1 s for `sessions.csv`. No card is answered meanwhile, and the nodes are marked offline.
-- **The same: the session lists take about 3 s while the week's chunk of `detections` is almost empty,** on Thursdays from 00:00 UTC. The planner then
-  reads the table by time and not by session (`api/v1/sessions.py`).
+- **Closed on 2026-12-24 in c31449b. Found in the rehearsal that day, older than plan 5: a CSV export stopped the whole backend.** `api/v1/export.py` formatted every row without a pause:
+  21 s for `slot_events.csv`, 4.5 s for `sensor_readings.csv`, 1 s for `sessions.csv`. No card was answered meanwhile, and the nodes were marked offline.
+- **Closed on 2026-12-24 in b30b67b, the same: the session lists took about 3 s while the week's chunk of `detections` was almost empty,** on Thursdays from
+  00:00 UTC. The planner then read the table by time and not by session. An exit tap could too, for a vehicle that went in without a photo.
 
 **At the gates**
 - A held session has no age limit: one that is forgotten refuses taps without a photo until somebody answers or closes it.
