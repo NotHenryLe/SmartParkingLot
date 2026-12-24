@@ -6,8 +6,8 @@
 §6.5 to §6.9; doc `02` FR-1.5, FR-4.5, FR-4.11 and FR-4.13; doc `08` §7.
 **Changes:** ruling P4 of spec 4 ("the appearance never holds a barrier"). See §5.4.
 **Status:** approved by the user on 2026-12-23. A second reader checked it against the code before the approval, and
-the corrections are in. Plan 5a is built and merged (`0285482`); 5b and 5c are not. §14 was added after the approval,
-while planning 5a, and §15 and Appendix C while planning 5b.
+the corrections are in. Plans 5a (`0285482`) and 5b (`f0519be`) are built and merged; 5c is not. §14 was added after the
+approval, while planning 5a, §15 and Appendix C while planning 5b, and §16, with a change of R9 by the user, while planning 5c.
 
 ---
 
@@ -109,7 +109,8 @@ end-to-end run.
 | T11 | The camera misreads one side | Plate comparison | Held, as today | — |
 | T12 | Two vehicles are in the gate's zone | More than one plate (§5.2) | Unreadable | A second vehicle whose plate cannot be seen |
 | T13 | The card is tapped before the photo is ready | The tap waits (§5.1) | Judged normally | — |
-| T14 | The camera is switched off or unplugged | R9, unchanged | **Opens**, flagged, with an outage alert | The vehicle itself. The user chose this in R9 |
+| T14 | The camera is switched off or unplugged | R9 | **Opens**, flagged, with an outage alert | The vehicle itself. The user chose this in R9 |
+| T15 | A held vehicle's driver taps another card whose vehicle is still inside | A hold nobody has answered (§16) | The tap is refused, and the guard is told | A guard who answers "wrong vehicle" and then does not watch the lane |
 
 T6, T7 and T14 are the honest limits. T14 is worth a guard's attention: an outage alert at a gate that
 worked a minute ago is itself suspicious.
@@ -169,7 +170,7 @@ the exit opens as an outage.
   capture is done. This holds for entry and exit.
 - At an exit whose gate sends photos, a tap with no capture yet waits up to 5 s for one to start
   (`exit_capture_grace_s`). The wait is skipped while that gate has an open `exit_camera_outage` alert,
-  so a dead camera costs 5 s once, not for every vehicle.
+  so a dead camera costs 5 s once, not for every vehicle. Since 5c an entry does the same (§16).
 - The wait must not run inside the MQTT handler. Messages are handled one at a time, so a wait there
   would stop the whole lot's events.
 - The state is in memory. The backend runs as one process, and what a restart loses is a tap that is
@@ -264,7 +265,7 @@ If only one side has a photo, the verdict is `unknown`.
 |---|---|---|---|---|---|
 | 1 | readable | readable, differs | any | Hold | `plate_mismatch`, critical, as today |
 | 2 | any | any, or no capture | the session has an open "plate already inside" case | **Hold (new)** | `duplicate_plate`, critical |
-| 3 | any | no capture | — | Open | outage, as today (R9) |
+| 3 | any | no capture | — | Open, but refused while another vehicle is held at this gate unanswered (§16) | outage, as today (R9) |
 | 4 | unreadable | any capture | — | Hold | `plate_unreadable`, as today (R4) |
 | 5 | any | unreadable | — | Hold | `plate_unreadable`, as today (R4) |
 | 6 | readable | matches | `mismatch` | **Hold (was: open)** | `appearance_mismatch`, critical |
@@ -690,6 +691,33 @@ Added on 2026-12-23, after the approval. None of these changes a decision of §1
   only when there is no other.
 - **A vehicle that is already held does not wait for a photo that has not begun:** only a release lets it out.
 - **The photo of a vehicle that is still inside is kept** past the 30 days, until its session ends (§5.8).
+
+---
+
+## 16. Decided while planning 5c
+
+Added on 2026-12-24. **The first two points were asked of the user, who chose them that day.** The first changes R9.
+
+- **A second card does not open for a held vehicle** (T15). A held vehicle's photo belongs to its session, so another card
+  tapped in front of it found no photo, counted as a dead camera, and opened the barrier. Now a tap without a photo, or
+  with one that was not analysed, is refused while another vehicle is held at that gate and no guard has answered for it.
+  The tap changes nothing on the card's own session: its owner's vehicle is still parked. The guard gets a
+  `card_while_held` warning. Once the guard has answered, right or wrong, R9 is back as it was. The price: when the
+  camera is really dead at that moment, the vehicles behind also wait for the guard, and the held vehicle was blocking
+  them already. Simulated holds refuse only simulated taps.
+- **An entry waits for its photo as an exit does,** at most 5 s, and then opens. Before, a driver who tapped early went in
+  without a plate and was held at the exit. When the wait finds no photo that was analysed, one `entry_camera_outage`
+  warning per gate tells the staff, and the next vehicles do not wait. The setting is now `gate_capture_grace_s`.
+- **A second photo of one vehicle never gives its plate to the next one.** A photo whose plate is that of the vehicle that went
+  in through this gate at most 30 s before makes no session. When a card opens a session, the older photos waiting at that
+  gate go with it. When either plate was not read, nobody can tell whose photo it is, so the next tap waits up to 5 s for a
+  newer one and takes the newest there is.
+- **What this does not solve.** A second photo in which the plate is read wrongly, one character off, counts as a new vehicle.
+  A copied plate that goes in right behind the original, at the same gate within 30 s, gets no plate at the entry and is
+  held at the exit as unreadable, without the "already inside" alert.
+- **The measuring tool lives in `ml/`** and imports the platform's own rule functions. It takes a list of pairs; a second
+  command makes the list from folders of photos. The first report uses public photos of cars and says that it decides
+  nothing at a gate.
 
 ---
 
