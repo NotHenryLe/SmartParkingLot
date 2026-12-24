@@ -118,13 +118,16 @@ From 5b's list, points 1, 5, 7 and 8 are closed. Left:
 
 ## 5. Rollout of 5b and 5c together, and rollback
 
+With them go the two changes made after this file was written: the late tap (section 4, point 1) and the colour (section 6).
+
 - **Before.** A backup. Look for vehicles that are held now: every real session that is open, has an `exit_hold_reason` and no answer.
   With 5c each of them refuses taps without a photo at its gate:
   `SELECT id, exit_gate, exit_hold_reason FROM sessions WHERE status = 'open' AND exit_hold_reason IS NOT NULL AND exit_verdict IS NULL AND NOT sim;`
   Release or force-close those whose vehicle is gone.
-- **Rollout.** Rebuild the backend, the frontend and the mock together; the mock mounts the simulator's code of the checkout. Migration `0009`
-  runs when the backend starts; 5c has none. `GATE_CAPTURE_SECRET` stays empty until there is a camera. Every gate is off, so entries and exits
-  work as before, with one exception: the second card.
+- **Rollout.** Rebuild the backend, the frontend, the mock and the recognizer together; the mock mounts the simulator's code of the checkout.
+  Without the recognizer the colour fix does not go live, and nothing says so. Tag the four images that run now first, for the rollback.
+  Migration `0009` runs when the backend starts; 5c, the late tap and the colour have none. `GATE_CAPTURE_SECRET` stays empty until there is
+  a camera. Every gate is off, so entries and exits work as before, with one exception: the second card.
 - **Rollback.** `platform/README.md`, "Rollback of plan 5". Older code cannot load the alerts `card_while_held` and `entry_camera_outage`, so they are
   deleted first.
 
