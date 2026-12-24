@@ -669,6 +669,21 @@ Added on 2026-12-23, after the approval. None of these changes a decision of §1
   `subject_vehicle = 0`, the vehicle they were compared by until then.
 - **A gate camera's photo cannot be sent to a gate** from the Recognition page.
 
+**Settled while building 5b (2026-12-24).** The first three points replace the wait described in §5.1.
+
+- **Taps are judged one at a time for the whole lot.** The check for a plate that is already inside has no lock of its
+  own, so two taps judged at once could let one copied card in twice.
+- **The 5 s wait starts when the tap's turn comes,** and the question "is a photo still to come?" is asked again after
+  every photo that ends. The limit of 20 s in all stays.
+- **A photo of the vehicle before must not judge the next one.** A camera may take a second photo of a vehicle that is
+  driving off, and a slow photo may arrive after its own tap was let out as an outage. Nothing in such a photo says
+  whose it is. So a tap whose newest photo was read, and does not show the plate its card expects, waits up to 5 s for
+  a newer photo, and is then judged on the newest there is. A left-over photo can make the next vehicle wait. It cannot
+  open the barrier for it. The price is that a vehicle that will be held anyway is held up to 5 s later.
+- **A photo that was not analysed and came after the tap** is used only when there is no other. Otherwise a second
+  photo that fails would turn a held vehicle into an outage.
+- **The photo of a vehicle that is still inside is kept** past the 30 days, until its session ends (§5.8).
+
 ---
 
 ## Appendix A. The measurement of 2026-12-23
