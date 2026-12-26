@@ -91,7 +91,7 @@ API_URL = os.environ.get("INTERNAL_API_URL", "http://backend:8000")
 #: Shared with the backend through .env (spec 2026-09-18 section 3.2).
 SIM_CONTROL_TOKEN = os.environ.get("SIM_CONTROL_TOKEN", "")
 
-TICK_S = 3.0
+TICK_S = 2.0
 KEEPALIVE_S = 60.0
 #: Real nodes use the same cadence; node_offline_after_s tolerates three misses.
 HEARTBEAT_S = 5.0
@@ -322,7 +322,6 @@ class Mock:
                     SensorReadings(
                         event_id=uuid7(), node_id=node_id, ts=now(), sim=True, readings=readings
                     ),
-                    qos=0,
                 )
 
     # --- gate journeys (spec 2026-09-17 section 6) -------------------------------

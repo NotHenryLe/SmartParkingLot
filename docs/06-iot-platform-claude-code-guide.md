@@ -347,7 +347,7 @@ spl/v1/gate/{gate_id}/status         edge→srv  QoS1 RET    barrier + LWT
 spl/v1/zone/{zone_id}/slots          edge→srv  QoS1        batch slot states
 spl/v1/zone/{zone_id}/config         srv→edge  QoS1 RET    polygons + thresholds, hot reload
 spl/v1/slot/{slot_code}/state        srv→all   QoS1 RET    canonical slot state
-spl/v1/sensor/{node_id}/readings     edge→srv  QoS0        raw distances
+spl/v1/sensor/{node_id}/readings     edge→srv  QoS1        bay states with raw distances
 spl/v1/node/{node_id}/health         edge→srv  QoS1 RET    heartbeat, LWT payload
 spl/v1/node/{node_id}/cmd            srv→edge  QoS1        restart / reload_config / identify
 spl/v1/board/{board_id}/display      srv→edge  QoS1 RET    what the board shows
@@ -356,6 +356,10 @@ spl/v1/board/{board_id}/display      srv→edge  QoS1 RET    what the board show
 `{zone_id}` is the zone's integer id; `{slot_code}` is a slot code such as `M1-01`.
 
 **A gate whose config has `sends_images`** posts its photo to `POST /api/internal/gates/{id}/captures` (§6.1) instead of publishing `…/event`. The platform reads the photo and makes the same `GateEvent` from it. An `…/event` message from such a gate is dropped, and the backend logs a warning, so that one vehicle never gives two events. Its `card`, `cmd` and `status` topics do not change.
+
+**What outlasts a restart** (NFR-5). The backend's session at the broker is a lasting one (`clean_session=False`). While the backend is away the broker keeps its QoS 1 messages, up to 1 000, about seven minutes of a busy lot. The backend acknowledges a message only once it has handled it, so one it was handling when it stopped comes again; `event_id` keeps it from counting twice. While the database is away the backend can store nothing, so it leaves the broker without acknowledging and tries again every second; the events wait at the broker as if the backend itself were away. It subscribes to `…/event`, `…/slots` and `…/readings` at QoS 1, and to the rest at QoS 0:
+- a card tap is a request made now. Answered minutes later it would open the barrier for somebody else, so a tap made while the platform is away is lost and the driver taps again;
+- `…/status` and `…/health` are retained, so the latest is replayed when the backend subscribes. Old heartbeats would only crowd the queue.
 
 Every node registers an **LWT** on `spl/v1/node/{node_id}/health` with `{"online": false}`, and publishes its heartbeat there, retained, every 5 s. The health service:
 - marks a node offline once its heartbeat has been silent for `NODE_OFFLINE_AFTER_S` (18 s), and flips its slots to `UNKNOWN`, inside the 30 s of FR-5.7;

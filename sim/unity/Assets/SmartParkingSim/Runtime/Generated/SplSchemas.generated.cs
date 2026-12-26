@@ -442,8 +442,9 @@ namespace SmartParkingSim.Bridge
     }
 
     /// <summary>
-    /// Raw ultrasonic distances. QoS0 - this is the firehose, and losing one
-    /// tick is cheaper than blocking the node.
+    /// A bay's state as its ultrasonic sensor sees it, with the distance behind it.
+    /// QoS1: sent on a change plus a 60 s keep-alive, so a lost one would leave the bay
+    /// wrong for up to a minute.
     /// </summary>
     public class SensorReadings
     {

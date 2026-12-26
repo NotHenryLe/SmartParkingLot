@@ -26,11 +26,12 @@ namespace SmartParkingSim.Core
             public readonly string NodeId;
             public readonly string Topic;
             public readonly object Payload;
+            public readonly int Qos;
             public readonly bool Retain;
 
-            public Message(string nodeId, string topic, object payload, bool retain)
+            public Message(string nodeId, string topic, object payload, int qos, bool retain)
             {
-                NodeId = nodeId; Topic = topic; Payload = payload; Retain = retain;
+                NodeId = nodeId; Topic = topic; Payload = payload; Qos = qos; Retain = retain;
             }
         }
 
@@ -40,7 +41,7 @@ namespace SmartParkingSim.Core
             new List<(string, Action<string, string>)>();
 
         public void Publish(string nodeId, string topic, object payload, int qos = 1, bool retain = false) =>
-            Published.Add(new Message(nodeId, topic, payload, retain));
+            Published.Add(new Message(nodeId, topic, payload, qos, retain));
 
         public void On(string topicFilter, Action<string, string> handler) =>
             _handlers.Add((topicFilter, handler));

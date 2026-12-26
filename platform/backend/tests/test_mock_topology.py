@@ -42,11 +42,13 @@ class RecordingClient:
 
     def __init__(self, messages=()):
         self.sent = []
+        self.qos = {}
         self.subscribed = []
         self._messages = list(messages)
 
     async def publish(self, topic, payload, qos=1, retain=False):
         self.sent.append((topic, payload, retain))
+        self.qos.setdefault(topic, set()).add(qos)
 
     async def subscribe(self, topic, qos=1):
         self.subscribed.append(topic)
@@ -83,6 +85,27 @@ def test_every_gate_zone_and_sonar_node_heartbeats_and_the_board_does_not():
     topology = mock.build_topology(load_nodes())
     assert len(topology.heartbeat_nodes) == 14
     assert "board-1" not in topology.heartbeat_nodes
+
+
+def test_the_broker_keeps_what_either_sensor_says_of_a_bay(monkeypatch):
+    """QoS 1 (NFR-5): a change sent while the backend restarts must not be lost, or the bay
+    stays wrong until the keep-alive a minute later."""
+    monkeypatch.setattr(mock, "TICK_S", 0.0)
+
+    async def scenario():
+        client = RecordingClient()
+        simulator = mock.Mock(client, mock.build_topology(load_nodes()))
+        loops = [simulator.zone_loop(), simulator.sonar_loop()]
+        tasks = [asyncio.create_task(loop) for loop in loops]
+        await asyncio.sleep(0.05)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        return client.qos
+
+    sent = asyncio.run(scenario())
+    assert sent["spl/v1/zone/1/slots"] == {1}
+    assert sent["spl/v1/sensor/sonar-m1/readings"] == {1}
 
 
 def test_a_node_missing_from_nodes_yaml_is_refused():

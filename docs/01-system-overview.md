@@ -143,7 +143,7 @@ The camera fires when the vehicle is detected at the gate; the card UID only app
 → **Fix:** add the exit activity (§5.2). It is not symmetric with entry — it is a *lookup* by card UID plus a *plate match check*, and the mismatch branch is the security value of the whole system.
 
 **(3) Slot monitoring is drawn as a consequence of a car entering. It is not.** It is an independent periodic loop that must also detect **departures**, and must run when nobody has entered for an hour.
-→ **Fix:** model it as a separate concurrent swimlane / loop, triggered by a timer (every 3 s), not by the entry event.
+→ **Fix:** model it as a separate concurrent swimlane / loop, triggered by a timer (every 2 s), not by the entry event.
 
 **(4) "Cam tại ô đó" — one camera per slot — is the wrong unit and roughly 8× the cost.** A camera at 5 m covers 8–12 slots comfortably. Ten cameras means ten power drops, ten network endpoints, ten calibrations and ten failure points, for worse results (a camera directly above a slot sees only the roof, which is the least discriminative view).
 → **Fix:** **one zone camera per 5–10 slots**, with slot polygons defined in image space. The "per-slot analysis" you want still happens — it happens per polygon inside one frame. Section `04` §3 covers this.
@@ -261,7 +261,7 @@ Note the last box: **do not increment the free-slot counter from the exit event.
 
 ```mermaid
 flowchart TD
-    A[Timer tick, every 3 s] --> B[Grab frame from zone camera]
+    A[Timer tick, every 2 s] --> B[Grab frame from zone camera]
     B --> C{Frame healthy?<br/>Laplacian variance, brightness}
     C -- No --> D[Mark zone slots UNKNOWN<br/>raise camera_degraded alert] --> A
     C -- Yes --> E[YOLO11n-seg inference at 960 px]
@@ -329,16 +329,17 @@ Requirement: slot state visible on the board within **10 s**; target p95 **< 5 s
 
 | Stage | Budget | Notes |
 |---|---|---|
-| Tick interval (worst case wait) | 3 000 ms | Configurable; this dominates |
+| Wait for the first reading after the change | 1 900 ms | A change falls anywhere in the 2 s tick; 95 % wait less |
+| Second reading that agrees (2 of 3) | 2 000 ms | One tick more. The two waits dominate |
 | Frame grab + decode | 150 ms | 1080p MJPEG/RTSP |
-| Inference (YOLO11n-seg, 960 px) | 300–1 500 ms | RPi 5 CPU ≈ 1.2 s; RPi 5 + Hailo-8L ≈ 60 ms; Jetson Orin Nano ≈ 25 ms |
+| Inference (YOLO11n-seg, 960 px) | 600 ms | Not measured yet. For an RPi 5 CPU the estimates run from 0.35–0.5 s (doc `04` §3.2) to 1.2 s; RPi 5 + Hailo-8L ≈ 60 ms; Jetson Orin Nano ≈ 25 ms |
 | Polygon intersection, 10 slots | < 20 ms | Pure numpy/shapely |
 | State machine + MQTT publish | 50 ms | QoS 1, local broker |
 | Ingestor → DB → Redis → WS | 100 ms | |
 | Browser render / board refresh | 200 ms | |
-| **Total p95** | **≈ 3.8–5.0 s** | Comfortably inside 10 s |
+| **Total p95** | **≈ 5.0 s** | Comfortably inside 10 s; inside 5 s only while the inference keeps to its budget |
 
-The consequence worth writing in the report: **at 10 slots and a 3 s tick, no AI accelerator is required.** A Raspberry Pi 5 on CPU alone meets the budget with ~2× headroom. The accelerator only becomes necessary above ~4 zone cameras or below a 1 s tick. Do not buy hardware to solve a problem the latency budget says you do not have.
+The consequence worth writing in the report: **the inference has about 600 ms a frame, and that decides the zone node's hardware.** Until 2026-12-26 this table counted one tick of 3 s and forgot the second reading, so the target was missed: in simulation, where the inference costs nothing, p95 was 6.4 s for the camera and 5.6 s for the ultrasonic sensor. With a 2 s tick a node with two cameras has 1 s for each. Measure the inference on the Raspberry Pi 5 before buying the other nodes. If it takes longer than its budget, use a smaller input or add an accelerator (~USD 70 a node, doc `07`).
 
 Gate-side ANPR is stricter (a driver is waiting): **budget 1.5 s** from presence trigger to barrier command, which is why the gate node is the one that benefits from an accelerator, not the zone node.
 
@@ -350,8 +351,8 @@ Gate-side ANPR is stricter (a driver is waiting): **budget 1.5 s** from presence
 |---|---|---|
 | Zone camera offline | MQTT LWT + missed heartbeat | Its slots → `UNKNOWN`; board shows a degraded banner and the *ultrasonic* count instead if that source is healthy |
 | Ultrasonic node offline | LWT | Camera remains primary; comparison study marks the window as excluded |
-| Broker down | Node reconnect loop with backoff | Nodes buffer up to 500 events locally and replay on reconnect |
-| Backend down | Frontend WS reconnect | Board shows last known values **with a visible "as of hh:mm:ss" timestamp**, greys out after 30 s |
+| Broker down | Node reconnect loop with backoff | Nodes buffer up to 500 events locally and replay on reconnect; the broker keeps its queues across the restart |
+| Backend or database down | Frontend WS reconnect; the backend tries the database every second | The broker keeps up to 1 000 events for the backend, which works through them on its return. Board shows last known values **with a visible "as of hh:mm:ss" timestamp**, greys out after 30 s |
 | ANPR fails | Confidence + format validation, and the image-quality checks | At the entry the session opens with an `UNKNOWN` plate and `needs_review`, and the barrier opens. That vehicle is held at its exit (`plate_unreadable`), unless staff type its plate before or a registered tag supplies it. At the exit an unreadable plate holds the barrier until an operator has looked at the vehicle |
 | Entry camera or recognizer dead, at a gate whose camera sends photos | No photo within 5 s of the tap, or one that was not analysed | The barrier opens with an `UNKNOWN` plate, and one `entry_camera_outage` alert is raised. While it is open the next taps do not wait; the gate's next analysed photo ends it. These vehicles are held at their exits, as above |
 | Exit camera or recognizer dead | No capture for the tap, or one that was not analysed | The card opens the barrier; the session gets `exit_capture_missing` and `needs_review`, and one `exit_camera_outage` alert is raised for the gate. There are two exceptions: a vehicle whose plate is already inside, and which nobody has checked, is still held; and while another vehicle is held there and nobody has answered for it, the tap is refused |
@@ -391,3 +392,4 @@ P6 can start any time after P1 and is what lets P5 be developed without waiting 
 |---|---|---|---|
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §4) | §1, §1.1, §1.2, §2, §4.4, §4.5, §7 | Motorbikes moved into scope on 2026-09-09 (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §1), because a Vietnamese university lot is mostly two-wheelers: the lot became 50 motorbike and 10 car bays with four lanes, and the comparison moved to a ten-bay motorbike pilot. The entry and exit diagrams follow the session engine that plans 2b to 2c-4 built: capacity per class, lost cards, registered tags and the exit comparison of FR-4.5. |
 | 2026-12-24 | 5c (`docs/superpowers/specs/2026-12-23-gate-anti-spoofing-5-design.md`) | §3.1, AD-1, §4.2, §4.4, §4.5, §5.1, §7 | The gates as plans 4 and 5 built them. The exit diagram has the whole decision of FR-4.5: the plate, a plate that is already inside, the outage, the look of the vehicle, and the operator's answer. §4.5 and §7 still said that a missing plate never holds the barrier, which has been wrong since plan 4. The entry diagram has the tap that waits for its photo. §7 has five new rows. A gate's camera may send its photo to the platform, an exception to AD-1. |
+| 2026-12-26 | — (the restart, storage and delay fixes after the Phase 1 measurements) | §4.1, §4.6, §6, §7 | The zone camera reads its bays every 2 s instead of 3 s. The latency budget now counts the second reading that confirms a change, which it had left out, and gives the inference 600 ms. |

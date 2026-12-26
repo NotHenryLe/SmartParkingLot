@@ -25,7 +25,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
 from ..core import bus
-from ..db import WorkerSessionLocal
+from ..core.mqtt import TryAgainLater
+from ..db import WorkerSessionLocal, is_away
 from ..models import GateStatusRow, Node, SensorReadingRow, Slot, SlotStateRow
 from . import availability, gate_taps, health, linker, session_engine, slot_state
 from .session_rules import sends_images
@@ -60,7 +61,8 @@ async def availability_snapshot(session: AsyncSession) -> dict:
 
 async def handle(topic: str, payload: bytes, *, retained: bool = False) -> None:
     """Entry point wired into MqttService. `retained` is the broker's retain
-    flag; only node health reads it (spec 2026-10-01 section 3.1)."""
+    flag; only node health reads it (spec 2026-10-01 section 3.1). Raises
+    TryAgainLater while the database is away: a restart of it loses no event (NFR-5)."""
     parts = topic.split("/")
     if len(parts) < 5 or parts[0] != "spl" or parts[1] != "v1":
         return
@@ -85,7 +87,9 @@ async def handle(topic: str, payload: bytes, *, retained: bool = False) -> None:
             "invalid payload dropped",
             extra={"topic": topic, "errors": exc.error_count()},
         )
-    except Exception:
+    except Exception as exc:
+        if is_away(exc):
+            raise TryAgainLater("the database is away") from exc
         log.exception("ingest failed", extra={"topic": topic})
 
 
@@ -94,7 +98,7 @@ async def handle(topic: str, payload: bytes, *, retained: bool = False) -> None:
 # ---------------------------------------------------------------------------
 async def _on_gate_event(session: AsyncSession, payload: bytes) -> None:
     ev = GateEvent.model_validate_json(payload)
-    if await bus.seen_before(str(ev.event_id)):
+    if await bus.handled_before(str(ev.event_id)):
         return
     node = await session.get(Node, ev.node_id)
     if node is not None and sends_images(node.config):
@@ -106,6 +110,7 @@ async def _on_gate_event(session: AsyncSession, payload: bytes) -> None:
         return
     snapshot = await availability_snapshot(session)
     await session_engine.on_gate_event(session, ev, snapshot)
+    await bus.mark_handled(str(ev.event_id))
 
 
 async def _on_card_event(session: AsyncSession, payload: bytes) -> None:
@@ -193,7 +198,7 @@ async def _on_gate_status(session: AsyncSession, gate_id: str, payload: bytes) -
 # ---------------------------------------------------------------------------
 async def _on_zone_slots(session: AsyncSession, payload: bytes) -> None:
     msg = ZoneSlots.model_validate_json(payload)
-    if await bus.seen_before(str(msg.event_id)):
+    if await bus.handled_before(str(msg.event_id)):
         return
 
     ts = _utc(msg.ts)
@@ -222,11 +227,12 @@ async def _on_zone_slots(session: AsyncSession, payload: bytes) -> None:
             )
         )
     await _finish_slot_batch(session, transitions, ts)
+    await bus.mark_handled(str(msg.event_id))
 
 
 async def _on_sensor_readings(session: AsyncSession, payload: bytes) -> None:
     msg = SensorReadings.model_validate_json(payload)
-    if await bus.seen_before(str(msg.event_id)):
+    if await bus.handled_before(str(msg.event_id)):
         return
 
     ts = _utc(msg.ts)
@@ -262,6 +268,7 @@ async def _on_sensor_readings(session: AsyncSession, payload: bytes) -> None:
             )
         )
     await _finish_slot_batch(session, transitions, ts)
+    await bus.mark_handled(str(msg.event_id))
 
 
 async def _finish_slot_batch(

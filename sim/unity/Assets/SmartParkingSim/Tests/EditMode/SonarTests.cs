@@ -68,6 +68,16 @@ namespace SmartParkingSim.Tests
         }
 
         [Test]
+        public void A_change_is_confirmed_in_time_for_the_five_second_target()
+        {
+            var config = new SimConfig();
+            double sweep = new SonarSweep(10, config.sonarPingsPerSensor, config.sonarPingIntervalS, 0.0).SweepS;
+            Assert.LessOrEqual(sweep, 2.0, "FR-6.8");
+            // NFR-1: up to one interval until the change is read, and one more until a second reading agrees.
+            Assert.LessOrEqual(2.0 * Math.Max(sweep, config.zoneTickS), 4.0);
+        }
+
+        [Test]
         public void The_sweep_is_strict_round_robin_one_sensor_after_another()
         {
             var sweep = new SonarSweep(10, 5, 0.06, 100.0);
@@ -129,29 +139,31 @@ namespace SmartParkingSim.Tests
         public void A_node_takes_the_median_rejects_out_of_range_and_confirms_on_two_of_three()
         {
             var bridge = new RecordingBridge();
-            var scripted = new float?[] { 1.5f, 1.6f, 9.0f, 1.55f, null };
+            var scripted = new[] { new float?[] { 1.5f, 1.7f, 1.55f }, new float?[] { 1.6f, 9.0f, null } };
             var pings = new int[10];
             Func<int, float?> ping = sensor =>
             {
-                int number = pings[sensor]++ % 5;
-                return sensor == 0 ? scripted[number] : 2.4f;
+                int number = pings[sensor]++ % 3;
+                return sensor < 2 ? scripted[sensor][number] : 2.4f;
             };
             var node = new SonarNode("sonar-m1", MountsOfM1(), ping, Quiet(), bridge, 0.0);
-            Run(node, 0.0, 3.0);
+            Run(node, 0.0, 1.8);
             Assert.IsEmpty(bridge.Published, "one sweep confirms nothing");
-            Run(node, 3.0, 6.0);
+            Run(node, 1.8, 3.6);
             Assert.AreEqual(SlotState.Occupied, node.StateOf(0));
             List<SensorReadings> messages = bridge.Published.Select(m => (SensorReadings)m.Payload).ToList();
             Assert.AreEqual(10, messages.Count);
             Assert.IsTrue(messages.All(m => m.readings.Count == 1 && m.sim == true));
             SensorReading first = messages[0].readings[0];
             Assert.AreEqual("M1-01", first.slot_id);
-            Assert.AreEqual(1550, first.distance_mm, "the median of 1.50, 1.60 and 1.55; 9.0 and the lost echo rejected");
+            Assert.AreEqual(1550, first.distance_mm, "the median of 1.50, 1.70 and 1.55");
             Assert.AreEqual(SlotState.Occupied, first.raw_state);
-            Assert.AreEqual(3240.0, (messages[0].ts - Epoch).TotalMilliseconds, 1.0, "stamped at its own last ping");
+            Assert.AreEqual(1600, messages[1].readings[0].distance_mm, "9.0 and the lost echo rejected");
+            Assert.AreEqual(1920.0, (messages[0].ts - Epoch).TotalMilliseconds, 1.0, "stamped at its own last ping");
             for (int i = 1; i < messages.Count; i++)
-                Assert.AreEqual(300.0, (messages[i].ts - messages[i - 1].ts).TotalMilliseconds, 1.0);
+                Assert.AreEqual(180.0, (messages[i].ts - messages[i - 1].ts).TotalMilliseconds, 1.0);
             Assert.IsTrue(bridge.Published.All(m => m.Topic == "spl/v1/sensor/sonar-m1/readings"));
+            Assert.IsTrue(bridge.Published.All(m => m.Qos == 1), "a change must outlast a broker restart (NFR-5)");
         }
 
         [Test]
@@ -159,15 +171,15 @@ namespace SmartParkingSim.Tests
         {
             var bridge = new RecordingBridge();
             SimConfig config = Quiet();
-            config.keepAliveS = 31f;
+            config.keepAliveS = 19f;
             var node = new SonarNode("sonar-m1", MountsOfM1(), _ => 2.4f, config, bridge, 0.0);
-            Run(node, 0.0, 39.0);
+            Run(node, 0.0, 23.4);
             Assert.AreEqual(20, bridge.Published.Count, "confirmed at sweep 1, kept alive at sweep 12");
             bridge.DownNodes.Add("sonar-m1");
-            Run(node, 39.0, 54.0);
+            Run(node, 23.4, 32.4);
             Assert.AreEqual(20, bridge.Published.Count, "nothing while the node is down");
             bridge.DownNodes.Remove("sonar-m1");
-            Run(node, 54.0, 57.0);
+            Run(node, 32.4, 34.2);
             Assert.AreEqual(30, bridge.Published.Count, "every bay again on its first sweep back");
         }
     }

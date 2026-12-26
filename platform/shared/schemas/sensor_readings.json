@@ -46,7 +46,7 @@
   },
   "$id": "https://smartparkinglot.local/schemas/sensor_readings.json",
   "additionalProperties": false,
-  "description": "Raw ultrasonic distances. QoS0 - this is the firehose, and losing one\ntick is cheaper than blocking the node.",
+  "description": "A bay's state as its ultrasonic sensor sees it, with the distance behind it.\nQoS1: sent on a change plus a 60 s keep-alive, so a lost one would leave the bay\nwrong for up to a minute.",
   "properties": {
     "event_id": {
       "description": "UUIDv7, client-generated. The idempotency key.",

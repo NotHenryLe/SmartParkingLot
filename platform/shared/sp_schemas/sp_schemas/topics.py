@@ -22,16 +22,24 @@ BOARD_DISPLAY = PREFIX + "/board/{board_id}/display"
 ZONE_CONFIG = PREFIX + "/zone/{zone_id}/config"
 NODE_CMD = PREFIX + "/node/{node_id}/cmd"
 
-#: Everything the ingestor subscribes to. Server-published topics are excluded
-#: so the backend never re-ingests its own output.
-INGEST_SUBSCRIPTIONS: tuple[str, ...] = (
-    PREFIX + "/gate/+/event",
-    PREFIX + "/gate/+/card",
-    PREFIX + "/gate/+/status",
-    PREFIX + "/zone/+/slots",
-    PREFIX + "/sensor/+/readings",
-    PREFIX + "/node/+/health",
-)
+#: Everything the ingestor subscribes to, each with the QoS it asks for.
+#: Server-published topics are excluded so the backend never re-ingests its own
+#: output.
+#:
+#: While the backend is away the broker keeps the QoS 1 messages for it and drops
+#: the QoS 0 ones (NFR-5). What happened in the lot is kept: a bay's state, a
+#: vehicle at a gate. A card tap is a question asked now: the driver taps again,
+#: and a barrier that opens minutes later opens for somebody else. A gate's status
+#: and a node's health are retained, so the latest is replayed on subscribing, and
+#: a queue of old heartbeats would only crowd out the events.
+INGEST_SUBSCRIPTIONS: dict[str, int] = {
+    PREFIX + "/gate/+/event": 1,
+    PREFIX + "/gate/+/card": 0,
+    PREFIX + "/gate/+/status": 0,
+    PREFIX + "/zone/+/slots": 1,
+    PREFIX + "/sensor/+/readings": 1,
+    PREFIX + "/node/+/health": 0,
+}
 
 
 def gate_event(gate_id: str) -> str:

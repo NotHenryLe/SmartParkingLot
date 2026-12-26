@@ -671,7 +671,7 @@ async def test_mqtt_events_of_a_photo_gate_are_dropped(monkeypatch, caplog):
     async def never(_event_id):
         return False
 
-    monkeypatch.setattr(bus, "seen_before", never)
+    monkeypatch.setattr(bus, "handled_before", never)
     await configure("gate-moto-in", config={"direction": "entry", "accepts": "motorbike"})
 
     async def publish(gate: str) -> None:
