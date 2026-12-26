@@ -73,7 +73,7 @@ A published benchmark of exactly this problem (pixel-wise ROI selection for park
 | YOLOv11n | 17 ms | ~1 s | ~2 s | ~94–97 % |
 | YOLOv9e | 31 ms | ~16 s | ~92 s | **99.68 %** (best) |
 
-**What this means for the pilot finger's 10 bays.** Your latency ceiling is 10 s and your target is 5 s, with a 2 s tick, which leaves about 600 ms for the inference (doc `01` §6). A nano model takes ~1 s on a Raspberry Pi 4 CPU and roughly 2–3× less on a **Raspberry Pi 5**, 0.35–0.5 s, which fits. This is an estimate until it is measured on the node. So:
+**What this means for the pilot finger's 10 bays.** Your latency ceiling is 10 s and your target is 5 s, with a 2 s tick, which leaves about 600 ms for the inference (doc `01` §6). A nano model takes ~1 s on a Raspberry Pi 4 CPU and roughly 2–3× less on a **Raspberry Pi 5**, 0.35–0.5 s, which fits the budget on paper. In simulation the camera's p95 was 4.5 s without any inference, so the node may still miss 5 s (doc `01` §6). This is an estimate until it is measured on the node. So:
 
 > **You do not need an AI accelerator for the pilot's 10 bays**, nor for any zone node of the lot, each of which runs one or two cameras. Buy one only if a node runs more than ~4 zone cameras or the tick drops below 1 s.
 

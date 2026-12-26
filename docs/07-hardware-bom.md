@@ -21,14 +21,14 @@ You said this was undecided. Here is the comparison, then the recommendation.
 | Board cost | ~USD 80 (8 GB) | ~USD 150 combined | ~USD 249 board / 299 kit | ~USD 160 (N100 16 GB) |
 | Power under load | 8–10 W | 8–10 W | 7–15 W | 10–15 W |
 | Ecosystem | Huge, ARM64 ONNX | Hailo SDK, model-zoo conversion needed | CUDA + TensorRT, most mature for vision | x86, easiest dev |
-| Fit for **zone node** (10 bays per camera, 2 s tick) | ✅ Expected: 0.35–0.5 s a frame against a budget of 0.6 s. Measure it first | Overkill | Overkill | ✅ |
+| Fit for **zone node** (10 bays per camera, 2 s tick) | ✅ Expected: 0.35–0.5 s a frame against a budget of 0.6 s on paper, less in simulation (doc `01` §6). Measure it first | Overkill | Overkill | ✅ |
 | Fit for the **gate inference node** (1.5 s ANPR budget, shared by the lanes) | ⚠️ Tight for one lane; fails NFR-2 across four (doc `08` §7) | ✅ Comfortable: headroom for ~35 lanes | ✅ Very comfortable | ✅ Headroom for ~18 lanes |
 
 ### Recommendation
 
 > **Tier A for every zone node, and one shared gate inference node: Tier B for the lot, Tier A first for the pilot.**
 >
-> Doc `04` §3.2 estimates 0.35–0.5 s a frame on a Pi 5 CPU. The 2 s tick leaves 0.6 s (doc `01` §6), so **no accelerator is expected for the slot-monitoring solution**, even with two cameras on a node. The pilot's node measures it before the other three are bought; if a frame takes longer, a smaller input or a Hailo-8L (~USD 70 a node) is the answer. Spend the money you save on a better gate camera and lens, which will buy you more ANPR accuracy than any accelerator will.
+> Doc `04` §3.2 estimates 0.35–0.5 s a frame on a Pi 5 CPU. The 2 s tick leaves 0.6 s on paper, but in simulation the camera used up nearly all of its 5 s before any inference (doc `01` §6). **An accelerator is not planned, but it may turn out to be needed for NFR-1.** The pilot's node measures it before the other three are bought; if the p95 is above 5 s, a smaller input, a shorter tick or a Hailo-8L (~USD 70 a node) is the answer. Spend the money you save on a better gate camera and lens, which will buy you more ANPR accuracy than any accelerator will.
 >
 > Gate inference is event-driven, so **one node serves every lane** (doc `08` §7). It is the node under time pressure (1.5 s for detection + rectify + OCR + type + colour). Across the lot's four lanes a Pi 5 CPU misses NFR-2, so the lot prices a Hailo-8L. For the pilot's two lanes, start on the Pi 5 CPU; if your first ANPR benchmark misses the budget, *then* add a Hailo-8L AI Kit (~USD 70). Buy it as a reaction to a measurement, not as insurance.
 >
