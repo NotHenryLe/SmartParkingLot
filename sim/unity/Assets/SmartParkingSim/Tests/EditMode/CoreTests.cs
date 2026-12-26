@@ -135,7 +135,7 @@ namespace SmartParkingSim.Tests
         public void The_recording_bridge_keeps_what_was_published()
         {
             var bridge = new RecordingBridge();
-            bridge.Publish("sonar-m1", "spl/v1/sensor/sonar-m1/readings", new object(), qos: 0);
+            bridge.Publish("sonar-m1", "spl/v1/sensor/sonar-m1/readings", new object(), qos: 1);
             Assert.AreEqual(1, bridge.Published.Count);
             Assert.AreEqual("sonar-m1", bridge.Published[0].NodeId);
             Assert.IsTrue(bridge.IsNodeUp("sonar-m1"));

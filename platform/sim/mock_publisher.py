@@ -322,7 +322,6 @@ class Mock:
                     SensorReadings(
                         event_id=uuid7(), node_id=node_id, ts=now(), sim=True, readings=readings
                     ),
-                    qos=0,
                 )
 
     # --- gate journeys (spec 2026-09-17 section 6) -------------------------------

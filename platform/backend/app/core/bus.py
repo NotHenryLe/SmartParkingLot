@@ -78,6 +78,10 @@ async def seen_before(event_id: str) -> bool:
     Fails open: if Redis is unreachable, we process the event rather than lose
     it. A duplicate slot_event is a cosmetic problem; a dropped one is a hole in
     the evaluation dataset.
+
+    For a card tap, which may wait aside and must not be judged twice meanwhile. An
+    event the broker delivers again after a crash (NFR-5) needs handled_before and
+    mark_handled instead: seen is not yet stored.
     """
     try:
         client = get_redis()
@@ -88,6 +92,27 @@ async def seen_before(event_id: str) -> bool:
     except Exception:
         log.warning("dedupe check failed, processing anyway", extra={"event_id": event_id})
         return False
+
+
+async def handled_before(event_id: str) -> bool:
+    """Whether mark_handled was called for this event. Fails open, as seen_before does."""
+    try:
+        return bool(await get_redis().exists(KEY_DEDUPE.format(event_id=event_id)))
+    except Exception:
+        log.warning("dedupe check failed, processing anyway", extra={"event_id": event_id})
+        return False
+
+
+async def mark_handled(event_id: str) -> None:
+    """Call it once the event is stored: a backend that stops before that gets the event again,
+    and must not take it for one it has. Messages are handled one at a time, so no second copy
+    slips in between the check and the mark."""
+    try:
+        await get_redis().set(
+            KEY_DEDUPE.format(event_id=event_id), "1", ex=settings.dedupe_ttl_s
+        )
+    except Exception:
+        log.warning("could not mark the event as handled", extra={"event_id": event_id})
 
 
 async def publish(channel: str, payload: dict[str, Any]) -> None:

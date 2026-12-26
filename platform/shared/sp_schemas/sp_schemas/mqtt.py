@@ -178,7 +178,7 @@ class ZoneSlots(Envelope):
 
 
 # ---------------------------------------------------------------------------
-# spl/v1/sensor/{node_id}/readings   edge -> srv   QoS0
+# spl/v1/sensor/{node_id}/readings   edge -> srv   QoS1
 # ---------------------------------------------------------------------------
 class SensorReading(SPModel):
     slot_id: SlotCode
@@ -188,8 +188,9 @@ class SensorReading(SPModel):
 
 
 class SensorReadings(Envelope):
-    """Raw ultrasonic distances. QoS0 - this is the firehose, and losing one
-    tick is cheaper than blocking the node.
+    """A bay's state as its ultrasonic sensor sees it, with the distance behind it.
+    QoS1: sent on a change plus a 60 s keep-alive, so a lost one would leave the bay
+    wrong for up to a minute.
     """
 
     readings: list[SensorReading] = Field(min_length=1)

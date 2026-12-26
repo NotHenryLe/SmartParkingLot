@@ -18,7 +18,7 @@ def test_the_retain_flag_reaches_the_handler():
         seen.append((topic, payload, retained))
 
     service = MqttService()
-    service.configure(("spl/v1/#",), handler)
+    service.configure({"spl/v1/#": 1}, handler)
     asyncio.run(service._dispatch(Message(topic=TOPIC, payload=b"{}", retain=True)))
     asyncio.run(service._dispatch(Message(topic=TOPIC, payload=b"{}", retain=False)))
     assert seen == [(TOPIC, b"{}", True), (TOPIC, b"{}", False)]
@@ -29,5 +29,5 @@ def test_a_handler_error_never_escapes_the_loop():
         raise RuntimeError("a malformed payload")
 
     service = MqttService()
-    service.configure(("spl/v1/#",), handler)
+    service.configure({"spl/v1/#": 1}, handler)
     asyncio.run(service._dispatch(Message(topic=TOPIC, payload=b"{}", retain=False)))

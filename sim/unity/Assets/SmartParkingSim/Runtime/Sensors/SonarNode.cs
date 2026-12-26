@@ -89,7 +89,7 @@ namespace SmartParkingSim.Sensors
                     },
                 },
             };
-            _bridge.Publish(NodeId, MqttTopics.SensorReadings(NodeId), message, qos: 0);
+            _bridge.Publish(NodeId, MqttTopics.SensorReadings(NodeId), message);
         }
 
         private static float? Median(List<float> samples)
