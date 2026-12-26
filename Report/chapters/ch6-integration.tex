@@ -71,9 +71,69 @@ Two limits apply to these numbers. The recogniser ran on a desktop processor, an
 \section{The Lot in Simulation}
 \label{sec:unity-results}
 
-\paragraph{Method.} The simulated lot of Section~\ref{sec:unity-design} drove a fresh copy of the platform for 20 minutes, \UnRuns{} times with different random traffic. Both sensing methods watched all 60 bays. After every change of a bay the simulator recorded the truth. A method is scored on the state it reported 10\,s after the change, because both need several seconds to confirm a new state. All figures in this section describe filters, messages and software. They do not describe the accuracy of real sensors.
+\paragraph{Method.} The simulated lot of Section~\ref{sec:unity-design} drove a fresh copy of the platform for 20 minutes, \UnRuns{} times with different random traffic. Both sensing methods watched all 60 bays. The simulator recorded the true state of a bay whenever it changed, \UnChanges{} times in total. A method is scored on the state it reported 10\,s after the change, because both need several seconds to confirm a new state. The start of a run, when every bay is free, is not counted.
 
-UNITYTEXT
+Four runs were planned. They gave fewer than the 1{,}000 observations that criterion A6 asks for, so two more were added. The number of changes decided this and not the accuracy. All figures in this section describe filters, messages and software. They do not describe the accuracy of real sensors.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The \UnRuns{} runs of the simulated lot. ``Silenced'' counts how often a camera node or an ultrasonic node was switched off for 40 to 70\,s on purpose. The accuracy is the share of changes for which the method had the right state 10\,s later.}
+  \label{tab:unity}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    & & \multicolumn{2}{c}{Silenced} & \multicolumn{2}{c}{Accuracy, \%} & \\
+    \cmidrule(lr){3-4}\cmidrule(lr){5-6}
+    Random seed & Changes & Camera & Ultrasonic & Camera & Ultrasonic & Checks passed \\
+    \midrule
+    \UnityRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Both sensing methods over all \UnChanges{} changes. The interval is the 95\,\% Wilson interval. The last three lines give the time from the true change to the first right message.}
+  \label{tab:unity-methods}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    & Camera & Ultrasonic \\
+    \midrule
+    Right state after 10\,s & \UnCamGood{} (\UnCamPct\,\%) & \UnSonGood{} (\UnSonPct\,\%) \\
+    Interval, \% & \UnCamCI & \UnSonCI \\
+    Wrong: said occupied, was free & \UnCamFp & \UnSonFp \\
+    Wrong: said free, was occupied & \UnCamFn & \UnSonFn \\
+    \addlinespace
+    Cause: the node was silenced & \UnCamSilent & \UnSonSilent \\
+    Cause: the run ended within these 10\,s & \UnCamEnded & \UnSonEnded \\
+    Cause: something else & \UnCamRest & \UnSonRest \\
+    \addlinespace
+    Delay, median & \UnCamMed\,s & \UnSonMed\,s \\
+    Delay, 95th percentile & \UnCamPfn\,s & \UnSonPfn\,s \\
+    Delay, 95th percentile without silenced nodes & \UnCamCalmPfn\,s & \UnSonCalmPfn\,s \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Result.} Table~\ref{tab:unity} lists the runs. In each of them the repository's own ten checks were made as well, for example that all four lanes were used, that every silenced node appeared as unknown and came back, and that the simulator refuses to start beside a second source of data. All \UnChecksPassed{} checks passed. We computed the scores from the raw events, and they equal those of the platform's own evaluation page. Table~\ref{tab:unity-methods} compares the two methods. Both are above 95\,\%, and this includes the switched-off nodes.
+
+\paragraph{Where the errors come from.} Most errors were caused on purpose. In \UnCamSilent{} of the \UnCamWrong{} wrong camera states and in \UnSonSilent{} of the \UnSonWrong{} wrong ultrasonic states the node was silent at that moment, so its last message was out of date. A driver does not see this error, because the platform shows the bays of a silent node as unknown. Another \UnCamEnded{} and \UnSonEnded{} changes came in the last seconds of a run, and the simulator stopped before the sensors could confirm them.
+
+The other errors would also happen in a real lot. In \UnLeanN{} cases the camera kept a bay at the end of a car row occupied after its car had left, for \UnLeanMin{} to \UnLeanMax\,s. The camera looks across the row, and in its picture the car in the next bay covers \UnLeanPct\,\% of the empty one. This is between the two limits of Section~\ref{sec:slot-camera}. It is too little to call a free bay occupied, but too much to release a bay that was occupied before. The lower limit must therefore be set for each bay, from pictures in which only the neighbour is present.
+
+The ultrasonic sensors have another weakness. The simulator put an object that is not a vehicle into a free bay \UnBinN{} times. The sensor reported a vehicle every time, for \UnBinMin{} to \UnBinMax\,s, while the camera kept the bay free. Table~\ref{tab:unity-methods} hides most of these cases, because it looks only at the moments when a vehicle comes or goes.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/settle.pdf}
+  \caption{Share of bays with the right state, counted from the moment the true state changed. Both methods need two agreeing readings, so almost nothing is known in the first 2\,s and almost everything after 7\,s.}
+  \label{fig:settle}
+\end{figure}
+
+\paragraph{Delay.} Figure~\ref{fig:settle} shows how the right state arrives. NFR-1 asks for a 95th percentile below 5\,s. Both methods miss it, with \UnCamPfn\,s and \UnSonPfn\,s, and they miss it without silenced nodes too. The reason lies in our own setting. A bay is read every 3\,s, and the second agreeing reading confirms a change. This second reading comes between 3 and 6\,s after the change, so even a sensor without any error would have its 95th percentile at $3 + 0.95 \cdot 3 = 5.85$\,s. A reading every 2\,s would move this value to 3.9\,s. For the camera this is a setting, if its computer is fast enough. The ultrasonic node would have to send three pulses per sensor instead of five and would lose some protection against false echoes. The simulator looks at the true state once a second, so every delay can be up to 1\,s longer than shown.
+
+\paragraph{What it means.} The filters, the messages and the comparison work for both methods at the same time, and a switched-off node does not disturb the others. The small difference between the two accuracies says nothing about how well a camera or a sound pulse detects a vehicle. Most of it comes from the silenced nodes. A camera node serves up to 20 bays and an ultrasonic node ten, so a silent camera node leaves more old states behind.
 
 \section{Camera or Ultrasound?}
 \label{sec:comparison}
@@ -93,14 +153,14 @@ The fifth task of the project asks for a comparison by accuracy, cost, scalabili
     Delay & \UnCamMed\,s median (sim.) & \UnSonMed\,s median (sim.) & Speed of the zone computer \\ \addlinespace
     Parts per bay & \CostCameraBay\,VND & \CostSonarBay\,VND with frame & Work of mounting and wiring \\ \addlinespace
     More bays & One more camera covers a whole zone & One more sensor and cable for every bay, one more node for every ten & Number of cameras that one computer can serve \\ \addlinespace
-    One device fails & A whole zone becomes unknown & One bay becomes unknown, or ten if the node fails & Failures in 72 hours \\ \addlinespace
+    One device fails & One zone becomes unknown, or two if a shared computer fails & One bay becomes unknown, or ten if the node fails & Failures in 72 hours \\ \addlinespace
     Weak point & Needs light and a free view from above & Needs something to hang from; reports any object below it & How often each one happens \\ \addlinespace
     Extra use & The picture shows what is in the bay & None, only a distance & -- \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\paragraph{What it means.} No method wins on every line. The camera scales better, because one device watches many bays, but one failure hides a whole zone. The ultrasonic sensor is simple and fails one bay at a time, but each bay needs its own sensor, its own cable and something above it. In the simulation both are scored under ideal mounting, so the first two lines show that the filters work and not which device is better outdoors.
+\paragraph{What it means.} No method wins on every line. The camera scales better, because one device watches many bays, but one failure hides one or two whole zones. The ultrasonic sensor is simple and fails one bay at a time, but each bay needs its own sensor, its own cable and something above it. In the simulation both are scored under ideal mounting, so the first two lines show that the filters work and not which device is better outdoors.
 
 \subsection{Cost}
 
@@ -243,7 +303,7 @@ The consequence for bays is limited, because a node repeats the full state of it
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=0.85\linewidth]{figures/storage.pdf}
-  \caption{Size of each table after a year of simulated traffic. The state changes of the bays need far more space than the photos' results, the sessions and the health of the devices together.}
+  \caption{Size of each table after a year of simulated traffic. The bay events need far more space than the photos' results, the sessions and the health of the devices together.}
   \label{fig:storage}
 \end{figure}
 
@@ -259,4 +319,4 @@ The whole chain from the photo to the barrier works and stays within its time li
 
 The simulated lot shows that both sensing methods can feed the same platform at the same time, and that the comparison works. It does not show which method is better in a real lot. The prices of today give the ultrasonic sensors a clear advantage, which mounting and wiring may reduce.
 
-Two targets of the platform were missed. Events are lost when the broker or the backend restarts, and the history of the bays grows too fast. Both have a known cause in the software and are planned as the first work of Phase~2.
+Three targets of the platform were missed. Events are lost when the broker or the backend restarts, the history of the bays grows too fast, and a change of a bay is confirmed about one second too late. All three have a known cause in the software and are planned as the first work of Phase~2.

@@ -293,7 +293,7 @@ def main() -> int:
     for chapter in [*(common.HERE.parent / "chapters").glob("*.tex"), *(common.HERE.parent / "figures").glob("*.tex")]:
         used |= set(re.findall(r"\\([A-Z][A-Za-z]*)", chapter.read_text(encoding="utf-8")))
     prefixes = ("Pl", "Bs", "Ty", "Co", "Pr", "Ps", "Rc", "Gt", "Ws", "Rs", "St", "Mem", "Un", "Db", "Ck", "Si", "Cost", "Price")
-    known = {"PrimitiveError", "StudentNamesOnly", "StudentList"}
+    known = {"PrimitiveError", "SimVideoURL", "StudentNamesOnly", "StudentList"}
     missing = sorted(u for u in used - macros.keys() - known if u.startswith(prefixes) or u.endswith("Rows"))
     lines = ["% Written by measurements/make_numbers.py from measurements/results. Do not edit."]
     lines += [rf"\newcommand{{\{name}}}{{{value}}}% {sources[name]}" for name, value in macros.items()]

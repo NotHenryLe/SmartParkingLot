@@ -76,6 +76,8 @@ ROWS = [
     ("Pulses per sensor", "5", UNITY, r"sonarPingsPerSensor = 5"),
     ("Lost echoes", "2 %", UNITY, r"sonarDropoutProbability = 0\.02f"),
     ("Margin of the distance rule", "0.5 m", UNITY, r"sonarOccupiedMargin = 0\.5f"),
+    ("Shortest silence of a node", "40 s", UNITY, r"dropoutForMinS = 40f"),
+    ("Longest silence of a node", "70 s", UNITY, r"dropoutForMaxS = 70f"),
     ("Sensor height", "2.4 m", SENSORS, r"^SONAR_HEIGHT = 2\.4"),
     ("Camera height over motorbikes", "4.5 m", SENSORS, r"^NADIR_HEIGHT = 4\.5"),
     ("Camera height over cars", "5.5 m", SENSORS, r'"C1": \(\(36\.0, 5\.5'),

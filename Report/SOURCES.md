@@ -56,6 +56,8 @@ Written by `measurements/sources.py`; do not edit. Three kinds of number stand i
 | Pulses per sensor | 5 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:56` |
 | Lost echoes | 2 % | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:60` |
 | Margin of the distance rule | 0.5 m | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:64` |
+| Shortest silence of a node | 40 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:50` |
+| Longest silence of a node | 70 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:51` |
 | Sensor height | 2.4 m | `platform/backend/scripts/sensor_geometry.py:38` |
 | Camera height over motorbikes | 4.5 m | `platform/backend/scripts/sensor_geometry.py:37` |
 | Camera height over cars | 5.5 m | `platform/backend/scripts/sensor_geometry.py:43` |

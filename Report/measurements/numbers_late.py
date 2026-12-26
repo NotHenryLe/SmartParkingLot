@@ -31,12 +31,23 @@ def fill(load, put, rows, prop, count, pct) -> None:
                            rf"{'passed' if gates[g]['result'] == 'pass' else 'failed'}" for g, what in CHECKS])
     if d := load("e08_unity"):
         runs = d["runs"]
-        put("UnRuns", {1: "one", 2: "two", 3: "three", 4: "four"}[len(runs)])
+        put("UnRuns", {4: "four", 5: "five", 6: "six"}[len(runs)])
         put("UnChanges", count(d["changes"]))
         checks = [c for r in runs for c in r["checks"].values()]
         put("UnChecks", str(len(checks)))
         put("UnChecksPassed", str(sum(c["passed"] for c in checks)))
-        put("UnDisagreements", count(sum(r["disagreements"] for r in runs)))
+        put("UnVisits", count(sum(int(r["counts"]["sessions_by_status"]["closed"]) for r in runs)))
+        put("UnRows", count(d["total_with_first_states"]["camera"]["n"]))
+        stuck = d["wrong_for_longer_than_15_s"]
+        for cause, source, name in (("other", "camera", "Lean"), ("obstacle", "ultrasonic", "Bin")):
+            found = [e for e in stuck if e["cause"] == cause]
+            assert found and all(e["source"] == source and e["said"] == "occupied" for e in found), found
+            put(f"Un{name}N", {3: "three", 4: "four", 5: "five", 6: "six"}.get(len(found), str(len(found))))
+            put(f"Un{name}Min", f"{min(e['seconds'] for e in found):.0f}")
+            put(f"Un{name}Max", f"{max(e['seconds'] for e in found):.0f}")
+        lean = {v for e in stuck if e["cause"] == "other" for v in e["values"]}
+        assert len(lean) == 1, lean
+        put("UnLeanPct", f"{100 * float(lean.pop()):.0f}")
         for source, name in SOURCES.items():
             t, s = d["total"][source], d["latency_s"][source]
             prop(f"Un{name}", t["accuracy"])
@@ -46,11 +57,18 @@ def fill(load, put, rows, prop, count, pct) -> None:
                 put(f"Un{name}{short}", count(t[key]))
             for key, short in (("median", "Med"), ("p95", "Pfn"), ("max", "Max")):
                 put(f"Un{name}{short}", f"{s[key]:.1f}")
+            put(f"Un{name}CalmPfn", f"{d['latency_without_silence_s'][source]['p95']:.1f}")
             put(f"Un{name}Never", count(d["changes_never_reported"][source]))
+            put(f"Un{name}AllPct", pct(d["total_with_first_states"][source]["accuracy"]["value"]))
+            put(f"Un{name}Wrong", count(t["fp"] + t["fn"]))
+            for cause, short in (("silent", "Silent"), ("run_ended", "Ended")):
+                put(f"Un{name}{short}", count(d["wrong_because"][source][cause]))
+            put(f"Un{name}Rest", count(d["wrong_because"][source]["late"] + d["wrong_because"][source]["other"]))
         rows("UnityRows", [
-            f"{r['seed']} & {r['changes']} & " + " & ".join(
-                f"{pct(r[s]['accuracy']['value'])}" for s in SOURCES) + f" & {r['disagreements']} & "
-            f"{sum(c['passed'] for c in r['checks'].values())} of {len(r['checks'])}" for r in runs])
+            f"{r['seed']} & {r['changes']} & "
+            + " & ".join(str(sum(node.startswith(kind) for node, _, _ in r["silences"])) for kind in ("zone", "sonar"))
+            + "".join(f" & {pct(r[s]['accuracy']['value'])}" for s in SOURCES)
+            + f" & {sum(c['passed'] for c in r['checks'].values())} of {len(r['checks'])}" for r in runs])
     if d := load("e13_silent"):
         put("SiN", str(d["seconds"]["n"]))
         put("SiNodes", {10: "ten"}[d["nodes"]])

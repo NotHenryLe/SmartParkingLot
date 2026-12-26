@@ -20,8 +20,8 @@ Table~\ref{tab:verdicts} answers the ten acceptance criteria of Section~\ref{sec
     A3 & Colour & \CoHeldPct\,\% the same name, \CoHeldFitPct\,\% the same or a neighbouring name, labels by an AI model & Not met, target 85\,\% \\ \addlinespace
     A4 & Gate delay & 95th percentile \GtInPfn\,s at the entry and \GtOutPfn\,s at the exit; \RcFhdFourPfn\,s for the photo alone when four arrive together & Met for one gate at a time, not for four \\ \addlinespace
     A5 & Exit decision & S4, S6 and S7: \GtPlateGood{} of \GtPlateN{} held. S5: \GtSwapHeld{} held, \GtSwapWarned{} reported and \GtSwapPassed{} of \GtSwapN{} unnoticed & Not met for the moved plate (S5) \\ \addlinespace
-    A6 & Bay state accuracy & Camera \UnCamPct\,\%, ultrasound \UnSonPct\,\%, in simulation & \todo{A6} \\ \addlinespace
-    A7 & Bay state delay & 95th percentile \UnCamPfn\,s for the camera and \UnSonPfn\,s for ultrasound, in simulation & \todo{A7} \\ \addlinespace
+    A6 & Bay state accuracy & Camera \UnCamPct\,\%, ultrasound \UnSonPct\,\%, in simulation & Reached in simulation; open in the lot \\ \addlinespace
+    A7 & Bay state delay & 95th percentile \UnCamPfn\,s for the camera and \UnSonPfn\,s for ultrasound, in simulation & Not met, target 5\,s \\ \addlinespace
     A8 & Dashboard delay & All updates within \WsTenMax\,ms with 10 viewers and \WsFiftyMax\,ms with 50 & Met \\ \addlinespace
     A9 & Failures & Silent devices shown as unknown after at most \SiMax\,s; \RsBrokerLost{} of \RsSent{} events lost when the broker restarts & Not met for the restart \\ \addlinespace
     A10 & Storage & About \DbYear\,GB after a year with simulated traffic, and \DbEmpty\,GB without any vehicle & Not met, target 20\,GB \\
@@ -29,7 +29,9 @@ Table~\ref{tab:verdicts} answers the ten acceptance criteria of Section~\ref{sec
   \end{tabularx}
 \end{table}
 
-VERDICTTEXT
+Only A8 is met without reservation. A1 and A6 reach their targets, but on public photos and in simulation, and A4 holds as long as only one gate is busy. The other six are missed, completely or in one part, and they fall into two groups.
+
+The bay delay (A7), the events lost at a restart (A9) and the storage (A10) are faults of the software with a known cause. They can be corrected and measured again without buying a device. The body type (A2), the colour (A3) and the moved plate (A5) depend on photos. The rule about trucks can be changed now, but the rest needs labelled photos from a gate of our own.
 
 \section{What Was Built}
 
@@ -78,7 +80,7 @@ Phase~2 builds the pilot: finger M1 with ten motorbike bays, an entry and an exi
     \toprule
     Month & Work & Finished when \\
     \midrule
-    January & Take photos at a gate, with permission: motorbikes and cars, entry and exit, day and evening. Buy the parts of the pilot. Correct the rule for trucks, the loss of events at a restart and the storage of repeated states. & At least 300 gate photos and 130 pairs of motorbikes with labels made by people. A restart of the broker loses no event. The database stores a bay event only when the state changes. \\ \addlinespace
+    January & Take photos at a gate, with permission: motorbikes and cars, entry and exit, day and evening. Buy the parts of the pilot. Correct the rule for trucks, the loss of events at a restart, the storage of repeated states and the time between two bay readings. & At least 300 gate photos and 130 pairs of motorbikes with labels made by people. A restart of the broker loses no event. The database stores a bay event only when the state changes. The bay delay in the simulator has a 95th percentile below 5\,s. \\ \addlinespace
     February & Firmware for the gate station and for the ultrasonic node. Test both on a table. & A card tap opens a real barrier. Ten sensors are read in 3\,s without hearing each other. \\ \addlinespace
     March & Train the network for the zone camera. Put both sensing methods over the ten bays. & The camera node reports the bays every 3\,s on its own computer \\ \addlinespace
     April & Measure: plates, colours and types on gate photos, both sensing methods against a person's record, 72 hours without interruption, night. & At least 1{,}000 observations per method, and an answer to every criterion that is open today \\ \addlinespace

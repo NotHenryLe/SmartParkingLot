@@ -259,7 +259,7 @@ The width of a cone with full angle $\theta$ at distance $d$ is $D = 2d\tan(\the
   \end{tabular}
 \end{table}
 
-Two sensors that fire together could hear each other, so the ten sensors of a node take turns. Each one sends five pulses, 60\,ms apart, and keeps the median. This removes single lost echoes. A full round takes $10 \times 5 \times 60\,\mathrm{ms} = 3.0$\,s. As with the camera, a change needs two agreeing rounds out of three, so it is confirmed within 6\,s, or 9\,s when one round is disturbed. This calculation sets the size of a node. With 30 sensors on one node the worst case would be 27\,s and would break the limit of 10\,s in NFR-1. The lot therefore needs six nodes of ten sensors.
+Two sensors that fire together could hear each other, so the ten sensors of a node take turns. Each one sends five pulses, 60\,ms apart, and keeps the median. This removes single lost echoes. A full round takes $10 \times 5 \times 60\,\mathrm{ms} = 3.0$\,s. As with the camera, a change needs two agreeing rounds out of three, so it is confirmed within 6\,s, or 9\,s when one round is disturbed. Both values respect the upper limit of 10\,s, but Section~\ref{sec:unity-results} shows that the 95th percentile demanded by NFR-1 is missed. The calculation also sets the size of a node. With 30 sensors on one node the worst case would be 27\,s and would break the limit of 10\,s in NFR-1. The lot therefore needs six nodes of ten sensors.
 
 As with the camera, the filter and its limits exist in the simulator, which also adds noise and lost echoes. The firmware for the real node remains to be written.
 
@@ -375,7 +375,7 @@ A platform without devices cannot be tested, and devices without a tested platfo
   \label{fig:unity-lot}
 \end{figure}
 
-The model contains 60 ultrasonic sensors on six nodes and seven cameras on four nodes. An ultrasonic sensor is a bundle of 13 rays in a 30\textdegree{} cone, with random noise and 2\,\% lost echoes. A camera draws a mask of the vehicles in its view, and the node computes the fill ratio from it as in Section~\ref{sec:slot-camera}. Vehicles arrive at random, are photographed and tap a card at the gate, wait for the barrier, park, and leave. Some journeys go wrong on purpose: a card is tapped twice, the lot is full, or a node falls silent.
+The model contains 60 ultrasonic sensors on six nodes and seven cameras on four nodes. An ultrasonic sensor is a bundle of 13 rays in a 30\textdegree{} cone, with random noise and 2\,\% lost echoes. A camera draws a mask of the vehicles in its view, and the node computes the fill ratio from it as in Section~\ref{sec:slot-camera}. Vehicles arrive at random, are photographed and tap a card at the gate, wait for the barrier, park, and leave. Some journeys go wrong on purpose: a card is tapped twice, the lot is full, or a node falls silent. A recording of the simulator from 16 October 2026 shows it at work: \SimVideoURL. The results in this report come from the later runs of Section~\ref{sec:unity-results}.
 
 The simulator also knows the truth. It writes the real state of every bay to the database, and Section~\ref{sec:unity-results} compares both sensing methods with it. What this can show is limited. Rays do not behave like sound, and a drawn mask has no detection errors. The simulator tests the filters, the messages and the platform. It says nothing about the accuracy of real sensors.
 
