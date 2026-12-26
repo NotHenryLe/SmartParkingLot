@@ -10,6 +10,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 RESULTS = HERE / "results"
+#: The branch with the measured code. E2 to E7 and the prices were taken before its three corrections, on
+#: main at 1a7fdb6; their result files say so, and the parts they measure are the same on both.
+CODE = "fix/nfr-1-5-7"
 MACHINE = "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro"
 
 
@@ -19,8 +22,8 @@ def git(*args: str) -> str:
 
 def stamp(command: str) -> dict:
     """When, on which code and where a number was measured. `product_changes` lists what differs from
-    main in the measured code itself (platform, ml, sim), the report's own files left out."""
-    base = git("merge-base", "HEAD", "main")
+    that commit in the measured code itself (platform, ml, sim), the report's own files left out."""
+    base = git("merge-base", "HEAD", CODE)
     return {
         "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "command": command,

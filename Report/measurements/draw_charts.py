@@ -84,12 +84,14 @@ def pairs() -> None:
 
 
 def settle() -> None:
-    d = load("e08_unity")
+    d, before = load("e08_unity"), load("before/e08_unity")
     figure, axis = plt.subplots(figsize=(6.2, 2.7))
     for source, name, colour in (("camera", "Camera", BLUE), ("ultrasonic", "Ultrasound", ORANGE)):
-        curve = d["accuracy_by_delay"][source]
-        x = sorted(int(k) for k in curve)
-        axis.plot(x, [100 * curve[str(k)] for k in x], color=colour, lw=2, label=name)
+        for run, style, label in ((d, "-", f"{name}, read every 2 s"), (before, (0, (2, 2)), f"{name}, every 3 s")):
+            curve = run["accuracy_by_delay"][source]
+            x = sorted(int(k) for k in curve)
+            axis.plot(x, [100 * curve[str(k)] for k in x], color=colour, lw=2 if style == "-" else 1.2, ls=style,
+                      label=label)
     axis.axvline(d["settle_s"], color=GREY, lw=0.8, ls=(0, (4, 3)))
     axis.text(d["settle_s"] + 0.4, 6, "scored here", color=SOFT, fontsize=8)
     axis.set_xlabel("Seconds after the true state of the bay changed")
@@ -106,13 +108,16 @@ def storage() -> None:
     d = load("e11_storage")
     names = {"slot_events": "Bay events, 1 year", "detections": "Vehicles at gates, 1 year", "sessions": "Sessions, 1 year",
              "sensor_readings": "Raw distances, 30 days", "node_health": "Heartbeats, 30 days"}
-    rows = sorted(((names[k], v["bytes_after_a_year"] / 1e9) for k, v in d["tables"].items()), key=lambda r: -r[1])
-    figure, axis = plt.subplots(figsize=(5.6, 1.9))
-    axis.barh([r[0] for r in rows], [r[1] for r in rows], height=0.55, color=BLUE)
-    for y, (_, value) in enumerate(rows):
-        axis.text(value + 0.02 * rows[0][1], y, f"{value:.2f} GB", va="center", fontsize=8.5)
+    size = {names[k]: v["bytes_after_a_year"] / 1e9 for k, v in d["tables"].items()}
+    plain, small = names["slot_events"] + ",\nnot compressed", names["slot_events"] + ",\ncompressed after a week"
+    size = {plain: size.pop(names["slot_events"]), small: d["slot_events_after_a_year"] / 1e9,
+            **dict(sorted(size.items(), key=lambda r: -r[1]))}
+    figure, axis = plt.subplots(figsize=(5.6, 2.5))
+    axis.barh(list(size), list(size.values()), height=0.55, color=[GREY, *[BLUE] * (len(size) - 1)])
+    for y, value in enumerate(size.values()):
+        axis.text(value + 0.02 * size[plain], y, f"{value:.2f} GB", va="center", fontsize=8.5)
     axis.invert_yaxis()
-    axis.set_xlim(0, rows[0][1] * 1.2)
+    axis.set_xlim(0, size[plain] * 1.2)
     axis.set_xticks([])
     axis.spines["bottom"].set_visible(False)
     axis.tick_params(length=0)

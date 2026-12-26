@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """E10 - what is lost when a part of the platform restarts; E12 - the start from nothing, and the memory.
 
-    python Report/measurements/e10_restarts.py        # after stack.py up
+    python Report/measurements/e10_restarts.py [--before]        # after stack.py up
 
-E10: a stand-in for a zone node publishes two slot events a second over MQTT at QoS 1. After ten seconds
-one container is restarted. An event counts as stored when its event_id is in slot_events afterwards.
-The stand-in keeps what it could not send while the broker is away and sends it after reconnecting.
+E10: a stand-in for the nodes of a car row publishes a camera reading and an ultrasonic reading of a bay in
+turn, four a second, over MQTT at QoS 1. After five seconds one container is restarted, or killed without a
+warning and started again. An event counts as stored when its event_id is in slot_events afterwards. The
+stand-in keeps what it could not send while the broker is away and sends it after reconnecting. Each part is
+restarted five times. --before measures the platform before its corrections and leaves out E12.
 E12: every container is stopped and started again three times, and the clock runs until the API answers
 with the lot's availability; the memory is what Docker reports for each container.
 """
 
+import argparse
 import json
+import subprocess
 import time
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -20,44 +24,63 @@ import httpx
 import paho.mqtt.client as paho
 import stack
 
-PARTS, EVERY_S, BEFORE_S, TOTAL_S, STARTS = ("backend", "mosquitto", "redis", "db"), 0.5, 10, 50, 3
+#: what is restarted -> its container and how
+PARTS = {"backend": ("backend", "restart"), "backend killed": ("backend", "kill"), "mosquitto": ("mosquitto", "restart"),
+         "redis": ("redis", "restart"), "db": ("db", "restart")}
+RUNS, EVERY_S, BEFORE_S, TOTAL_S, SETTLE_S, STARTS = 5, 0.25, 5, 30, 30, 3
 SERVICES = ("mosquitto", "db", "redis", "backend", "recognizer")
 
 
+def reading(number: int) -> tuple[str, str, dict]:
+    """The camera and the ultrasonic sensor in turn; each says occupied and free in turn."""
+    event = {"event_id": str(uuid4()), "ts": datetime.now(UTC).isoformat(), "sim": False}
+    state = "occupied" if number // 2 % 2 else "free"
+    if number % 2:
+        return "ultrasonic", "spl/v1/sensor/sonar-c1/readings", {
+            **event, "node_id": "sonar-c1",
+            "readings": [{"slot_id": "C1-1", "sensor_index": 0, "distance_mm": 900, "raw_state": state}]}
+    return "camera", "spl/v1/zone/6/slots", {
+        **event, "node_id": "zone-c-1", "source": "camera",
+        "slots": [{"slot_id": "C1-1", "state": state, "fill_ratio": 0.5, "confidence": 0.9}]}
+
+
+def interrupt(name: str) -> subprocess.Popen:
+    container, how = PARTS[name]
+    container = f"{stack.PROJECT}-{container}-1"
+    command = f"docker restart {container}" if how == "restart" else f"docker kill {container} && docker start {container}"
+    return subprocess.Popen(command, shell=True, stdout=subprocess.DEVNULL)
+
+
+def stored(events: list[str]) -> set[str]:
+    ids = ",".join(f"'{e}'" for e in events)
+    return {row[0] for row in stack.psql(f"select event_id::text from slot_events where event_id::text in ({ids})")}
+
+
 def restart(s: dict, mqtt: paho.Client, part: str) -> dict:
-    sent, began, down = [], time.perf_counter(), None
-    process = None
+    sent, began, down, process = [], time.perf_counter(), None, None
     while (now := time.perf_counter() - began) < TOTAL_S:
         if process is None and now >= BEFORE_S:
             down = now
-            process = stack_restart(part)
-        event = str(uuid4())
-        mqtt.publish("spl/v1/zone/6/slots", json.dumps({
-            "event_id": event, "node_id": "zone-c-1", "ts": datetime.now(UTC).isoformat(), "sim": False,
-            "source": "camera", "slots": [{"slot_id": "C1-1", "state": "occupied" if len(sent) % 2 else "free",
-                                           "fill_ratio": 0.5, "confidence": 0.9}]}), qos=1)
-        sent.append((event, now))
+            process = interrupt(part)
+        source, topic, message = reading(len(sent))
+        mqtt.publish(topic, json.dumps(message), qos=1)
+        sent.append((message["event_id"], source, now))
         time.sleep(EVERY_S)
     process.wait()
-    time.sleep(5)
-    ids = ",".join(f"'{e}'" for e, _ in sent)
-    stored = {row[0] for row in stack.psql(f"select event_id::text from slot_events where event_id::text in ({ids})")}
-    lost = [at for e, at in sent if e not in stored]
+    # The queue is worked through after the return: look until nothing is missing, or for SETTLE_S.
+    until = time.perf_counter() + SETTLE_S
+    while (missing := {e for e, _, _ in sent} - stored([e for e, _, _ in sent])) and time.perf_counter() < until:
+        time.sleep(2)
+    lost = [(source, at) for e, source, at in sent if e in missing]
+    times = [at for _, at in lost]
     health = httpx.get(s["api"] + "/health", timeout=10).status_code
     return {"part": part, "sent": len(sent), "stored": len(sent) - len(lost), "lost": len(lost),
-            "restart_at_s": down, "first_lost_at_s": min(lost, default=None), "last_lost_at_s": max(lost, default=None),
-            "gap_s": max(lost) - min(lost) + EVERY_S if lost else 0.0, "health_after": health}
-
-
-def stack_restart(part: str):
-    import subprocess
-
-    return subprocess.Popen(["docker", "restart", f"{stack.PROJECT}-{part}-1"], stdout=subprocess.DEVNULL)
+            "lost_by_source": {name: sum(source == name for source, _ in lost) for name in ("camera", "ultrasonic")},
+            "restart_at_s": down, "first_lost_at_s": min(times, default=None), "last_lost_at_s": max(times, default=None),
+            "gap_s": max(times) - min(times) + EVERY_S if times else 0.0, "health_after": health}
 
 
 def memory() -> dict:
-    import subprocess
-
     names = [f"{stack.PROJECT}-{part}-1" for part in SERVICES]
     out = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{.Name}}|{{.MemUsage}}", *names],
                          text=True, capture_output=True, check=True).stdout
@@ -87,22 +110,29 @@ def start(s: dict) -> float:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--before", action="store_true")
+    before = parser.parse_args().before
     s = stack.state()
-    used = memory()
     mqtt = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id="report-zone", clean_session=False)
     mqtt.username_pw_set("backend", s["mqtt"]["backend"])
     mqtt.reconnect_delay_set(1, 2)
     mqtt.connect("localhost", s["mqtt_port"], keepalive=5)
     mqtt.loop_start()
+    used = memory()
     restarts = []
     for part in PARTS:
-        restarts.append(restart(s, mqtt, part))
-        print(json.dumps(restarts[-1]), flush=True)
+        for _ in range(RUNS):
+            restarts.append(restart(s, mqtt, part))
+            print(json.dumps(restarts[-1]), flush=True)
     mqtt.loop_stop()
-    starts = [start(s) for _ in range(STARTS)]
     base = common.stamp("Report/measurements/e10_restarts.py")
-    common.save("e10_restarts", {**base, "evidence": "failure injection on a throwaway stack", "every_s": EVERY_S,
-                                 "restarts": restarts})
+    common.save("before/e10_restarts" if before else "e10_restarts",
+                {**base, "evidence": "failure injection on a throwaway stack", "every_s": EVERY_S, "runs": RUNS,
+                 "restarts": restarts})
+    if before:
+        return 0
+    starts = [start(s) for _ in range(STARTS)]
     common.save("e12_start_and_memory", {**base, "evidence": "throwaway stack on the development PC",
                                          "start_s": starts, "memory_mib": used, "memory_total_mib": sum(used.values())})
     print(json.dumps({"start_s": starts, "memory_mib": used}))

@@ -39,12 +39,13 @@ def start(name: str) -> tuple[subprocess.Popen, object]:
 
 
 def main() -> int:
-    same = subprocess.run(["git", "diff", "--stat", "main", "--", "ml", "platform"], cwd=common.REPO, text=True,
-                          capture_output=True, check=True).stdout
-    dirty = subprocess.run(["git", "-C", str(MAIN), "status", "--porcelain", "--", "ml", "platform"], text=True,
+    parts = ["ml", "platform/recognizer"]
+    differs = subprocess.run(["git", "diff", "--stat", "main", "--", *parts], cwd=common.REPO, text=True,
+                             capture_output=True, check=True).stdout
+    dirty = subprocess.run(["git", "-C", str(MAIN), "status", "--porcelain", "--", *parts], text=True,
                            capture_output=True, check=True).stdout
-    if same or dirty:
-        sys.exit(f"ml/ or platform/ differ from main:\n{same}{dirty}")
+    if differs or dirty:
+        sys.exit(f"ml/ or platform/recognizer differ from main:\n{differs}{dirty}")
     began = time.perf_counter()
     running = {name: start(name) for name in ("server", "db", "unity")}
     codes = {"unity": running["unity"][0].wait()}

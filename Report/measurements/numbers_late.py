@@ -29,6 +29,12 @@ def fill(load, put, rows, prop, count, pct) -> None:
         put("CkMinutes", str(round(sum(g["seconds"] for g in gates.values()) / 60)))
         rows("CheckRows", [rf"\texttt{{{g}}} & {what} & {count(gates[g]['passed']) if 'passed' in gates[g] else '--'} & "
                            rf"{'passed' if gates[g]['result'] == 'pass' else 'failed'}" for g, what in CHECKS])
+    if d := load("before/e08_unity"):
+        for source, name in SOURCES.items():
+            put(f"Un{name}BeforePfn", f"{d['latency_s'][source]['p95']:.1f}")
+            put(f"Un{name}BeforeMed", f"{d['latency_s'][source]['median']:.1f}")
+            put(f"Un{name}BeforePct", pct(d["total"][source]["accuracy"]["value"]))
+        put("UnBeforeChanges", count(d["changes"]))
     if d := load("e08_unity"):
         runs = d["runs"]
         put("UnRuns", {4: "four", 5: "five", 6: "six"}[len(runs)])
@@ -79,16 +85,26 @@ def fill(load, put, rows, prop, count, pct) -> None:
         put("DbYear", f"{d['bytes_after_a_year'] / 1e9:.1f}")
         put("DbNow", f"{d['database_bytes'] / 1e9:.2f}")
         put("DbDays", str(round(d["days_since_first_session"])))
+        after = {t: d["slot_events_after_a_year"] if t == "slot_events" else d["tables"][t]["bytes_after_a_year"]
+                 for t in TABLES}
         rows("StorageRows", [
             f"{what} & {kept} & {count(round(d['tables'][t]['rows_per_hour'] * 24))} & "
-            f"{round(d['tables'][t]['bytes_per_row'])} & {d['tables'][t]['bytes_after_a_year'] / 1e9:.2f}"
-            for t, (what, kept) in TABLES.items()])
+            f"{round(d['tables'][t]['bytes_per_row'])} & {d['tables'][t]['bytes_after_a_year'] / 1e9:.2f} & "
+            f"{after[t] / 1e9:.2f}" for t, (what, kept) in TABLES.items()])
         stored, changes = d["slot_events_stored"], d["slot_events_that_change"]
         put("DbStored", count(stored))
         put("DbRepeatPct", f"{100 * (stored - changes) / stored:.0f}")
-        put("DbEmpty", f"{d['bytes_after_a_year_without_any_vehicle'] / 1e9:.1f}")
+        uncompressed = d["bytes_after_a_year_uncompressed"]
         repeats = d["tables"]["slot_events"]["bytes_after_a_year"] * (stored - changes) / stored
-        put("DbOnlyChanges", f"{(d['bytes_after_a_year'] - repeats) / 1e9:.1f}")
+        put("DbOnlyChanges", f"{(uncompressed - repeats) / 1e9:.1f}")
+        put("DbBeforeYear", f"{uncompressed / 1e9:.1f}")
+        small = d["compression"]
+        put("DbZipRows", count(small["rows"]))
+        put("DbZipBefore", f"{small['bytes_per_row_before']:.0f}")
+        put("DbZipAfter", f"{small['bytes_per_row']:.0f}")
+        put("DbZipRatio", f"{small['ratio']:.0f}")
+        put("DbZipDays", str(small["uncompressed_days"]))
+        put("DbEventsZipYear", f"{after['slot_events'] / 1e9:.1f}")
         put("DbSessionsHour", str(round(d["tables"]["sessions"]["rows_per_hour"])))
         put("DbHours", str(d["tables"]["slot_events"]["hours_with_data"]))
         put("DbEventsDay", count(round(d["tables"]["slot_events"]["rows_per_hour"] * 24)))

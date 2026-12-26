@@ -224,16 +224,31 @@ def websocket() -> None:
 
 
 PARTS = {"backend": "Backend", "mosquitto": "Broker", "redis": "Redis", "db": "Database", "recognizer": "Recogniser"}
+RESTARTS = {"backend": ("Backend", "Backend"), "backend killed": ("Backend, killed without warning", "Killed"),
+            "mosquitto": ("Broker", "Broker"), "redis": ("Redis", "Redis"), "db": ("Database", "Database")}
 
 
 def restarts() -> None:
-    if d := load("e10_restarts"):
-        rows("RestartRows", [f"{PARTS[r['part']]} & {r['sent']} & {r['stored']} & {r['lost']} & {r['gap_s']:.1f}"
-                             for r in d["restarts"]])
-        for r in d["restarts"]:
-            put(f"Rs{PARTS[r['part']]}Lost", r["lost"])
-            put(f"Rs{PARTS[r['part']]}Gap", f"{r['gap_s']:.1f}")
-        put("RsSent", d["restarts"][0]["sent"])
+    before, after = load("before/e10_restarts"), load("e10_restarts")
+    if before and after:
+        table = []
+        for part, (label, name) in RESTARTS.items():
+            cells = []
+            for when, d in (("Before", before), ("", after)):
+                runs = [r for r in d["restarts"] if r["part"] == part]
+                assert len(runs) == d["runs"] and all(r["health_after"] == 200 for r in runs), (part, when)
+                sent, lost = sum(r["sent"] for r in runs), sum(r["lost"] for r in runs)
+                put(f"Rs{name}{when}Sent", count(sent))
+                put(f"Rs{name}{when}Lost", count(lost))
+                put(f"Rs{name}{when}Gap", f"{max(r['gap_s'] for r in runs):.0f}")
+                cells += [f"{count(lost)} of {count(sent)}"]
+            table.append(f"{label} & " + " & ".join(cells))
+        rows("RestartRows", table)
+        put("RsRuns", {5: "five"}[after["runs"]])
+        put("RsRate", f"{1 / after['every_s']:.0f}")
+        put("RsBeforeLost", count(sum(r["lost"] for r in before["restarts"])))
+        put("RsLost", count(sum(r["lost"] for r in after["restarts"])))
+        put("RsSent", count(sum(r["sent"] for r in after["restarts"])))
     if d := load("e12_start_and_memory"):
         put("StMed", f"{common.percentile(d['start_s'], 0.5):.0f}")
         put("StMin", f"{min(d['start_s']):.1f}")
