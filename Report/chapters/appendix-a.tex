@@ -45,13 +45,15 @@ Table~\ref{tab:settings} lists the settings that decide how the system behaves. 
   Device offline after & 18\,s & Silence after which the bays of a device become unknown \\
   Board stale after & 30\,s & The board turns grey if it gets no update \\
   Memory for message numbers & 10\,min & Within this time a repeated message is ignored \\
+  Messages kept by the broker & 1{,}000 & For the backend while it is away \\
   Database lock timeout & 5\,s & A blocked query fails and does not hang \\
   Photos kept & 30 days & Then deleted, for privacy \\
-  Bay events kept & 1 year & Sessions are kept without limit \\
+  Bay events kept & 1 year & Compressed after 7 days; sessions are kept without limit \\
   \addlinespace
   Bay occupied, bay free & 0.45, 0.25 & Share of the bay covered by a vehicle \\
   Confirmation & 2 of 3 & Readings that must agree before a bay changes \\
-  Camera reading & every 3\,s & For all bays of a zone \\
+  Camera reading & every 2\,s & For all bays of a zone \\
+  Ultrasonic reading & every 1.8\,s & Three pulses for each of ten sensors \\
   Heartbeat, bay repeat & 5\,s, 60\,s & Sent even when nothing changes \\
   \addlinespace
   Appearance: hold, warn & 0.70, 0.90 & A similarity below the first holds a car, below the second it warns \\

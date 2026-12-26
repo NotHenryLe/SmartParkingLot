@@ -229,6 +229,10 @@ RESTARTS = {"backend": ("Backend", "Backend"), "backend killed": ("Backend, kill
 
 
 def restarts() -> None:
+    if first := load("before/e10_first_trial"):
+        broker = next(r for r in first["restarts"] if r["part"] == "mosquitto")
+        put("RsTrialLost", broker["lost"])
+        put("RsTrialSent", broker["sent"])
     before, after = load("before/e10_restarts"), load("e10_restarts")
     if before and after:
         table = []

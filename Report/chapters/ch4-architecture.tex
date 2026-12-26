@@ -220,7 +220,7 @@ One camera watches one zone and must say for each bay whether a vehicle stands i
   \label{fig:fill-ratio}
 \end{figure}
 
-A bay becomes occupied at a ratio of 0.45 and free at 0.25. In the band between them it keeps its state. The camera looks every 3\,s, and a change needs two agreeing readings out of three. A person walking through a bay therefore changes nothing, at the price of a few seconds of delay.
+A bay becomes occupied at a ratio of 0.45 and free at 0.25. In the band between them it keeps its state. The camera looks every 2\,s, and a change needs two agreeing readings out of three. A person walking through a bay therefore changes nothing, at the price of a few seconds of delay.
 
 Only vehicles of the zone's class count. A motorbike in a car bay is therefore invisible to the camera but not to the ultrasonic sensor, and the disagreement between the two shows a wrongly parked vehicle.
 
@@ -259,7 +259,9 @@ The width of a cone with full angle $\theta$ at distance $d$ is $D = 2d\tan(\the
   \end{tabular}
 \end{table}
 
-Two sensors that fire together could hear each other, so the ten sensors of a node take turns. Each one sends five pulses, 60\,ms apart, and keeps the median. This removes single lost echoes. A full round takes $10 \times 5 \times 60\,\mathrm{ms} = 3.0$\,s. As with the camera, a change needs two agreeing rounds out of three, so it is confirmed within 6\,s, or 9\,s when one round is disturbed. Both values respect the upper limit of 10\,s, but Section~\ref{sec:unity-results} shows that the 95th percentile demanded by NFR-1 is missed. The calculation also sets the size of a node. With 30 sensors on one node the worst case would be 27\,s and would break the limit of 10\,s in NFR-1. The lot therefore needs six nodes of ten sensors.
+Two sensors that fire together could hear each other, so the ten sensors of a node take turns. Each one sends three pulses, 60\,ms apart, and keeps the median, so one false echo is outvoted. A full round takes $10 \times 3 \times 60\,\mathrm{ms} = 1.8$\,s. As with the camera, a change needs two agreeing rounds out of three, so it is confirmed within 3.6\,s, or 5.4\,s when one round is disturbed. The first version sent five pulses per sensor. Its round of 3.0\,s was too slow for NFR-1, as Section~\ref{sec:unity-results} shows.
+
+The same calculation sets the size of a node. With 30 sensors on one node, a disturbed change would need 16.2\,s and would break the limit of 10\,s in NFR-1. The lot therefore needs six nodes of ten sensors.
 
 As with the camera, the filter and its limits exist in the simulator, which also adds noise and lost echoes. The firmware for the real node remains to be written.
 
@@ -285,7 +287,9 @@ No sensor reads the plate of a parked vehicle. The system guesses. When a bay fi
 
 \subsection{Growth}
 
-Devices report a bay when its state changes and once a minute otherwise. Reporting every reading would give $60 \times 2 \times 28{,}800 = 3{,}456{,}000$ rows a day. Raw readings and heartbeats are deleted after 30 days, events after one year, photos after 30 days. Sessions are kept. Section~\ref{sec:storage} measures the growth that results.
+Devices report a bay when its state changes and once a minute otherwise. With a reading every 2\,s, storing all of them would give $60 \times 2 \times 43{,}200 = 5{,}184{,}000$ rows a day. Raw readings and heartbeats are deleted after 30 days, events after one year, photos after 30 days. Sessions are kept.
+
+Bay events that are older than a week are compressed by TimescaleDB. It puts the events of one bay and one sensor together, so that a column holds long runs of similar values, and stores each column on its own. The rows can still be read, inserted and deleted like all others. Section~\ref{sec:storage} measures the growth that results.
 
 \section{Messages Between the Parts}
 \label{sec:messages}
@@ -307,7 +311,7 @@ Table~\ref{tab:topics} lists the MQTT~\cite{mqtt311} topics. Appendix~\ref{app:c
     \texttt{gate/\{id\}/status} & to server & 1, retained & Position of the barrier \\
     \texttt{zone/\{id\}/slots} & to server & 1 & States of the bays of a zone \\
     \texttt{zone/\{id\}/config} & to node & 1, retained & Bay outlines and thresholds \\
-    \texttt{sensor/\{node\}/readings} & to server & 0 & Raw distances \\
+    \texttt{sensor/\{node\}/readings} & to server & 1 & Bay states with the measured distances \\
     \texttt{node/\{id\}/health} & to server & 1, retained & Heartbeat every 5\,s, last will \\
     \texttt{node/\{id\}/cmd} & to node & 1 & Restart, reload, identify \\
     \texttt{slot/\{code\}/state} & to all & 1, retained & State shown for one bay \\
@@ -316,10 +320,11 @@ Table~\ref{tab:topics} lists the MQTT~\cite{mqtt311} topics. Appendix~\ref{app:c
   \end{tabularx}
 \end{table}
 
-Three mechanisms make these messages dependable:
+Four mechanisms make these messages dependable:
 
 \begin{itemize}[leftmargin=1.4em]
-  \item \textbf{Repeated messages.} QoS~1 may deliver a message twice. Every message carries a unique number, and the backend ignores a number it has seen in the last ten minutes. The database refuses a duplicate as well.
+  \item \textbf{A lasting connection.} While the backend is away, the broker keeps up to 1{,}000 events of bays and gates for it, about seven minutes of a busy lot. The backend confirms a message only after storing it, so a message that it was working on when it stopped comes again. Card taps are left out on purpose. A tap that is answered minutes later would open the barrier for somebody else, so the driver taps again.
+  \item \textbf{Repeated messages.} QoS~1 may deliver a message twice. Every message carries a unique number, and the backend ignores a number it has handled in the last ten minutes. The database refuses a duplicate as well.
   \item \textbf{Dead devices.} Each device leaves a ``last will'' with the broker, which publishes it when the connection breaks. A device that is silent for 18\,s is marked offline, and its bays become unknown.
   \item \textbf{Separate rights.} Every device has its own password and may write only to its own topics. A stolen gate password cannot change a bay state.
 \end{itemize}
@@ -400,4 +405,4 @@ Table~\ref{tab:code} shows how the repository is organised. The shared schema pa
 
 The backend uses FastAPI~\cite{fastapi} on Python 3.12 and runs its database access asynchronously. The dashboard uses Next.js~15~\cite{nextjs} with React~19 and TypeScript. The broker is Mosquitto~2~\cite{light2017mosquitto}. Redis~7 holds the live state and the numbers of recent messages. The simulator uses Unity~6 with the MQTTnet library. Training runs in a separate Python environment with a graphics card. Its models are exported to ONNX, and only the exported files ship.
 
-The platform starts with one command, \texttt{docker compose up}, as seven containers: broker, database, Redis, backend, recogniser, dashboard and, in place of Unity, a simple traffic generator. The database schema is versioned in nine migrations. A second command, \texttt{python platform/check.py}, runs all automated checks of the repository. Section~\ref{sec:tests} reports their result, and Appendix~\ref{app:setup} explains how to install the environment.
+The platform starts with one command, \texttt{docker compose up}, as seven containers: broker, database, Redis, backend, recogniser, dashboard and, in place of Unity, a simple traffic generator. The database schema is versioned in ten migrations. A second command, \texttt{python platform/check.py}, runs all automated checks of the repository. Section~\ref{sec:tests} reports their result, and Appendix~\ref{app:setup} explains how to install the environment.

@@ -21,17 +21,17 @@ Table~\ref{tab:verdicts} answers the ten acceptance criteria of Section~\ref{sec
     A4 & Gate delay & 95th percentile \GtInPfn\,s at the entry and \GtOutPfn\,s at the exit; \RcFhdFourPfn\,s for the photo alone when four arrive together & Met for one gate at a time, not for four \\ \addlinespace
     A5 & Exit decision & S4, S6 and S7: \GtPlateGood{} of \GtPlateN{} held. S5: \GtSwapHeld{} held, \GtSwapWarned{} reported and \GtSwapPassed{} of \GtSwapN{} unnoticed & Not met for the moved plate (S5) \\ \addlinespace
     A6 & Bay state accuracy & Camera \UnCamPct\,\%, ultrasound \UnSonPct\,\%, in simulation & Reached in simulation; open in the lot \\ \addlinespace
-    A7 & Bay state delay & 95th percentile \UnCamPfn\,s for the camera and \UnSonPfn\,s for ultrasound, in simulation & Not met, target 5\,s \\ \addlinespace
+    A7 & Bay state delay & 95th percentile \UnCamPfn\,s for the camera and \UnSonPfn\,s for ultrasound, in simulation & Reached in simulation; open for the speed of the camera node \\ \addlinespace
     A8 & Dashboard delay & All updates within \WsTenMax\,ms with 10 viewers and \WsFiftyMax\,ms with 50 & Met \\ \addlinespace
-    A9 & Failures & Silent devices shown as unknown after at most \SiMax\,s; \RsBrokerLost{} of \RsSent{} events lost when the broker restarts & Not met for the restart \\ \addlinespace
-    A10 & Storage & About \DbYear\,GB after a year with simulated traffic, and \DbEmpty\,GB without any vehicle & Not met, target 20\,GB \\
+    A9 & Failures & Silent devices shown as unknown after at most \SiMax\,s; \RsBrokerLost{} of \RsBrokerSent{} events lost in \RsRuns{} restarts of the broker & Met \\ \addlinespace
+    A10 & Storage & About \DbYear\,GB after a year, calculated from simulated traffic & Reached in the calculation; the pilot must confirm it \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-Only A8 is met without reservation. A1 and A6 reach their targets, but on public photos and in simulation, and A4 holds as long as only one gate is busy. The other six are missed, completely or in one part, and they fall into two groups.
+A8 and A9 are met without reservation. A1, A6, A7 and A10 reach their targets, but on public photos, in simulation or in a calculation, and A4 holds as long as only one gate is busy. A7, A9 and A10 had been missed in the first round of measurements and were reached after a correction of the software.
 
-The bay delay (A7), the events lost at a restart (A9) and the storage (A10) are faults of the software with a known cause. They can be corrected and measured again without buying a device. The body type (A2), the colour (A3) and the moved plate (A5) depend on photos. The rule about trucks can be changed now, but the rest needs labelled photos from a gate of our own.
+Three criteria are missed: the body type (A2), the colour (A3) and the moved plate (A5). They depend on photos. The rule about trucks can be changed now, but the rest needs labelled photos from a gate of our own.
 
 \section{What Was Built}
 
@@ -52,6 +52,8 @@ The five tasks of the project stand as follows at the end of Phase~1.
 \textbf{No sign is enough alone.} The plate can be moved, the card can be passed on, and the picture of a vehicle is uncertain. Only their combination makes the exit difficult to cheat. The experiments also show where this ends: of the pairs of different cars with the same plate, \PrPassedPct\,\% still pass unnoticed.
 
 \textbf{Failures need as much design as normal operation.} Most of the rules at the gate concern photos that arrive late, twice or not at all. Several of them were added only after the first version was running and a simulated driver had been slower, or faster, than expected.
+
+\textbf{An estimate in a design is not a result.} Our design documents expected a database of 3.4\,GB a year and a bay delay within 5\,s. The first measurement gave \DbBeforeYear\,GB and \UnCamBeforePfn\,s. The first estimate came from a day on which the installation had run for a few hours only, and the second had forgotten that a change needs two readings. Both mistakes were easy to correct once they were known.
 
 \textbf{A comparison needs a common truth.} Both sensing methods can agree and be wrong. The simulator knows the truth, and so the comparison could be prepared and checked before the first sensor was bought.
 
@@ -80,9 +82,9 @@ Phase~2 builds the pilot: finger M1 with ten motorbike bays, an entry and an exi
     \toprule
     Month & Work & Finished when \\
     \midrule
-    January & Take photos at a gate, with permission: motorbikes and cars, entry and exit, day and evening. Buy the parts of the pilot. Correct the rule for trucks, the loss of events at a restart, the storage of repeated states and the time between two bay readings. & At least 300 gate photos and 130 pairs of motorbikes with labels made by people. A restart of the broker loses no event. The database stores a bay event only when the state changes. The bay delay in the simulator has a 95th percentile below 5\,s. \\ \addlinespace
-    February & Firmware for the gate station and for the ultrasonic node. Test both on a table. & A card tap opens a real barrier. Ten sensors are read in 3\,s without hearing each other. \\ \addlinespace
-    March & Train the network for the zone camera. Put both sensing methods over the ten bays. & The camera node reports the bays every 3\,s on its own computer \\ \addlinespace
+    January & Take photos at a gate, with permission: motorbikes and cars, entry and exit, day and evening. Correct the rule for trucks. Buy the parts of the pilot and time a network of the planned size on its Raspberry~Pi~5. & At least 300 gate photos and 130 pairs of motorbikes with labels made by people. The time for one picture is known, and with it the computer for the other camera nodes. \\ \addlinespace
+    February & Firmware for the gate station and for the ultrasonic node. Test both on a table. & A card tap opens a real barrier. Ten sensors are read in 2\,s without hearing each other. \\ \addlinespace
+    March & Train the network for the zone camera. Put both sensing methods over the ten bays. & The camera node reports the bays every 2\,s on its own computer \\ \addlinespace
     April & Measure: plates, colours and types on gate photos, both sensing methods against a person's record, 72 hours without interruption, night. & At least 1{,}000 observations per method, and an answer to every criterion that is open today \\ \addlinespace
     May & Repeat what failed, compare the methods with real data and installation costs, write the thesis. & Final report and demonstration \\
     \bottomrule

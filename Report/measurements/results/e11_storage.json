@@ -1,0 +1,121 @@
+{
+ "measured_at": "2026-12-26T13:11:37+00:00",
+ "command": "Report/measurements/e11_storage.py",
+ "code_commit": "c1c8819",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "the running installation with simulated traffic, read only",
+ "days": 14,
+ "tables": {
+  "slot_events": {
+   "rows": 3498946,
+   "bytes": 1156071424,
+   "bytes_per_row": 330.4056204354111,
+   "rows_per_hour": 9883.82191780822,
+   "hours_with_data": 73,
+   "keep_days": 365,
+   "bytes_after_a_year": 28607271942.112484
+  },
+  "detections": {
+   "rows": 139779,
+   "bytes": 54452224,
+   "bytes_per_row": 389.559404488514,
+   "rows_per_hour": 546.986301369863,
+   "hours_with_data": 73,
+   "keep_days": 365,
+   "bytes_after_a_year": 1866612842.5471637
+  },
+  "sensor_readings": {
+   "rows": 865991,
+   "bytes": 224002048,
+   "bytes_per_row": 258.665561189435,
+   "rows_per_hour": 6633.397260273972,
+   "hours_with_data": 73,
+   "keep_days": 30,
+   "bytes_after_a_year": 1235398625.9432838
+  },
+  "node_health": {
+   "rows": 1078551,
+   "bytes": 266403840,
+   "bytes_per_row": 247.00161605709883,
+   "rows_per_hour": 8262.575342465754,
+   "hours_with_data": 73,
+   "keep_days": 30,
+   "bytes_after_a_year": 1469426012.9154563
+  },
+  "sessions": {
+   "rows": 73717,
+   "bytes": 47210496,
+   "bytes_per_row": 640.4288834325868,
+   "rows_per_hour": 279.4109589041096,
+   "hours_with_data": 73,
+   "keep_days": null,
+   "bytes_after_a_year": 1567539352.2449367
+  }
+ },
+ "database_bytes": 1790680087,
+ "days_since_first_session": 129.57801405533564,
+ "bytes_after_a_year_uncompressed": 34746248775.76332,
+ "compression": {
+  "rows": 461900,
+  "bytes_before": 169205760,
+  "bytes_after": 14852096,
+  "bytes_per_row_before": 366.32552500541243,
+  "bytes_per_row": 32.15435375622429,
+  "ratio": 11.392719249862107,
+  "uncompressed_days": 14
+ },
+ "slot_events_after_a_year": 3774479028.7640476,
+ "bytes_after_a_year": 9913455862.414885,
+ "slot_events_stored": 721519,
+ "slot_events_that_change": 405037,
+ "repeating_pairs": 120,
+ "bytes_after_a_year_without_any_vehicle": 20839343292.10225,
+ "slot_events_per_day": [
+  [
+   "2026-12-18",
+   11384,
+   3
+  ],
+  [
+   "2026-12-19",
+   102798,
+   13
+  ],
+  [
+   "2026-12-20",
+   158322,
+   15
+  ],
+  [
+   "2026-12-22",
+   95501,
+   9
+  ],
+  [
+   "2026-12-23",
+   155043,
+   14
+  ],
+  [
+   "2026-12-24",
+   163277,
+   15
+  ],
+  [
+   "2026-12-25",
+   35194,
+   4
+  ],
+  [
+   "2026-12-26",
+   64293,
+   7
+  ]
+ ]
+}

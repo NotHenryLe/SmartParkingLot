@@ -3,7 +3,7 @@
 Written by `measurements/sources.py`; do not edit. Three kinds of number stand in the report:
 
 - **Measured numbers** come from `measurements/results/*.json` through `numbers.tex`, whose comments name the file.
-- **Design numbers** are listed here with the line that sets them, at commit `1a7fdb6`.
+- **Design numbers** are listed here with the line that sets them, at commit `c1c8819`.
 - **Numbers from the literature** stand beside their citation. Each source was opened again on 26 December 2026.
 
 | Number | Value | Line |
@@ -46,14 +46,14 @@ Written by `measurements/sources.py`; do not edit. Three kinds of number stand i
 | Body type is `other` below | 0.85 | `platform/recognizer/models/manifest.json:269` |
 | Bay occupied from | 0.45 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:70` |
 | Bay free up to | 0.25 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:71` |
-| Camera reading every | 3 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:72` |
+| Camera reading every | 2 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:72` |
 | Agreeing readings | 2 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:73` |
 | Out of | 3 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:74` |
 | Bay state repeated every | 60 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:80` |
 | Heartbeat every | 5 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:81` |
 | Simulated sound cone | 30 degrees | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:54` |
 | Time between pulses | 60 ms | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:55` |
-| Pulses per sensor | 5 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:56` |
+| Pulses per sensor | 3 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:56` |
 | Lost echoes | 2 % | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:60` |
 | Margin of the distance rule | 0.5 m | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:64` |
 | Shortest silence of a node | 40 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:50` |
@@ -62,5 +62,7 @@ Written by `measurements/sources.py`; do not edit. Three kinds of number stand i
 | Camera height over motorbikes | 4.5 m | `platform/backend/scripts/sensor_geometry.py:37` |
 | Camera height over cars | 5.5 m | `platform/backend/scripts/sensor_geometry.py:43` |
 | Events of bays kept | 1 year | `platform/backend/alembic/versions/0001_initial.py:42` |
+| Events of bays compressed after | 7 days | `platform/backend/alembic/versions/0010_compress_slot_events.py:25` |
+| Messages the broker keeps for a client | 1,000 | `platform/mosquitto/mosquitto.conf:23` |
 | Requirements: functional, non-functional, constraints | 104, 12, 7 | `docs/02-requirements.md:30` |
 | Database migrations | 10 | `platform/backend/alembic/versions/` |

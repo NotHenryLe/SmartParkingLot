@@ -1,7 +1,7 @@
 {
- "measured_at": "2026-12-26T06:24:14+00:00",
+ "measured_at": "2026-12-26T13:27:57+00:00",
  "command": "Report/measurements/e13_silent.py",
- "code_commit": "1a7fdb6",
+ "code_commit": "c1c8819",
  "product_changes": [
   "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
   "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
@@ -15,131 +15,131 @@
  "never": 0,
  "seconds": {
   "n": 20,
-  "min": 18.40185600006953,
-  "median": 21.42061495000962,
-  "p95": 23.370100945059676,
-  "max": 23.752117700176314
+  "min": 18.893427399918437,
+  "median": 20.99158430006355,
+  "p95": 23.62975811496144,
+  "max": 23.692384300054982
  },
  "rows": [
   {
    "node": "zone-m-1",
-   "last_heartbeat_s": 10.2102779999841,
-   "unknown_s": 30.163476600078866,
-   "seconds": 19.953198600094765
+   "last_heartbeat_s": 10.445393600035459,
+   "unknown_s": 32.22018399997614,
+   "seconds": 21.774790399940684
   },
   {
    "node": "sonar-m1",
-   "last_heartbeat_s": 10.611966700060293,
-   "unknown_s": 30.163476600078866,
-   "seconds": 19.551509900018573
+   "last_heartbeat_s": 10.963756599929184,
+   "unknown_s": 32.22018399997614,
+   "seconds": 21.25642740004696
   },
   {
    "node": "sonar-m2",
-   "last_heartbeat_s": 11.001693099969998,
-   "unknown_s": 30.163476600078866,
-   "seconds": 19.161783500108868
+   "last_heartbeat_s": 11.493442799896002,
+   "unknown_s": 32.22018399997614,
+   "seconds": 20.72674120008014
   },
   {
    "node": "zone-m-2",
-   "last_heartbeat_s": 11.761620600009337,
-   "unknown_s": 30.163476600078866,
-   "seconds": 18.40185600006953
+   "last_heartbeat_s": 11.946677499916404,
+   "unknown_s": 32.22018399997614,
+   "seconds": 20.27350650005974
   },
   {
    "node": "sonar-m3",
-   "last_heartbeat_s": 12.133560999995098,
-   "unknown_s": 35.46867510001175,
-   "seconds": 23.335114100016654
+   "last_heartbeat_s": 12.393711399985477,
+   "unknown_s": 32.22018399997614,
+   "seconds": 19.826472599990666
   },
   {
    "node": "sonar-m4",
-   "last_heartbeat_s": 12.515005100052804,
-   "unknown_s": 35.46867510001175,
-   "seconds": 22.953669999958947
+   "last_heartbeat_s": 12.847721599973738,
+   "unknown_s": 32.22018399997614,
+   "seconds": 19.372462400002405
   },
   {
    "node": "zone-m-3",
-   "last_heartbeat_s": 13.286098400130868,
-   "unknown_s": 35.46867510001175,
-   "seconds": 22.182576699880883
+   "last_heartbeat_s": 13.309816000051796,
+   "unknown_s": 32.22018399997614,
+   "seconds": 18.910367999924347
   },
   {
    "node": "sonar-m5",
-   "last_heartbeat_s": 13.666799500118941,
-   "unknown_s": 35.46867510001175,
-   "seconds": 21.80187559989281
+   "last_heartbeat_s": 13.743131399853155,
+   "unknown_s": 37.43551569990814,
+   "seconds": 23.692384300054982
   },
   {
    "node": "zone-c-1",
-   "last_heartbeat_s": 14.089565800037235,
-   "unknown_s": 35.46867510001175,
-   "seconds": 21.379109299974516
+   "last_heartbeat_s": 14.180437400005758,
+   "unknown_s": 37.43551569990814,
+   "seconds": 23.25507829990238
   },
   {
    "node": "sonar-c1",
-   "last_heartbeat_s": 14.507613399997354,
-   "unknown_s": 35.46867510001175,
-   "seconds": 20.961061700014398
+   "last_heartbeat_s": 14.63175809988752,
+   "unknown_s": 37.43551569990814,
+   "seconds": 22.803757600020617
   },
   {
    "node": "zone-m-1",
-   "last_heartbeat_s": 10.318559000035748,
-   "unknown_s": 30.628420799970627,
-   "seconds": 20.30986179993488
+   "last_heartbeat_s": 10.422500799875706,
+   "unknown_s": 31.12212529988028,
+   "seconds": 20.699624500004575
   },
   {
    "node": "sonar-m1",
-   "last_heartbeat_s": 10.71761960000731,
-   "unknown_s": 30.628420799970627,
-   "seconds": 19.910801199963316
+   "last_heartbeat_s": 10.870706199901178,
+   "unknown_s": 31.12212529988028,
+   "seconds": 20.251419099979103
   },
   {
    "node": "sonar-m2",
-   "last_heartbeat_s": 11.10220510000363,
-   "unknown_s": 30.628420799970627,
-   "seconds": 19.526215699966997
+   "last_heartbeat_s": 11.330533999949694,
+   "unknown_s": 31.12212529988028,
+   "seconds": 19.791591299930587
   },
   {
    "node": "zone-m-2",
-   "last_heartbeat_s": 11.501271999906749,
-   "unknown_s": 30.628420799970627,
-   "seconds": 19.12714880006388
+   "last_heartbeat_s": 11.789021599804983,
+   "unknown_s": 31.12212529988028,
+   "seconds": 19.3331037000753
   },
   {
    "node": "sonar-m3",
-   "last_heartbeat_s": 12.258532299892977,
-   "unknown_s": 36.01065000006929,
-   "seconds": 23.752117700176314
+   "last_heartbeat_s": 12.228697899961844,
+   "unknown_s": 31.12212529988028,
+   "seconds": 18.893427399918437
   },
   {
    "node": "sonar-m4",
-   "last_heartbeat_s": 12.660655200015754,
-   "unknown_s": 36.01065000006929,
-   "seconds": 23.349994800053537
+   "last_heartbeat_s": 12.684525799937546,
+   "unknown_s": 36.310987799894065,
+   "seconds": 23.62646199995652
   },
   {
    "node": "zone-m-3",
-   "last_heartbeat_s": 13.039684799965471,
-   "unknown_s": 36.01065000006929,
-   "seconds": 22.97096520010382
+   "last_heartbeat_s": 13.133178099989891,
+   "unknown_s": 36.310987799894065,
+   "seconds": 23.177809699904174
   },
   {
    "node": "sonar-m5",
-   "last_heartbeat_s": 13.791227499954402,
-   "unknown_s": 36.01065000006929,
-   "seconds": 22.219422500114888
+   "last_heartbeat_s": 13.581449899822474,
+   "unknown_s": 36.310987799894065,
+   "seconds": 22.72953790007159
   },
   {
    "node": "zone-c-1",
-   "last_heartbeat_s": 14.15778429992497,
-   "unknown_s": 36.01065000006929,
-   "seconds": 21.85286570014432
+   "last_heartbeat_s": 14.022348999977112,
+   "unknown_s": 36.310987799894065,
+   "seconds": 22.288638799916953
   },
   {
    "node": "sonar-c1",
-   "last_heartbeat_s": 14.548529400024563,
-   "unknown_s": 36.01065000006929,
-   "seconds": 21.462120600044727
+   "last_heartbeat_s": 14.921696599805728,
+   "unknown_s": 36.310987799894065,
+   "seconds": 21.389291200088337
   }
  ]
 }

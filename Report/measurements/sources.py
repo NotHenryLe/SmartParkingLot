@@ -13,7 +13,7 @@ import sys
 
 import common
 
-COMMIT = "1a7fdb6"
+COMMIT = "c1c8819"
 CONFIG = "platform/backend/app/config.py"
 RULES = "platform/backend/app/services/session_rules.py"
 RECOGNITION = "platform/shared/sp_schemas/sp_schemas/recognition.py"
@@ -116,7 +116,7 @@ def main() -> int:
         sys.exit("\n".join(wrong))
     migrations = [f for f in subprocess.run(["git", "ls-tree", "--name-only", COMMIT, "platform/backend/alembic/versions/"],
                                             cwd=common.REPO, text=True, capture_output=True, check=True).stdout.split()
-                  if re.search(r"/\d{4}_", f)]
+                  if re.search(r"/\d{4}_\w+\.py$", f)]
     out.append(f"| Database migrations | {len(migrations)} | `platform/backend/alembic/versions/` |")
     text = f"""# Sources of the numbers in the report
 
