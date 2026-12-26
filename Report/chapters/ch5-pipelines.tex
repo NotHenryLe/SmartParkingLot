@@ -1,7 +1,7 @@
 \chapter{Evaluation of the Core Pipelines}
 \label{ch:pipelines}
 
-This chapter measures the parts of the system one at a time, before Chapter~\ref{ch:integration} joins them. The first five sections examine the recogniser: plates, body types, colours, the comparison of two vehicles, and speed. The last section measures how fast a change in the lot reaches a screen. No photo used here was taken at a gate, and each section says what that means for its result.
+This chapter measures the parts of the system one at a time, before Chapter~\ref{ch:integration} joins them. The first five sections examine the recogniser: plates, body types, colours, the comparison of two vehicles, and speed. The last section measures how fast a change in the lot reaches a screen. No photo used here comes from a gate of our own, and each section says what that means for its result.
 
 \section{Reading Plates}
 \label{sec:res-plates}
@@ -46,7 +46,7 @@ The target of requirement FR-3.1 is 92\,\% on photos from a gate. The share here
 \section{Body Type}
 \label{sec:res-type}
 
-\paragraph{Data.} The test uses \TyAllN{} photos that were kept out of training: \TyCarsN{} from Stanford Cars~\cite{krause2013cars} and \TyVtidN{} from VTID2~\cite{boonsirisumpun2024vtid}. The first set shows cars from catalogues and the web. The second was taken at a university gate in Thailand, which is much closer to our case.
+\paragraph{Data.} The test uses \TyAllN{} photos that were kept out of training: \TyCarsN{} from Stanford Cars~\cite{krause2013cars} and \TyVtidN{} from VTID2~\cite{boonsirisumpun2024vtid}. The first set shows cars from catalogues and the web. The second was taken by surveillance cameras at the main gate of a university in Thailand, which is much closer to our case.
 
 \paragraph{Result.} The classifier alone names the type correctly in \TyHeadPct\,\% of the photos (\TyHeadGood{} of \TyHeadN, interval \TyHeadCI). The whole service reaches only \TyAllPct\,\% (\TyAllGood{} of \TyAllN, interval \TyAllCI). On the gate photos of VTID2 the service reaches \TyVtidPct\,\% (\TyVtidGood{} of \TyVtidN, interval \TyVtidCI). Table~\ref{tab:types} shows where the difference comes from.
 
@@ -70,7 +70,7 @@ The target of requirement FR-3.1 is 92\,\% on photos from a gate. The share here
 
 The two kinds of error have different costs. The answer ``other'' is harmless, because the exit check ignores it. A false ``truck'' can make two photos of the same car look like different types. The exit check holds a vehicle for its type only if the colour differs as well, which limits the damage. The rule should still be changed: with no truck in the training data, the classifier cannot contradict the detector. The simplest correction is to let a confident answer of any car type overrule the detector, not only pickup and van. This change was found by the measurement and is planned for Phase~2, together with truck photos.
 
-The requirement asks for 85\,\%. The service misses it on this test. The photos are also cropped tightly around the car, which is unusual for a detector, so the rate of false trucks at a gate may be lower. Only gate photos can tell.
+The requirement asks for 85\,\%. The service misses it on this test. The photos are also cropped tightly around the car, which is unusual for a detector, so the rate of false trucks at a gate may be lower. Only photos from our own gate can tell.
 
 \section{Colour}
 \label{sec:res-colour}
@@ -172,7 +172,7 @@ Table~\ref{tab:ch5-summary} collects the results of this chapter.
 \begin{table}[htbp]
   \centering
   \small
-  \caption{Results of the parts, each against its target. All photos are public, none is from a gate.}
+  \caption{Results of the parts, each against its target. All photos are public, none is from our own gate.}
   \label{tab:ch5-summary}
   \begin{tabularx}{\linewidth}{@{}l Y l l@{}}
     \toprule

@@ -118,7 +118,7 @@ A requirement is only useful if a reader can tell whether it was met. Table~\ref
 \begin{table}[htbp]
   \centering
   \small
-  \caption{Acceptance criteria of Phase~1. ``Evidence available now'' states honestly how close the measurement can come to the criterion. A public photo is not a gate photo, and a simulated sensor is not a real one.}
+  \caption{Acceptance criteria of Phase~1. ``Evidence available now'' states how close the measurement can come to the criterion. A public photo is not a photo from our gate, and a simulated sensor is not a real one.}
   \label{tab:criteria}
   \begin{tabularx}{\linewidth}{@{}l L{2.6cm} L{4.7cm} Y@{}}
     \toprule
@@ -154,7 +154,7 @@ Numbers mean little alone, so each part of the system is compared with something
 \section{How Results Are Measured}
 \label{sec:method}
 
-All measurements were taken on 26~December 2026 on one desktop computer with an Intel Core i5-13400F, 16\,GB of memory, an NVIDIA GeForce RTX~5060 and Windows~11. Recognition runs on the processor only. The graphics card is used by the simulation alone. The code is the main branch at commit \texttt{1a7fdb6}. Thirteen experiments, E1 to E13, cover the criteria above. Table~\ref{tab:experiments} lists them.
+All measurements were taken on 26~December 2026 on one desktop computer with an Intel Core i5-13400F, 16\,GB of memory, an NVIDIA GeForce RTX~5060 and Windows~11. Recognition runs on the processor only. The graphics card is used by the simulation alone. The code is the main branch at commit \texttt{1a7fdb6}. Only the simulator has one addition: the start value of its random numbers can be chosen, so that E8 can run with different traffic. Thirteen experiments, E1 to E13, cover the criteria above. Table~\ref{tab:experiments} lists them.
 
 \begin{table}[htbp]
   \centering
@@ -182,7 +182,7 @@ All measurements were taken on 26~December 2026 on one desktop computer with an 
   \end{tabularx}
 \end{table}
 
-Three rules keep the numbers trustworthy. Every experiment is a script in \texttt{Report/measurements/} that writes a raw result file with the date, the commit, the machine and the sample size. Every measured number in this document is inserted from those files by a program, never typed by hand. Every proportion is reported with its sample size and its 95\,\% Wilson interval~\cite{wilson1927}, because a result such as 15 out of 18 looks precise as a percentage and is not. For delays the report gives the median and the 95th percentile (p95), the value that 19 out of 20 cases stay under.
+Three rules keep the numbers trustworthy. Every experiment is a script in \texttt{Report/measurements/} that writes a raw result file with the date, the commit, the machine and the sample size. Every measured number in this document is inserted from those files by a program, never typed by hand. The main proportions are reported with their sample size and their 95\,\% Wilson interval~\cite{wilson1927}, because a result such as 15 out of 18 looks precise as a percentage and is not. For delays the report gives the median and the 95th percentile (p95), the value that 19 out of 20 cases stay under.
 
 The live installation of the project kept running on the same computer during the measurements, with its own simulated traffic. The delays reported here are therefore slightly pessimistic.
 

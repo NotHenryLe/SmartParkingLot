@@ -22,7 +22,9 @@ The command \texttt{python platform/check.py} runs all checks of the repository.
   \end{tabularx}
 \end{table}
 
-CHECKTEXT
+All ten groups passed, with \CkTests{} tests. The three groups without a number do not consist of tests. One checks the style of the code, one compares files, and one builds the dashboard. The \CkDb{} database tests use a real PostgreSQL server that is created for the run and thrown away afterwards, because mistakes with locks and with simultaneous visits do not appear in a test without a database.
+
+Passing tests show that the software does what its authors expected. They do not show that the expectation was right. The next two sections therefore use situations that were designed to break it.
 
 \section{Attacks and Failures at the Gate}
 \label{sec:fraud}

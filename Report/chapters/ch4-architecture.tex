@@ -359,7 +359,7 @@ Table~\ref{tab:hardware} gives the parts for the lot and for the pilot. The quan
   \end{tabularx}
 \end{table}
 
-Three details decide whether such a node survives its first week. The echo output of the HC-SR04 is a 5\,V signal and an ESP32 input accepts 3.3\,V, so every echo line needs a level shifter. Ten sensors pulse the supply, so they get their own 5\,V supply with a common ground. The MIFARE Classic cards are cheap and common, but their cipher was broken years ago and they can be cloned~\cite{garcia2008mifare,gans2008practical}. The system therefore never treats a card as proof of ownership. The plate and the vehicle are checked every time.
+Three details matter when such a node is built. The echo output of the HC-SR04 is a 5\,V signal and an ESP32 input accepts 3.3\,V, so every echo line needs a level shifter. Ten sensors pulse the supply, so they get their own 5\,V supply with a common ground. The MIFARE Classic cards are cheap and common, but their cipher was broken years ago and they can be cloned~\cite{garcia2008mifare,gans2008practical}. The system therefore never treats a card as proof of ownership. The plate and the vehicle are checked every time.
 
 None of this hardware has been bought or assembled yet. The table is the shopping list for Phase~2.
 
@@ -375,7 +375,7 @@ A platform without devices cannot be tested, and devices without a tested platfo
   \label{fig:unity-lot}
 \end{figure}
 
-The model contains 60 ultrasonic sensors on six nodes and seven cameras on four nodes. An ultrasonic sensor is a bundle of 13 rays in a 30\textdegree{} cone, with random noise and 2\,\% lost echoes. A camera draws a mask of the vehicles in its view, and the node computes the fill ratio from it as in Section~\ref{sec:slot-camera}. Vehicles arrive at random, take a photo and a card at the gate, wait for the barrier, park, and leave. Some journeys go wrong on purpose: a card is tapped twice, the lot is full, or a node falls silent.
+The model contains 60 ultrasonic sensors on six nodes and seven cameras on four nodes. An ultrasonic sensor is a bundle of 13 rays in a 30\textdegree{} cone, with random noise and 2\,\% lost echoes. A camera draws a mask of the vehicles in its view, and the node computes the fill ratio from it as in Section~\ref{sec:slot-camera}. Vehicles arrive at random, are photographed and tap a card at the gate, wait for the barrier, park, and leave. Some journeys go wrong on purpose: a card is tapped twice, the lot is full, or a node falls silent.
 
 The simulator also knows the truth. It writes the real state of every bay to the database, and Section~\ref{sec:unity-results} compares both sensing methods with it. What this can show is limited. Rays do not behave like sound, and a drawn mask has no detection errors. The simulator tests the filters, the messages and the platform. It says nothing about the accuracy of real sensors.
 

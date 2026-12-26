@@ -317,6 +317,21 @@
     N5 & Buck converter LM2596 & 10 & 20{,}000 & 200{,}000 & \href{https://hshop.vn/mach-giamop-dc-lm2596-3a}{hshop.vn} \\
     N7 & UPS, 500 VA & 1 & 1{,}450{,}000 & 1{,}450{,}000 & \href{https://www.phucanh.vn/bo-luu-dien-offline-santak-tg500.html}{phucanh.vn} \\
     N10 & Junction box & 10 & 64{,}000 & 640{,}000 & \href{https://chotroihn.vn/hop-nhua-200x120x75mm-chong-nuoc-ct}{chotroihn.vn} \\}% prices
+\newcommand{\CkTests}{2{,}309}% e01_checks
+\newcommand{\CkFailed}{none}% e01_checks
+\newcommand{\CkDb}{563}% e01_checks
+\newcommand{\CkUnity}{113}% e01_checks
+\newcommand{\CkMinutes}{15}% e01_checks
+\newcommand{\CheckRows}{\texttt{lint} & Style and common mistakes in the Python code & -- & passed \\
+    \texttt{schemas-tests} & Message definitions and the grammar of plates & 152 & passed \\
+    \texttt{backend-tests} & Rules of the backend, without a database & 1{,}042 & passed \\
+    \texttt{db} & Backend with a real PostgreSQL database & 563 & passed \\
+    \texttt{recognizer-tests} & Recogniser service & 100 & passed \\
+    \texttt{contract} & Generated files equal their source (messages, access rights, lot plan) & -- & passed \\
+    \texttt{frontend} & Dashboard: types, style, logic & 141 & passed \\
+    \texttt{build} & Dashboard can be built for operation & -- & passed \\
+    \texttt{unity} & Simulator: vehicles, sensors, filters & 113 & passed \\
+    \texttt{ml} & Training and evaluation code & 198 & passed \\}% e01_checks
 \newcommand{\SiN}{20}% e13_silent
 \newcommand{\SiNodes}{ten}% e13_silent
 \newcommand{\SiMin}{18}% e13_silent
@@ -338,7 +353,6 @@
 \newcommand{\DbHours}{73}% e11_storage
 \newcommand{\DbEventsDay}{237{,}212}% e11_storage
 \newcommand{\DbEventsYear}{28.6}% e11_storage
-\newcommand{\CheckRows}{\todo{CheckRows} \\}
 \newcommand{\UnCamMed}{\todo{UnCamMed}}
 \newcommand{\UnCamPct}{\todo{UnCamPct}}
 \newcommand{\UnCamPfn}{\todo{UnCamPfn}}
