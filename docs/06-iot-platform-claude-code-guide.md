@@ -329,11 +329,24 @@ SELECT create_hypertable('node_health','ts');
 
 **Retention policies:** `sensor_readings` 30 days, `node_health` 30 days, `slot_events` 1 year, `detections` 1 year. `sessions` never.
 
+**Compression:** `slot_events` rows older than 7 days (migration `0010`), segmented by `slot_id, source`, ordered by `ts DESC, event_id`. They are read, inserted and deleted like any other row. The other tables are small enough without it (§4.3).
+
 **Continuous aggregates:** hourly occupancy per zone, hourly entries/exits, daily average dwell time. Build them in Phase 5, not before.
 
 ### 4.3 Volume sanity check
 
-The lot's 60 bays × 2 sources × 1 event / 3 s = 3 456 000 rows/day worst case if every tick is emitted (60 × 2 × 28 800 ticks). **Only emit on state change plus a 60 s keep-alive**, which cuts this to tens of thousands: the simulated lot stored 30 727 `slot_events` rows in the day up to 2026-10-04 05:20 UTC (10 031 camera, 20 696 ultrasonic). At about 300 bytes a row with its indexes (533 MB for 1 862 605 rows), one year's retention is about 3.4 GB (NFR-7). Emitting every tick is the single easiest way to make this database unmanageable — do not do it.
+The lot's 60 bays × 2 sources × 1 event / 2 s = 5 184 000 rows/day worst case if every tick is emitted (60 × 2 × 43 200 ticks). **Only emit on state change plus a 60 s keep-alive**, which cuts this to 9 884 `slot_events` rows an hour, about 237 000 a day, for a simulated lot that runs day and night (73 hours with traffic in the 14 days before 2026-12-26).
+
+| Table | Kept | Bytes a row, with indexes | A year |
+|---|---|---|---|
+| `slot_events`, not compressed | 1 year | 330 | 28.6 GB |
+| `slot_events`, compressed after 7 days | 1 year | 32 once compressed | 3.8 GB |
+| `detections` | 1 year | 390 | 1.9 GB |
+| `sessions` | always | 640 | 1.6 GB |
+| `node_health` | 30 days | 247 | 1.5 GB |
+| `sensor_readings` | 30 days | 259 | 1.2 GB |
+
+With the compression a year takes 9.9 GB of NFR-7's 20; without it 34.7 GB. A chunk holds 7 days, so up to 14 days stay uncompressed, and the 3.8 GB count them. Storing only the changes would drop the 44 % of the rows that repeat a state and still leave 22 GB. Emitting every tick is the single easiest way to make this database unmanageable — do not do it.
 
 ---
 
@@ -881,3 +894,4 @@ section and what you assumed rather than guessing silently.
 | 2026-11-29 | 4e (`docs/superpowers/specs/2026-11-24-vehicle-recognition-4-design.md` §11) | §2, §4.1, §4.2, §6, §6.1, §7.1, §7.3, §7.9, §7.11, §9, §10, §11 | What plan 4 added: the `recognizer` service and the `ml/` workspace, the `recognitions` and `recognition_settings` tables of migration `0006` and the session, detection and `recognitions.sent_*` columns of `0007`, the recognition, held-session and release routes and the internal simulator routes, the held-vehicle panel, the review queue's held sessions and focus rule, the Recognition settings and page, Phase 8 with what plans 4c and 4d's acceptance runs showed, and §10's rule 4, since an unreadable plate now holds the exit barrier. |
 | 2026-12-20 | — (the FR-10 fix after the 2026-12-20 acceptance run) | §2, §6.1 | The simulator's ground-truth route, `POST /api/internal/sim/ground_truth`, which stores its rows as simulated, and the metrics' `include_sim` and `settle_s` parameters (doc `05` §4). |
 | 2026-12-24 | 5c (`docs/superpowers/specs/2026-12-23-gate-anti-spoofing-5-design.md`) | §2, §4.1, §4.2, §5, §6, §6.1, §7.1, §7.3, §7.9, §7.11, §9, §10 | What plans 5a to 5c built. The two new hold reasons, the operator's answer and the duplicate plate cases of migration `0008`; the origin, vehicle and plate of a gate camera's photo of migration `0009`; the gate's `sends_images` and `capture_zone`; every plate issue. The photo route, the two answer routes and the gate checks. The services that take a gate's photo, choose its vehicle and plate, and let a tap wait. The held panel's two buttons, the duplicate-plate badge, the two new settings and the `origin` filter. Phase 8's line on the different-looking vehicle and §10's rule 4 follow the new exit rule. |
+| 2026-12-26 | — (the restart, storage and delay fixes after the Phase 1 measurements) | §4.2, §4.3, §5 | Compression of old `slot_events` rows and the measured size of the database, which replaces an estimate from a day of a few hours. The readings of the ultrasonic nodes at QoS 1, and what outlasts a restart of the backend, the broker or the database. |
