@@ -59,5 +59,11 @@ def fill(load, put, rows, prop, count, pct) -> None:
             f"{what} & {kept} & {count(round(d['tables'][t]['rows_per_hour'] * 24))} & "
             f"{round(d['tables'][t]['bytes_per_row'])} & {d['tables'][t]['bytes_after_a_year'] / 1e9:.2f}"
             for t, (what, kept) in TABLES.items()])
+        stored, changes = d["slot_events_stored"], d["slot_events_that_change"]
+        put("DbStored", count(stored))
+        put("DbRepeatPct", f"{100 * (stored - changes) / stored:.0f}")
+        put("DbEmpty", f"{d['bytes_after_a_year_without_any_vehicle'] / 1e9:.1f}")
+        put("DbSessionsHour", str(round(d["tables"]["sessions"]["rows_per_hour"])))
+        put("DbHours", str(d["tables"]["slot_events"]["hours_with_data"]))
         put("DbEventsDay", count(round(d["tables"]["slot_events"]["rows_per_hour"] * 24)))
         put("DbEventsYear", f"{d['tables']['slot_events']['bytes_after_a_year'] / 1e9:.1f}")

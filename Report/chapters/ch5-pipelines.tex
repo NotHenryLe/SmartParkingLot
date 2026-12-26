@@ -75,7 +75,7 @@ The requirement asks for 85\,\%. The service misses it on this test. The photos 
 \section{Colour}
 \label{sec:res-colour}
 
-\paragraph{Data.} No public photos of vehicles come with Vietnamese colour names. We therefore took \CoAllN{} car photos from the two sets above and \CoMotoN{} motorbike photos. Their colours were labelled by an AI model that looked at each picture, not by a person. The labels were written before the results were known, but they are not an independent human judgement, and that is a weakness of this test. During development the rules were adjusted on some of the car photos. The other \CoHeldN{} were kept apart and give the honest number.
+\paragraph{Data.} No public photos of vehicles come with Vietnamese colour names. We therefore took \CoAllN{} car photos from the two sets above and \CoMotoN{} motorbike photos. Their colours were labelled by an AI model that looked at each picture, not by a person. The labels were written before the results were known, but they are not an independent human judgement, and that is a weakness of this test. During development the rules were adjusted on some of the car photos. The other \CoHeldN{} were kept apart and give the result that counts.
 
 \paragraph{Result.} On the photos kept apart, the system names exactly the labelled colour in \CoHeldPct\,\% (\CoHeldGood{} of \CoHeldN, interval \CoHeldCI). Many errors are between neighbours. Silver under a cloud looks grey, and white in the shade looks silver. The exit check therefore treats white and silver, silver and grey, and grey and black as compatible. Counted this way, \CoHeldFitPct\,\% agree (\CoHeldFitGood{} of \CoHeldFitN, interval \CoHeldFitCI). Table~\ref{tab:colours} gives the result for each colour.
 
@@ -138,7 +138,9 @@ Of the \PsN{} pairs of the same car, \PsHeldGood{} were stopped and \PsWarnedGoo
   \end{tabular}
 \end{table}
 
-With four photos at once, each one waits for the others. The median rises to \RcFhdFourMed\,s and the 95th percentile to \RcFhdFourPfn\,s. STEPTEXT
+With four photos at once, each one waits for the others. The median rises to \RcFhdFourMed\,s and the 95th percentile to \RcFhdFourPfn\,s. This is longer than the 1.5\,s that NFR-2 allows for the whole chain at the gate.
+
+\paragraph{What it means.} One photo at a time stays inside the limit, with a maximum of \RcFhdMax\,s in this test. The network that describes the vehicle and the vehicle detector need most of the time. The size of the photo matters less than expected, because the detectors work on a reduced copy. The weak point is several vehicles at the same moment. A lot with four busy gates needs either a faster computer, a graphics card, or one recogniser per plaza. For the pilot with two lanes the shipped setup is sufficient on this computer. It has not been timed on the small computer that is planned for the lot.
 
 \section{From an Event to the Screen}
 \label{sec:res-live}
@@ -161,8 +163,29 @@ With four photos at once, each one waits for the others. The median rises to \Rc
   \end{tabular}
 \end{table}
 
-WSTEXT
+\paragraph{What it means.} All changes reached all viewers. With 10 viewers the slowest update took \WsTenMax\,ms, far below the limit of one second in NFR-3 and NFR-6. Fifty viewers change the median not at all and the slowest update only a little. Server and viewers ran on the same computer, so a real network adds its own delay. The delay of the sensor itself, several seconds for a confirmed change, is much larger than this part and is measured in Section~\ref{sec:unity-results}.
 
 \section{Summary}
 
-SUMMARYTEXT
+Table~\ref{tab:ch5-summary} collects the results of this chapter.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Results of the parts, each against its target. All photos are public, none is from a gate.}
+  \label{tab:ch5-summary}
+  \begin{tabularx}{\linewidth}{@{}l Y l l@{}}
+    \toprule
+    Part & Result & Target & Reached \\
+    \midrule
+    Plates & \PlImgPct\,\% of photos without error & 92\,\% & yes, on these photos \\
+    Body type & \TyAllPct\,\% by the whole service & 85\,\% & no \\
+    Colour & \CoHeldPct\,\% exact, \CoHeldFitPct\,\% compatible & 85\,\% & no \\
+    Different car, same plate & \PrCaughtPct\,\% stopped or reported & all & no \\
+    One photo & \RcFhdPfn\,s at the 95th percentile & 1.5\,s for the whole gate & yes, one at a time \\
+    Change on the screen & \WsTenMax\,ms at most with 10 viewers & 1\,s & yes \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The plate reader is the strongest part and the only one that identifies a vehicle. Type and colour are too weak to stop a driver by themselves, and the design does not ask that of them. The speed is sufficient for one gate at a time. The next chapter puts these parts together and tries to cheat them.

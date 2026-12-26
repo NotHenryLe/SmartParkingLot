@@ -1,0 +1,26 @@
+{
+ "measured_at": "2026-12-26T05:57:30+00:00",
+ "command": "Report/measurements/e10_restarts.py",
+ "code_commit": "1a7fdb6",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "throwaway stack on the development PC",
+ "start_s": [
+  10.134344200138003,
+  10.125516599975526,
+  10.292359000071883
+ ],
+ "memory_mib": {
+  "mosquitto": 3.77,
+  "db": 128.0,
+  "redis": 5.465,
+  "backend": 135.2,
+  "recognizer": 687.5
+ },
+ "memory_total_mib": 959.935
+}

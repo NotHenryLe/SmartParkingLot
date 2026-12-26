@@ -12,6 +12,7 @@ The photos are public ones with an invented plate drawn on, already chosen so th
 (e07_photos.py): what is measured is what the platform decides and how long it takes.
 """
 
+import argparse
 import json
 import queue
 import re
@@ -36,9 +37,20 @@ CAR_BAYS = [f"{row}-{i}" for row in ("C1", "C2") for i in range(1, 6)]
 EXPECTED = {
     "honest": "open", "swapped_vehicle": "appearance_mismatch", "other_plate": "plate_mismatch",
     "covered_plate": "plate_unreadable", "bare_plate": "plate_unreadable", "two_plates": "plate_unreadable",
-    "duplicate_plate": "duplicate_plate", "card_used_twice": "DUPLICATE_CARD", "card_without_entry": "NO_OPEN_SESSION",
+    "duplicate_plate": "duplicate_plate", "duplicate_first_out": "open", "duplicate_second_out": "plate_unreadable",
+    "card_used_twice": "DUPLICATE_CARD", "card_without_entry": "NO_OPEN_SESSION",
     "exit_camera_silent": "open", "recogniser_stopped": "open",
 }
+#: Each part can be measured alone; the others then keep the results they have.
+PARTS = {
+    "visits": common.SINGLE_VISITS,
+    "duplicates": ("duplicate_plate",),
+    "at_once": ("duplicate_first_out", "duplicate_second_out"),
+    "failures": ("exit_camera_silent", "recogniser_stopped"),
+    "refusals": ("card_used_twice", "card_without_entry"),
+}
+#: A photo with the plate of a vehicle that went in less than 30 s ago counts as another photo of that vehicle.
+SAME_VEHICLE_S = 30
 
 
 class Gate:
@@ -139,11 +151,22 @@ class Gate:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("parts", nargs="*", choices=[*PARTS, []], help="default: all of them")
+    parts = parser.parse_args().parts or list(PARTS)
     plan = json.loads((FRAMES / "plan.json").read_text(encoding="utf-8"))
+    kept = []
+    if parts != list(PARTS):
+        again = {scenario for part in parts for scenario in PARTS[part]}
+        kept = [r for r in json.loads((common.RESULTS / "e07_gate.json").read_text(encoding="utf-8"))["raw"]
+                if r["scenario"] not in again]
     gate = Gate()
     for uid in CARDS:
-        gate.http.post("/api/v1/cards", json={"uid": uid}).raise_for_status()
+        if gate.http.post("/api/v1/cards", json={"uid": uid}).status_code not in (200, 201, 409):
+            raise RuntimeError(f"card {uid} was refused")
     results, clock, card_no = [], time.perf_counter(), 0
+    visits = {s: [v for v in plan["visits"] if v["scenario"] == s] for s in {v["scenario"] for v in plan["visits"]}}
+    honest = visits["honest"]
 
     def next_card() -> str:
         nonlocal card_no
@@ -154,51 +177,76 @@ def main() -> int:
         results.append({"scenario": scenario, "step": step, **{k: got[k] for k in ("answer", "reason", "seconds", "session")}})
         return got
 
-    def leave(scenario: str, card: str, photo: str | None, step: str = "exit") -> dict:
-        got = note(scenario, step, gate.pass_through(EXIT, card, photo))
+    def leave(scenario: str, card: str, photo: str | None) -> None:
+        got = note(scenario, "exit", gate.pass_through(EXIT, card, photo))
         if got["answer"] == "held":
             gate.release(got["session"])
-        return got
 
-    for i, visit in enumerate(plan["visits"], 1):
-        scenario, files, card = visit["scenario"], visit["files"], next_card()
-        entered = note(scenario, "entry", gate.pass_through(ENTRY, card, files[0]))
-        if entered["answer"] != "open":
-            print("entry refused", visit["name"], entered, flush=True)
-            continue
-        if scenario == "duplicate_plate":
-            second = next_card()
-            other = note(scenario, "entry", gate.pass_through(ENTRY, second, files[1]))
-            leave(scenario, card, files[2])
-            gate.close(other["session"])
-        else:
-            leave(scenario, card, files[1])
-        if i % 20 == 0:
-            print(f"{i} of {len(plan['visits'])}, {time.perf_counter() - clock:.0f} s", flush=True)
-        if i % 100 == 0:
-            gate.login()
+    def ordinary() -> None:
+        todo = [v for v in plan["visits"] if v["scenario"] in PARTS["visits"]]
+        for i, visit in enumerate(todo, 1):
+            card = next_card()
+            if note(visit["scenario"], "entry", gate.pass_through(ENTRY, card, visit["files"][0]))["answer"] != "open":
+                raise RuntimeError(f"entry refused: {visit['name']}")
+            leave(visit["scenario"], card, visit["files"][1])
+            if i % 20 == 0:
+                print(f"{i} of {len(todo)}, {time.perf_counter() - clock:.0f} s", flush=True)
+            if i % 100 == 0:
+                gate.login()
 
-    honest = [v for v in plan["visits"] if v["scenario"] == "honest"]
-    for visit in honest[:10]:
-        card = next_card()
-        entered = gate.pass_through(ENTRY, card, visit["files"][0])
-        note("card_used_twice", "entry", gate.pass_through(ENTRY, card, visit["files"][1]))
-        gate.close(entered["session"])
-        note("card_without_entry", "exit", gate.pass_through(EXIT, next_card(), visit["files"][1]))
-    for visit in honest[10:13]:
-        card = next_card()
-        gate.pass_through(ENTRY, card, visit["files"][0])
-        leave("exit_camera_silent", card, None)
-    inside = []
-    for visit in honest[13:16]:
-        inside.append((next_card(), visit))
-        gate.pass_through(ENTRY, inside[-1][0], visit["files"][0])
-    stack.compose("stop", "recognizer", capture=True)
-    try:
+    def duplicates() -> None:
+        """Two cars with one plate inside together, the second in well after the first; both leave."""
+        todo = visits["duplicate_plate"]
+        first, second = [next_card() for _ in todo], [next_card() for _ in todo]
+        for card, visit in zip(first, todo, strict=True):
+            note("duplicate_plate", "entry", gate.pass_through(ENTRY, card, visit["files"][0]))
+        time.sleep(SAME_VEHICLE_S + 2)
+        for card, visit in zip(second, todo, strict=True):
+            note("duplicate_plate", "entry", gate.pass_through(ENTRY, card, visit["files"][1]))
+        for a, b, visit in zip(first, second, todo, strict=True):
+            leave("duplicate_plate", a, visit["files"][2])
+            leave("duplicate_plate", b, visit["files"][1])
+
+    def at_once() -> None:
+        """The same, but the second car comes seconds after the first."""
+        for visit in visits["duplicate_plate"]:
+            a, b = next_card(), next_card()
+            gate.pass_through(ENTRY, a, visit["files"][0])
+            note("duplicate_second_out", "entry", gate.pass_through(ENTRY, b, visit["files"][1]))
+            leave("duplicate_first_out", a, visit["files"][2])
+            leave("duplicate_second_out", b, visit["files"][1])
+
+    def failures() -> None:
+        for before, visit in zip(honest[10:13], honest[13:16], strict=True):
+            # A vehicle that leaves normally takes its photo along; none is left over for the next one.
+            card = next_card()
+            gate.pass_through(ENTRY, card, before["files"][0])
+            gate.pass_through(EXIT, card, before["files"][1])
+            card = next_card()
+            gate.pass_through(ENTRY, card, visit["files"][0])
+            leave("exit_camera_silent", card, None)
+        inside = [(next_card(), visit) for visit in honest[16:19]]
         for card, visit in inside:
-            leave("recogniser_stopped", card, visit["files"][1])
-    finally:
-        stack.compose("start", "recognizer", capture=True)
+            gate.pass_through(ENTRY, card, visit["files"][0])
+        stack.compose("stop", "recognizer", capture=True)
+        try:
+            for card, visit in inside:
+                leave("recogniser_stopped", card, visit["files"][1])
+        finally:
+            stack.compose("start", "recognizer", capture=True)
+
+    def refusals() -> None:
+        for visit in honest[:10]:
+            card = next_card()
+            entered = gate.pass_through(ENTRY, card, visit["files"][0])
+            note("card_used_twice", "entry", gate.pass_through(ENTRY, card, visit["files"][1]))
+            gate.close(entered["session"])
+            note("card_without_entry", "exit", gate.pass_through(EXIT, next_card(), visit["files"][1]))
+
+    play = {"visits": ordinary, "duplicates": duplicates, "at_once": at_once, "failures": failures, "refusals": refusals}
+    for part in parts:
+        play[part]()
+        print(f"{part} done, {time.perf_counter() - clock:.0f} s", flush=True)
 
     log = stack.compose("logs", "--no-color", "--no-log-prefix", "backend", capture=True).stdout
     analysis = [int(m) for m in re.findall(r'"analysis_ms": (\d+)', log)]
@@ -207,6 +255,7 @@ def main() -> int:
     for r in results:
         if r["step"] == "exit" and r["session"] in seen:
             r["appearance"], r["needs_review"] = seen[r["session"]]
+    results = [*kept, *results]
     table = {}
     for scenario, right in EXPECTED.items():
         steps = [r for r in results if r["scenario"] == scenario]
@@ -217,14 +266,12 @@ def main() -> int:
                            "opened_with_a_warning": sum(r["answer"] == "open" and r.get("needs_review", False)
                                                         for r in judged),
                            "seconds": common.spread([r["seconds"] for r in judged])}
-    opened = [r for r in results if r["answer"] == "open" and r["scenario"] in list(EXPECTED)[:7]]
     released = stack.psql("select exit_hold_reason::text, count(*) from sessions where card_uid like 'REP%' "
                           "and exit_hold_reason is not null group by 1")
     common.save("e07_gate", {
         **common.stamp("Report/measurements/e07_gate.py"), "evidence": "public photos with an invented plate drawn on",
-        "prepared": plan["prepared"], "tap_after_s": TAP_AFTER_S, "scenarios": table,
-        "photo_to_open_s": {step: common.spread([r["seconds"] for r in opened if r["step"] == step])
-                            for step in ("entry", "exit")},
+        "parts_measured_now": parts, "prepared": plan["prepared"], "tap_after_s": TAP_AFTER_S, "scenarios": table,
+        "photo_to_open_s": {step: common.spread(s) for step, s in common.opening_times(results).items()},
         "analysis_ms": common.spread(analysis), "holds_in_database": dict(released),
         "raw": results,
     })

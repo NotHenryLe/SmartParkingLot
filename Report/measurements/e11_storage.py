@@ -55,11 +55,19 @@ def main() -> int:
     year += kept
     per_day = sql(f"select ts::date, count(*), count(distinct date_trunc('hour', ts)) from slot_events "
                   f"where ts >= {recent} group by 1 order by 1")
+    # Bays x sources that repeat their state every minute, and how many stored rows only repeat the row before.
+    pairs = int(sql("select count(*) * 2 from slots where is_active")[0][0])
+    stored, changes = (int(v) for v in sql(
+        f"with e as (select state, ts, lag(state) over (partition by slot_id, source order by ts) as before from slot_events "
+        f"where ts >= {recent} and ts < date_trunc('day', now())) "
+        f"select count(*), count(*) filter (where state is distinct from before) from e")[0])
+    a_row = tables["slot_events"]["bytes_per_row"]
     common.save("e11_storage", {
         **common.stamp("Report/measurements/e11_storage.py"),
         "evidence": "the running installation with simulated traffic, read only", "days": DAYS, "tables": tables,
         "database_bytes": int(sql("select pg_database_size(current_database())")[0][0]), "days_since_first_session": float(first),
-        "bytes_after_a_year": year, "slot_events_per_day": [[d, int(n), int(h)] for d, n, h in per_day],
+        "bytes_after_a_year": year, "slot_events_stored": stored, "slot_events_that_change": changes,
+        "repeating_pairs": pairs, "bytes_after_a_year_without_any_vehicle": pairs * 60 * 24 * 365 * a_row, "slot_events_per_day": [[d, int(n), int(h)] for d, n, h in per_day],
     })
     print(json.dumps({k: {a: round(b) if b else b for a, b in v.items()} for k, v in tables.items()}, indent=1))
     print(f"a year: {year / 1e9:.2f} GB")

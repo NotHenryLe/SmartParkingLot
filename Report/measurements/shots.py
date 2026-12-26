@@ -23,10 +23,17 @@ from websockets.sync.client import connect
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 PORT = 40999
 PAGES = {
-    "board": ("/board", 1600, 900), "live": ("/admin", 1500, 980), "review": ("/admin/review", 1500, 980),
+    "board": ("/board", 1600, 900), "live": ("/admin", 1500, 1330), "review": ("/admin/review", 1500, 760),
     "sessions": ("/admin/sessions", 1500, 860), "comparison": ("/admin/comparison", 1500, 1000),
     "analytics": ("/admin/analytics", 1500, 1000), "recognition": ("/admin/recognition", 1500, 980),
 }
+
+#: Chooses "closed" in the status filter the way React notices it.
+CLOSED_ONLY = """(() => {
+  const s = [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === 'closed'));
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'closed');
+  s.dispatchEvent(new Event('change', {bubbles: true}));
+})()"""
 
 
 class Page:
@@ -73,7 +80,10 @@ def main() -> int:
                 path, width, height = PAGES[name]
                 page.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1.5, mobile=False)
                 page.call("Page.navigate", url=web + path)
-                time.sleep(7)
+                time.sleep(5)
+                if name == "sessions":  # the vehicles that have left: only these have an exit and a fee
+                    page.call("Runtime.evaluate", expression=CLOSED_ONLY)
+                time.sleep(3)
                 shot = page.call("Page.captureScreenshot", format="png")["data"]
                 out = common.HERE.parent / "figures" / f"ui-{name}.png"
                 out.write_bytes(base64.b64decode(shot))

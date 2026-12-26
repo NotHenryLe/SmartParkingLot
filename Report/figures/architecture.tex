@@ -2,10 +2,10 @@
   font=\scriptsize\sffamily, >=Stealth,
   block/.style={draw=black!65, rounded corners=1.5pt, align=center, minimum height=8.5mm, inner sep=2.5pt, fill=white},
   layer/.style={draw=black!25, fill=#1, rounded corners=3pt, inner sep=5pt},
-  link/.style={->, line width=0.6pt}, tag/.style={font=\tiny\sffamily, inner sep=1pt, fill=white, text=black!75}]
+  link/.style={->, line width=0.6pt}, tag/.style={font=\fontsize{6.5}{7.5}\selectfont\sffamily, inner sep=1pt, fill=white, text=black!75}]
   % presentation
-  \node[block, minimum width=43mm] (admin) at (0,0) {Admin dashboard (Next.js)\\\tiny live plan, history, review, comparison};
-  \node[block, minimum width=37mm] (board) at (5.4,0) {Public board \texttt{/board}\\\tiny free bays per class, lot plan};
+  \node[block, minimum width=43mm] (admin) at (0,0) {Admin dashboard (Next.js)\\\fontsize{6.5}{7.5}\selectfont live plan, history, review, comparison};
+  \node[block, minimum width=37mm] (board) at (5.4,0) {Public board \texttt{/board}\\\fontsize{6.5}{7.5}\selectfont free bays per class, lot plan};
   % platform
   \node[block, minimum width=99mm, minimum height=17mm] (api) at (1.35,-2.75) {};
   \node[anchor=north, font=\scriptsize\sffamily\bfseries] at (api.north) {Backend (FastAPI)};
@@ -14,18 +14,18 @@
   \node[block, fill=hcmutcyan!10] (rul) at (1.45,-3.0) {exit rules\\duplicates};
   \node[block, fill=hcmutcyan!10] (ava) at (3.4,-3.0) {availability\\linker};
   \node[block, fill=hcmutcyan!10] (hea) at (5.35,-3.0) {node\\health};
-  \node[block, minimum width=27mm, minimum height=17mm, fill=orange!12] (rec) at (9.3,-2.75) {Recogniser\\\tiny plate, type, colour,\\\tiny vehicle embedding\\\tiny(ONNX, CPU)};
+  \node[block, minimum width=27mm, minimum height=17mm, fill=orange!12] (rec) at (9.3,-2.75) {Recogniser\\\fontsize{6.5}{7.5}\selectfont plate, type, colour,\\\fontsize{6.5}{7.5}\selectfont vehicle embedding\\\fontsize{6.5}{7.5}\selectfont(ONNX, CPU)};
   % data
-  \node[block, minimum width=50mm, fill=green!8] (db) at (-0.9,-5.35) {PostgreSQL + TimescaleDB\\\tiny sessions, cards, slot events, readings};
-  \node[block, minimum width=24mm, fill=green!8] (red) at (3.6,-5.35) {Redis\\\tiny live state, dedup};
-  \node[block, minimum width=27mm, fill=green!8] (fil) at (9.3,-5.35) {Photo store\\\tiny entry and exit photos};
+  \node[block, minimum width=50mm, fill=green!8] (db) at (-0.9,-5.35) {PostgreSQL + TimescaleDB\\\fontsize{6.5}{7.5}\selectfont sessions, cards, slot events, readings};
+  \node[block, minimum width=24mm, fill=green!8] (red) at (3.6,-5.35) {Redis\\\fontsize{6.5}{7.5}\selectfont live state, dedup};
+  \node[block, minimum width=27mm, fill=green!8] (fil) at (9.3,-5.35) {Photo store\\\fontsize{6.5}{7.5}\selectfont entry and exit photos};
   % broker
   \node[block, minimum width=99mm, fill=gray!14] (mq) at (1.35,-7.15) {MQTT broker (Mosquitto): one account and one access list per device};
   % edge
-  \node[block, minimum width=30mm] (zone) at (-2.1,-9.25) {Zone node $\times$4\\\tiny 7 cameras, area ratio};
-  \node[block, minimum width=30mm] (son) at (1.35,-9.25) {Sonar node $\times$6\\\tiny 60 ultrasonic sensors};
-  \node[block, minimum width=30mm] (gio) at (4.8,-9.25) {Gate node $\times$4\\\tiny RFID, barrier, lamp};
-  \node[block, minimum width=27mm] (gcam) at (9.3,-9.25) {Gate camera $\times$4\\\tiny one photo per vehicle};
+  \node[block, minimum width=30mm] (zone) at (-2.1,-9.25) {Zone node $\times$4\\\fontsize{6.5}{7.5}\selectfont 7 cameras, area ratio};
+  \node[block, minimum width=30mm] (son) at (1.35,-9.25) {Sonar node $\times$6\\\fontsize{6.5}{7.5}\selectfont 60 ultrasonic sensors};
+  \node[block, minimum width=30mm] (gio) at (4.8,-9.25) {Gate node $\times$4\\\fontsize{6.5}{7.5}\selectfont RFID, barrier, lamp};
+  \node[block, minimum width=27mm] (gcam) at (9.3,-9.25) {Gate camera $\times$4\\\fontsize{6.5}{7.5}\selectfont one photo per vehicle};
   \begin{scope}[on background layer]
     \node[layer=hcmutblue!4, fit=(admin)(board)] {};
     \node[layer=black!3, fit=(zone)(son)(gio)(gcam)] (edge) {};
@@ -36,14 +36,14 @@
   \draw[link, <->] (db.north |- api.south) -- node[tag, left] {SQL} (db.north);
   \draw[link, <->] (red.north |- api.south) -- (red.north);
   \draw[link] (api.south east) ++(-0.3,0) |- ($(fil.west)+(0,0.0)$);
-  \draw[link, <->] ($(mq.north)+(4.55,0)$) -- node[tag, right, pos=0.35] {MQTT, QoS 1} ($(api.south)+(4.55,0)$);
+  \draw[link, <->] ($(mq.north)+(4.55,0)$) -- node[tag, right, pos=0.2] {MQTT, QoS 1} ($(api.south)+(4.55,0)$);
   \draw[link] (zone.north) -- node[tag, left] {bay states} (zone.north |- mq.south);
   \draw[link] (son.north) -- node[tag, left] {states, distances} (son.north |- mq.south);
   \draw[link, <->] (gio.north) -- node[tag, right] {card / open} (gio.north |- mq.south);
   \draw[link] (gcam.east) -- ++(0.55,0) |- node[tag, pos=0.25, rotate=90, above] {photo by HTTP POST, token per gate} ($(api.north east)+(0,0.35)$) -| ($(api.north east)+(-0.6,0)$);
-  \node[anchor=west, font=\tiny\sffamily\itshape, text=black!65] at (-4.1,1.0) {Section~\ref{sec:ui}};
-  \node[anchor=west, font=\tiny\sffamily\itshape, text=black!65] at (-4.1,-1.62) {Sections~\ref{sec:gate-flow}--\ref{sec:exit-decision}};
-  \node[anchor=east, font=\tiny\sffamily\itshape, text=black!65] at (10.75,-1.62) {Section~\ref{sec:recogniser-design}};
-  \node[anchor=west, font=\tiny\sffamily\itshape, text=black!65] at (-4.1,-6.3) {Sections~\ref{sec:data-model}, \ref{sec:messages}};
-  \node[anchor=west, font=\tiny\sffamily\itshape, text=black!65] at (-4.1,-10.15) {Sections~\ref{sec:slot-camera}, \ref{sec:slot-sonar}, \ref{sec:hardware}; simulated today by Unity, Section~\ref{sec:unity-design}};
+  \node[anchor=west, font=\fontsize{6.5}{7.5}\selectfont\sffamily\itshape, text=black!65] at (-4.1,1.0) {Section~\ref{sec:ui}};
+  \node[anchor=west, font=\fontsize{6.5}{7.5}\selectfont\sffamily\itshape, text=black!65] at (-4.1,-1.62) {Sections~\ref{sec:gate-flow}--\ref{sec:exit-decision}};
+  \node[anchor=east, font=\fontsize{6.5}{7.5}\selectfont\sffamily\itshape, text=black!65] at (10.75,-3.85) {Section~\ref{sec:recogniser-design}};
+  \node[anchor=west, font=\fontsize{6.5}{7.5}\selectfont\sffamily\itshape, text=black!65] at (-4.1,-6.3) {Sections~\ref{sec:data-model}, \ref{sec:messages}};
+  \node[anchor=west, font=\fontsize{6.5}{7.5}\selectfont\sffamily\itshape, text=black!65] at (-4.1,-10.15) {Sections~\ref{sec:slot-camera}, \ref{sec:slot-sonar}, \ref{sec:hardware}; simulated today by Unity, Section~\ref{sec:unity-design}};
 \end{tikzpicture}

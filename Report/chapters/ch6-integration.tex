@@ -48,11 +48,23 @@ Real attacks on a real gate were not possible, so the photos are composed. Each 
   \end{tabular}}
 \end{table}
 
-GATETEXT
+\paragraph{What it means.} A wrong plate, a covered plate, a loose plate, two plates and a copied plate were stopped in \GtPlateGood{} of \GtPlateN{} attempts (\GtPlatePct\,\%, interval \GtPlateCI). In each of these cases the card alone would have opened the barrier. This result is expected, since these rules are fixed logic and do not depend on a learned limit, but it shows that photo, card, database and barrier work together.
+
+The moved plate is harder. Of \GtSwapN{} cars that left with the plate of another car, \GtSwapHeld{} were stopped, \GtSwapWarned{} opened the barrier with a warning, and \GtSwapPassed{} passed unnoticed. A warning does not stop the thief at that moment. It gives the operator both photos and the time, but only afterwards. Whether a warning should also close the barrier is a decision about honest drivers. In this test \GtHonestWarned{} of \GtHonestN{} honest exits also got a warning, although the two photos of each car were very much alike. At a real gate, with other light and another angle, there will be more. The limit can be moved only when photos from a gate are available.
+
+\paragraph{A plate that returns within 30 seconds.} The first version of this test sent the second car with the same plate only seconds after the first. The system then took its photo for another photo of the first car, as Section~\ref{sec:gate-flow} describes, and did not notice the duplicate. We measured this case separately, \GtAtOnceN{} times. The second car entered without a plate and was held at the exit in \GtAtOnceSecondHeld{} cases, because a session without a plate cannot be checked. The first car left without a question in \GtAtOnceFirstOpen{} cases. The rule that protects against repeated photos therefore has a price: two cars with the same plate must be at least 30\,s apart to be recognised as a pair.
+
+\paragraph{Failures.} With a dead exit camera or a stopped recogniser the barrier opened and the session was marked for review, as FR-1.5 demands. The driver waits longer, because the system first gives the missing photo or the missing answer time to arrive: \GtDeadMed\,s without the camera and \GtOffMed\,s without the recogniser. Neither path depends on what the photo shows, so three runs of each were enough.
 
 \subsection{Time at the Barrier}
 
-GATETIME
+In the visits of the first six scenarios the barrier opened \GtOpened{} times. At the entry this took \GtInMed\,s in the median and \GtInPfn\,s at the 95th percentile, at the exit \GtOutMed\,s and \GtOutPfn\,s. Most of the time is the recogniser with a median of \GtAnMed\,s. NFR-2 allows 1.5\,s at the 95th percentile. Both gates stay within it, and only \GtSlow{} of the \GtOpened{} openings took longer.
+
+Cars that followed each other into the same entry within 5\,s are not part of these figures. This happened only in the scenarios with a copied plate, where \GtCloseN{} cars waited \GtCloseMed\,s each. The system cannot be sure that such an early photo shows the new car, so it gives a second photo time to come. In a real lane the car in front has to pass the barrier first.
+
+A hold takes longer, about \GtHoldMed\,s. This is intended. If the plate in the photo does not match, the photo may still show the previous vehicle, so the system waits up to 5\,s for a newer one before it stops a driver. Nobody honest waits because of this rule unless the plate was misread.
+
+Two limits apply to these numbers. The recogniser ran on a desktop processor, and only one gate was busy at a time. Section~\ref{sec:res-time} shows what happens when four photos arrive together.
 
 \section{The Lot in Simulation}
 \label{sec:unity-results}
@@ -66,7 +78,27 @@ UNITYTEXT
 
 The fifth task of the project asks for a comparison by accuracy, cost, scalability and reliability. Table~\ref{tab:comparison} brings together what is known now and separates it from what the pilot must still show.
 
-COMPARISON
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The two sensing methods side by side. The first two columns hold what is known at the end of Phase~1. Values marked ``sim.'' come from the simulator, prices from Table~\ref{tab:prices}.}
+  \label{tab:comparison}
+  \begin{tabularx}{\linewidth}{@{}l Y Y L{3.6cm}@{}}
+    \toprule
+    & Camera above a zone & Ultrasonic sensor per bay & Open until the pilot \\
+    \midrule
+    Accuracy & \UnCamPct\,\% (sim.) & \UnSonPct\,\% (sim.) & Real light, rain, motorbikes that hide each other \\ \addlinespace
+    Delay & \UnCamMed\,s median (sim.) & \UnSonMed\,s median (sim.) & Speed of the zone computer \\ \addlinespace
+    Parts per bay & \CostCameraBay\,VND & \CostSonarBay\,VND with frame & Work of mounting and wiring \\ \addlinespace
+    More bays & One more camera covers a whole zone & One more sensor and cable for every bay, one more node for every ten & Number of cameras that one computer can serve \\ \addlinespace
+    One device fails & A whole zone becomes unknown & One bay becomes unknown, or ten if the node fails & Failures in 72 hours \\ \addlinespace
+    Weak point & Needs light and a free view from above & Needs something to hang from; reports any object below it & How often each one happens \\ \addlinespace
+    Extra use & The picture shows what is in the bay & None, only a distance & -- \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{What it means.} No method wins on every line. The camera scales better, because one device watches many bays, but one failure hides a whole zone. The ultrasonic sensor is simple and fails one bay at a time, but each bay needs its own sensor, its own cable and something above it. In the simulation both are scored under ideal mounting, so the first two lines show that the filters work and not which device is better outdoors.
 
 \subsection{Cost}
 
@@ -177,12 +209,45 @@ Together the containers need \MemTotal\,GiB. Most of it belongs to the recognise
   \end{tabular}
 \end{table}
 
-RESTARTTEXT
+\paragraph{What it means.} Two of the four restarts lose events, and NFR-5 is \emph{not} met. While the backend is down, the broker has nobody to deliver to and drops the messages, because the backend connects with a session that ends with the connection.
+
+The restart of the broker costs more events, although the broker itself was back sooner. The log shows why. At the moment of the restart the backend was sending a new text to the display board. It waited 10\,s for an answer that could not come, and it handles messages one after another, so only then did it notice that the connection was lost. One second later it was connected again. Everything sent in between had no receiver.
+
+Restarting Redis or the database lost nothing in this run. For the database this was partly good timing. The backend writes an event that it cannot store to its log and does not try again, so a longer outage of the database would lose events as well.
+
+The consequence for bays is limited, because a node repeats the full state of its bays every 60\,s. A lost card tap is not repeated, and the driver must tap again. Two changes should close the gap: the backend asks the broker for a lasting session, for which the broker is already set to keep up to 1{,}000 messages, and it no longer waits 10\,s for the display. Both are part of the work for Phase~2, and this experiment will then be repeated.
 
 \section{Growth of the Database}
 \label{sec:storage}
 
-STORAGETEXT
+\paragraph{Method.} The installation that the project uses for development holds \DbDays{} days of simulated traffic with many pauses. Its database was read without changing it. From the 14 days before the measurement, the \DbHours{} hours with traffic were counted and scaled to a lot that is open day and night. Table~\ref{tab:storage} and Figure~\ref{fig:storage} show how large each table would be after a year, once old rows have been deleted by the rules of Section~\ref{sec:data-model}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Growth of the largest tables. The size of a row includes its indexes.}
+  \label{tab:storage}
+  \begin{tabular}{@{}llrrr@{}}
+    \toprule
+    Table & Kept for & Rows a day & Bytes a row & After a year, GB \\
+    \midrule
+    \StorageRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/storage.pdf}
+  \caption{Size of each table after a year of simulated traffic. The state changes of the bays need far more space than the photos' results, the sessions and the health of the devices together.}
+  \label{fig:storage}
+\end{figure}
+
+\paragraph{What it means.} The database would reach \DbYear\,GB, and NFR-7 allows 20\,GB. The target is \emph{not} met. The traffic is part of the reason. The generator lets \DbSessionsHour{} vehicles an hour enter a lot of 60 bays, much more than a real lot sees.
+
+Fewer vehicles alone would not solve it. Every node repeats the state of its bays once a minute, and the backend stores each repetition as a row. Of the \DbStored{} stored bay events, \DbRepeatPct\,\% say nothing new. Even an empty lot would write \DbEmpty\,GB of them a year. Our own design documents expected 3.4\,GB, a figure taken from one day on which the installation had run for a few hours only.
+
+The repetitions are needed to notice a silent device, but not in the history. The backend can note the time of the last message and store a row only when the state changes. This is a small change in one place, and it belongs to the first work of Phase~2.
 
 \section{Summary}
 

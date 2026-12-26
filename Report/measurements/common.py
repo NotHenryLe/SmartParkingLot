@@ -67,3 +67,15 @@ def save(name: str, data: dict) -> Path:
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     print(f"wrote {path.relative_to(REPO)}", flush=True)
     return path
+
+
+#: E7: ordinary visits, one vehicle in and the same one out before the next comes.
+SINGLE_VISITS = ("honest", "swapped_vehicle", "other_plate", "covered_plate", "bare_plate", "two_plates")
+
+
+def opening_times(rows: list[dict]) -> dict:
+    """E7: the seconds from the photo to the open barrier. Only the ordinary visits count: where one car follows
+    another into the same gate within 5 s, the platform waits for a newer photo on purpose, which no lane needs."""
+    return {step: [r["seconds"] for r in rows
+                   if r["answer"] == "open" and r["step"] == step and r["scenario"] in SINGLE_VISITS]
+            for step in ("entry", "exit")}

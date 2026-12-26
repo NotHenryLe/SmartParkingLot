@@ -156,7 +156,7 @@ SCENARIOS = {
     "covered_plate": ("Plate covered at the exit (S6)", "opens", "holds"),
     "bare_plate": ("Loose plate shown to the camera (S6)", "opens", "holds"),
     "two_plates": ("Two plates in the picture (S6)", "opens", "holds"),
-    "duplicate_plate": ("Second car with the same plate (S7)", "opens", "holds"),
+    "duplicate_plate": ("Two cars with one plate, both leave (S7)", "opens", "holds"),
     "card_used_twice": ("Card tapped twice at the entry", "refuses", "refuses"),
     "card_without_entry": ("Card without an open session", "refuses", "refuses"),
     "exit_camera_silent": ("Exit camera dead (S8)", "opens", "opens, flags"),
@@ -192,6 +192,22 @@ def gate() -> None:
         put("GtHonestN", h["n"])
         put("GtHonestHeld", h["n"] - h["answers"].get("open", 0))
         put("GtHonestWarned", h["opened_with_a_warning"])
+        put("GtDupN", d["scenarios"]["duplicate_plate"]["n"])
+        put("GtScenarios", len(SCENARIOS))
+        times = [t for ts in common.opening_times(d["raw"]).values() for t in ts]
+        put("GtSlow", sum(t > 1.5 for t in times))
+        put("GtOpened", len(times))
+        close = [r["seconds"] for r in d["raw"] if r["step"] == "entry" and r["scenario"] in ("duplicate_plate", "duplicate_second_out")
+                 and r["seconds"] > 5]
+        put("GtCloseN", len(close))
+        put("GtCloseMed", f"{common.spread(close)['median']:.1f}")
+        put("GtDeadMed", f"{d['scenarios']['exit_camera_silent']['seconds']['median']:.1f}")
+        put("GtOffMed", f"{d['scenarios']['recogniser_stopped']['seconds']['median']:.1f}")
+        put("GtHoldMed", f"{d['scenarios']['other_plate']['seconds']['median']:.1f}")
+        put("GtAtOnceN", d["scenarios"]["duplicate_first_out"]["n"])
+        put("GtAtOnceFirstOpen", d["scenarios"]["duplicate_first_out"]["answers"].get("open", 0))
+        second = d["scenarios"]["duplicate_second_out"]
+        put("GtAtOnceSecondHeld", second["n"] - second["answers"].get("open", 0))
         others = ("other_plate", "covered_plate", "bare_plate", "two_plates", "duplicate_plate")
         prop("GtPlate", common.share(sum(d["scenarios"][k]["n"] - d["scenarios"][k]["answers"].get("open", 0)
                                          for k in others), sum(d["scenarios"][k]["n"] for k in others)))
@@ -220,8 +236,8 @@ def restarts() -> None:
         put("RsSent", d["restarts"][0]["sent"])
     if d := load("e12_start_and_memory"):
         put("StMed", f"{common.percentile(d['start_s'], 0.5):.0f}")
-        put("StMin", f"{min(d['start_s']):.0f}")
-        put("StMax", f"{max(d['start_s']):.0f}")
+        put("StMin", f"{min(d['start_s']):.1f}")
+        put("StMax", f"{max(d['start_s']):.1f}")
         put("StN", len(d["start_s"]))
         rows("MemoryRows", [f"{PARTS[k]} & {v:.0f}" for k, v in sorted(d["memory_mib"].items(), key=lambda kv: -kv[1])])
         put("MemTotal", f"{d['memory_total_mib'] / 1024:.1f}")
@@ -277,11 +293,11 @@ def main() -> int:
     for chapter in [*(common.HERE.parent / "chapters").glob("*.tex"), *(common.HERE.parent / "figures").glob("*.tex")]:
         used |= set(re.findall(r"\\([A-Z][A-Za-z]*)", chapter.read_text(encoding="utf-8")))
     prefixes = ("Pl", "Bs", "Ty", "Co", "Pr", "Ps", "Rc", "Gt", "Ws", "Rs", "St", "Mem", "Un", "Db", "Ck", "Cost", "Price")
-    known = {"PrimitiveError"}
+    known = {"PrimitiveError", "StudentNamesOnly", "StudentList"}
     missing = sorted(u for u in used - macros.keys() - known if u.startswith(prefixes) or u.endswith("Rows"))
     lines = ["% Written by measurements/make_numbers.py from measurements/results. Do not edit."]
     lines += [rf"\newcommand{{\{name}}}{{{value}}}% {sources[name]}" for name, value in macros.items()]
-    lines += [rf"\newcommand{{\{name}}}{{\todo{{{name}}}}}" for name in missing]
+    lines += [rf"\newcommand{{\{name}}}{{\todo{{{name}}}" + (r" \\}" if name.endswith("Rows") else "}") for name in missing]
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(macros)} numbers; missing: {', '.join(missing) or 'none'}")
     return 0

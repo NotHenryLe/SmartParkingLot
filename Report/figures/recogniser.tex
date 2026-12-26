@@ -1,8 +1,8 @@
-\begin{tikzpicture}[
+\begin{tikzpicture}[execute at begin node=\hyphenpenalty10000\exhyphenpenalty10000\relax, 
   font=\scriptsize\sffamily, >=Stealth, node distance=6mm and 6mm,
-  step/.style={draw=black!65, rounded corners=1.5pt, align=center, minimum height=11mm, text width=25mm, fill=white},
-  net/.style={step, fill=orange!14}, rule/.style={step, fill=hcmutcyan!10}, out/.style={step, fill=green!10}]
-  \node[step] (in) {Photo, JPEG\\\tiny upright, long side at most 1920 px for detection};
+  stage/.style={draw=black!65, rounded corners=1.5pt, align=center, minimum height=11mm, text width=25mm, fill=white},
+  net/.style={stage, fill=orange!14}, rule/.style={stage, fill=hcmutcyan!10}, result/.style={stage, fill=green!10}]
+  \node[stage] (in) {Photo, JPEG\\\tiny upright, long side at most 1920 px for detection};
   \node[net, right=of in, yshift=9mm] (veh) {Vehicle detector\\\tiny YOLO11s, five largest vehicles};
   \node[net, right=of in, yshift=-9mm] (pla) {Plate detector\\\tiny YOLOv9-t};
   \node[net, right=of pla] (chr) {Character detector\\\tiny YOLO11n, 30 characters, full resolution};
@@ -10,9 +10,9 @@
   \node[net, right=of veh] (enc) {Image encoder\\\tiny SigLIP 2, 768 numbers per vehicle};
   \node[net, right=of enc] (typ) {Body-type classifier\\\tiny five car types, or ``other''};
   \node[rule, above=of enc] (col) {Colour rules\\\tiny white balance, k-means, HSV names};
-  \node[out, right=of cor] (o1) {Plate text, confidence, seven quality measures};
-  \node[out, right=of typ] (o2) {Type and embedding};
-  \node[out, right=of col, xshift=31mm] (o3) {Colour name and share};
+  \node[result, right=of cor] (o1) {Plate text, confidence, seven quality measures};
+  \node[result, right=of typ] (o2) {Type and embedding};
+  \node[result, right=of col, xshift=31mm] (o3) {Colour name and share};
   \draw[->] (in.east) -- ++(0.25,0) |- (veh.west); \draw[->] (in.east) -- ++(0.25,0) |- (pla.west);
   \draw[->] (pla) -- (chr); \draw[->] (chr) -- (cor); \draw[->] (cor) -- (o1);
   \draw[->] (veh) -- (enc); \draw[->] (enc) -- (typ); \draw[->] (typ) -- (o2);
