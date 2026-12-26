@@ -1,0 +1,337 @@
+% !TEX program = pdflatex
+\documentclass[11pt,a4paper,oneside]{book}
+
+% ============================================================
+% 1. PACKAGES, PAGE LAYOUT, TYPOGRAPHY & CUSTOM MACROS
+% ============================================================
+
+% Encoding & Fonts (T5 supports Vietnamese diacritics inside \vn{...})
+\usepackage[utf8]{inputenc}
+\usepackage[T5,T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{newtxtext,newtxmath}
+% newtx has no T5 (Vietnamese) fonts: take them from the matching txfonts family of vntex
+\DeclareFontFamilySubstitution{T5}{ntxtlf}{txr}
+\usepackage{microtype}
+
+% Helper for Vietnamese names & references in pdflatex
+\newcommand{\vn}[1]{{\fontencoding{T5}\selectfont #1}}
+
+% Page Geometry (A4)
+\usepackage[
+  a4paper,
+  top=2.5cm,
+  bottom=2.5cm,
+  left=2.5cm,
+  right=2.5cm,
+  headheight=30pt,
+  headsep=16pt,
+  footskip=28pt
+]{geometry}
+
+% Line spacing & paragraph layout
+\usepackage{setspace}
+\onehalfspacing
+\setlength{\parindent}{1.2em}
+\setlength{\parskip}{0.35em}
+
+% Colors
+\usepackage{xcolor}
+\definecolor{hcmutblue}{RGB}{10, 62, 130}
+\definecolor{hcmutcyan}{RGB}{0, 142, 214}
+\definecolor{boxbg}{RGB}{248, 249, 250}
+\definecolor{boxborder}{RGB}{190, 195, 200}
+\definecolor{todocolor}{RGB}{18, 86, 160}
+
+% Graphics, TikZ & Floats
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{calc, positioning, arrows.meta, fit, backgrounds, shapes.geometric, shapes.misc, patterns}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\captionsetup{
+  font=small,
+  labelfont=bf,
+  labelsep=colon
+}
+
+% Tables
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Lists & Listings
+\usepackage{enumitem}
+\usepackage{listings}
+
+% Boxes
+\usepackage[most]{tcolorbox}
+
+% Chapter & Section Formatting (matching the sample HCMUT report)
+\usepackage{titlesec}
+\titleformat{\chapter}[hang]
+  {\huge\bfseries}
+  {\thechapter\hspace{0.6em}}
+  {0pt}
+  {}
+\titleformat{name=\chapter,numberless}[hang]
+  {\huge\bfseries}
+  {}
+  {0pt}
+  {}
+\titlespacing*{\chapter}{0pt}{0pt}{18pt}
+
+\titleformat{\section}
+  {\Large\bfseries}
+  {\thesection}
+  {0.7em}
+  {}
+\titleformat{\subsection}
+  {\large\bfseries}
+  {\thesubsection}
+  {0.7em}
+  {}
+\titleformat{\subsubsection}
+  {\normalsize\bfseries}
+  {\thesubsubsection}
+  {0.7em}
+  {}
+
+% BK Logo helper (uses figures/bk_logo.png if present, else vector emblem)
+\newcommand{\bklogo}[1][1.8cm]{%
+  \IfFileExists{\LogoPath}{%
+    \includegraphics[height=#1]{\LogoPath}%
+  }{%
+    \begin{tikzpicture}[scale=0.35, baseline=-0.5ex]
+      \fill[hcmutblue] (0,0.8) -- (0.7,1.2) -- (0.7,0.4) -- (0,0) -- cycle;
+      \fill[hcmutcyan] (0,0.8) -- (-0.7,1.2) -- (-0.7,0.4) -- (0,0) -- cycle;
+      \fill[hcmutblue!80!black] (0,0) -- (0.7,-0.4) -- (0.7,-1.2) -- (0,-0.8) -- cycle;
+      \fill[hcmutcyan!80!black] (0,0) -- (-0.7,-0.4) -- (-0.7,-1.2) -- (0,-0.8) -- cycle;
+      \node[white, font=\tiny\bfseries] at (0,0) {BK};
+    \end{tikzpicture}%
+  }%
+}
+
+% Headers & Footers
+\usepackage{fancyhdr}
+\fancypagestyle{plain}{%
+  \fancyhf{}
+  \renewcommand{\headrulewidth}{0pt}
+  \fancyfoot[C]{\thepage}
+}
+
+\fancypagestyle{fancy}{%
+  \fancyhf{}
+  \fancyhead[L]{%
+    \raisebox{-0.2\height}{\bklogo[0.65cm]}\hspace{0.5em}%
+    \parbox[b]{11cm}{%
+      \fontsize{8.5}{10}\selectfont\bfseries\color{hcmutblue}%
+      \UniversityHeaderLineOne\\
+      \UniversityHeaderLineTwo%
+    }%
+  }
+  \renewcommand{\headrulewidth}{0.5pt}
+  \fancyfoot[C]{\thepage}
+}
+
+% Citations & Hyperlinks
+\usepackage[noadjust]{cite}
+\usepackage[
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=black,
+  urlcolor=hcmutblue,
+  bookmarksnumbered=true,
+  plainpages=false,
+  pdfpagelabels
+]{hyperref}
+
+% Draft placeholder macro (change definition to {} or remove when writing final text)
+\newcommand{\todo}[1]{%
+  \textcolor{todocolor}{\textit{[TODO: #1]}}%
+}
+
+% Measured numbers: written by measurements/make_numbers.py, never by hand
+\input{numbers}
+
+% Link to the Unity simulation video (Chapter 6)
+\newcommand{\SimVideoURL}{\url{https://drive.google.com/file/d/10RtA_iqYGL_oAubEkpgZdFCvz978YO4Q/view}}
+
+% ============================================================
+% 2. REPORT METADATA & CONFIGURABLE PLACEHOLDERS
+% ============================================================
+\newcommand{\UniversityTop}{VIETNAM NATIONAL UNIVERSITY HO CHI MINH CITY}
+\newcommand{\UniversityName}{HO CHI MINH CITY UNIVERSITY OF TECHNOLOGY}
+\newcommand{\FacultyName}{FACULTY OF COMPUTER SCIENCE AND ENGINEERING}
+
+\newcommand{\UniversityHeaderLineOne}{Ho Chi Minh City University of Technology}
+\newcommand{\UniversityHeaderLineTwo}{Faculty of Computer Science \& Engineering}
+
+\newcommand{\ReportType}{GRADUATION THESIS IN COMPUTER ENGINEERING\\[0.2em] PHASE 1 REPORT\\[0.5em]%
+  {\fontsize{11}{14}\selectfont\mdseries GD1 -- Specialized Project / Computer Engineering Course Project\\(\vn{ĐACN / ĐAMHKTMT}) -- Semester 261}}
+
+\newcommand{\ReportTitle}{%
+  DESIGN AND IMPLEMENTATION OF A SMART PARKING MANAGEMENT SYSTEM INTEGRATING LICENSE PLATE RECOGNITION AND PARKING SLOT STATUS MONITORING%
+}
+
+\newcommand{\CommitteeName}{COMMITTEE: 3CC -- COMPUTER ENGINEERING COURSE PROJECT}
+
+\newcommand{\SupervisorName}{Dr.~\vn{Lê Trọng Nhân}}
+\newcommand{\CommitteeChair}{Dr.~\vn{Nguyễn Hòa Hưng}}
+\newcommand{\CommitteeMember}{MSc.~\vn{Phạm Công Thái}}
+\newcommand{\CommitteeSecretary}{MSc.~\vn{Phan Văn Sỹ}}
+
+% Use \vn{...} for Vietnamese diacritics so pdflatex renders them cleanly
+\newcommand{\StudentList}{%
+  \vn{Lê Quốc Hoàng} -- 2352349 \\
+  \vn{Lương Đức Hiếu} -- 2352324 \\
+  \vn{Đoàn Quang Đăng} -- 2352249%
+}
+
+\newcommand{\StudentNamesOnly}{%
+  \vn{Lê Quốc Hoàng} \\
+  \vn{Lương Đức Hiếu} \\
+  \vn{Đoàn Quang Đăng}%
+}
+
+\newcommand{\ReportLocation}{HO CHI MINH CITY}
+\newcommand{\ReportDate}{DECEMBER 2026}
+
+% Path to the HCMUT BK logo (place bk_logo.png in report/figures/)
+\newcommand{\LogoPath}{figures/bk_logo.png}
+
+
+\begin{document}
+
+% ============================================================
+% 3. COVER PAGE (unnumbered)
+% ============================================================
+\newgeometry{left=3.3cm, right=2.3cm, top=2.6cm, bottom=2.5cm}
+\begin{titlepage}
+  \thispagestyle{empty}
+  \begin{singlespace}
+  \setlength{\parskip}{0pt}
+
+  % Double border frame (HCMUT thesis proportions: left 2.8cm, right 1.8cm, top/bottom 1.8cm)
+  \begin{tikzpicture}[remember picture, overlay]
+    \draw[line width=2.0pt]
+      ($(current page.north west)+(2.8cm,-1.8cm)$)
+      rectangle
+      ($(current page.south east)+(-1.8cm,1.8cm)$);
+    \draw[line width=0.6pt]
+      ($(current page.north west)+(2.91cm,-1.91cm)$)
+      rectangle
+      ($(current page.south east)+(-1.91cm,1.91cm)$);
+  \end{tikzpicture}
+
+  \centering
+
+  {\fontsize{12}{15}\selectfont\bfseries
+    \UniversityTop\\[0.25em]
+    \UniversityName\\[0.25em]
+    \FacultyName\par
+  }
+
+  \vspace{0.75cm}
+  \bklogo[2.9cm]
+  \vspace{0.75cm}
+
+  {\fontsize{13}{16}\selectfont\bfseries \ReportType\par}
+
+  \vspace{0.55cm}
+  \noindent\rule{\linewidth}{0.7pt}\par
+  \vspace{0.35cm}
+
+  {\fontsize{17.5}{22.5}\selectfont\bfseries \ReportTitle\par}
+
+  \vspace{0.35cm}
+  \noindent\rule{\linewidth}{0.7pt}\par
+  \vspace{0.6cm}
+
+  {\fontsize{13}{16}\selectfont\bfseries \CommitteeName\par}
+
+  \vspace{0.75cm}
+
+  {\fontsize{10.5}{14}\selectfont
+  \begin{tabular}{@{}r@{\hspace{0.8em}}l@{}}
+    Supervisor:          & \SupervisorName \\[0.3em]
+    Committee chair:     & \CommitteeChair \\[0.3em]
+    Committee member:    & \CommitteeMember \\[0.3em]
+    Committee secretary: & \CommitteeSecretary \\[1.0em]
+    Students:            & \begin{tabular}[t]{@{}l@{}} \StudentList \end{tabular}
+  \end{tabular}\par}
+
+  \vfill
+
+  {\fontsize{11.5}{14}\selectfont \ReportLocation, \ReportDate\par}
+  \end{singlespace}
+\end{titlepage}
+\restoregeometry
+\clearpage
+
+
+% ============================================================
+% 4. FRONT MATTER (Roman numerals: i, ii, iii, ...)
+% ============================================================
+\frontmatter
+\pagestyle{plain}
+
+% --- Declaration, acknowledgements, abstract ---
+\input{chapters/front}
+
+% --- Contents, Figures, Tables & Abbreviations ---
+\pagestyle{fancy}
+\tableofcontents
+\clearpage
+
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoffigures
+\clearpage
+
+\addcontentsline{toc}{chapter}{List of Tables}
+\listoftables
+\clearpage
+
+\input{chapters/abbreviations}
+
+% ============================================================
+% 5. MAIN BODY (Arabic numerals: 1, 2, 3, ...)
+% ============================================================
+\mainmatter
+\pagestyle{fancy}
+
+\input{chapters/ch1-introduction}
+\input{chapters/ch2-background}
+\input{chapters/ch3-requirements}
+\input{chapters/ch4-architecture}
+\input{chapters/ch5-pipelines}
+\input{chapters/ch6-integration}
+\input{chapters/ch7-conclusion}
+
+% ============================================================
+% 6. BACK MATTER
+% ============================================================
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{References}
+\renewcommand{\bibname}{References}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\appendix
+\titleformat{\chapter}[display]
+  {\Huge\bfseries}
+  {Appendix \thechapter}
+  {12pt}
+  {}
+
+\input{chapters/appendix-a}
+\input{chapters/appendix-b}
+\end{document}

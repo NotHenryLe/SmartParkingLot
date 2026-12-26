@@ -1,6 +1,6 @@
 # Báo cáo giai đoạn 1 viết lại, chỉ về SmartParkingLot: thiết kế
 
-Ngày 2026-12-26 · Trạng thái: **chờ bạn duyệt** · Nhánh `docs/spl-report`, tách từ `main` (1a7fdb6)
+Ngày 2026-12-26 · Trạng thái: **đã được duyệt ngày 2026-12-26** · Nhánh `docs/spl-report`, tách từ `main` (1a7fdb6)
 
 Ký hiệu: **[Bạn]** là điều bạn đã quyết; **[Đề xuất]** là lựa chọn của mình, bạn có thể sửa.
 

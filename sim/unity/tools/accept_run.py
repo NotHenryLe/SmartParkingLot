@@ -145,9 +145,10 @@ def slot_states(state: dict) -> dict[str, tuple[str, str]]:
 # --- Unity ----------------------------------------------------------------------------
 
 
-def unity_env(state: dict, seconds: int) -> dict[str, str]:
+def unity_env(state: dict, seconds: int, seed: int | None = None) -> dict[str, str]:
     return {
         **os.environ,
+        **({} if seed is None else {"SPL_RANDOM_SEED": str(seed)}),
         "SPL_ACCEPTANCE": "1",
         "SPL_PROFILE": "acceptance",
         "SPL_RUN_SECONDS": str(seconds),
@@ -159,7 +160,7 @@ def unity_env(state: dict, seconds: int) -> dict[str, str]:
     }
 
 
-def unity_test(state: dict, test: str, name: str, seconds: int) -> subprocess.Popen:
+def unity_test(state: dict, test: str, name: str, seconds: int, seed: int | None = None) -> subprocess.Popen:
     editor = check.find_unity_editor(check.unity_version())
     if editor is None:
         sys.exit("no Unity editor found: set UNITY_EDITOR to its Unity.exe")
@@ -170,7 +171,7 @@ def unity_test(state: dict, test: str, name: str, seconds: int) -> subprocess.Po
         "-runTests", "-testPlatform", "PlayMode", "-testFilter", test,
         "-testResults", str(LOGS / f"{name}.xml"), "-logFile", str(LOGS / f"{name}.log"),
     ]
-    return subprocess.Popen(argv, env=unity_env(state, seconds))
+    return subprocess.Popen(argv, env=unity_env(state, seconds, seed))
 
 
 def write_local_settings(state: dict) -> None:
@@ -397,6 +398,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seconds", type=int, default=1200, help="How long Unity runs (spec: 20 minutes).")
     parser.add_argument("--manual", action="store_true", help="Press Play in the editor instead of batch mode.")
+    parser.add_argument("--seed", type=int, help="Another random seed than SimConfig's, for a run with other traffic.")
     args = parser.parse_args()
     if not accept_stack.STATE.exists():
         sys.exit("no throwaway stack: run python sim/unity/tools/accept_stack.py up first")
@@ -451,7 +453,7 @@ def main() -> int:
             if not wait_for(lambda: "up" if set(SIMULATED) <= online_nodes(state) else "", "up", 600):
                 sys.exit("Unity's 14 nodes did not come online within 10 minutes")
         else:
-            run = unity_test(state, RUN_TEST, "accept-run", args.seconds)
+            run = unity_test(state, RUN_TEST, "accept-run", args.seconds, args.seed)
         t0 = now()
         samples: list = []
         seen_alerts: set[str] = set()
