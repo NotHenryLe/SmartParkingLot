@@ -1,0 +1,64 @@
+# Sources of the numbers in the report
+
+Written by `measurements/sources.py`; do not edit. Three kinds of number stand in the report:
+
+- **Measured numbers** come from `measurements/results/*.json` through `numbers.tex`, whose comments name the file.
+- **Design numbers** are listed here with the line that sets them, at commit `1a7fdb6`.
+- **Numbers from the literature** stand beside their citation. Each source was opened again on 26 December 2026.
+
+| Number | Value | Line |
+|---|---|---|
+| Tap waits for a photo being read | 5 s | `platform/backend/app/config.py:71` |
+| Tap waits for a photo not yet arrived | 5 s | `platform/backend/app/config.py:73` |
+| All waits of a tap together | 20 s | `platform/backend/app/services/gate_taps.py:22` |
+| Same plate again counts as the previous vehicle | 30 s | `platform/backend/app/services/session_rules.py:83` |
+| Recogniser timeout | 30 s | `platform/backend/app/config.py:68` |
+| A photo without a card expires | 60 s | `platform/backend/app/config.py:105` |
+| Barrier closes by itself | 15 s | `platform/backend/app/config.py:106` |
+| Bay link window, from | 5 s | `platform/backend/app/config.py:117` |
+| Bay link window, to | 120 s | `platform/backend/app/config.py:118` |
+| Memory for message numbers | 10 min | `platform/backend/app/config.py:120` |
+| Board turns grey | 30 s | `platform/backend/app/config.py:104` |
+| Database lock timeout | 5 s | `platform/backend/app/config.py:34` |
+| Photos kept | 30 days | `platform/backend/app/config.py:124` |
+| Device offline after silence | 18 s | `platform/backend/app/config.py:77` |
+| Plate text: unreadable, unsure below | 0.70 | `platform/shared/sp_schemas/sp_schemas/recognition.py:431` |
+| Plate text: sure from | 0.85 | `platform/shared/sp_schemas/sp_schemas/recognition.py:432` |
+| Plate width, warn | 100 px | `platform/shared/sp_schemas/sp_schemas/recognition.py:441` |
+| Plate width, fail | 60 px | `platform/shared/sp_schemas/sp_schemas/recognition.py:442` |
+| Sharpness, warn | 750 | `platform/shared/sp_schemas/sp_schemas/recognition.py:443` |
+| Sharpness, fail | 300 | `platform/shared/sp_schemas/sp_schemas/recognition.py:444` |
+| Brightness, warn | 0.40 | `platform/shared/sp_schemas/sp_schemas/recognition.py:445` |
+| Brightness, fail | 0.25 | `platform/shared/sp_schemas/sp_schemas/recognition.py:446` |
+| Blown-out pixels, warn | 0.35 | `platform/shared/sp_schemas/sp_schemas/recognition.py:447` |
+| Blown-out pixels, fail | 0.60 | `platform/shared/sp_schemas/sp_schemas/recognition.py:448` |
+| Tilt, warn | 10 degrees | `platform/shared/sp_schemas/sp_schemas/recognition.py:449` |
+| Tilt, fail, one line | 20 degrees | `platform/shared/sp_schemas/sp_schemas/recognition.py:450` |
+| Tilt, fail, two lines | 15 degrees | `platform/shared/sp_schemas/sp_schemas/recognition.py:451` |
+| Similarity that holds a car, below | 0.70 | `platform/shared/sp_schemas/sp_schemas/recognition.py:463` |
+| Similarity that counts as the same, from | 0.90 | `platform/shared/sp_schemas/sp_schemas/recognition.py:464` |
+| Motorbikes held for low similarity | off | `platform/shared/sp_schemas/sp_schemas/recognition.py:466` |
+| Truck kept unless pickup or van is sure | 0.85 | `platform/recognizer/spl_recognizer/pipeline.py:61` |
+| Detection runs on a copy with long side | 1920 px | `platform/recognizer/spl_recognizer/pipeline.py:56` |
+| Two plate rows from a gap of | 0.5 character heights | `platform/recognizer/spl_recognizer/plate_text.py:21` |
+| Clusters of the colour step | 3 | `platform/recognizer/spl_recognizer/colour.py:108` |
+| Embedding length | 768 | `platform/recognizer/models/manifest.json:250` |
+| Body type is `other` below | 0.85 | `platform/recognizer/models/manifest.json:269` |
+| Bay occupied from | 0.45 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:70` |
+| Bay free up to | 0.25 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:71` |
+| Camera reading every | 3 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:72` |
+| Agreeing readings | 2 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:73` |
+| Out of | 3 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:74` |
+| Bay state repeated every | 60 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:80` |
+| Heartbeat every | 5 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:81` |
+| Simulated sound cone | 30 degrees | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:54` |
+| Time between pulses | 60 ms | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:55` |
+| Pulses per sensor | 5 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:56` |
+| Lost echoes | 2 % | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:60` |
+| Margin of the distance rule | 0.5 m | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:64` |
+| Sensor height | 2.4 m | `platform/backend/scripts/sensor_geometry.py:38` |
+| Camera height over motorbikes | 4.5 m | `platform/backend/scripts/sensor_geometry.py:37` |
+| Camera height over cars | 5.5 m | `platform/backend/scripts/sensor_geometry.py:43` |
+| Events of bays kept | 1 year | `platform/backend/alembic/versions/0001_initial.py:42` |
+| Requirements: functional, non-functional, constraints | 104, 12, 7 | `docs/02-requirements.md:30` |
+| Database migrations | 10 | `platform/backend/alembic/versions/` |

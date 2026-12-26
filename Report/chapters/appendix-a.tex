@@ -1,0 +1,121 @@
+\chapter{Installation, Settings and Measurement Scripts}
+\label{app:setup}
+
+\section{Installing the Platform}
+\label{app:install}
+
+The platform needs a computer with Git, Docker, about 8\,GB of memory for Docker and about 15\,GB of free disk space. These steps start it on a new machine:
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item Clone the repository and open the folder \texttt{platform}.
+  \item Copy \texttt{.env.example} to \texttt{.env} and replace every value that starts with \texttt{CHANGEME}. No password has a working default.
+  \item Copy the six model files into \texttt{recognizer/models}. They are about 409\,MB together and are not stored in Git. The file \texttt{manifest.json} contains their checksums, and the recogniser refuses a file that differs.
+  \item Start all services with \texttt{docker compose up -d --build}. The database creates its tables at the first start.
+  \item Create the 60 bays and sample data with\\ \texttt{docker compose exec backend python -m scripts.seed --days 30}.
+  \item Start simulated traffic with \texttt{docker compose --profile sim up -d mock}, or run the Unity project instead. Only one of them may run at a time.
+\end{enumerate}
+
+The dashboard is then available on port 3000, the public board under \texttt{/board}, and the description of all HTTP interfaces under \texttt{/docs} on port 8000. For development, Python~3.12, Node.js and, for the simulation, Unity~6 are needed as well.
+
+\section{Main Settings}
+\label{app:settings}
+
+Table~\ref{tab:settings} lists the settings that decide how the system behaves. All of them can be changed without changing code.
+
+{\small
+\begin{longtable}{@{}L{5.3cm}L{2.7cm}L{7.3cm}@{}}
+  \caption{Settings with the largest influence on behaviour, with the values used in this report.}
+  \label{tab:settings} \\
+  \toprule
+  Setting & Value & Effect \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Setting & Value & Effect \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  Gate analysis timeout & 5\,s & How long a card tap waits for the photo that is being read \\
+  Capture grace period & 5\,s & How long a tap waits for a photo that has not arrived \\
+  Recogniser timeout & 30\,s & After this time a photo counts as not read \\
+  Card timeout & 60\,s & A vehicle without a card tap is dropped after this time \\
+  Barrier closes after & 15\,s & If no vehicle was seen passing \\
+  Bay link window & 5 to 120\,s & Time after the entry in which a filled bay is linked to a vehicle \\
+  Device offline after & 18\,s & Silence after which the bays of a device become unknown \\
+  Board stale after & 30\,s & The board turns grey if it gets no update \\
+  Memory for message numbers & 10\,min & Within this time a repeated message is ignored \\
+  Database lock timeout & 5\,s & A blocked query fails and does not hang \\
+  Photos kept & 30 days & Then deleted, for privacy \\
+  Bay events kept & 1 year & Sessions are kept without limit \\
+  \addlinespace
+  Bay occupied, bay free & 0.45, 0.25 & Share of the bay covered by a vehicle \\
+  Confirmation & 2 of 3 & Readings that must agree before a bay changes \\
+  Camera reading & every 3\,s & For all bays of a zone \\
+  Heartbeat, bay repeat & 5\,s, 60\,s & Sent even when nothing changes \\
+  \addlinespace
+  Appearance: hold, warn & 0.70, 0.90 & A similarity below the first holds a car, below the second it warns \\
+  Hold motorbikes & off & Motorbikes are only warned until there is data \\
+\end{longtable}
+}
+
+\section{Measurement Scripts}
+\label{app:scripts}
+
+The scripts lie in \texttt{Report/measurements}. Each one writes a file in \texttt{results} with the date, the commit, the computer and the sample size. The program \texttt{make\_numbers.py} reads these files and writes every measured number of this report into \texttt{numbers.tex}. The file \texttt{SOURCES.md} lists the design numbers with the line of code each one comes from.
+
+{\small
+\begin{longtable}{@{}L{4.6cm}L{2.0cm}L{8.7cm}@{}}
+  \caption{The measurement scripts and the experiments they belong to.}
+  \label{tab:scripts} \\
+  \toprule
+  Script & Experiment & What it does \\
+  \midrule
+  \endfirsthead
+  \toprule
+  Script & Experiment & What it does \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \texttt{e02\_e05\_recogniser.py} & E2--E5 & Runs the shipped models on public photos \\
+  \texttt{stack.py} & & Starts and removes a separate copy of the platform for the next five \\
+  \texttt{e06\_recogniser\_time.py} & E6 & Times one photo and four at once \\
+  \texttt{e07\_photos.py}, \texttt{e07\_gate.py} & E7 & Draws the plates, then plays eleven scenarios at the gate \\
+  \texttt{e09\_websocket.py} & E9 & Times events on their way to 1, 10 and 50 viewers \\
+  \texttt{e10\_restarts.py} & E10, E12 & Restarts parts of the server, times the start, reads the memory \\
+  \texttt{e08\_unity.py} & E8 & Runs the simulated lot once per random seed and scores it \\
+  \texttt{e11\_storage.py} & E11 & Reads the growth of the database, without writing \\
+  \texttt{e00\_facts.py} & & Counts files, lines and photos \\
+  \texttt{prices.py} & & Reads the prices from the pages of the shops \\
+  \texttt{draw\_lot.py}, \texttt{draw\_charts.py} & & Draw the plan and the charts from the data \\
+\end{longtable}
+}
+
+\section{Price List}
+\label{app:prices}
+
+Table~\ref{tab:price-items} contains every article behind Table~\ref{tab:prices}. Each price comes from one shop. The hardware plan of the project is broader than this list, because no shop price was found for some parts.
+
+{\small
+\begin{longtable}{@{}l L{5.6cm} r r r l@{}}
+  \caption{Prices of 26 December 2026 in Vietnamese dong, tax included. G: gate, C: camera monitoring, U: ultrasonic monitoring, S: server and nodes, D: board, N: network. An asterisk marks an article that was out of stock on that day.}
+  \label{tab:price-items} \\
+  \toprule
+  & Article & Number & Price each & Sum & Shop \\
+  \midrule
+  \endfirsthead
+  \toprule
+  & Article & Number & Price each & Sum & Shop \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \PriceItemRows
+\end{longtable}
+}
+
+\section{Use of AI Tools}
+\label{app:ai}
+
+The AI assistant Claude (Anthropic) was used in this project. It helped to write the software, its tests and the simulation. For this report it wrote and ran the measurement scripts, drew the diagrams, searched for prices and literature, and drafted the English text. It also assigned the reference colours in experiment E4, which is stated there. Every measured number comes from a script and its result file, and none was estimated by the assistant. The students reviewed the content and are responsible for it.

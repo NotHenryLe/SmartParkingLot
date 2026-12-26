@@ -1,0 +1,189 @@
+\chapter{Integration, Comparison and Deployment}
+\label{ch:integration}
+
+The previous chapter tested the parts alone. This chapter runs them together. It begins with the automated checks, then tries to cheat the gate, then lets the simulated lot run for more than an hour, and compares the two ways of sensing bays. The last sections show the pages an operator works with and measure deployment, failures and storage.
+
+\section{Automated Checks}
+\label{sec:tests}
+
+The command \texttt{python platform/check.py} runs all checks of the repository. The same checks run on the server for every change that is pushed. Table~\ref{tab:checks} shows the result at the measured commit.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The ten groups of automated checks at the measured commit.}
+  \label{tab:checks}
+  \begin{tabularx}{\linewidth}{@{}l Y r l@{}}
+    \toprule
+    Group & What it checks & Tests & Result \\
+    \midrule
+    \CheckRows
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+CHECKTEXT
+
+\section{Attacks and Failures at the Gate}
+\label{sec:fraud}
+
+\paragraph{Method.} This experiment runs the complete chain as it ships: broker, backend, database and recogniser in their containers. A test program plays the part of the car entry and the car exit. It uploads the photo with the token of the gate, taps the card over MQTT 0.2\,s later, and waits for the command to the barrier or for the report of a hold.
+
+Real attacks on a real gate were not possible, so the photos are composed. Each one shows a car from VTID2 with an invented Vietnamese plate drawn on it, as in Figure~\ref{fig:swap-example}. Photos on which the recogniser could not read the drawn plate were left out beforehand. The experiment therefore says nothing about reading accuracy. It answers two other questions: does the system decide as designed, and how fast?
+
+\paragraph{Result.} Table~\ref{tab:gate} shows eleven scenarios. The column ``card only'' states what a lot does in which nobody compares the photos.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Scenarios at the exit, or at the entry for the double tap. ``Stopped'' means that the barrier stayed closed, ``warned'' that it opened and the case was marked for the operator, ``unnoticed'' that it opened without a mark. The time is the median from the start of the upload to the decision.}
+  \label{tab:gate}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}lrllrrrr@{}}
+    \toprule
+    Scenario & Runs & Card only & Expected & Stopped & Warned & Unnoticed & Time, s \\
+    \midrule
+    \GateRows
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+GATETEXT
+
+\subsection{Time at the Barrier}
+
+GATETIME
+
+\section{The Lot in Simulation}
+\label{sec:unity-results}
+
+\paragraph{Method.} The simulated lot of Section~\ref{sec:unity-design} drove a fresh copy of the platform for 20 minutes, \UnRuns{} times with different random traffic. Both sensing methods watched all 60 bays. After every change of a bay the simulator recorded the truth. A method is scored on the state it reported 10\,s after the change, because both need several seconds to confirm a new state. All figures in this section describe filters, messages and software. They do not describe the accuracy of real sensors.
+
+UNITYTEXT
+
+\section{Camera or Ultrasound?}
+\label{sec:comparison}
+
+The fifth task of the project asks for a comparison by accuracy, cost, scalability and reliability. Table~\ref{tab:comparison} brings together what is known now and separates it from what the pilot must still show.
+
+COMPARISON
+
+\subsection{Cost}
+
+Table~\ref{tab:prices} gives prices for the lot. They were taken from the web pages of Vietnamese shops on 26 December 2026. Appendix~\ref{app:setup} lists every article with its shop.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Cost of the parts for the lot with 60 bays, in Vietnamese dong, tax included. The last column names parts for which no shop price was found. They are missing in the total, and so are labour and transport.}
+  \label{tab:prices}
+  \begin{tabularx}{\linewidth}{@{}l r r Y@{}}
+    \toprule
+    Group & Articles & Price, VND & Not included \\
+    \midrule
+    \PriceRows
+    \midrule
+    Total of the priced parts & \PriceItems & \PriceTotal & \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+To compare the two methods, each one must carry what it needs beyond the shared platform. For the camera these are the cameras with their supplies and four small computers with storage and cooling, together \CostCamera{} million dong or about \CostCameraBay{} dong per bay. For ultrasound they are the sensors, six nodes, six power supplies and the frame, together \CostSonar{} million dong or about \CostSonarBay{} dong per bay.
+
+The sensors themselves are the small part of the ultrasonic solution. The frame that holds them costs \PriceFrame{} million dong. In a car park with a ceiling the frame is not needed, and the price falls to \CostSonarNoFrame{} million dong. For the camera it is the computers that dominate. The poles for the cameras are not in these figures, because no shop lists a price for them. A lot without existing poles must add seven, so the real distance between the two methods is larger than the table shows, to the disadvantage of the camera.
+
+These numbers contradict an expectation in our own design document, which said that the camera would win on total cost. With the prices of today it does not win on parts, because each zone node was planned as a full Raspberry~Pi~5. The work of mounting and wiring 60 sensors is not in the figures, and it speaks for the camera. One computer for all seven cameras would change the result. Whether one computer is fast enough is a question for Phase~2.
+
+\section{User Interfaces}
+\label{sec:ui}
+
+\subsection{Public Board}
+
+Figure~\ref{fig:ui-board} shows the page for drivers. It is meant for a monitor at the entry. It shows the number of free bays for motorbikes and for cars in large digits and the plan of the lot. A bay whose sensors are silent is shown as unknown and is not counted as free. The page contains no plate, card or session, and it works without a login.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/ui-board.png}
+  \caption{Public board with simulated traffic. The two numbers answer the only question a driver has at the entry: is there room for my vehicle?}
+  \label{fig:ui-board}
+\end{figure}
+
+\subsection{Operator Dashboard}
+
+The start page in Figure~\ref{fig:ui-live} shows the same plan with more detail: the state from each source, the vehicle that is probably in the bay, the last events, and the health of all devices. Held vehicles stand at the top, because a driver is waiting.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ui-live.png}
+  \caption{Start page of the operator dashboard with simulated traffic. All changes arrive over WebSocket, so the page never has to be reloaded.}
+  \label{fig:ui-live}
+\end{figure}
+
+Figure~\ref{fig:ui-review} shows a held vehicle in the review queue. The two photos stand side by side with the plates and the reason. The operator does not need to search for anything, only to answer whether this is the right vehicle.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ui-review.png}
+  \caption{Review queue with a held vehicle from the experiment of Section~\ref{sec:fraud}. The photos are from VTID2~\cite{boonsirisumpun2024vtid}, and the plates are invented.}
+  \label{fig:ui-review}
+\end{figure}
+
+The remaining pages show the history of all sessions with filters and export (Figure~\ref{fig:ui-sessions}), registered vehicles and cards, the outlines of the bays in the camera picture, the devices, statistics, the comparison of the two sensing methods, and a page where a photo can be uploaded and read. Three roles exist. A viewer can only look, an operator can also decide about vehicles and barriers, and an administrator can also change settings.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ui-sessions.png}
+  \caption{History of entries and exits with simulated traffic. Each row links the card, the plates, the times, the fee and the probable bay.}
+  \label{fig:ui-sessions}
+\end{figure}
+
+\section{Deployment}
+\label{sec:deployment}
+
+The platform runs on one computer with Docker. All parts start with one command, and the database updates its own structure at the start. In \StN{} attempts from stopped containers, the platform answered its first request after \StMin{} to \StMax\,s. Table~\ref{tab:memory} shows the memory it uses.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Memory of the server containers after the experiments of this chapter, in MiB. The dashboard is not included.}
+  \label{tab:memory}
+  \begin{tabular}{@{}lr@{}}
+    \toprule
+    Container & Memory, MiB \\
+    \midrule
+    \MemoryRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Together the containers need \MemTotal\,GiB. Most of it belongs to the recogniser with its networks. A small computer with 8\,GB of memory has room for the whole platform, but its processor is much slower than the one used here, so the time for one photo must be measured again on it.
+
+\section{When a Part Restarts}
+\label{sec:restarts}
+
+\paragraph{Method.} A test device sent two bay events per second for 50\,s. After 10\,s one container was restarted. Afterwards the database was searched for every event that had been sent.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Events lost when one part of the server restarts. The gap is the time between the first and the last lost event.}
+  \label{tab:restarts}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Restarted part & Sent & Stored & Lost & Gap, s \\
+    \midrule
+    \RestartRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+RESTARTTEXT
+
+\section{Growth of the Database}
+\label{sec:storage}
+
+STORAGETEXT
+
+\section{Summary}
+
+SUMMARYTEXT

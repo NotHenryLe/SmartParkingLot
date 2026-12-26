@@ -1,0 +1,306 @@
+{
+ "measured_at": "2026-12-26T05:15:00+00:00",
+ "command": "e02_e05_recogniser.py colours",
+ "code_commit": "1a7fdb6",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.12.16",
+ "evidence": "public photos, labelled by an AI model",
+ "data": "VTID2 and Stanford Cars",
+ "cars_held_out": {
+  "right": {
+   "good": 71,
+   "n": 135,
+   "value": 0.5259259259259259,
+   "low": 0.4421489581489508,
+   "high": 0.6082682591318379
+  },
+  "fits": {
+   "good": 112,
+   "n": 135,
+   "value": 0.8296296296296296,
+   "low": 0.7573122597500498,
+   "high": 0.883706645677122
+  },
+  "wrongly_blue": 2,
+  "no_vehicle": 0
+ },
+ "cars_held_out_by_view": {
+  "front": {
+   "right": {
+    "good": 27,
+    "n": 57,
+    "value": 0.47368421052631576,
+    "low": 0.34987167890841386,
+    "high": 0.6008198387645415
+   },
+   "fits": {
+    "good": 43,
+    "n": 57,
+    "value": 0.7543859649122807,
+    "low": 0.6289770366095616,
+    "high": 0.8476716258852038
+   },
+   "wrongly_blue": 0,
+   "no_vehicle": 0
+  },
+  "rear": {
+   "right": {
+    "good": 24,
+    "n": 47,
+    "value": 0.5106382978723404,
+    "low": 0.37242453646853424,
+    "high": 0.6472444506534676
+   },
+   "fits": {
+    "good": 38,
+    "n": 47,
+    "value": 0.8085106382978723,
+    "low": 0.6745599530208417,
+    "high": 0.8958406735172132
+   },
+   "wrongly_blue": 2,
+   "no_vehicle": 0
+  },
+  "side": {
+   "right": {
+    "good": 20,
+    "n": 31,
+    "value": 0.6451612903225806,
+    "low": 0.469479539287137,
+    "high": 0.7888334099685982
+   },
+   "fits": {
+    "good": 31,
+    "n": 31,
+    "value": 1.0,
+    "low": 0.889744602991977,
+    "high": 1.0000000000000002
+   },
+   "wrongly_blue": 0,
+   "no_vehicle": 0
+  }
+ },
+ "cars_all": {
+  "right": {
+   "good": 248,
+   "n": 439,
+   "value": 0.5649202733485194,
+   "low": 0.5181792093502121,
+   "high": 0.6105350265390678
+  },
+  "fits": {
+   "good": 357,
+   "n": 439,
+   "value": 0.8132118451025057,
+   "low": 0.7740938421331198,
+   "high": 0.8468958924204237
+  },
+  "wrongly_blue": 15,
+  "no_vehicle": 0
+ },
+ "motorbikes": {
+  "right": {
+   "good": 23,
+   "n": 32,
+   "value": 0.71875,
+   "low": 0.5462549043349592,
+   "high": 0.8443541957679932
+  },
+  "fits": {
+   "good": 26,
+   "n": 32,
+   "value": 0.8125,
+   "low": 0.6469084465243861,
+   "high": 0.9111045536226889
+  },
+  "wrongly_blue": 0,
+  "no_vehicle": 0
+ },
+ "by_colour_all_cars": {
+  "black": {
+   "right": {
+    "good": 78,
+    "n": 84,
+    "value": 0.9285714285714286,
+    "low": 0.8528043276782157,
+    "high": 0.9668541902580217
+   },
+   "fits": {
+    "good": 83,
+    "n": 84,
+    "value": 0.9880952380952381,
+    "low": 0.9356045618250036,
+    "high": 0.9978954169357108
+   },
+   "wrongly_blue": 1,
+   "no_vehicle": 0
+  },
+  "blue": {
+   "right": {
+    "good": 25,
+    "n": 30,
+    "value": 0.8333333333333334,
+    "low": 0.6643564934133499,
+    "high": 0.9266345767456822
+   },
+   "fits": {
+    "good": 26,
+    "n": 30,
+    "value": 0.8666666666666667,
+    "low": 0.7031867316460598,
+    "high": 0.9469034455288755
+   },
+   "wrongly_blue": 0,
+   "no_vehicle": 0
+  },
+  "brown_beige": {
+   "right": {
+    "good": 6,
+    "n": 17,
+    "value": 0.35294117647058826,
+    "low": 0.17309720296687767,
+    "high": 0.5869963668509622
+   },
+   "fits": {
+    "good": 8,
+    "n": 17,
+    "value": 0.47058823529411764,
+    "low": 0.2616510631137911,
+    "high": 0.6903676508497768
+   },
+   "wrongly_blue": 0,
+   "no_vehicle": 0
+  },
+  "green": {
+   "right": {
+    "good": 4,
+    "n": 8,
+    "value": 0.5,
+    "low": 0.21521606069626764,
+    "high": 0.7847839393037324
+   },
+   "fits": {
+    "good": 4,
+    "n": 8,
+    "value": 0.5,
+    "low": 0.21521606069626764,
+    "high": 0.7847839393037324
+   },
+   "wrongly_blue": 1,
+   "no_vehicle": 0
+  },
+  "grey": {
+   "right": {
+    "good": 20,
+    "n": 37,
+    "value": 0.5405405405405406,
+    "low": 0.3838404677740948,
+    "high": 0.6896143029949754
+   },
+   "fits": {
+    "good": 36,
+    "n": 37,
+    "value": 0.972972972972973,
+    "low": 0.8617593000381216,
+    "high": 0.9952130256010298
+   },
+   "wrongly_blue": 0,
+   "no_vehicle": 0
+  },
+  "orange": {
+   "right": {
+    "good": 3,
+    "n": 3,
+    "value": 1.0,
+    "low": 0.4385029643606803,
+    "high": 1.0
+   },
+   "fits": {
+    "good": 3,
+    "n": 3,
+    "value": 1.0,
+    "low": 0.4385029643606803,
+    "high": 1.0
+   },
+   "wrongly_blue": 0,
+   "no_vehicle": 0
+  },
+  "red": {
+   "right": {
+    "good": 34,
+    "n": 49,
+    "value": 0.6938775510204082,
+    "low": 0.5547210632783299,
+    "high": 0.8048450880401252
+   },
+   "fits": {
+    "good": 34,
+    "n": 49,
+    "value": 0.6938775510204082,
+    "low": 0.5547210632783299,
+    "high": 0.8048450880401252
+   },
+   "wrongly_blue": 0,
+   "no_vehicle": 0
+  },
+  "silver": {
+   "right": {
+    "good": 36,
+    "n": 95,
+    "value": 0.37894736842105264,
+    "low": 0.28789804197568275,
+    "high": 0.4794060806028607
+   },
+   "fits": {
+    "good": 85,
+    "n": 95,
+    "value": 0.8947368421052632,
+    "low": 0.8169794286176029,
+    "high": 0.9418114760175819
+   },
+   "wrongly_blue": 1,
+   "no_vehicle": 0
+  },
+  "white": {
+   "right": {
+    "good": 40,
+    "n": 113,
+    "value": 0.35398230088495575,
+    "low": 0.27194152346467104,
+    "high": 0.4456244816506361
+   },
+   "fits": {
+    "good": 76,
+    "n": 113,
+    "value": 0.672566371681416,
+    "low": 0.5816138180559572,
+    "high": 0.7521718122623162
+   },
+   "wrongly_blue": 12,
+   "no_vehicle": 0
+  },
+  "yellow": {
+   "right": {
+    "good": 2,
+    "n": 3,
+    "value": 0.6666666666666666,
+    "low": 0.2076595988078242,
+    "high": 0.9385080559790691
+   },
+   "fits": {
+    "good": 2,
+    "n": 3,
+    "value": 0.6666666666666666,
+    "low": 0.2076595988078242,
+    "high": 0.9385080559790691
+   },
+   "wrongly_blue": 0,
+   "no_vehicle": 0
+  }
+ }
+}

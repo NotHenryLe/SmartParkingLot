@@ -1,0 +1,74 @@
+{
+ "measured_at": "2026-12-26T05:34:03+00:00",
+ "command": "e00_facts.py",
+ "code_commit": "1a7fdb6",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "counted in the repository",
+ "code": [
+  {
+   "folder": "platform/shared/sp_schemas/sp_schemas",
+   "language": "Python, Pydantic",
+   "task": "The messages and the plate rules, shared by all parts",
+   "files": 10,
+   "lines": 2657
+  },
+  {
+   "folder": "platform/backend/app",
+   "language": "Python, FastAPI",
+   "task": "Gate and session logic, storage, API, live updates",
+   "files": 67,
+   "lines": 13008
+  },
+  {
+   "folder": "platform/recognizer/spl_recognizer",
+   "language": "Python, ONNX Runtime",
+   "task": "Reading one photo",
+   "files": 9,
+   "lines": 1070
+  },
+  {
+   "folder": "platform/frontend/src",
+   "language": "TypeScript, Next.js",
+   "task": "Dashboard and public board",
+   "files": 59,
+   "lines": 10922
+  },
+  {
+   "folder": "platform/sim",
+   "language": "Python",
+   "task": "Simple traffic generator without graphics",
+   "files": 3,
+   "lines": 1318
+  },
+  {
+   "folder": "sim/unity/Assets",
+   "language": "C\\#, Unity 6",
+   "task": "The simulated lot",
+   "files": 41,
+   "lines": 4897
+  },
+  {
+   "folder": "ml/spl_ml",
+   "language": "Python, PyTorch",
+   "task": "Training and evaluation of the networks",
+   "files": 25,
+   "lines": 6290
+  }
+ ],
+ "tests": {
+  "files": 162,
+  "lines": 29976
+ },
+ "body_type_photos": {
+  "train": 11394,
+  "val": 2443,
+  "test": 2438,
+  "negatives": 486
+ }
+}

@@ -1,0 +1,18 @@
+\begin{tikzpicture}[font=\scriptsize\sffamily, >=Stealth, node distance=4mm,
+  s/.style={draw=black!65, rounded corners=1.5pt, align=center, minimum height=9mm, text width=22.5mm, fill=white},
+  n/.style={s, fill=orange!14}, r/.style={s, fill=hcmutcyan!10}, o/.style={s, fill=green!10},
+  lab/.style={font=\scriptsize\sffamily\bfseries, align=right, text width=21mm}]
+  \node[lab] (l1) at (0,0) {Khoa et al.\\ 2022};
+  \node[s, right=of l1] (a1) {Plate and face photos at entry}; \node[n, right=of a1] (a2) {Networks read plate and face};
+  \node[r, right=of a2] (a3) {Same comparison at exit}; \node[o, right=of a3] (a4) {Open or refuse};
+  \node[lab] (l2) at (0,-1.35) {da Luz et al.\\ 2024};
+  \node[s, right=of l2] (b1) {Photo of the lot from above}; \node[n, right=of b1] (b2) {YOLO finds vehicles};
+  \node[r, right=of b2] (b3) {Overlap with bay areas, pixel by pixel}; \node[o, right=of b3] (b4) {Free or occupied};
+  \node[lab] (l3) at (0,-2.7) {Amato et al.\\ 2017};
+  \node[s, right=of l3] (c1) {Photo of the lot}; \node[r, right=of c1] (c2) {Cut one picture per bay};
+  \node[n, right=of c2] (c3) {Small network classifies each picture}; \node[o, right=of c3] (c4) {Free or occupied};
+  \node[lab] (l4) at (0,-4.05) {This project};
+  \node[s, right=of l4] (d1) {Gate photo, card, two sensors per bay}; \node[n, right=of d1] (d2) {Plate, type, embedding};
+  \node[r, right=of d2] (d3) {Rules for exit, bays and dead devices}; \node[o, right=of d3] (d4) {Barrier, live plan, history};
+  \foreach \i in {a,b,c,d} {\draw[->] (\i1) -- (\i2); \draw[->] (\i2) -- (\i3); \draw[->] (\i3) -- (\i4);}
+\end{tikzpicture}

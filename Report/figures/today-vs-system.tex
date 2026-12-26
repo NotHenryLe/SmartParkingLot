@@ -1,0 +1,15 @@
+\begin{tikzpicture}[font=\scriptsize\sffamily, >=Stealth,
+  box/.style={draw=black!65, rounded corners=1.5pt, align=center, minimum height=10mm, text width=31mm, fill=white},
+  hole/.style={box, fill=red!10}, fix/.style={box, fill=green!12}, head/.style={font=\small\sffamily\bfseries}]
+  \node[head] at (0,1.1) {What can go wrong}; \node[head] at (5.2,1.1) {Card and camera today}; \node[head] at (10.8,1.1) {This system};
+  \foreach \i/\a/\b/\c in {
+    0/{A stolen or borrowed card is used for another motorbike}/{The barrier opens if nobody compares the photos}/{Plates are compared; a difference keeps the barrier closed},
+    1/{The plate of an old motorbike is put on an expensive one}/{The plates match, so even a careful guard may be fooled}/{Type, colour and shape are compared as well},
+    2/{The plate is covered or bent at the exit}/{The guard has to notice it}/{An unreadable plate keeps the barrier closed},
+    3/{A copy of a plate enters while the original is inside}/{Two tickets with one plate, noticed by nobody}/{Both vehicles wait for a check at the exit},
+    4/{A driver looks for a free bay}/{Drives along every row}/{The board at the entry shows free bays for each class}}
+  {
+    \node[box] (a\i) at (0,-1.45*\i) {\a}; \node[hole] (b\i) at (5.2,-1.45*\i) {\b}; \node[fix] (c\i) at (10.8,-1.45*\i) {\c};
+    \draw[->] (a\i) -- (b\i); \draw[->] (b\i) -- (c\i);
+  }
+\end{tikzpicture}

@@ -1,0 +1,119 @@
+\chapter{Introduction}
+\label{ch:introduction}
+
+\section{Motivation}
+\label{sec:motivation}
+
+Ho Chi Minh City manages more than 12.7 million vehicles, of which 11.3 million are motorbikes and more than 1.4 million are cars~\cite{cafef2026parking}. In 2025 alone, 102{,}354 cars and 290{,}570 motorbikes were newly registered. Public parking covers only about 10\,\% of the demand~\cite{cafef2026parking}. The space that exists must therefore be used well, and drivers must find it quickly. Looking for a space also costs time and fuel. Studies of city centres between 1927 and 2001, collected by Shoup, found that drivers needed between 3.5 and 14 minutes to find a kerb space~\cite{shoup2006cruising}.
+
+Most lots in Vietnam work half automatically. The driver receives an RFID card, cameras take a photo at the entry and at the exit, and a guard compares the two photos by eye~\cite{khoa2022motorbike}. This is cheap and fast, but it depends on the attention of one person who looks at hundreds of vehicles a day. Thieves know this. Newspapers describe a simple method that was used at apartment blocks, malls and schools. The thief enters with an old motorbike, tapes its plate over the plate of an expensive one, and leaves with the original ticket~\cite{plo2024plateswap}. The plate on the ticket is then correct, and the vehicle is stolen.
+
+The same lots usually do not know how many bays are free. Someone counts, or the ``full'' sign goes up when drivers start to turn around. A large university lot has both problems at once: hundreds of similar motorbikes, a few minutes of heavy traffic between classes, and no information about where space is left.
+
+\section{The Problem}
+\label{sec:problem}
+
+Figure~\ref{fig:today-vs-system} lists five concrete situations. For each one it shows what happens in a typical lot with cards and cameras, and what the system in this report does instead.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/today-vs-system}}
+  \caption{Five situations in a parking lot, the weak point of the usual practice, and the answer of this system. Chapter~\ref{ch:integration} tests the first four on the running system.}
+  \label{fig:today-vs-system}
+\end{figure}
+
+The first four situations share a cause. A card proves that \emph{somebody} entered, not that \emph{this vehicle} entered. A plate is better, but it can be moved to another vehicle in a minute. The approach of this project is to ask for several signs at once, namely card, plate, type, colour and overall appearance, and to stop the vehicle when they contradict each other. Figure~\ref{fig:swap-example} shows the second situation with real pictures from our test.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[t]{0.49\linewidth}
+    \includegraphics[width=\linewidth]{figures/swap-entry.jpg}
+    \caption{Entry. The card is bound to this car and its plate.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}
+    \includegraphics[width=\linewidth]{figures/swap-exit.jpg}
+    \caption{Exit with the same card and the same plate on another car. The system keeps the barrier closed.}
+  \end{subfigure}
+  \caption{Attack and countermeasure. The card and the plate agree, but the vehicle does not. The photos are from the public VTID2 set~\cite{boonsirisumpun2024vtid} (CC BY 4.0), which blurs the original plates. The plate shown was invented and drawn on for the test.}
+  \label{fig:swap-example}
+\end{figure}
+
+\section{Objectives}
+\label{sec:objectives}
+
+The project was given five tasks by the supervisor. In short:
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item design the overall system and an entry and exit station with a camera and an RFID reader;
+  \item recognise the plate, the type and the main colour of a vehicle, and link its entry and exit to the card;
+  \item detect free and occupied bays with ultrasonic sensors, and as the advanced solution with cameras and deep learning;
+  \item build an IoT platform that stores all data and shows the bays and the entry and exit history;
+  \item test the two ways of detecting bays and compare their accuracy, cost, scalability and reliability.
+\end{enumerate}
+
+Phase~1, the subject of this report, covers the design, the complete server software, the recogniser, and a simulated lot that replaces the hardware. Phase~2 will build a pilot with ten motorbike bays and repeat the measurements with real devices.
+
+\section{Contributions}
+\label{sec:contributions}
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{A gate that checks the vehicle and not only the card.} At the exit the system compares plate, type, colour and appearance with the entry, finds copied plates, and holds the vehicle until a person decides. When equipment fails, the barrier opens and the case is recorded.
+  \item \textbf{A reader for one-line and two-line Vietnamese plates} that runs on an ordinary processor, tested against a published reader on public photos.
+  \item \textbf{Two independent ways of sensing the same bays}, by camera and by ultrasound, stored side by side so that they can be compared at any time.
+  \item \textbf{A complete platform} with live plan, history, review queue, public board and evaluation pages, for a lot of 60 bays with motorbikes and cars.
+  \item \textbf{A simulated lot that speaks the language of the real devices.} The platform could be tested with 60 ultrasonic sensors, seven cameras and four gates before any of them was bought.
+  \item \textbf{Measurements that can be repeated.} Each number in the evaluation is produced by a script in the repository, with its sample size and uncertainty. Unfavourable results are reported in the same way as good ones.
+\end{itemize}
+
+\section{Scope and Limits}
+\label{sec:scope}
+
+The system is meant for one lot with a local network. Payment, booking in advance and finding a parked vehicle for its owner are not part of it. Four limits of this phase are important for reading the results:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item no device has been installed, so nothing here describes a real gate or a real sensor;
+  \item recognition was measured on public photos, most of them of cars;
+  \item bay detection was measured in simulation only;
+  \item the appearance check does not yet stop motorbikes, because no suitable photos of motorbikes exist to test it.
+\end{itemize}
+
+\section{Structure of the Report}
+\label{sec:outline}
+
+\textbf{Chapter~\ref{ch:background}} explains the technology that the system is built on and compares related work. It covers only what a later chapter uses.
+\begin{itemize}[leftmargin=1.4em, topsep=0pt]
+  \item reading plates, describing vehicles, sensing bays, cards, messages and storage
+  \item a comparison with six related systems and the gap this project fills
+\end{itemize}
+
+\textbf{Chapter~\ref{ch:requirements}} describes the lot and turns the tasks into requirements that can be checked.
+\begin{itemize}[leftmargin=1.4em, topsep=0pt]
+  \item ten operating scenarios, from the normal day to a stolen vehicle and a dead camera
+  \item ten acceptance criteria with targets, and the twelve experiments that test them
+\end{itemize}
+
+\textbf{Chapter~\ref{ch:architecture}} shows how the system is built and why.
+\begin{itemize}[leftmargin=1.4em, topsep=0pt]
+  \item architecture, protocols, data model and hardware design
+  \item the entry flow, the recogniser, the exit decision and the two ways of sensing bays
+\end{itemize}
+
+\textbf{Chapter~\ref{ch:pipelines}} measures each part alone.
+\begin{itemize}[leftmargin=1.4em, topsep=0pt]
+  \item accuracy of plates, types, colours and vehicle comparison on public photos
+  \item time for one photo, and time from a sensor to the screen
+\end{itemize}
+
+\textbf{Chapter~\ref{ch:integration}} measures the parts together.
+\begin{itemize}[leftmargin=1.4em, topsep=0pt]
+  \item eleven scenarios at the gate, four of them attacks
+  \item the simulated lot, the comparison of the two sensing methods, failures, storage and cost
+\end{itemize}
+
+\textbf{Chapter~\ref{ch:conclusion}} answers the acceptance criteria one by one, names the limits and plans Phase~2.
+\begin{itemize}[leftmargin=1.4em, topsep=0pt]
+  \item a verdict for each criterion, including those that were missed
+  \item a plan for January to May 2027
+\end{itemize}
+
+Appendix~\ref{app:setup} explains the installation, the configuration and the measurement scripts, and states how AI tools were used. Appendix~\ref{app:contract} documents the messages and traces the requirements.

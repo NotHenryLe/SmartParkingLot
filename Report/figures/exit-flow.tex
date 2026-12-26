@@ -1,0 +1,28 @@
+\begin{tikzpicture}[
+  font=\scriptsize\sffamily, >=Stealth, node distance=4.2mm and 9mm,
+  act/.style={draw=black!65, rounded corners=1.5pt, align=center, minimum height=8mm, text width=37mm, fill=white},
+  dec/.style={draw=black!65, rounded corners=6pt, align=center, minimum height=9mm, text width=46mm, fill=hcmutcyan!10},
+  bad/.style={act, fill=red!10}, good/.style={act, fill=green!12}, note/.style={act, fill=orange!14}]
+  \node[act, text width=46mm] (a) {Photo read, card tapped, session found by the card};
+  \node[dec, below=of a] (q1) {1. Both plates readable, but different?};
+  \node[dec, below=of q1] (q2) {2. Another vehicle inside with the same plate, not checked yet?};
+  \node[dec, below=of q2] (q3) {3. No photo, or photo not analysed?};
+  \node[dec, below=of q3] (q4) {4--5. Entry or exit plate unreadable?};
+  \node[dec, below=of q4] (q5) {6. Vehicle clearly different?};
+  \node[dec, below=of q5] (q6) {7. Vehicle possibly different?};
+  \node[good, below=of q6, text width=46mm] (ok) {8. Open: fee computed, session closed};
+  \node[bad, right=of q1] (h1) {Hold: \texttt{plate\_mismatch}};
+  \node[bad, right=of q2] (h2) {Hold: \texttt{duplicate\_plate}};
+  \node[note, right=of q3] (h3) {Open and flag: a dead camera must not lock everybody in};
+  \node[bad, right=of q4] (h4) {Hold: \texttt{plate\_unreadable}};
+  \node[bad, right=of q5] (h5) {Hold: \texttt{appearance\_mismatch}};
+  \node[note, right=of q6] (h6) {Open with a warning for the operator};
+  \foreach \x/\y in {a/q1,q1/q2,q2/q3,q3/q4,q4/q5,q5/q6,q6/ok} \draw[->] (\x) -- (\y);
+  \foreach \i in {1,...,6} \draw[->] (q\i) -- node[above] {yes} (h\i);
+  \node[act, right=of h2, text width=27mm, yshift=-1mm, minimum height=20mm] (op) {Operator sees both photos and answers: right vehicle, or wrong vehicle};
+  \draw[->] (h1.east) -- ++(0.35,0) |- (op.west);
+  \draw[->] (h2.east) -- (op.west |- h2.east);
+  \draw[->] (h4.east) -| ($(op.south)+(-0.3,0)$);
+  \draw[->] (h5.east) -| ($(op.south)+(0.3,0)$);
+  \draw[->] (op.east) -- ++(0.3,0) |- node[pos=0.75, above] {right vehicle: release} (ok.east);
+\end{tikzpicture}

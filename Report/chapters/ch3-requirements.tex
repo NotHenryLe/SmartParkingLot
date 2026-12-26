@@ -1,0 +1,211 @@
+\chapter{Requirements and Acceptance Criteria}
+\label{ch:requirements}
+
+This chapter fixes what the system must do before any design is shown. It describes the lot and its everyday scenarios, lists the requirements that drive the design, and turns them into acceptance criteria that can be checked with a number. It ends with the reference points the results are compared with and with the rules that every measurement in Chapters~\ref{ch:pipelines} and~\ref{ch:integration} follows.
+
+\section{The Parking Lot}
+\label{sec:lot}
+
+The system is designed for a motorbike-first lot, because that is what a Vietnamese university runs. The reference lot has 60 bays: 50 for motorbikes and 10 for cars. Figure~\ref{fig:lot-plan} shows its plan, drawn from the same coordinate file that the platform, the dashboard and the simulation read.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/lot-plan}
+  \caption{Plan of the reference lot, in metres. Five motorbike fingers (M1--M5) of ten bays and two car rows (C1, C2) of five bays open onto one central one-way road. Each finger or row is one zone with one camera. Vehicles enter on the left and leave on the right, and each vehicle class has its own entry lane and its own exit lane. Finger M1, shaded, is the pilot that will be built first.}
+  \label{fig:lot-plan}
+\end{figure}
+
+Three properties of the plan shape the rest of the design. First, a finger is one aisle with a row of five bays on each side. It is also one zone, one camera and one ultrasonic node, so adding a finger adds a fixed set of parts. Second, a motorbike aisle is only 2.5\,m wide. A camera standing in it cannot look along the row, so the motorbike cameras hang 4.5\,m above the aisle and look straight down, while the car rows keep an oblique camera. Third, the barriers stand at the plazas, well before the first bay. A vehicle needs several seconds to drive from the barrier to a bay, and the system uses that delay to guess which session has taken which bay.
+
+Two scales appear in this report. \emph{The lot} is what the software runs today: all 60 bays, all four gate lanes and both kinds of sensor on every bay, fed by a simulation. \emph{The pilot} is what will be built with real hardware in Phase~2: finger M1 with its ten bays, both sensing methods on the same bays, and the two motorbike lanes. No result in this report comes from pilot hardware, because none has been installed yet.
+
+\section{Operating Scenarios}
+\label{sec:scenarios}
+
+Table~\ref{tab:scenarios} lists the situations the system has to handle. The first three are the normal day. The others are the reason most of the logic exists: a lot works well without computers when everybody is honest and nothing breaks.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Operating scenarios and the behaviour expected in each. S1--S3 are the normal flow, S4--S7 are attempts to leave with another person's vehicle or innocent mistakes that look the same, and S8--S10 are failures of equipment.}
+  \label{tab:scenarios}
+  \begin{tabularx}{\linewidth}{@{}l L{4.1cm} Y@{}}
+    \toprule
+    & Situation & Expected behaviour \\
+    \midrule
+    S1 & A vehicle arrives and there is room & The camera photo is read, the driver taps a card, a session opens and the barrier rises \\
+    S2 & A vehicle parks or leaves a bay & Both sensing methods report the change, and the board and the dashboard follow \\
+    S3 & A vehicle leaves with its own card & Plate and vehicle agree with the entry, the fee is computed and the barrier rises \\
+    \addlinespace
+    S4 & The card belongs to another vehicle & The plates differ, the barrier stays closed and an operator sees both photos \\
+    S5 & The plate was moved to another vehicle & The plates agree but the vehicles do not look alike; the barrier stays closed or the operator is warned \\
+    S6 & The plate is covered, missing or doubled & The plate counts as unreadable and the barrier stays closed at the exit \\
+    S7 & A plate enters while the same plate is inside & Both vehicles are held at the exit until a person has looked at them \\
+    \addlinespace
+    S8 & The entry camera or the recogniser is dead & The barrier still opens and the session is marked for review \\
+    S9 & A zone camera or a sensor node goes silent & Its bays turn to ``unknown'' instead of keeping an old state \\
+    S10 & The lot is full for this vehicle class & The entry is refused before a card is accepted \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The entry and the exit are treated differently on purpose. At the entry, a doubtful reading must never leave a driver stuck in front of a closed barrier, so the vehicle goes in and the doubt is recorded. At the exit, the vehicle may be leaving with the wrong person, so doubt keeps the barrier closed and a guard decides. Section~\ref{sec:exit-decision} gives the exact rules.
+
+\section{Requirements}
+\label{sec:requirements}
+
+The project keeps a numbered requirements document in its repository. It holds 104 functional requirements in ten groups, 12 non-functional requirements and 7 constraints, each with an acceptance criterion or a target. The numbers never change, and the code, the tests and this report refer to them. Table~\ref{tab:fr-groups} gives the groups. Appendix~\ref{app:contract} traces them to the parts of the system.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The ten groups of functional requirements, with the requirement in each group that influences the design most and the chapter section that answers it.}
+  \label{tab:fr-groups}
+  \begin{tabularx}{\linewidth}{@{}l L{2.7cm} r Y l@{}}
+    \toprule
+    Group & Subject & Count & Most influential requirement & Section \\
+    \midrule
+    FR-1 & Barrier station & 9 & A failed model never blocks the entry barrier (FR-1.5) & \ref{sec:gate-flow} \\
+    FR-2 & RFID cards & 7 & One card belongs to exactly one open session (FR-2.2) & \ref{sec:gate-flow} \\
+    FR-3 & Vehicle recognition & 13 & Read one-line and two-line Vietnamese plates (FR-3.1) & \ref{sec:recogniser-design} \\
+    FR-4 & Sessions and linking & 18 & Hold the exit when plates or vehicles differ (FR-4.5) & \ref{sec:exit-decision} \\
+    FR-5 & Bays by camera & 9 & Occupancy is a ratio of areas, not a box test (FR-5.3) & \ref{sec:slot-camera} \\
+    FR-6 & Bays by ultrasound & 8 & Works without the camera solution (FR-6.6) & \ref{sec:slot-sonar} \\
+    FR-7 & IoT platform & 11 & The two sources never overwrite each other (FR-7.4) & \ref{sec:data-model} \\
+    FR-8 & Admin dashboard & 12 & Live plan with both sources per bay (FR-8.2) & \ref{sec:ui} \\
+    FR-9 & Public board & 9 & No plate, card or session data in public (FR-9.7) & \ref{sec:ui} \\
+    FR-10 & Evaluation & 8 & Accuracy per source against ground truth (FR-10.2) & \ref{sec:comparison} \\
+    \midrule
+    & Total & 104 & & \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The non-functional requirements in Table~\ref{tab:nfr} set the limits for speed, storage and operation. The most demanding one is NFR-2. A driver waits at the barrier while the photo is read, so recognition, the decision and the command to the barrier share 1.5\,s.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Non-functional requirements. The last column names the experiment that measured the target in this phase, or states why it could not be measured.}
+  \label{tab:nfr}
+  \begin{tabularx}{\linewidth}{@{}l L{3.6cm} Y l@{}}
+    \toprule
+    & Quality & Target & Measured in \\
+    \midrule
+    NFR-1 & Delay of a bay state & 95th percentile under 5\,s, at most 10\,s & E8 (simulation) \\
+    NFR-2 & Delay at the gate & 95th percentile under 1.5\,s from trigger to barrier command & E7 \\
+    NFR-3 & Live update of a dashboard & Under 1\,s from the arrival of the event & E9 \\
+    NFR-4 & Availability & At least 99\,\% over 72 hours & Not measured \\
+    NFR-5 & Durability & No event lost when the broker restarts & E10 \\
+    NFR-6 & Simultaneous dashboards & At least 10 without slowing down & E9 \\
+    NFR-7 & Database size & Under 20\,GB for a year of data & E11 \\
+    NFR-8 & Security & No default passwords, one broker account per device, signed tokens & E1 (tests) \\
+    NFR-9 & Privacy & Plate photos kept 30 days by default & E1 (tests) \\
+    NFR-10 & Maintainability & A new bay needs configuration only, no code & By design \\
+    NFR-11 & Portability & The same edge code on x86 and ARM64 & Not measured \\
+    NFR-12 & Observability & Structured logs, health endpoints, metrics per node & E1 (tests) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Seven constraints limit the choices. The system runs on a local network with no cloud service (CON-2). It uses open-source or academically licensed parts only (CON-3). Plates follow the current registration rules (CON-1), which since 1 January 2025 are those of Circular 79/2024/TT-BCA~\cite{tt79}. Ultrasonic sensors need something to hang from, so that solution is limited to covered bays or bays with a frame (CON-4). The budget is a student budget (CON-5), vehicles are not part of the parts list (CON-6), and both sensing methods must fit on the same bays at the same time, because the comparison depends on it (CON-7).
+
+\section{Acceptance Criteria}
+\label{sec:criteria}
+
+A requirement is only useful if a reader can tell whether it was met. Table~\ref{tab:criteria} selects the criteria that decide whether this phase succeeded and says what kind of evidence can answer each of them now. The verdicts follow in Table~\ref{tab:verdicts} of Chapter~\ref{ch:conclusion}, after the results.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Acceptance criteria of Phase~1. ``Evidence available now'' states honestly how close the measurement can come to the criterion. A public photo is not a gate photo, and a simulated sensor is not a real one.}
+  \label{tab:criteria}
+  \begin{tabularx}{\linewidth}{@{}l L{2.6cm} L{4.7cm} Y@{}}
+    \toprule
+    & Criterion & Target & Evidence available now \\
+    \midrule
+    A1 & Plate reading (FR-3.1) & At least 92\,\% of plates read without error, on at least 300 daytime gate photos & Public Vietnamese plate crops (E2) \\
+    A2 & Body type (FR-3.5) & At least 85\,\% correct on photos not used in training & Public test photos of cars (E3) \\
+    A3 & Colour (FR-3.6) & At least 85\,\% agreement with a person on 200 daytime photos & Public photos labelled by an AI model (E4) \\
+    A4 & Gate delay (NFR-2) & 95th percentile under 1.5\,s & Full chain on a desktop computer (E6, E7) \\
+    A5 & Exit decision (FR-4.5) & Every fraud scenario S4--S7 is held or reported & Composed photos through the full chain (E5, E7) \\
+    A6 & Bay state accuracy (FR-5.6, FR-10.2) & At least 95\,\% over at least 1,000 observations per source & Simulation (E8) \\
+    A7 & Bay state delay (NFR-1) & 95th percentile under 5\,s, at most 10\,s & Simulation (E8) \\
+    A8 & Dashboard delay (NFR-3, NFR-6) & Under 1\,s with at least 10 viewers & Running platform (E9) \\
+    A9 & Failures (FR-5.7, NFR-5) & Silent nodes shown as unknown within 30\,s; no event lost on a broker restart & Simulation and running platform (E8, E10) \\
+    A10 & Storage (NFR-7) & Under 20\,GB a year & Running platform with simulated traffic (E11) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Four targets cannot be judged in this phase and are therefore left out of the table: accuracy on real gate photos, accuracy of real sensors, availability over 72 hours, and the cost and time of a real installation. They need the pilot. Chapter~\ref{ch:conclusion} plans them for Phase~2.
+
+\section{Reference Points}
+\label{sec:baselines}
+
+Numbers mean little alone, so each part of the system is compared with something.
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Plate reading} is compared with the published global model of \texttt{fast-plate-ocr}~\cite{fastplateocr}, a ready-made reader that was not trained by us. If our reader were not better on two-line plates, training it would have been a waste.
+  \item \textbf{The gate} is compared with common practice in Vietnamese lots today: the system stores a photo and a card number, and a guard compares them by eye~\cite{khoa2022motorbike}. In that practice the card alone opens the barrier when nobody looks. Section~\ref{sec:fraud} therefore reports, for each fraud scenario, what the card alone would have done and what the system did.
+  \item \textbf{Bay monitoring} compares the two methods with each other. Camera and ultrasound watch the same bays at the same time, and the simulator knows the truth.
+\end{itemize}
+
+\section{How Results Are Measured}
+\label{sec:method}
+
+All measurements were taken on 26~December 2026 on one desktop computer with an Intel Core i5-13400F, 16\,GB of memory, an NVIDIA GeForce RTX~5060 and Windows~11. Recognition runs on the processor only. The graphics card is used by the simulation alone. The code is the main branch at commit \texttt{1a7fdb6}. Twelve experiments, E1 to E12, cover the criteria above. Table~\ref{tab:experiments} lists them.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The twelve experiments, the data each one uses and the class of its evidence. ``Public'' means published photos that nobody in the project took, ``simulation'' means the Unity model of the lot, ``platform'' means the real server software fed with test messages, and ``tests'' means the automated test suites.}
+  \label{tab:experiments}
+  \begin{tabularx}{\linewidth}{@{}l Y L{5.2cm} l l@{}}
+    \toprule
+    & What is measured & Data & Evidence & Section \\
+    \midrule
+    E1 & Automated checks of the whole repository & Source code & tests & \ref{sec:tests} \\
+    E2 & Plates read without error & \PlImgN{} public plate crops & public & \ref{sec:res-plates} \\
+    E3 & Body type of cars & \TyAllN{} public photos & public & \ref{sec:res-type} \\
+    E4 & Vehicle colour & \CoAllN{} cars, \CoMotoN{} motorbikes & public & \ref{sec:res-colour} \\
+    E5 & Same or different vehicle & \PrPhotos{} public photos in pairs & public & \ref{sec:res-pairs} \\
+    E6 & Time to read one photo & Full HD and 9-megapixel photos & platform & \ref{sec:res-time} \\
+    E7 & From photo and card to the barrier & Composed photos, 11 scenarios & platform & \ref{sec:fraud} \\
+    E8 & Bay states, delays, gate behaviour & \UnRuns{} runs of the simulated lot & simulation & \ref{sec:unity-results} \\
+    E9 & From event to dashboard & 1, 10 and 50 viewers & platform & \ref{sec:res-live} \\
+    E10 & Restarts of the server's parts & 2 events a second & platform & \ref{sec:restarts} \\
+    E11 & Growth of the database & Simulated traffic of whole days & platform & \ref{sec:storage} \\
+    E12 & Start-up time and memory & The seven services & platform & \ref{sec:deployment} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Three rules keep the numbers trustworthy. Every experiment is a script in \texttt{Report/measurements/} that writes a raw result file with the date, the commit, the machine and the sample size. Every measured number in this document is inserted from those files by a program, never typed by hand. Every proportion is reported with its sample size and its 95\,\% Wilson interval~\cite{wilson1927}, because a result such as 15 out of 18 looks precise as a percentage and is not. For delays the report gives the median and the 95th percentile (p95), the value that 19 out of 20 cases stay under.
+
+The live installation of the project kept running on the same computer during the measurements, with its own simulated traffic. The delays reported here are therefore slightly pessimistic.
+
+\section{The Supervisor's Requirements}
+\label{sec:supervisor}
+
+The project was given five tasks. Table~\ref{tab:supervisor} shows where each one is answered.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The five tasks set for the project and where this report answers them.}
+  \label{tab:supervisor}
+  \begin{tabularx}{\linewidth}{@{}l Y L{2.6cm} L{3.4cm}@{}}
+    \toprule
+    & Task & Requirements & Answered in \\
+    \midrule
+    T1 & Survey the overall architecture and design the entry and exit station with a camera and an RFID reader & FR-1, FR-2 & Sections~\ref{sec:architecture}, \ref{sec:gate-flow}, \ref{sec:hardware} \\
+    T2 & Recognise the plate, the vehicle type and the main colour, and link entry and exit records to the RFID card & FR-3, FR-4 & Sections~\ref{sec:recogniser-design}, \ref{sec:exit-decision}, Chapter~\ref{ch:pipelines} \\
+    T3 & Monitor the bays with ultrasonic sensors, and with cameras and deep learning as the advanced solution & FR-5, FR-6 & Sections~\ref{sec:slot-camera}, \ref{sec:slot-sonar} \\
+    T4 & Build the IoT platform that stores the data and a dashboard with bay states and entry and exit history & FR-7, FR-8, FR-9 & Sections~\ref{sec:data-model}, \ref{sec:ui} \\
+    T5 & Test the two monitoring solutions and compare accuracy, cost, scalability and reliability & FR-10 & Sections~\ref{sec:unity-results}, \ref{sec:comparison} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The server side of all five tasks is built and tested. What runs on the devices is not. The logic of the gate, camera and ultrasonic nodes exists today inside the simulation, which speaks the same messages as real nodes would. The firmware for the microcontrollers and the segmentation model on a real zone camera are still to be written. T2 is measured on public photos, and T3 and T5 are measured in simulation only. What the pilot must add is listed in Section~\ref{sec:phase2}.
