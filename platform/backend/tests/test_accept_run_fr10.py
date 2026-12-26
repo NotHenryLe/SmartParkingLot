@@ -1,5 +1,5 @@
-"""accept_run.py's check 8, FR-10 on Unity's ground truth - spec 2026-10-05
-section 9.2. Without sim/unity - the backend image ships none - it skips.
+"""accept_run.py's check 8, FR-10 on Unity's ground truth, and where its run ends - spec
+2026-10-05 section 9.2. Without sim/unity - the backend image ships none - it skips.
 
 The 2026-12-20 acceptance run passed check 8 with matrices that meant nothing:
 Unity's ground truth was scored at the instant each bay changed, before either
@@ -8,7 +8,7 @@ real operator's assertion. The numbers below are that run's.
 """
 
 import importlib.util
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -116,3 +116,27 @@ def test_unity_gets_the_simulators_token_and_no_user_login():
     assert env["SPL_SIM_CONTROL_TOKEN"] == "s" * 64
     assert not [key for key in env if key.startswith("SPL_OPERATOR")]
     assert "a" * 24 not in env.values()
+
+
+# --- where the run ends ---
+
+MOCK_LOG = """\
+mock-1  | 2026-12-26T13:50:20.100000000Z INFO another simulator is publishing live as zone-m-1
+mock-1  | 2026-12-26T14:05:51.350123456Z INFO no other simulator is publishing any more; starting
+mock-1  | 2026-12-26T14:05:51.360000000Z INFO connected
+"""
+
+
+def at(second: float) -> datetime:
+    return datetime(2026, 12, 26, 14, 5, tzinfo=UTC) + timedelta(seconds=second)
+
+
+def test_the_run_ends_before_the_mock_that_resumes_first():
+    """2026-12-26: the mock was back 2.7 s before Unity's process was gone, and its readings, sixty
+    with one timestamp, failed check 6."""
+    assert tool.run_end(MOCK_LOG, seen_gone=at(54.086)) == at(51.350123)
+
+
+def test_the_run_ends_with_unity_when_the_mock_resumes_later_or_never():
+    assert tool.run_end(MOCK_LOG, seen_gone=at(45)) == at(45)
+    assert tool.run_end(MOCK_LOG.splitlines()[0], seen_gone=at(54)) == at(54)

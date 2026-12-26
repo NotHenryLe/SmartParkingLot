@@ -122,8 +122,16 @@ def mock(*args: str, capture: bool = False) -> subprocess.CompletedProcess:
     return accept_stack.compose("--profile", "sim", *args, capture=capture)
 
 
-def mock_log() -> str:
-    return mock("logs", "--no-color", "mock", capture=True).stdout
+def mock_log(*options: str) -> str:
+    return mock("logs", "--no-color", *options, "mock", capture=True).stdout
+
+
+def run_end(log: str, seen_gone: datetime) -> datetime:
+    """When Unity's run ended. The mock resumes 8 to 38 s after Unity's last message, which can be
+    before Unity's process is seen gone; from then on the readings are the mock's. `log` is its log
+    with timestamps."""
+    resumed = re.findall(rf"(\S+Z) .*{re.escape(MOCK_RESUMED)}", log)
+    return min(seen_gone, parse_utc(resumed[-1])) if resumed else seen_gone
 
 
 def wait_for(read, text: str, seconds: float) -> bool:
@@ -494,6 +502,7 @@ def main() -> int:
         )
 
         resumed = wait_for(mock_log, MOCK_RESUMED, 150)
+        t1 = run_end(mock_log("--timestamps"), t1)
         mock("stop", "mock")
         extra["guards"] = (refused and mock_up and mock_waited and resumed,
                            f"unity refused {refused}; mock waited {mock_waited}; resumed {resumed}")
