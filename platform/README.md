@@ -309,11 +309,30 @@ answer. Do these in order, before the older images are built:
    `docker compose exec db psql -U spl -d spl -c "DELETE FROM alerts WHERE kind IN ('card_while_held', 'entry_camera_outage')"`
 4. For a backend from before migration `0009`, undo it:
    `docker compose run --rm --entrypoint alembic backend downgrade 0008`. Gate photos become uploads for
-   good. (`exec` needs a running backend, and one that starts runs the migrations again.)
+   good. (`exec` needs a running backend, and one that starts runs the migrations again.) This undoes
+   migration `0010` on the way: see [Size of the database](#size-of-the-database).
 5. For one from before migration `0008`, then run the same command with `0007`. It refuses while a vehicle
    is held for its look or for a duplicate plate. The operators' answers, the duplicate-plate cases and
    their alerts are lost.
 6. Build and start the older images.
+
+---
+
+## Size of the database
+
+Bay events (`slot_events`) older than a week are compressed by a job of TimescaleDB (migration `0010`,
+NFR-7). They read like any other row. To see what it does:
+
+```bash
+docker compose exec db psql -U spl -d spl -c "SELECT pg_size_pretty(before_compression_total_bytes) AS before, pg_size_pretty(after_compression_total_bytes) AS after FROM hypertable_compression_stats('slot_events')"
+```
+
+- **The first start with migration `0010`** compresses every older chunk in the background, a few seconds for
+  a month of data. Take a backup first, as before any migration.
+- **Rollback of migration `0010`.** Stop the backend, then run
+  `docker compose run --rm --entrypoint alembic backend downgrade 0009`. It writes every compressed row back,
+  so the disk needs room for the old size, about ten times the compressed one. No row is lost. Do this
+  before starting an older backend: its start runs the migrations, and it stops at a revision it does not know.
 
 ---
 
