@@ -48,7 +48,7 @@ def fill(load, put, rows, prop, count, pct) -> None:
         for cause, source, name in (("other", "camera", "Lean"), ("obstacle", "ultrasonic", "Bin")):
             found = [e for e in stuck if e["cause"] == cause]
             assert found and all(e["source"] == source and e["said"] == "occupied" for e in found), found
-            put(f"Un{name}N", {3: "three", 4: "four", 5: "five", 6: "six"}.get(len(found), str(len(found))))
+            put(f"Un{name}N", {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}.get(len(found), str(len(found))))
             put(f"Un{name}Min", f"{min(e['seconds'] for e in found):.0f}")
             put(f"Un{name}Max", f"{max(e['seconds'] for e in found):.0f}")
         lean = {v for e in stuck if e["cause"] == "other" for v in e["values"]}
@@ -70,6 +70,11 @@ def fill(load, put, rows, prop, count, pct) -> None:
             for cause, short in (("silent", "Silent"), ("run_ended", "Ended")):
                 put(f"Un{name}{short}", count(d["wrong_because"][source][cause]))
             put(f"Un{name}Rest", count(d["wrong_because"][source]["late"] + d["wrong_because"][source]["other"]))
+            put(f"Un{name}CalmMax", f"{d['latency_without_silence_s'][source]['max']:.1f}")
+        # What the simulation leaves out: half a second until the truth is looked at, on average, and the
+        # analysis of a picture on a Raspberry Pi 5, estimated at 0.35 to 1.2 s (docs/01, section 6).
+        for estimate, short in ((0.35, "Min"), (1.2, "Max")):
+            put(f"UnCamReal{short}", f"{d['latency_s']['camera']['p95'] + 0.5 + estimate:.1f}")
         rows("UnityRows", [
             f"{r['seed']} & {r['changes']} & "
             + " & ".join(str(sum(node.startswith(kind) for node, _, _ in r["silences"])) for kind in ("zone", "sonar"))

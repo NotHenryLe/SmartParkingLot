@@ -21,7 +21,7 @@ Table~\ref{tab:verdicts} answers the ten acceptance criteria of Section~\ref{sec
     A4 & Gate delay & 95th percentile \GtInPfn\,s at the entry and \GtOutPfn\,s at the exit; \RcFhdFourPfn\,s for the photo alone when four arrive together & Met for one gate at a time, not for four \\ \addlinespace
     A5 & Exit decision & S4, S6 and S7: \GtPlateGood{} of \GtPlateN{} held. S5: \GtSwapHeld{} held, \GtSwapWarned{} reported and \GtSwapPassed{} of \GtSwapN{} unnoticed & Not met for the moved plate (S5) \\ \addlinespace
     A6 & Bay state accuracy & Camera \UnCamPct\,\%, ultrasound \UnSonPct\,\%, in simulation & Reached in simulation; open in the lot \\ \addlinespace
-    A7 & Bay state delay & 95th percentile \UnCamPfn\,s for the camera and \UnSonPfn\,s for ultrasound, in simulation & Reached in simulation; open for the speed of the camera node \\ \addlinespace
+    A7 & Bay state delay & 95th percentile \UnCamPfn\,s for the camera and \UnSonPfn\,s for ultrasound, in simulation & Reached in simulation by ultrasound; open for the camera until its node is measured \\ \addlinespace
     A8 & Dashboard delay & All updates within \WsTenMax\,ms with 10 viewers and \WsFiftyMax\,ms with 50 & Met \\ \addlinespace
     A9 & Failures & Silent devices shown as unknown after at most \SiMax\,s; \RsBrokerLost{} of \RsBrokerSent{} events lost in \RsRuns{} restarts of the broker & Met \\ \addlinespace
     A10 & Storage & About \DbYear\,GB after a year, calculated from simulated traffic & Reached in the calculation; the pilot must confirm it \\
@@ -29,7 +29,7 @@ Table~\ref{tab:verdicts} answers the ten acceptance criteria of Section~\ref{sec
   \end{tabularx}
 \end{table}
 
-A8 and A9 are met without reservation. A1, A6, A7 and A10 reach their targets, but on public photos, in simulation or in a calculation, and A4 holds as long as only one gate is busy. A7, A9 and A10 had been missed in the first round of measurements and were reached after a correction of the software.
+A8 and A9 are met without reservation. A1, A6 and A10 reach their targets, but on public photos, in simulation or in a calculation, and A4 holds as long as only one gate is busy. A7 is reached in simulation. For the camera, however, the time to analyse a picture is missing there, and it may be longer than the margin that is left. A7, A9 and A10 had been missed in the first round of measurements, and the software was corrected before the second.
 
 Three criteria are missed: the body type (A2), the colour (A3) and the moved plate (A5). They depend on photos. The rule about trucks can be changed now, but the rest needs labelled photos from a gate of our own.
 

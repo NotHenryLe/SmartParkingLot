@@ -14,8 +14,11 @@ acceptance run with that seed (accept_run.py --seed), then, before the stack goe
 of the report do not rest on one implementation. The API also scores the rows with which Unity states
 every bay's first state (all free, the easy part); the figures of the report count real changes only.
 
-Four seeds were planned. They gave 752 changes, fewer than the 1,000 that criterion A6 asks for, so the
-next two seeds were added. The number of changes decided this, not the accuracy.
+The first round (results/before) planned four seeds. They gave 752 changes, fewer than the 1,000 that
+criterion A6 asks for, so two more were added. The second round, on the corrected platform, fixed the
+same six before it began. Its first seed was run twice: the first time the traffic generator, which the
+acceptance run starts on purpose to test the guard, began 2.7 s before Unity's process was gone, and its
+sixty readings were counted as Unity's. accept_run.py now ends the run where the generator begins.
 
 Every wrong state gets a cause. The simulator silences one node at a time for 40 to 70 s; the schedule
 follows from the seed (Dropouts in Heartbeats.cs), so `dropouts` computes it again and `summarise`

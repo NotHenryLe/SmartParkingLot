@@ -109,11 +109,24 @@ def start(s: dict) -> float:
     return ready
 
 
+def start_and_memory(s: dict, used: dict) -> int:
+    starts = [start(s) for _ in range(STARTS)]
+    common.save("e12_start_and_memory", {
+        **common.stamp("Report/measurements/e10_restarts.py"), "evidence": "throwaway stack on the development PC",
+        "start_s": starts, "memory_mib": used, "memory_total_mib": sum(used.values())})
+    print(json.dumps({"start_s": starts, "memory_mib": used}))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--before", action="store_true")
-    before = parser.parse_args().before
+    parser.add_argument("--start", action="store_true", help="E12 alone")
+    args = parser.parse_args()
+    before = args.before
     s = stack.state()
+    if args.start:
+        return start_and_memory(s, memory())
     mqtt = paho.Client(paho.CallbackAPIVersion.VERSION2, client_id="report-zone", clean_session=False)
     mqtt.username_pw_set("backend", s["mqtt"]["backend"])
     mqtt.reconnect_delay_set(1, 2)
@@ -130,13 +143,7 @@ def main() -> int:
     common.save("before/e10_restarts" if before else "e10_restarts",
                 {**base, "evidence": "failure injection on a throwaway stack", "every_s": EVERY_S, "runs": RUNS,
                  "restarts": restarts})
-    if before:
-        return 0
-    starts = [start(s) for _ in range(STARTS)]
-    common.save("e12_start_and_memory", {**base, "evidence": "throwaway stack on the development PC",
-                                         "start_s": starts, "memory_mib": used, "memory_total_mib": sum(used.values())})
-    print(json.dumps({"start_s": starts, "memory_mib": used}))
-    return 0
+    return 0 if before else start_and_memory(s, used)
 
 
 if __name__ == "__main__":

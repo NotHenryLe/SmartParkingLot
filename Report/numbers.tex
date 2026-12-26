@@ -242,19 +242,48 @@
 \newcommand{\WsFiftyMed}{95}% e09_websocket
 \newcommand{\WsFiftyPfn}{186}% e09_websocket
 \newcommand{\WsFiftyMax}{247}% e09_websocket
-\newcommand{\RestartRows}{Backend & 100 & 92 & 8 & 4.0 \\
-    Broker & 100 & 78 & 22 & 11.0 \\
-    Redis & 100 & 100 & 0 & 0.0 \\
-    Database & 100 & 100 & 0 & 0.0 \\}% e10_restarts
-\newcommand{\RsBackendLost}{8}% e10_restarts
-\newcommand{\RsBackendGap}{4.0}% e10_restarts
-\newcommand{\RsBrokerLost}{22}% e10_restarts
-\newcommand{\RsBrokerGap}{11.0}% e10_restarts
+\newcommand{\RsTrialLost}{22}% before/e10_first_trial
+\newcommand{\RsTrialSent}{100}% before/e10_first_trial
+\newcommand{\RsBackendBeforeSent}{599}% e10_restarts
+\newcommand{\RsBackendBeforeLost}{174}% e10_restarts
+\newcommand{\RsBackendBeforeGap}{11}% e10_restarts
+\newcommand{\RsBackendSent}{600}% e10_restarts
+\newcommand{\RsBackendLost}{0}% e10_restarts
+\newcommand{\RsBackendGap}{0}% e10_restarts
+\newcommand{\RsKilledBeforeSent}{600}% e10_restarts
+\newcommand{\RsKilledBeforeLost}{166}% e10_restarts
+\newcommand{\RsKilledBeforeGap}{9}% e10_restarts
+\newcommand{\RsKilledSent}{600}% e10_restarts
+\newcommand{\RsKilledLost}{0}% e10_restarts
+\newcommand{\RsKilledGap}{0}% e10_restarts
+\newcommand{\RsBrokerBeforeSent}{600}% e10_restarts
+\newcommand{\RsBrokerBeforeLost}{3}% e10_restarts
+\newcommand{\RsBrokerBeforeGap}{1}% e10_restarts
+\newcommand{\RsBrokerSent}{600}% e10_restarts
+\newcommand{\RsBrokerLost}{0}% e10_restarts
+\newcommand{\RsBrokerGap}{0}% e10_restarts
+\newcommand{\RsRedisBeforeSent}{600}% e10_restarts
+\newcommand{\RsRedisBeforeLost}{0}% e10_restarts
+\newcommand{\RsRedisBeforeGap}{0}% e10_restarts
+\newcommand{\RsRedisSent}{600}% e10_restarts
 \newcommand{\RsRedisLost}{0}% e10_restarts
-\newcommand{\RsRedisGap}{0.0}% e10_restarts
+\newcommand{\RsRedisGap}{0}% e10_restarts
+\newcommand{\RsDatabaseBeforeSent}{600}% e10_restarts
+\newcommand{\RsDatabaseBeforeLost}{6}% e10_restarts
+\newcommand{\RsDatabaseBeforeGap}{1}% e10_restarts
+\newcommand{\RsDatabaseSent}{600}% e10_restarts
 \newcommand{\RsDatabaseLost}{0}% e10_restarts
-\newcommand{\RsDatabaseGap}{0.0}% e10_restarts
-\newcommand{\RsSent}{100}% e10_restarts
+\newcommand{\RsDatabaseGap}{0}% e10_restarts
+\newcommand{\RestartRows}{Backend & 174 of 599 & 0 of 600 \\
+    Backend, killed without warning & 166 of 600 & 0 of 600 \\
+    Broker & 3 of 600 & 0 of 600 \\
+    Redis & 0 of 600 & 0 of 600 \\
+    Database & 6 of 600 & 0 of 600 \\}% e10_restarts
+\newcommand{\RsRuns}{five}% e10_restarts
+\newcommand{\RsRate}{4}% e10_restarts
+\newcommand{\RsBeforeLost}{349}% e10_restarts
+\newcommand{\RsLost}{0}% e10_restarts
+\newcommand{\RsSent}{3{,}000}% e10_restarts
 \newcommand{\StMed}{10}% e12_start_and_memory
 \newcommand{\StMin}{10.1}% e12_start_and_memory
 \newcommand{\StMax}{10.3}% e12_start_and_memory
@@ -317,97 +346,114 @@
     N5 & Buck converter LM2596 & 10 & 20{,}000 & 200{,}000 & \href{https://hshop.vn/mach-giamop-dc-lm2596-3a}{hshop.vn} \\
     N7 & UPS, 500 VA & 1 & 1{,}450{,}000 & 1{,}450{,}000 & \href{https://www.phucanh.vn/bo-luu-dien-offline-santak-tg500.html}{phucanh.vn} \\
     N10 & Junction box & 10 & 64{,}000 & 640{,}000 & \href{https://chotroihn.vn/hop-nhua-200x120x75mm-chong-nuoc-ct}{chotroihn.vn} \\}% prices
-\newcommand{\CkTests}{2{,}309}% e01_checks
+\newcommand{\CkTests}{2{,}336}% e01_checks
 \newcommand{\CkFailed}{none}% e01_checks
-\newcommand{\CkDb}{563}% e01_checks
-\newcommand{\CkUnity}{113}% e01_checks
-\newcommand{\CkMinutes}{15}% e01_checks
+\newcommand{\CkDb}{574}% e01_checks
+\newcommand{\CkUnity}{114}% e01_checks
+\newcommand{\CkMinutes}{21}% e01_checks
 \newcommand{\CheckRows}{\texttt{lint} & Style and common mistakes in the Python code & -- & passed \\
     \texttt{schemas-tests} & Message definitions and the grammar of plates & 152 & passed \\
-    \texttt{backend-tests} & Rules of the backend, without a database & 1{,}042 & passed \\
-    \texttt{db} & Backend with a real PostgreSQL database & 563 & passed \\
+    \texttt{backend-tests} & Rules of the backend, without a database & 1{,}057 & passed \\
+    \texttt{db} & Backend with a real PostgreSQL database & 574 & passed \\
     \texttt{recognizer-tests} & Recogniser service & 100 & passed \\
     \texttt{contract} & Generated files equal their source (messages, access rights, lot plan) & -- & passed \\
     \texttt{frontend} & Dashboard: types, style, logic & 141 & passed \\
     \texttt{build} & Dashboard can be built for operation & -- & passed \\
-    \texttt{unity} & Simulator: vehicles, sensors, filters & 113 & passed \\
+    \texttt{unity} & Simulator: vehicles, sensors, filters & 114 & passed \\
     \texttt{ml} & Training and evaluation code & 198 & passed \\}% e01_checks
+\newcommand{\UnCamBeforePfn}{6.4}% before/e08_unity
+\newcommand{\UnCamBeforeMed}{4.3}% before/e08_unity
+\newcommand{\UnCamBeforePct}{96.9}% before/e08_unity
+\newcommand{\UnSonBeforePfn}{5.6}% before/e08_unity
+\newcommand{\UnSonBeforeMed}{4.1}% before/e08_unity
+\newcommand{\UnSonBeforePct}{98.1}% before/e08_unity
+\newcommand{\UnBeforeChanges}{1{,}106}% before/e08_unity
 \newcommand{\UnRuns}{six}% e08_unity
-\newcommand{\UnChanges}{1{,}106}% e08_unity
+\newcommand{\UnChanges}{1{,}174}% e08_unity
 \newcommand{\UnChecks}{60}% e08_unity
 \newcommand{\UnChecksPassed}{60}% e08_unity
-\newcommand{\UnVisits}{445}% e08_unity
-\newcommand{\UnRows}{1{,}466}% e08_unity
-\newcommand{\UnLeanN}{five}% e08_unity
-\newcommand{\UnLeanMin}{33}% e08_unity
-\newcommand{\UnLeanMax}{242}% e08_unity
+\newcommand{\UnVisits}{485}% e08_unity
+\newcommand{\UnRows}{1{,}534}% e08_unity
+\newcommand{\UnLeanN}{two}% e08_unity
+\newcommand{\UnLeanMin}{40}% e08_unity
+\newcommand{\UnLeanMax}{59}% e08_unity
 \newcommand{\UnBinN}{11}% e08_unity
-\newcommand{\UnBinMin}{45}% e08_unity
-\newcommand{\UnBinMax}{282}% e08_unity
+\newcommand{\UnBinMin}{47}% e08_unity
+\newcommand{\UnBinMax}{284}% e08_unity
 \newcommand{\UnLeanPct}{29}% e08_unity
-\newcommand{\UnCamGood}{1{,}072}% e08_unity
-\newcommand{\UnCamN}{1{,}106}% e08_unity
-\newcommand{\UnCamPct}{96.9}% e08_unity
-\newcommand{\UnCamCI}{95.7--97.8}% e08_unity
-\newcommand{\UnCamPrecision}{97.5}% e08_unity
-\newcommand{\UnCamRecall}{97.5}% e08_unity
-\newcommand{\UnCamTp}{652}% e08_unity
-\newcommand{\UnCamFp}{17}% e08_unity
-\newcommand{\UnCamTn}{420}% e08_unity
-\newcommand{\UnCamFn}{17}% e08_unity
-\newcommand{\UnCamMed}{4.3}% e08_unity
-\newcommand{\UnCamPfn}{6.4}% e08_unity
-\newcommand{\UnCamMax}{67.6}% e08_unity
-\newcommand{\UnCamCalmPfn}{6.1}% e08_unity
-\newcommand{\UnCamNever}{14}% e08_unity
-\newcommand{\UnCamAllPct}{97.7}% e08_unity
-\newcommand{\UnCamWrong}{34}% e08_unity
-\newcommand{\UnCamSilent}{21}% e08_unity
-\newcommand{\UnCamEnded}{8}% e08_unity
-\newcommand{\UnCamRest}{5}% e08_unity
-\newcommand{\UnSonGood}{1{,}085}% e08_unity
-\newcommand{\UnSonN}{1{,}106}% e08_unity
-\newcommand{\UnSonPct}{98.1}% e08_unity
-\newcommand{\UnSonCI}{97.1--98.8}% e08_unity
-\newcommand{\UnSonPrecision}{98.1}% e08_unity
-\newcommand{\UnSonRecall}{98.8}% e08_unity
-\newcommand{\UnSonTp}{661}% e08_unity
-\newcommand{\UnSonFp}{13}% e08_unity
-\newcommand{\UnSonTn}{424}% e08_unity
-\newcommand{\UnSonFn}{8}% e08_unity
-\newcommand{\UnSonMed}{4.1}% e08_unity
-\newcommand{\UnSonPfn}{5.6}% e08_unity
-\newcommand{\UnSonMax}{53.3}% e08_unity
-\newcommand{\UnSonCalmPfn}{5.5}% e08_unity
-\newcommand{\UnSonNever}{11}% e08_unity
-\newcommand{\UnSonAllPct}{98.6}% e08_unity
-\newcommand{\UnSonWrong}{21}% e08_unity
-\newcommand{\UnSonSilent}{11}% e08_unity
-\newcommand{\UnSonEnded}{9}% e08_unity
+\newcommand{\UnCamGood}{1{,}154}% e08_unity
+\newcommand{\UnCamN}{1{,}174}% e08_unity
+\newcommand{\UnCamPct}{98.3}% e08_unity
+\newcommand{\UnCamCI}{97.4--98.9}% e08_unity
+\newcommand{\UnCamPrecision}{98.7}% e08_unity
+\newcommand{\UnCamRecall}{98.4}% e08_unity
+\newcommand{\UnCamTp}{692}% e08_unity
+\newcommand{\UnCamFp}{9}% e08_unity
+\newcommand{\UnCamTn}{462}% e08_unity
+\newcommand{\UnCamFn}{11}% e08_unity
+\newcommand{\UnCamMed}{2.8}% e08_unity
+\newcommand{\UnCamPfn}{4.5}% e08_unity
+\newcommand{\UnCamMax}{62.4}% e08_unity
+\newcommand{\UnCamCalmPfn}{4.3}% e08_unity
+\newcommand{\UnCamNever}{3}% e08_unity
+\newcommand{\UnCamAllPct}{98.7}% e08_unity
+\newcommand{\UnCamWrong}{20}% e08_unity
+\newcommand{\UnCamSilent}{17}% e08_unity
+\newcommand{\UnCamEnded}{1}% e08_unity
+\newcommand{\UnCamRest}{2}% e08_unity
+\newcommand{\UnCamCalmMax}{40.2}% e08_unity
+\newcommand{\UnSonGood}{1{,}151}% e08_unity
+\newcommand{\UnSonN}{1{,}174}% e08_unity
+\newcommand{\UnSonPct}{98.0}% e08_unity
+\newcommand{\UnSonCI}{97.1--98.7}% e08_unity
+\newcommand{\UnSonPrecision}{98.0}% e08_unity
+\newcommand{\UnSonRecall}{98.7}% e08_unity
+\newcommand{\UnSonTp}{694}% e08_unity
+\newcommand{\UnSonFp}{14}% e08_unity
+\newcommand{\UnSonTn}{457}% e08_unity
+\newcommand{\UnSonFn}{9}% e08_unity
+\newcommand{\UnSonMed}{2.2}% e08_unity
+\newcommand{\UnSonPfn}{3.3}% e08_unity
+\newcommand{\UnSonMax}{62.7}% e08_unity
+\newcommand{\UnSonCalmPfn}{3.2}% e08_unity
+\newcommand{\UnSonNever}{3}% e08_unity
+\newcommand{\UnSonAllPct}{98.5}% e08_unity
+\newcommand{\UnSonWrong}{23}% e08_unity
+\newcommand{\UnSonSilent}{20}% e08_unity
+\newcommand{\UnSonEnded}{2}% e08_unity
 \newcommand{\UnSonRest}{1}% e08_unity
-\newcommand{\UnityRows}{20261226 & 194 & 3 & 0 & 91.8 & 99.5 & 10 of 10 \\
-    20261227 & 157 & 0 & 3 & 98.1 & 94.9 & 10 of 10 \\
-    20261228 & 197 & 1 & 2 & 96.4 & 97.0 & 10 of 10 \\
-    20261229 & 204 & 1 & 2 & 99.5 & 99.0 & 10 of 10 \\
-    20261230 & 175 & 1 & 1 & 98.3 & 99.4 & 10 of 10 \\
-    20261231 & 179 & 1 & 2 & 97.8 & 98.3 & 10 of 10 \\}% e08_unity
+\newcommand{\UnSonCalmMax}{4.2}% e08_unity
+\newcommand{\UnCamRealMin}{5.3}% e08_unity
+\newcommand{\UnCamRealMax}{6.2}% e08_unity
+\newcommand{\UnityRows}{20261226 & 213 & 3 & 0 & 94.8 & 99.5 & 10 of 10 \\
+    20261227 & 175 & 0 & 3 & 99.4 & 96.0 & 10 of 10 \\
+    20261228 & 184 & 1 & 2 & 97.8 & 98.4 & 10 of 10 \\
+    20261229 & 217 & 1 & 2 & 99.1 & 98.2 & 10 of 10 \\
+    20261230 & 172 & 1 & 1 & 99.4 & 98.3 & 10 of 10 \\
+    20261231 & 213 & 1 & 2 & 99.5 & 97.7 & 10 of 10 \\}% e08_unity
 \newcommand{\SiN}{20}% e13_silent
 \newcommand{\SiNodes}{ten}% e13_silent
-\newcommand{\SiMin}{18}% e13_silent
+\newcommand{\SiMin}{19}% e13_silent
 \newcommand{\SiMed}{21}% e13_silent
 \newcommand{\SiMax}{24}% e13_silent
-\newcommand{\DbYear}{34.7}% e11_storage
-\newcommand{\DbNow}{1.75}% e11_storage
-\newcommand{\DbDays}{129}% e11_storage
-\newcommand{\StorageRows}{Bay events & 1 year & 237{,}212 & 330 & 28.57 \\
-    Vehicles read at the gates & 1 year & 13{,}128 & 390 & 1.87 \\
-    Sessions & no limit & 6{,}706 & 621 & 1.52 \\
-    Raw distances & 30 days & 159{,}202 & 259 & 1.24 \\
-    Heartbeats & 30 days & 198{,}302 & 247 & 1.47 \\}% e11_storage
+\newcommand{\DbYear}{9.9}% e11_storage
+\newcommand{\DbNow}{1.79}% e11_storage
+\newcommand{\DbDays}{130}% e11_storage
+\newcommand{\StorageRows}{Bay events & 1 year & 237{,}212 & 330 & 28.61 & 3.77 \\
+    Vehicles read at the gates & 1 year & 13{,}128 & 390 & 1.87 & 1.87 \\
+    Sessions & no limit & 6{,}706 & 640 & 1.57 & 1.57 \\
+    Raw distances & 30 days & 159{,}202 & 259 & 1.24 & 1.24 \\
+    Heartbeats & 30 days & 198{,}302 & 247 & 1.47 & 1.47 \\}% e11_storage
 \newcommand{\DbStored}{721{,}519}% e11_storage
 \newcommand{\DbRepeatPct}{44}% e11_storage
-\newcommand{\DbEmpty}{20.8}% e11_storage
-\newcommand{\DbOnlyChanges}{22.1}% e11_storage
+\newcommand{\DbOnlyChanges}{22.2}% e11_storage
+\newcommand{\DbBeforeYear}{34.7}% e11_storage
+\newcommand{\DbZipRows}{461{,}900}% e11_storage
+\newcommand{\DbZipBefore}{366}% e11_storage
+\newcommand{\DbZipAfter}{32}% e11_storage
+\newcommand{\DbZipRatio}{11}% e11_storage
+\newcommand{\DbZipDays}{14}% e11_storage
+\newcommand{\DbEventsZipYear}{3.8}% e11_storage
 \newcommand{\DbSessionsHour}{279}% e11_storage
 \newcommand{\DbHours}{73}% e11_storage
 \newcommand{\DbEventsDay}{237{,}212}% e11_storage
