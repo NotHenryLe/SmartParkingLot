@@ -57,7 +57,7 @@ for each slot polygon P_i:                                │
 | `T_free` | 0.25 | fill ≤ this → candidate FREE |
 | dead band | 0.25 – 0.45 | hold previous state |
 | confirmation | 2 of last 3 ticks | |
-| tick interval | 3 s | |
+| tick interval | 2 s | A change needs two readings, so 3 s misses NFR-1's p95 of 5 s (doc `01` §6) |
 | detector confidence | 0.35 | lower than default: a partly-occluded car is still a car |
 
 Tune `T_occupied` and `T_free` by sweeping them against your ground-truth set and plotting accuracy vs threshold. That sweep is a figure in your report.
@@ -73,7 +73,7 @@ A published benchmark of exactly this problem (pixel-wise ROI selection for park
 | YOLOv11n | 17 ms | ~1 s | ~2 s | ~94–97 % |
 | YOLOv9e | 31 ms | ~16 s | ~92 s | **99.68 %** (best) |
 
-**What this means for the pilot finger's 10 bays.** Your latency ceiling is 10 s and your target is 5 s, with a 3 s tick. A nano model on a **Raspberry Pi 4 CPU** already fits (~1 s inference). A Raspberry Pi 5 is roughly 2–3× faster again. So:
+**What this means for the pilot finger's 10 bays.** Your latency ceiling is 10 s and your target is 5 s, with a 2 s tick, which leaves about 600 ms for the inference (doc `01` §6). A nano model takes ~1 s on a Raspberry Pi 4 CPU and roughly 2–3× less on a **Raspberry Pi 5**, 0.35–0.5 s, which fits. This is an estimate until it is measured on the node. So:
 
 > **You do not need an AI accelerator for the pilot's 10 bays**, nor for any zone node of the lot, each of which runs one or two cameras. Buy one only if a node runs more than ~4 zone cameras or the tick drops below 1 s.
 
@@ -280,20 +280,20 @@ Use that headroom for filtering rather than for speed:
 
 ```
 per sensor, per sweep:
-    take 5 readings, 60 ms apart (5 × 60 ms = 300 ms)
+    take 3 readings, 60 ms apart (3 × 60 ms = 180 ms)
     d = median(readings)                     ← kills single-ping dropouts
     reject if d outside [0.05, 4.00] m       ← physical sanity
     candidate = OCCUPIED if d < H - 0.50 else FREE
     state changes only after 2 of the last 3 sweeps agree
 ```
 
-A node of 10 sensors therefore sweeps in 10 × 300 ms = **3.0 s**. Two agreeing sweeps confirm a change, at most 6 s after it; three bound it if one reading in between is lost, 9 s: inside NFR-1's 10 s maximum, and well inside the 30 s of FR-6.8. That is what sets the number of sensors per node:
+A node of 10 sensors therefore sweeps in 10 × 180 ms = **1.8 s**. Two agreeing sweeps confirm a change, at most 3.6 s after it, inside NFR-1's p95 of 5 s; three bound it if one reading in between is lost, 5.4 s: inside its 10 s maximum, and well inside the 30 s of FR-6.8. Five readings a sensor, as this section asked for until 2026-12-26, made the sweep 3.0 s and missed the 5 s. Three still outvote one lost echo, and the 2-of-3 rule catches a sweep that lost two. That is what sets the number of sensors per node:
 
 | Layout | Sweep | Confirm, worst case (3 sweeps) | Within NFR-1's 10 s? |
 |---|---|---|---|
-| 60 sensors, 1 node | 18.0 s | 54 s | **No** |
-| 30 × 2 nodes | 9.0 s | 27 s | No |
-| **10 × 6 nodes** | **3.0 s** | **9 s** | **Yes** |
+| 60 sensors, 1 node | 10.8 s | 32.4 s | **No** |
+| 30 × 2 nodes | 5.4 s | 16.2 s | No |
+| **10 × 6 nodes** | **1.8 s** | **5.4 s** | **Yes** |
 
 The lot therefore has six sonar nodes of ten sensors, one per motorbike finger and one for the two car rows. The pilot has one.
 
@@ -382,7 +382,7 @@ Write this down *before* running the study; it is good practice and examiners no
 | Accuracy, heavy occlusion | 80–90 % | 97–99 % |
 | False positive on non-vehicle object | Low (class-filtered) | **High** |
 | False negative on curved surface | Low | Moderate |
-| Latency p95 | 3–5 s | 3–6 s (a change needs two 3.0 s sweeps) |
+| Latency p95 | 4–5 s (two 2 s ticks and the inference) | 3–4 s (two 1.8 s sweeps) |
 | CapEx @ the pilot's 10 bays | ~USD 120 (1 cam + share of compute) | ~USD 60 (10 sensors + node) |
 | CapEx @ 200 slots | ~USD 1 400 (20 cams + 4 nodes) | ~USD 1 500 + far more labour and structure |
 | Install labour @ the pilot's 10 bays | ~3 h | ~12 h |
@@ -410,3 +410,4 @@ The interesting expected finding is that **ultrasonic wins on raw per-slot accur
 | Date | Plan | Sections | Change |
 |---|---|---|---|
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §6) | §1, §3.1, §3.2, §3.5, §3.6, §4.3, §4.4, §4.5, §6.4 | The 60-bay lot (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §3): motorbike fingers watched from straight overhead, since an oblique camera in a 2.5 m aisle would need 130°; mask classes that follow the zone's class; the ultrasonic cone judged at the object's height, which keeps the HC-SR04 per bay on motorbikes and excludes the JSN-SR04T there; the sweep timing that puts ten sensors on a node; the 10-slot figures restated as the pilot finger's. §6.4's ultrasonic latency prediction rose from 2–3 s to 3–6 s, since a change needs two 3.0 s sweeps. |
+| 2026-12-26 | — (the restart, storage and delay fixes after the Phase 1 measurements) | §3.1, §3.2, §4.5, §6.4 | A 2 s tick for the camera and three readings a sensor instead of five, a 1.8 s sweep, so that a confirmed change meets NFR-1's p95 of 5 s. |

@@ -19,8 +19,8 @@ namespace SmartParkingSim.Sensors
     }
 
     /// <summary>
-    /// Doc 04 section 4.5's firing order, sensor-major: sensor 0 pings five times
-    /// 60 ms apart, then sensor 1, and so on, a 3.0 s sweep of ten. No two
+    /// Doc 04 section 4.5's firing order, sensor-major: sensor 0 pings three times
+    /// 60 ms apart, then sensor 1, and so on, a 1.8 s sweep of ten. No two
     /// sensors ever fire together, so a stale echo cannot reach a neighbour. The
     /// schedule is fixed in advance; a late frame fires every ping it missed, in
     /// order, each stamped with its own scheduled time.

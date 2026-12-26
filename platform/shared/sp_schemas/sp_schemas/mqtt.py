@@ -304,7 +304,7 @@ class ZoneConfig(SPModel):
     ts: datetime
     zone_id: int
     camera_url: str | None = None
-    tick_interval_s: float = Field(default=3.0, gt=0)
+    tick_interval_s: float = Field(default=2.0, gt=0)
     t_occupied: Ratio = 0.45
     t_free: Ratio = 0.25
     n_of_m: tuple[int, int] = (2, 3)

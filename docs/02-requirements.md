@@ -128,12 +128,12 @@ FR-4.5 reverses part of decision B4 of plan 2b (`docs/superpowers/specs/2026-09-
 |---|---|---|---|
 | FR-6.1 | Every bay shall have ultrasonic coverage | M | 1 overhead sensor per bay (geometry justified in `04` §4.4): 60 for the lot, 10 for the pilot |
 | FR-6.2 | Sensors shall be triggered round-robin to prevent cross-talk | M | ≥ 60 ms between adjacent triggers; verified by logging simultaneous readings |
-| FR-6.3 | Raw distance readings shall be filtered before a state decision | M | Median-of-5 + hysteresis on distance thresholds |
+| FR-6.3 | Raw distance readings shall be filtered before a state decision | M | Median-of-3 + hysteresis on distance thresholds |
 | FR-6.4 | The node shall publish per-slot state with `source = ultrasonic` and raw distance | M | Both `slot_events` and `sensor_readings` rows written |
 | FR-6.5 | The node shall publish a heartbeat and register an MQTT LWT | M | Unplugging the node marks its slots UNKNOWN within 30 s |
 | FR-6.6 | The solution shall not require the camera solution to function | M | Stop the zone node; ultrasonic states continue to update |
 | FR-6.7 | Known false-negative modes shall be characterised, not hidden | M | Report includes the curved-surface echo-scatter case and the empty-slot-with-obstacle case |
-| FR-6.8 | Each sonar node shall sweep its 10 sensors, 5 readings each, within 3.0 s | S | Measured; 10 × 5 × 60 ms = 3.0 s, and 2-of-3 confirmation completes within 30 s |
+| FR-6.8 | Each sonar node shall sweep its 10 sensors, 3 readings each, within 2.0 s | S | Measured; 10 × 3 × 60 ms = 1.8 s, and 2-of-3 confirmation completes within 30 s |
 
 ## 8. FR-7 — IoT platform
 
@@ -207,7 +207,7 @@ FR-4.5 reverses part of decision B4 of plan 2b (`docs/superpowers/specs/2026-09-
 | NFR-2 | Gate ANPR latency (trigger → barrier command) | p95 < 1.5 s |
 | NFR-3 | Dashboard live update latency | < 1 s from event ingestion |
 | NFR-4 | Platform availability during a 72 h soak test | ≥ 99 % |
-| NFR-5 | Data durability | No event loss on broker restart (QoS 1 + node-side buffer of 500 events) |
+| NFR-5 | Data durability | No event loss on broker restart (QoS 1 + node-side buffer of 500 events), nor on a restart of the backend or the database, during which the broker keeps up to 1 000 messages for the backend. A card tap is a request, not an event: one made while the platform is away is not answered later, and the driver taps again |
 | NFR-6 | Concurrent dashboard clients | ≥ 10 without degradation |
 | NFR-7 | DB sizing | The lot's 60 bays × 2 sources at a 3 s tick could produce 3 456 000 rows/day if every tick were stored. Publishing on change plus a 60 s keep-alive (doc `06` §4.3) keeps it to tens of thousands: 30 727 `slot_events` rows in one day of the simulated lot (2026-10-04), at about 300 bytes a row with indexes, about 3.4 GB/year at one-year retention. Retention policy must keep the DB under 20 GB/year |
 | NFR-8 | Security | No default passwords; MQTT ACL per device; JWT with refresh; public board endpoint read-only and data-minimised |

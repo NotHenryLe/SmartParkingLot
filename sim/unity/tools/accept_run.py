@@ -70,7 +70,7 @@ MOCK_RESUMED = "no other simulator is publishing any more; starting"
 LOCAL_MARKER = "accept_run.py"
 #: Check 8 scores each source this long after each ground-truth row. Unity stamps a row at the instant
 #: a bay changes (doc 05 section 4), and both sensors take seconds to confirm a change: the camera's
-#: 2-of-3 on a 3 s tick up to 9 s, and the 2026-12-20 run's slowest confirmation was 7.9 s. Scored at
+#: 2-of-3 on a 2 s tick up to 6 s; on the 3 s tick of the 2026-12-20 run the slowest took 7.9 s. Scored at
 #: the instant, that run gave camera 22.5 % and ultrasonic 22.1 %; 10 s later, 97.8 % and 99.6 %.
 SETTLE_S = 10
 #: Check 8 fails a source below this accuracy: under the 2026-12-20 run's settled scores by enough to

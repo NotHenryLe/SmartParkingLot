@@ -913,7 +913,7 @@ class AuditOut(APIModel):
 class ThresholdSettings(APIModel):
     t_occupied: Ratio = 0.45
     t_free: Ratio = 0.25
-    tick_interval_s: float = Field(default=3.0, gt=0, le=60)
+    tick_interval_s: float = Field(default=2.0, gt=0, le=60)
     n_of_m_n: int = Field(default=2, ge=1, le=10)
     n_of_m_m: int = Field(default=3, ge=1, le=10)
     offline_after_s: int = Field(default=30, ge=5, le=600)

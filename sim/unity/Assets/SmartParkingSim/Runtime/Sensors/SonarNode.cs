@@ -8,7 +8,7 @@ namespace SmartParkingSim.Sensors
 {
     /// <summary>
     /// One sonar node and its ten sensors (doc 04 section 4.5, spec section 5.1):
-    /// the sweep, the median of five, the 0.05-4.00 m reject range, the 1.90 m
+    /// the sweep, the median of three, the 0.05-4.00 m reject range, the 1.90 m
     /// threshold and SlotFilter's 2-of-3. Each decision is its own SensorReadings
     /// message, stamped at that sensor's last ping, with raw_state the filtered
     /// state; batching ten under one timestamp would claim they were simultaneous.

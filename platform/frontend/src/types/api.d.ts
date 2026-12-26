@@ -3543,7 +3543,7 @@ export interface components {
             t_occupied: number;
             /**
              * Tick Interval S
-             * @default 3
+             * @default 2
              */
             tick_interval_s: number;
         };

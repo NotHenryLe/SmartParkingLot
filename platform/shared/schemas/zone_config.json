@@ -147,7 +147,7 @@
       "type": "number"
     },
     "tick_interval_s": {
-      "default": 3.0,
+      "default": 2.0,
       "exclusiveMinimum": 0,
       "title": "Tick Interval S",
       "type": "number"

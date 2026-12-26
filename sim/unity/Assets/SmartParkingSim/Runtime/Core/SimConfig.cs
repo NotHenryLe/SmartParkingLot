@@ -53,7 +53,7 @@ namespace SmartParkingSim.Core
         [Header("Sonar (doc 04 sections 4.4-4.5)")]
         public float sonarBeamAngleDeg = 30f;
         public float sonarPingIntervalS = 0.06f;
-        public int sonarPingsPerSensor = 5;
+        public int sonarPingsPerSensor = 3;
         public float sonarMinRange = 0.05f;
         public float sonarMaxRange = 4.0f;
         public float sonarNoiseSigma = 0.008f;
@@ -69,7 +69,7 @@ namespace SmartParkingSim.Core
         [Header("Camera (FR-5.3, FR-5.4)")]
         public float tOccupied = 0.45f;
         public float tFree = 0.25f;
-        public float zoneTickS = 3f;
+        public float zoneTickS = 2f;
         public int confirmN = 2;
         public int confirmM = 3;
         public float frameHealthMinBrightness = 0.05f;

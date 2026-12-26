@@ -21,14 +21,14 @@ You said this was undecided. Here is the comparison, then the recommendation.
 | Board cost | ~USD 80 (8 GB) | ~USD 150 combined | ~USD 249 board / 299 kit | ~USD 160 (N100 16 GB) |
 | Power under load | 8–10 W | 8–10 W | 7–15 W | 10–15 W |
 | Ecosystem | Huge, ARM64 ONNX | Hailo SDK, model-zoo conversion needed | CUDA + TensorRT, most mature for vision | x86, easiest dev |
-| Fit for **zone node** (10 bays per camera, 3 s tick) | ✅ **Ample.** ~2× headroom vs the latency budget | Overkill | Overkill | ✅ |
+| Fit for **zone node** (10 bays per camera, 2 s tick) | ✅ Expected: 0.35–0.5 s a frame against a budget of 0.6 s. Measure it first | Overkill | Overkill | ✅ |
 | Fit for the **gate inference node** (1.5 s ANPR budget, shared by the lanes) | ⚠️ Tight for one lane; fails NFR-2 across four (doc `08` §7) | ✅ Comfortable: headroom for ~35 lanes | ✅ Very comfortable | ✅ Headroom for ~18 lanes |
 
 ### Recommendation
 
 > **Tier A for every zone node, and one shared gate inference node: Tier B for the lot, Tier A first for the pilot.**
 >
-> Doc `04` §3.2 shows that a camera's 10 bays at a 3 s tick fit on a Pi 4 CPU, so a Pi 5 has real headroom, even with two cameras, and **no accelerator is required for the slot-monitoring solution.** Spend the money you save on a better gate camera and lens, which will buy you more ANPR accuracy than any accelerator will.
+> Doc `04` §3.2 estimates 0.35–0.5 s a frame on a Pi 5 CPU. The 2 s tick leaves 0.6 s (doc `01` §6), so **no accelerator is expected for the slot-monitoring solution**, even with two cameras on a node. The pilot's node measures it before the other three are bought; if a frame takes longer, a smaller input or a Hailo-8L (~USD 70 a node) is the answer. Spend the money you save on a better gate camera and lens, which will buy you more ANPR accuracy than any accelerator will.
 >
 > Gate inference is event-driven, so **one node serves every lane** (doc `08` §7). It is the node under time pressure (1.5 s for detection + rectify + OCR + type + colour). Across the lot's four lanes a Pi 5 CPU misses NFR-2, so the lot prices a Hailo-8L. For the pilot's two lanes, start on the Pi 5 CPU; if your first ANPR benchmark misses the budget, *then* add a Hailo-8L AI Kit (~USD 70). Buy it as a reaction to a measurement, not as insurance.
 >
@@ -212,8 +212,8 @@ For the pilot finger's motorbike bays:
 | How many ultrasonic sensors per bay? | **1**, mounted overhead at ~2.4 m, 1.0 m behind the bay's front line | doc `04` §4.4, Option 1 |
 | Why not 2? | What decides bleed is the cone at the object's height. At 30° a handlebar, a saddle and a low scooter all stay clear of the next bay (+0.30, +0.22 and +0.15 m), and every occupied reading (1.30–1.62 m) is at least 0.28 m clear of the 1.90 m threshold. A second sensor adds nothing | doc `04` §4.4 |
 | When would you need 2? | Only in the side-facing geometry, which is not recommended | doc `04` §4.4, Option 3 |
-| How do I stop sensors interfering? | Round-robin firing, 60 ms apart. With 5 readings a sensor, a node of 10 sweeps in 3.0 s and confirms a change within 9 s at worst | doc `04` §4.5 |
-| How many sensors per node? | 10, one finger. A node of 30 would need 27 s at worst to confirm, far past NFR-1's 10 s maximum | doc `04` §4.5 |
+| How do I stop sensors interfering? | Round-robin firing, 60 ms apart. With 3 readings a sensor, a node of 10 sweeps in 1.8 s and confirms a change within 5.4 s at worst | doc `04` §4.5 |
+| How many sensors per node? | 10, one finger. A node of 30 would need 16 s at worst to confirm, far past NFR-1's 10 s maximum | doc `04` §4.5 |
 | How many cameras for the pilot's 10 bays? | 1, nadir, 4.5 m over the aisle centre: 139 px on a bay's short side at 1280×720 | doc `04` §3.5 |
 | Total to buy for the pilot? | 12 HC-SR04 (10 + 2 spares), 2 VL53L1X as a comparison modality, 1 zone camera, 2 gate cameras, 2 context cameras and 1 self-built camera head | this document |
 
@@ -237,3 +237,4 @@ For the pilot:
 | Date | Plan | Sections | Change |
 |---|---|---|---|
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §8) | Whole document | Re-scoped from one entry and one exit gate over 10 car slots to two priced scales: the 60-bay lot and the motorbike pilot finger M1. Quantities come from the lot's layout and are tested. The gate cameras follow doc `08` §8's decision, with one shared gate inference node (doc `08` §7); the JSN-SR04T is limited to car bays; the overhead frame is priced for all 60 bays. |
+| 2026-12-26 | — (the restart, storage and delay fixes after the Phase 1 measurements) | §1, §4 | The 2 s tick and the 1.8 s sweep; the zone node's inference time must be measured on the pilot before the other nodes are bought. |
