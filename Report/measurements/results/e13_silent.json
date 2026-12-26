@@ -1,0 +1,145 @@
+{
+ "measured_at": "2026-12-26T06:24:14+00:00",
+ "command": "Report/measurements/e13_silent.py",
+ "code_commit": "1a7fdb6",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "failure injection on a throwaway stack",
+ "heartbeat_s": 5.0,
+ "nodes": 10,
+ "never": 0,
+ "seconds": {
+  "n": 20,
+  "min": 18.40185600006953,
+  "median": 21.42061495000962,
+  "p95": 23.370100945059676,
+  "max": 23.752117700176314
+ },
+ "rows": [
+  {
+   "node": "zone-m-1",
+   "last_heartbeat_s": 10.2102779999841,
+   "unknown_s": 30.163476600078866,
+   "seconds": 19.953198600094765
+  },
+  {
+   "node": "sonar-m1",
+   "last_heartbeat_s": 10.611966700060293,
+   "unknown_s": 30.163476600078866,
+   "seconds": 19.551509900018573
+  },
+  {
+   "node": "sonar-m2",
+   "last_heartbeat_s": 11.001693099969998,
+   "unknown_s": 30.163476600078866,
+   "seconds": 19.161783500108868
+  },
+  {
+   "node": "zone-m-2",
+   "last_heartbeat_s": 11.761620600009337,
+   "unknown_s": 30.163476600078866,
+   "seconds": 18.40185600006953
+  },
+  {
+   "node": "sonar-m3",
+   "last_heartbeat_s": 12.133560999995098,
+   "unknown_s": 35.46867510001175,
+   "seconds": 23.335114100016654
+  },
+  {
+   "node": "sonar-m4",
+   "last_heartbeat_s": 12.515005100052804,
+   "unknown_s": 35.46867510001175,
+   "seconds": 22.953669999958947
+  },
+  {
+   "node": "zone-m-3",
+   "last_heartbeat_s": 13.286098400130868,
+   "unknown_s": 35.46867510001175,
+   "seconds": 22.182576699880883
+  },
+  {
+   "node": "sonar-m5",
+   "last_heartbeat_s": 13.666799500118941,
+   "unknown_s": 35.46867510001175,
+   "seconds": 21.80187559989281
+  },
+  {
+   "node": "zone-c-1",
+   "last_heartbeat_s": 14.089565800037235,
+   "unknown_s": 35.46867510001175,
+   "seconds": 21.379109299974516
+  },
+  {
+   "node": "sonar-c1",
+   "last_heartbeat_s": 14.507613399997354,
+   "unknown_s": 35.46867510001175,
+   "seconds": 20.961061700014398
+  },
+  {
+   "node": "zone-m-1",
+   "last_heartbeat_s": 10.318559000035748,
+   "unknown_s": 30.628420799970627,
+   "seconds": 20.30986179993488
+  },
+  {
+   "node": "sonar-m1",
+   "last_heartbeat_s": 10.71761960000731,
+   "unknown_s": 30.628420799970627,
+   "seconds": 19.910801199963316
+  },
+  {
+   "node": "sonar-m2",
+   "last_heartbeat_s": 11.10220510000363,
+   "unknown_s": 30.628420799970627,
+   "seconds": 19.526215699966997
+  },
+  {
+   "node": "zone-m-2",
+   "last_heartbeat_s": 11.501271999906749,
+   "unknown_s": 30.628420799970627,
+   "seconds": 19.12714880006388
+  },
+  {
+   "node": "sonar-m3",
+   "last_heartbeat_s": 12.258532299892977,
+   "unknown_s": 36.01065000006929,
+   "seconds": 23.752117700176314
+  },
+  {
+   "node": "sonar-m4",
+   "last_heartbeat_s": 12.660655200015754,
+   "unknown_s": 36.01065000006929,
+   "seconds": 23.349994800053537
+  },
+  {
+   "node": "zone-m-3",
+   "last_heartbeat_s": 13.039684799965471,
+   "unknown_s": 36.01065000006929,
+   "seconds": 22.97096520010382
+  },
+  {
+   "node": "sonar-m5",
+   "last_heartbeat_s": 13.791227499954402,
+   "unknown_s": 36.01065000006929,
+   "seconds": 22.219422500114888
+  },
+  {
+   "node": "zone-c-1",
+   "last_heartbeat_s": 14.15778429992497,
+   "unknown_s": 36.01065000006929,
+   "seconds": 21.85286570014432
+  },
+  {
+   "node": "sonar-c1",
+   "last_heartbeat_s": 14.548529400024563,
+   "unknown_s": 36.01065000006929,
+   "seconds": 21.462120600044727
+  }
+ ]
+}

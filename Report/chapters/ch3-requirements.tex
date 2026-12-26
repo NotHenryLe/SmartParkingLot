@@ -132,7 +132,7 @@ A requirement is only useful if a reader can tell whether it was met. Table~\ref
     A6 & Bay state accuracy (FR-5.6, FR-10.2) & At least 95\,\% over at least 1,000 observations per source & Simulation (E8) \\
     A7 & Bay state delay (NFR-1) & 95th percentile under 5\,s, at most 10\,s & Simulation (E8) \\
     A8 & Dashboard delay (NFR-3, NFR-6) & Under 1\,s with at least 10 viewers & Running platform (E9) \\
-    A9 & Failures (FR-5.7, NFR-5) & Silent nodes shown as unknown within 30\,s; no event lost on a broker restart & Simulation and running platform (E8, E10) \\
+    A9 & Failures (FR-5.7, NFR-5) & Silent nodes shown as unknown within 30\,s; no event lost on a broker restart & Running platform (E10, E13) \\
     A10 & Storage (NFR-7) & Under 20\,GB a year & Running platform with simulated traffic (E11) \\
     \bottomrule
   \end{tabularx}
@@ -154,12 +154,12 @@ Numbers mean little alone, so each part of the system is compared with something
 \section{How Results Are Measured}
 \label{sec:method}
 
-All measurements were taken on 26~December 2026 on one desktop computer with an Intel Core i5-13400F, 16\,GB of memory, an NVIDIA GeForce RTX~5060 and Windows~11. Recognition runs on the processor only. The graphics card is used by the simulation alone. The code is the main branch at commit \texttt{1a7fdb6}. Twelve experiments, E1 to E12, cover the criteria above. Table~\ref{tab:experiments} lists them.
+All measurements were taken on 26~December 2026 on one desktop computer with an Intel Core i5-13400F, 16\,GB of memory, an NVIDIA GeForce RTX~5060 and Windows~11. Recognition runs on the processor only. The graphics card is used by the simulation alone. The code is the main branch at commit \texttt{1a7fdb6}. Thirteen experiments, E1 to E13, cover the criteria above. Table~\ref{tab:experiments} lists them.
 
 \begin{table}[htbp]
   \centering
   \small
-  \caption{The twelve experiments, the data each one uses and the class of its evidence. ``Public'' means published photos that nobody in the project took, ``simulation'' means the Unity model of the lot, ``platform'' means the real server software fed with test messages, and ``tests'' means the automated test suites.}
+  \caption{The thirteen experiments, the data each one uses and the class of its evidence. ``Public'' means published photos that nobody in the project took, ``simulation'' means the Unity model of the lot, ``platform'' means the real server software fed with test messages, and ``tests'' means the automated test suites.}
   \label{tab:experiments}
   \begin{tabularx}{\linewidth}{@{}l Y L{5.2cm} l l@{}}
     \toprule
@@ -177,6 +177,7 @@ All measurements were taken on 26~December 2026 on one desktop computer with an 
     E10 & Restarts of the server's parts & 2 events a second & platform & \ref{sec:restarts} \\
     E11 & Growth of the database & \DbHours{} hours of simulated traffic & platform & \ref{sec:storage} \\
     E12 & Start-up time and memory & The seven services & platform & \ref{sec:deployment} \\
+    E13 & Devices that fall silent & Ten devices, twice & platform & \ref{sec:restarts} \\
     \bottomrule
   \end{tabularx}
 \end{table}

@@ -12,6 +12,7 @@ of the main checkout, where the photos and the model files live.
 | Photos for E7 | ml | `e07_photos.py` |
 | E6, E7, E9 | platform | `e06_recogniser_time.py`, `e07_gate.py`, `e09_websocket.py`, one at a time on an idle computer |
 | E10, E12 | platform | `e10_restarts.py` |
+| E13 | platform | `e13_silent.py` |
 | Screenshots | platform | `shots.py` |
 | E8 | platform | `e08_unity.py run` (about 40 minutes a seed), then `e08_unity.py summarise` |
 | E11 | platform | `e11_storage.py` (reads the live database, writes nothing) |

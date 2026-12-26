@@ -51,6 +51,12 @@ def fill(load, put, rows, prop, count, pct) -> None:
             f"{r['seed']} & {r['changes']} & " + " & ".join(
                 f"{pct(r[s]['accuracy']['value'])}" for s in SOURCES) + f" & {r['disagreements']} & "
             f"{sum(c['passed'] for c in r['checks'].values())} of {len(r['checks'])}" for r in runs])
+    if d := load("e13_silent"):
+        put("SiN", str(d["seconds"]["n"]))
+        put("SiNodes", {10: "ten"}[d["nodes"]])
+        for key, short in (("min", "Min"), ("median", "Med"), ("max", "Max")):
+            put(f"Si{short}", f"{d['seconds'][key]:.0f}")
+        assert d["never"] == 0
     if d := load("e11_storage"):
         put("DbYear", f"{d['bytes_after_a_year'] / 1e9:.1f}")
         put("DbNow", f"{d['database_bytes'] / 1e9:.2f}")
@@ -63,6 +69,8 @@ def fill(load, put, rows, prop, count, pct) -> None:
         put("DbStored", count(stored))
         put("DbRepeatPct", f"{100 * (stored - changes) / stored:.0f}")
         put("DbEmpty", f"{d['bytes_after_a_year_without_any_vehicle'] / 1e9:.1f}")
+        repeats = d["tables"]["slot_events"]["bytes_after_a_year"] * (stored - changes) / stored
+        put("DbOnlyChanges", f"{(d['bytes_after_a_year'] - repeats) / 1e9:.1f}")
         put("DbSessionsHour", str(round(d["tables"]["sessions"]["rows_per_hour"])))
         put("DbHours", str(d["tables"]["slot_events"]["hours_with_data"]))
         put("DbEventsDay", count(round(d["tables"]["slot_events"]["rows_per_hour"] * 24)))

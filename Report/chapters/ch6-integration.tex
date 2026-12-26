@@ -142,12 +142,12 @@ Figure~\ref{fig:ui-board} shows the page for drivers. It is meant for a monitor 
 
 \subsection{Operator Dashboard}
 
-The start page in Figure~\ref{fig:ui-live} shows the same plan with more detail: the state from each source, the vehicle that is probably in the bay, the last events, and the health of all devices. Held vehicles stand at the top, because a driver is waiting.
+The start page in Figure~\ref{fig:ui-live} shows the same plan with more detail. The plan can show the state from the camera, from ultrasound, or from both, and a bay on which the two disagree has an orange frame. A click on a bay opens its last events. The right column shows the barriers, the health of all devices and the last entries and exits. A held vehicle would stand at the top, because a driver is waiting.
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/ui-live.png}
-  \caption{Start page of the operator dashboard with simulated traffic. All changes arrive over WebSocket, so the page never has to be reloaded.}
+  \caption{Start page of the operator dashboard with simulated traffic. One zone node is offline (red), as the traffic generator does from time to time. All changes arrive over WebSocket, so the page never has to be reloaded.}
   \label{fig:ui-live}
 \end{figure}
 
@@ -156,7 +156,7 @@ Figure~\ref{fig:ui-review} shows a held vehicle in the review queue. The two pho
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/ui-review.png}
-  \caption{Review queue with a held vehicle from the experiment of Section~\ref{sec:fraud}. The photos are from VTID2~\cite{boonsirisumpun2024vtid}, and the plates are invented.}
+  \caption{Review queue with a held vehicle from the experiment of Section~\ref{sec:fraud}: two cars with the same plate. The recogniser took the red car for a black one, but the body types and the similarity gave the exchange away. The photos are from VTID2~\cite{boonsirisumpun2024vtid}, and the plates are invented.}
   \label{fig:ui-review}
 \end{figure}
 
@@ -165,7 +165,7 @@ The remaining pages show the history of all sessions with filters and export (Fi
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/ui-sessions.png}
-  \caption{History of entries and exits with simulated traffic. Each row links the card, the plates, the times, the fee and the probable bay.}
+  \caption{History of entries and exits with simulated traffic. Each row links the card, the plate, the times, the fee and the probable bay. Rows marked \emph{sim} come from the traffic generator, the others from the experiment at the gate.}
   \label{fig:ui-sessions}
 \end{figure}
 
@@ -190,7 +190,7 @@ The platform runs on one computer with Docker. All parts start with one command,
 
 Together the containers need \MemTotal\,GiB. Most of it belongs to the recogniser with its networks. A small computer with 8\,GB of memory has room for the whole platform, but its processor is much slower than the one used here, so the time for one photo must be measured again on it.
 
-\section{When a Part Restarts}
+\section{Restarts and Silent Devices}
 \label{sec:restarts}
 
 \paragraph{Method.} A test device sent two bay events per second for 50\,s. After 10\,s one container was restarted. Afterwards the database was searched for every event that had been sent.
@@ -216,6 +216,8 @@ The restart of the broker costs more events, although the broker itself was back
 Restarting Redis or the database lost nothing in this run. For the database this was partly good timing. The backend writes an event that it cannot store to its log and does not try again, so a longer outage of the database would lose events as well.
 
 The consequence for bays is limited, because a node repeats the full state of its bays every 60\,s. A lost card tap is not repeated, and the driver must tap again. Two changes should close the gap: the backend asks the broker for a lasting session, for which the broker is already set to keep up to 1{,}000 messages, and it no longer waits 10\,s for the display. Both are part of the work for Phase~2, and this experiment will then be repeated.
+
+\paragraph{A device that falls silent.} In a second experiment ten test devices, one for each node of the lot, sent a heartbeat every 5\,s and then stopped while their connection stayed open. The broker cannot see anything wrong in this case. Only the missing heartbeats show it. In \SiN{} trials the bays of the device changed to ``unknown'' after \SiMin{} to \SiMax\,s, with a median of \SiMed\,s. The limit of 30\,s in FR-5.7 is met. A device whose connection breaks is noticed sooner, because the broker then sends the message that the device left with it.
 
 \section{Growth of the Database}
 \label{sec:storage}
@@ -247,8 +249,12 @@ The consequence for bays is limited, because a node repeats the full state of it
 
 Fewer vehicles alone would not solve it. Every node repeats the state of its bays once a minute, and the backend stores each repetition as a row. Of the \DbStored{} stored bay events, \DbRepeatPct\,\% say nothing new. Even an empty lot would write \DbEmpty\,GB of them a year. Our own design documents expected 3.4\,GB, a figure taken from one day on which the installation had run for a few hours only.
 
-The repetitions are needed to notice a silent device, but not in the history. The backend can note the time of the last message and store a row only when the state changes. This is a small change in one place, and it belongs to the first work of Phase~2.
+The repetitions are needed to notice a silent device, but not in the history. The backend can note the time of the last message and store a row only when the state changes. This belongs to the first work of Phase~2. With the dense traffic of the generator the database would then still reach \DbOnlyChanges\,GB. Whether the target holds must therefore be measured again with the traffic of a real lot, and TimescaleDB can compress old rows if it does not.
 
 \section{Summary}
 
-SUMMARYTEXT
+The whole chain from the photo to the barrier works and stays within its time limit when one gate is busy. Every vehicle with a wrong, hidden, loose or copied plate was stopped in the test. A plate that is moved to a car of similar look remains the weak point: most cases are reported, few are stopped, and some leave unnoticed.
+
+The simulated lot shows that both sensing methods can feed the same platform at the same time, and that the comparison works. It does not show which method is better in a real lot. The prices of today give the ultrasonic sensors a clear advantage, which mounting and wiring may reduce.
+
+Two targets of the platform were missed. Events are lost when the broker or the backend restarts, and the history of the bays grows too fast. Both have a known cause in the software and are planned as the first work of Phase~2.
