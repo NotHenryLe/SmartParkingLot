@@ -1,8 +1,9 @@
 {
- "measured_at": "2026-12-26T05:57:30+00:00",
+ "measured_at": "2026-12-26T16:46:40+00:00",
  "command": "Report/measurements/e10_restarts.py",
- "code_commit": "1a7fdb6",
+ "code_commit": "c1c8819",
  "product_changes": [
+  "platform/backend/tests/test_accept_run_fr10.py",
   "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
   "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
   "sim/unity/tools/accept_run.py"
@@ -11,16 +12,16 @@
  "python": "3.14.0",
  "evidence": "throwaway stack on the development PC",
  "start_s": [
-  10.134344200138003,
-  10.125516599975526,
-  10.292359000071883
+  10.128145100083202,
+  10.316044499864802,
+  10.934898999985307
  ],
  "memory_mib": {
-  "mosquitto": 3.77,
-  "db": 128.0,
-  "redis": 5.465,
-  "backend": 135.2,
-  "recognizer": 687.5
+  "mosquitto": 3.809,
+  "db": 140.8,
+  "redis": 5.641,
+  "backend": 139.5,
+  "recognizer": 984.7
  },
- "memory_total_mib": 959.935
+ "memory_total_mib": 1274.45
 }

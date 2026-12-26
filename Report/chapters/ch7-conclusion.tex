@@ -53,7 +53,7 @@ The five tasks of the project stand as follows at the end of Phase~1.
 
 \textbf{Failures need as much design as normal operation.} Most of the rules at the gate concern photos that arrive late, twice or not at all. Several of them were added only after the first version was running and a simulated driver had been slower, or faster, than expected.
 
-\textbf{An estimate in a design is not a result.} Our design documents expected a database of 3.4\,GB a year and a bay delay within 5\,s. The first measurement gave \DbBeforeYear\,GB and \UnCamBeforePfn\,s. The first estimate came from a day on which the installation had run for a few hours only, and the second had forgotten that a change needs two readings. Both mistakes were easy to correct once they were known.
+\textbf{An estimate in a design is not a result.} Our design documents expected a database of 3.4\,GB a year and a bay delay within 5\,s. The first measurement gave \DbBeforeYear\,GB and \UnCamBeforePfn\,s. The first estimate came from a day on which the installation had run for a few hours only, and the second had forgotten that a change needs two readings. Only the measurements showed these two mistakes.
 
 \textbf{A comparison needs a common truth.} Both sensing methods can agree and be wrong. The simulator knows the truth, and so the comparison could be prepared and checked before the first sensor was bought.
 
@@ -99,7 +99,3 @@ Four improvements are already known from this phase:
   \item \textbf{Fewer computers.} Test whether one computer can serve all seven zone cameras. This decides the cost of the camera solution.
   \item \textbf{A box that needs no cable.} A design with a small camera and an ultrasonic sensor for one bay, powered by a battery, exists as software. It could replace the frame, which is the most expensive part of the ultrasonic solution. It has not run on hardware yet.
 \end{enumerate}
-
-\section{Closing Remarks}
-
-Phase~1 shows that the parts work together: a photo, a card and two kinds of bay sensor become one consistent picture of a parking lot, and the software notices most attempts to cheat at the exit. Whether this is also true in the rain, in the evening and between two lectures, is the question of Phase~2.

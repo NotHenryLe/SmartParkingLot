@@ -1,8 +1,9 @@
 {
- "measured_at": "2026-12-26T05:53:01+00:00",
+ "measured_at": "2026-12-26T16:45:56+00:00",
  "command": "Report/measurements/e09_websocket.py",
- "code_commit": "1a7fdb6",
+ "code_commit": "c1c8819",
  "product_changes": [
+  "platform/backend/tests/test_accept_run_fr10.py",
   "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
   "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
   "sim/unity/tools/accept_run.py"
@@ -19,10 +20,10 @@
    "received": 100,
    "ms": {
     "n": 100,
-    "min": 48.47979987971485,
-    "median": 95.78725008759648,
-    "p95": 154.8328099073842,
-    "max": 183.73010004870594
+    "min": 42.87510016001761,
+    "median": 77.17679999768734,
+    "p95": 107.22749485867098,
+    "max": 166.74860008060932
    }
   },
   {
@@ -32,10 +33,10 @@
    "received": 1000,
    "ms": {
     "n": 1000,
-    "min": 39.447000017389655,
-    "median": 95.25124984793365,
-    "p95": 156.88952496275297,
-    "max": 187.0070002041757
+    "min": 39.69780006445944,
+    "median": 75.91769995633513,
+    "p95": 135.43234020471573,
+    "max": 179.28380006924272
    }
   },
   {
@@ -45,10 +46,10 @@
    "received": 5000,
    "ms": {
     "n": 5000,
-    "min": 48.39270003139973,
-    "median": 94.51894997619092,
-    "p95": 186.25396012794283,
-    "max": 247.0892001874745
+    "min": 42.117200093343854,
+    "median": 62.48275004327297,
+    "p95": 108.52242000401021,
+    "max": 226.34050017222762
    }
   }
  ]

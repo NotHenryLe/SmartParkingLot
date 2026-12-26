@@ -87,7 +87,8 @@ def settle() -> None:
     d, before = load("e08_unity"), load("before/e08_unity")
     figure, axis = plt.subplots(figsize=(6.2, 2.7))
     for source, name, colour in (("camera", "Camera", BLUE), ("ultrasonic", "Ultrasound", ORANGE)):
-        for run, style, label in ((d, "-", f"{name}, read every 2 s"), (before, (0, (2, 2)), f"{name}, every 3 s")):
+        now = {"camera": "2.0", "ultrasonic": "1.8"}[source]
+        for run, style, label in ((d, "-", f"{name}, every {now} s"), (before, (0, (2, 2)), f"{name}, every 3.0 s")):
             curve = run["accuracy_by_delay"][source]
             x = sorted(int(k) for k in curve)
             axis.plot(x, [100 * curve[str(k)] for k in x], color=colour, lw=2 if style == "-" else 1.2, ls=style,

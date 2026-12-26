@@ -165,6 +165,12 @@ SCENARIOS = {
 
 
 def gate() -> None:
+    first = load("e07_gate")
+    if d := load("after/e07_gate"):
+        for name, scenario in d["scenarios"].items():
+            assert all(scenario[k] == first["scenarios"][name][k] for k in ("answers", "opened_with_a_warning")), name
+        put("GtAgainInPfn", f"{d['photo_to_open_s']['entry']['p95']:.2f}")
+        put("GtAgainOutPfn", f"{d['photo_to_open_s']['exit']['p95']:.2f}")
     if d := load("e07_gate"):
         for prefix, step in (("GtIn", "entry"), ("GtOut", "exit")):
             s = d["photo_to_open_s"][step]

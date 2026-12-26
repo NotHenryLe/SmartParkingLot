@@ -243,7 +243,7 @@ The platform runs on one computer with Docker. All parts start with one command,
 \begin{table}[htbp]
   \centering
   \small
-  \caption{Memory of the server containers after the experiments of this chapter, in MiB. The dashboard is not included.}
+  \caption{Memory of the server containers after the experiments E7 and E9, in MiB. The dashboard is not included.}
   \label{tab:memory}
   \begin{tabular}{@{}lr@{}}
     \toprule
@@ -323,7 +323,7 @@ The first version stored all bay events in full. The corrected version compresse
 
 \paragraph{What it means.} Without compression the database would reach \DbBeforeYear\,GB, and NFR-7 allows 20\,GB. The bay events are the reason. Every node repeats the state of its bays once a minute, and the backend stores each repetition as a row. Of the \DbStored{} stored bay events, \DbRepeatPct\,\% say nothing new.
 
-Our first idea was to store only the changes. With the dense traffic of the generator the database would then still reach \DbOnlyChanges\,GB, and the history would no longer show when a device was silent. Compression keeps every row and saves more. A bay event takes \DbZipBefore{} bytes before and \DbZipAfter{} bytes after it, because the events of one bay and one sensor resemble each other. The last \DbZipDays{} days stay uncompressed at most, since TimescaleDB compresses a whole week at a time.
+Our first idea was to store only the changes. With the dense traffic of the generator the database would then still reach \DbOnlyChanges\,GB, and the history would no longer show when a device was silent. Compression keeps every row and saves more. In the copied sample a bay event takes \DbZipBefore{} bytes before and \DbZipAfter{} bytes after it, because the events of one bay and one sensor resemble each other. The average in Table~\ref{tab:storage} is lower, because the events from before the middle of September have smaller indexes. With the size of the newer events the total after a year would be \DbZipMore\,GB higher. The last \DbZipDays{} days stay uncompressed at most, since TimescaleDB compresses a whole week at a time.
 
 With compression the database reaches \DbYear\,GB after a year, and NFR-7 is met in this calculation. The traffic is on the safe side: the generator lets \DbSessionsHour{} vehicles an hour enter a lot of 60 bays, much more than a real lot sees. The installation has not run for a year, however, so the pilot has to confirm the growth. The photos lie outside the database and are deleted after 30 days.
 

@@ -109,6 +109,9 @@ def fill(load, put, rows, prop, count, pct) -> None:
         put("DbZipAfter", f"{small['bytes_per_row']:.0f}")
         put("DbZipRatio", f"{small['ratio']:.0f}")
         put("DbZipDays", str(small["uncompressed_days"]))
+        events = d["tables"]["slot_events"]
+        more = small["bytes_per_row_before"] - events["bytes_per_row"]
+        put("DbZipMore", f"{more * events['rows_per_hour'] * 24 * small['uncompressed_days'] / 1e9:.1f}")
         put("DbEventsZipYear", f"{after['slot_events'] / 1e9:.1f}")
         put("DbSessionsHour", str(round(d["tables"]["sessions"]["rows_per_hour"])))
         put("DbHours", str(d["tables"]["slot_events"]["hours_with_data"]))

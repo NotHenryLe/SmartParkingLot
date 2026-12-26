@@ -233,7 +233,8 @@ def main() -> int:
             for card, visit in inside:
                 leave("recogniser_stopped", card, visit["files"][1])
         finally:
-            stack.compose("start", "recognizer", capture=True)
+            # --wait: with the recogniser still starting, the next photos fail at once and nothing waits for them.
+            stack.compose("up", "-d", "--no-build", "--wait", "recognizer", capture=True)
 
     def refusals() -> None:
         for visit in honest[:10]:
