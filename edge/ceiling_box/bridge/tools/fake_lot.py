@@ -59,31 +59,28 @@ def together(starts: Mapping[str, Sequence[float]], pairs: Iterable[tuple[str, s
 class _Player(threading.Thread):
     """One box, until it is told to stop."""
 
-    def __init__(self, place: BoxConfig, token: str, url: str, vehicle: bool) -> None:
+    def __init__(self, client: httpx.Client, place: BoxConfig, token: str, url: str) -> None:
         super().__init__(daemon=True)
         self.place = place
         self.stop = threading.Event()
         #: When it measured.
         self.starts: list[float] = []
-        # trust_env off: a proxy set for the internet must not take LAN requests.
-        self._client = httpx.Client(timeout=3.0, trust_env=False)
         self.box = FakeBox(
-            self._client,
+            client,
             url,
             token,
             Policy(),
-            "park" if vehicle else "leave",
+            "park" if place.sonar_index % 2 == 0 else "leave",
             box_id=place.box_id,
             out=lambda line: None,
             floor_mm=place.height_mm,
         )
 
     def run(self) -> None:
-        with self._client:
-            due = time.monotonic() + random.uniform(0, START_WITHIN_S)
-            while not self.stop.wait(max(0.0, due - time.monotonic())):
-                self.starts.append(time.monotonic())
-                due = self.box.step(due)
+        due = time.monotonic() + random.uniform(0, START_WITHIN_S)
+        while not self.stop.wait(max(0.0, due - time.monotonic())):
+            self.starts.append(time.monotonic())
+            due = self.box.step(due)
 
 
 def play(players: list[_Player], quiet: str | None, quiet_after: float, seconds: float) -> None:
@@ -151,11 +148,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"fake_lot: {error}", file=sys.stderr)
         return 2
     url = args.url or f"http://127.0.0.1:{config.http_port}"
-    players = [
-        _Player(box, tokens[box.box_id], url, vehicle=box.sonar_index % 2 == 0) for box in boxes
-    ]
-    print(f"{len(players)} boxes, posting to {url}", flush=True)
-    play(players, args.stop, args.stop_after, args.seconds)
+    # One client for all: making one takes 0.15 s. trust_env off: a proxy set for the
+    # internet must not take LAN requests.
+    with httpx.Client(
+        timeout=3.0,
+        trust_env=False,
+        limits=httpx.Limits(max_connections=None, max_keepalive_connections=None),
+    ) as client:
+        players = [_Player(client, box, tokens[box.box_id], url) for box in boxes]
+        print(f"{len(players)} boxes, posting to {url}", flush=True)
+        play(players, args.stop, args.stop_after, args.seconds)
     return 0
 
 

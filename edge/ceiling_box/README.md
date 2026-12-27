@@ -1,12 +1,14 @@
 # Hộp trần báo ô đỗ: lắp, nạp, hiệu chuẩn và đo
 
 Một hộp chạy pin gắn trên trần, giữa ô đỗ, có camera và siêu âm. Hộp gửi khoảng cách và ảnh qua Wi-Fi
-về PC. Trên PC, chương trình **cầu nối** xét riêng từng nguồn rồi báo trạng thái ô **C1-1** lên
-dashboard.
+về PC. Trên PC, chương trình **cầu nối** xét riêng từng nguồn rồi báo trạng thái của ô lên dashboard. Một cầu nối
+phục vụ được mọi hộp của bãi, tối đa mỗi ô một hộp.
 
-Làm lần lượt từ mục 1. Lý do của từng lựa chọn nằm trong
-[thiết kế](../../docs/superpowers/specs/2026-12-22-ceiling-box-design.md). Phần cứng **chưa được chạy
-thử lần nào**: phần mềm mới chạy với một hộp giả, còn số pin và góc nhìn camera là số tính.
+Các mục 1 đến 13 dựng **hộp đầu tiên**, `box-1` ở ô **C1-1**. Làm lần lượt từ mục 1. Khi hộp đó đã chạy tốt thì sang
+[mục 14](#14-nhiều-hộp-và-cả-bãi) để thêm hộp. Lý do của từng lựa chọn nằm trong
+[thiết kế một hộp](../../docs/superpowers/specs/2026-12-22-ceiling-box-design.md) và
+[thiết kế nhiều hộp](../../docs/superpowers/specs/2026-12-27-many-boxes-design.md). Phần cứng **chưa được chạy
+thử lần nào**: phần mềm mới chạy với hộp giả, còn số pin và góc nhìn camera là số tính.
 
 | Mục | Việc | Cần |
 |---|---|---|
@@ -23,6 +25,7 @@ thử lần nào**: phần mềm mới chạy với một hộp giả, còn số
 | [11](#11-bảng-kết-quả) | Bảng kết quả để điền | |
 | [12](#12-lỗi-thường-gặp) | Lỗi thường gặp | |
 | [13](#13-tắt-bật-lại-dựng-trên-máy-khác) | Tắt, bật lại, dựng trên máy khác | |
+| [14](#14-nhiều-hộp-và-cả-bãi) | Nhiều hộp và cả bãi | Hộp đầu đã qua mục 9 |
 
 ## 1. An toàn
 
@@ -98,6 +101,8 @@ cd D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\bridge
 - **Cửa sổ A** chỉ để chạy cầu nối.
 - **Cửa sổ B** để chạy mọi lệnh khác. Đường dẫn `..\data` trong hướng dẫn tính từ thư mục này.
 
+Mỗi hộp có một thư mục riêng mang tên nó: ảnh, ảnh nền và số liệu của `box-1` nằm trong `..\data\box-1`.
+
 ### 3.1 Bật nền tảng
 
 Hộp dùng một nền tảng riêng tên `spl-box`, không đụng tới `smartparkinglot` đang chạy. Lệnh nào của nó cũng
@@ -124,8 +129,8 @@ phải có `-p spl-box` và **cả hai** tệp `-f`; thiếu tệp thứ hai th�
    docker compose -p spl-box -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\docker-compose.yml -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\compose.box.yml ps
    ```
 
-4. Tạo khu và ô, đặt C1-1 theo siêu âm. Chạy lại nhiều lần cũng được. Kết quả phải là
-   `7 zones, 60 bays, C1-1 primary=ultrasonic`:
+4. Tạo khu và ô, đặt mọi ô theo siêu âm. Chạy lại nhiều lần cũng được. Kết quả phải là
+   `7 zones, 60 bays, all primary=ultrasonic`:
 
    ```powershell
    Get-Content D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\prepare_stack.py | docker compose -p spl-box -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\docker-compose.yml -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\compose.box.yml exec -T backend python -
@@ -133,14 +138,15 @@ phải có `-p spl-box` và **cả hai** tệp `-f`; thiếu tệp thứ hai th�
 
 5. Mở http://localhost:3100/admin, đăng nhập bằng `ADMIN_USERNAME` và `ADMIN_PASSWORD` trong
    `D:\SmartParkingLot\.claude\worktrees\ceiling-box\platform\.env`. Bấm ô **C1-1**: khung bên trái hiện riêng
-   *Camera* và *Ultrasonic*. 59 ô còn lại luôn là `unknown`, vì không có cảm biến.
+   *Camera* và *Ultrasonic*. Ô nào chưa có hộp thì luôn là `unknown`.
 
 ### 3.2 Dọn dữ liệu của hộp giả
 
 Trước hộp thật, phần mềm được thử bằng một **hộp giả** gửi ảnh vẽ bằng máy. Phải dọn ảnh đó đi **trước lần
 chạy đầu tiên của camera thật**. Nếu không, camera thật bị đem so với ảnh vẽ và gần như lúc nào cũng báo có xe.
 
-Làm trước khi hộp thật gửi bản tin đầu tiên, lúc cầu nối chưa chạy.
+Làm trước khi hộp thật **đầu tiên** gửi bản tin đầu tiên, lúc cầu nối chưa chạy. Thư mục `data` là của mọi hộp, nên khi đã có một hộp
+thật thì chỉ cất thư mục của riêng hộp giả, ví dụ `data\box-2`, và bỏ qua bước 2.
 
 1. Cất ảnh và số liệu của hộp giả sang bên cạnh. Lệnh đổi tên thư mục `data` thành `data-gia-<ngày giờ>`, không xóa gì.
    Báo `does not exist` nghĩa là chưa có dữ liệu nào:
@@ -200,8 +206,14 @@ Hộp gọi vào cổng TCP 8090 của PC, nên tường lửa phải cho qua. B
 
 ### 3.4 Chạy cầu nối
 
-Cầu nối đọc `config.yaml` và `.env` trong thư mục `bridge`. Hai tệp đã có sẵn ở kho này; máy khác xem
+Cầu nối đọc ba tệp trong thư mục `bridge`, không tệp nào vào git. Chưa có, hoặc còn tệp từ bản chỉ có một hộp, thì xem
 [mục 13](#13-tắt-bật-lại-dựng-trên-máy-khác).
+
+| Tệp | Chứa gì |
+|---|---|
+| `config.yaml` | Các khu, mỗi khu có những hộp nào. Mỗi hộp: tên (`id`), ô (`bay`), chỗ trong khu (`sensor_index`), và nếu cần thì `height_mm`, `polygon` riêng |
+| `box-tokens.yaml` | Mã riêng của từng hộp, do lệnh `tools.tokens` tạo ra |
+| `.env` | Mật khẩu MQTT của các nút mà cầu nối nói thay |
 
 1. Trong **cửa sổ A**:
 
@@ -209,8 +221,9 @@ Cầu nối đọc `config.yaml` và `.env` trong thư mục `bridge`. Hai tệp
    D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m box_bridge --config config.yaml
    ```
 
-   Phải thấy `MQTT sonar-c1: connected`, `MQTT zone-c-1: connected` và `listening on 0.0.0.0:8090`. Dòng
-   `no reference photos ... running with the sonar only` là bình thường khi chưa hiệu chuẩn. Dừng bằng `Ctrl+C`.
+   Phải thấy `MQTT sonar-c1: connected`, `MQTT zone-c-1: connected` và `1 box(es); listening on 0.0.0.0:8090`. Dòng
+   `no reference photos ... running with the sonar only for box-1` là bình thường khi chưa hiệu chuẩn, và
+   `not heard yet: box-1` là bình thường khi hộp chưa bật. Dừng bằng `Ctrl+C`.
 
    Nếu Windows hỏi có cho Python dùng mạng không: chỉ chọn *Private networks*, bỏ *Public networks*, rồi bấm *Allow*. Đừng
    bấm Cancel, vì Windows sẽ tạo quy tắc **chặn** Python, và quy tắc chặn thắng quy tắc của cổng 8090.
@@ -239,10 +252,15 @@ Làm khi bo **còn trần**, cắm trên đế ESP32-CAM-MB, chưa nối pin hay
    notepad ..\firmware\main\secrets.h
    ```
 
-2. Mở tệp có mã chung giữa hộp và cầu nối:
+2. Tạo mã cho mọi hộp có trong `config.yaml`, rồi mở tệp mã. Chạy lại lệnh đầu bao nhiêu lần cũng được: hộp đã có mã thì giữ
+   nguyên mã cũ. Cầu nối chỉ đọc tệp này lúc khởi động:
 
    ```powershell
-   notepad .env
+   D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.tokens
+   ```
+
+   ```powershell
+   notepad box-tokens.yaml
    ```
 
 3. Tự điền năm dòng của `secrets.h`, giữ nguyên dấu ngoặc kép:
@@ -251,8 +269,8 @@ Làm khi bo **còn trần**, cắm trên đế ESP32-CAM-MB, chưa nối pin hay
    |---|---|
    | `WIFI_SSID`, `WIFI_PASSWORD` | Wi-Fi **2,4 GHz**, cùng mạng với PC. ESP32 không bắt được 5 GHz. Chỉ dùng Wi-Fi bạn quản lý, vì đường truyền không mã hóa ([mục 13](#13-tắt-bật-lại-dựng-trên-máy-khác)). Tên hoặc mật khẩu có `"` hay `\` thì viết `\"`, `\\` |
    | `BRIDGE_URL` | `http://<địa chỉ PC>:8090/box/v1/report`, dùng địa chỉ số, không dùng tên máy |
-   | `BOX_TOKEN` | Chép đúng giá trị `BOX_TOKEN` trong `.env` |
-   | `BOX_ID` | `box-1`, giống `box_id` trong `config.yaml` |
+   | `BOX_ID` | `box-1`, giống `id` của hộp trong `config.yaml` |
+   | `BOX_TOKEN` | Mã nằm cạnh đúng tên hộp đó trong `box-tokens.yaml` |
 
 `secrets.h` không vào git. Tệp đã dịch `ceiling_box.bin` cũng chứa mật khẩu Wi-Fi: đừng gửi cho người khác.
 
@@ -317,7 +335,7 @@ Get-Item ..\firmware\build\ceiling_box.bin
 
 2. Bấm **RST** để xem từ đầu. So với các dòng 1, 2, 4 và 5 của [bảng kiểm tra](#71-đọc-log). Chưa có siêu âm nên
    `raw=no_echo` là đúng; `battery_mv` lúc này vô nghĩa. Cần thấy `photo=1 ok=1`.
-3. Cửa sổ A phải hiện `box-1 is heard (firmware box-0.1.0)`.
+3. Cửa sổ A phải hiện `box-1 is heard (firmware box-0.2.0)`.
 4. Thoát log rồi xem ảnh mới nhất:
 
    ```powershell
@@ -325,7 +343,7 @@ Get-Item ..\firmware\build\ceiling_box.bin
    ```
 
    ```powershell
-   Invoke-Item ..\data\preview.jpg
+   Invoke-Item ..\data\box-1\preview.jpg
    ```
 
    Ảnh phải xám, nét, không cháy sáng. Ảnh mờ: lau ống kính, xem đã bóc miếng nhựa chưa.
@@ -423,7 +441,7 @@ Khi chạy bằng USB, số đo pin sai (gần 0) và cầu nối có thể báo
 Khi chạy bằng pin không có log thì xem năm bản tin mới nhất. Cột `uptime_s` tụt về số nhỏ là hộp vừa khởi động lại:
 
 ```powershell
-Import-Csv (Get-ChildItem ..\data\reports-*.csv | Select-Object -Last 1).FullName | Select-Object -Last 5 | Format-Table ts, mode, median_mm, battery_mv, rssi, uptime_s, camera_reason
+Import-Csv (Get-ChildItem ..\data\box-1\reports-*.csv | Select-Object -Last 1).FullName | Select-Object -Last 5 | Format-Table ts, mode, median_mm, battery_mv, rssi, uptime_s, camera_reason
 ```
 
 Giờ trong mọi tệp ở `..\data`, cả tên ảnh, là giờ **UTC**: giờ Việt Nam trừ 7. Các công cụ `calibrate` và `trial` in giờ
@@ -436,7 +454,7 @@ Chép ra chỗ khác rồi mở bản chép.
 
 Kiểm tra theo đúng thứ tự này:
 
-1. `box: firmware box-0.1.0, box-1, reset reason N`. N = 1 là vừa có điện. 9 là **sụt áp**: nguồn yếu, thường xảy ra
+1. `box: firmware box-0.2.0, box-1, reset reason N`. N = 1 là vừa có điện. 9 là **sụt áp**: nguồn yếu, thường xảy ra
    lúc Wi-Fi phát. 4 đến 7 là treo hoặc lỗi; đọc các dòng ngay trước đó.
 2. **Không** có dòng `no PSRAM`. Có dòng này thì hộp không bao giờ gửi được ảnh: đổi bo khác.
 3. `box: battery_mv=...`, chỉ có nghĩa khi chạy bằng pin (xem cột `battery_mv` của lệnh trên). So với đồng hồ đo. `-1`
@@ -454,8 +472,8 @@ Kiểm tra theo đúng thứ tự này:
      giây một lần. Chụp được một ảnh là tính lại từ đầu. Ở demo, hỏng một lần thì camera vẫn giữ trạng thái; hỏng hai lần liền
      thì quá 30 giây không có ảnh và cầu nối báo camera `unknown`.
    - `send=1 ok=0`: một dòng `net:` nói lý do. `nothing can be sent: ...` chỉ in một lần khi lý do đổi, nên có thể nằm
-     phía trên: Wi-Fi chưa nối, router chưa cấp địa chỉ, hoặc `BRIDGE_URL` sai. Các lý do khác in mỗi lần: `401` sai
-     mã, `404` sai `BOX_ID` hoặc đường dẫn, `no answer from <URL>` sai địa chỉ, tường lửa hoặc cầu nối chưa chạy.
+     phía trên: Wi-Fi chưa nối, router chưa cấp địa chỉ, hoặc `BRIDGE_URL` sai. Các lý do khác in mỗi lần: `401` mã
+     không có trong `box-tokens.yaml`, `404` mã của hộp khác hoặc sai đường dẫn, `no answer from <URL>` sai địa chỉ, tường lửa hoặc cầu nối chưa chạy.
 6. Xem ảnh bằng `calibrate preview`: xám, nét, sáng vừa. Mỗi lần bật camera, hộp bỏ 8 khung hình đầu để camera tự chỉnh sáng,
    mất khoảng 0,65 giây (số tính), nên `ms=` của lượt đó lớn hơn các lượt sau. Nếu ảnh đầu của một loạt vẫn sáng hơn hoặc tối hơn
    hẳn các ảnh sau thì ghi lại, và tăng `WARM_UP_FRAMES` trong `firmware\main\camera.c` lên 16, dịch và nạp lại.
@@ -564,7 +582,8 @@ Cần ô có trần 2,4–2,8 m, được phép gắn hộp, và đang **trống
    hơn −75). Yếu hơn thì đặt thêm bộ phát Wi-Fi trước khi gắn.
 2. Buộc **dây an toàn** trước, rồi mới gắn hộp: giữa ô, cách mép ô 2,5 m, cách hai vạch bên 1,25 m. Siêu âm thẳng xuống,
    camera nghiêng 20° về phía **tường trong**. Kéo thử cả đế lẫn dây.
-3. Đo từ mặt siêu âm xuống sàn bằng thước, ghi số milimét vào `height_mm` trong `config.yaml` (2000–4000). Ghi đúng số
+3. Đo từ mặt siêu âm xuống sàn bằng thước, ghi số milimét vào `height_mm` trong `config.yaml` (2000–4000).
+   Số ghi ở khu dùng cho mọi hộp của khu; hộp nào khác thì ghi thêm ở dòng của hộp đó ([mục 14](#141-khai-hộp)). Ghi đúng số
    trên thước, **không** hiệu chỉnh nhiệt độ. Dừng rồi chạy lại cầu nối: nó chỉ đọc tệp này lúc khởi động. Ngưỡng có xe
    tự tính là `height_mm − 500`, không cần nạp lại hộp.
 4. Kiểm tra bằng siêu âm, thay 2600 bằng số vừa đo và 28 bằng nhiệt độ không khí dưới trần:
@@ -592,11 +611,11 @@ mục 8.4 cho biết đã đủ chưa.
    ```
 
    ```powershell
-   Invoke-Item ..\data\preview.jpg
+   Invoke-Item ..\data\box-1\preview.jpg
    ```
 
 2. Đọc tọa độ các góc của ô theo thang `.1` đến `.9` ở mép trên (x) và mép trái (y).
-3. Sửa `polygon` trong `config.yaml`: mỗi góc là `[x, y]`, đi vòng quanh ô, ít nhất ba góc. Bỏ ra ngoài lối đi, ô bên cạnh
+3. Sửa `car` dưới `polygons` trong `config.yaml`, dùng cho mọi ô ô tô: mỗi góc là `[x, y]`, đi vòng quanh ô, ít nhất ba góc. Bỏ ra ngoài lối đi, ô bên cạnh
    và tường.
 4. Chạy lại bước 1 cho tới khi khung xanh ôm đúng phần ô.
 
@@ -626,7 +645,7 @@ mục 8.4 cho biết đã đủ chưa.
 5. Mở thư mục và **xem từng ảnh**. Ảnh nào có xe, người hoặc đồ vật thì xóa:
 
    ```powershell
-   Invoke-Item ..\data\references
+   Invoke-Item ..\data\box-1\references
    ```
 
 6. Dừng và chạy lại cầu nối. Dòng `running with the sonar only` phải **không còn**. Chạy `calibrate preview`: phải ra
@@ -670,7 +689,7 @@ D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.calibrate preview
 Mỗi dòng của `events.csv` là một lần đổi trạng thái của một nguồn. Xem hai dòng cuối và chép lại, hoặc chụp màn hình:
 
 ```powershell
-Get-Content ..\data\events.csv -Tail 2
+Get-Content ..\data\box-1\events.csv -Tail 2
 ```
 
 Để ô trống một giờ, không dừng cầu nối, rồi chạy lại đúng lệnh đó. Đạt khi **hai dòng y hệt lúc đầu**. So dòng, đừng so với đồng
@@ -690,11 +709,19 @@ Công cụ đo phải chạy trên **chính PC đang chạy cầu nối**, để
 8,5 giây, hoặc 12,5 giây nếu Wi-Fi nối lại chậm (số tính). Để tránh, tắt rồi bật lại hộp **ngay trước mỗi loạt đo**, chờ C1-1 hiện lại
 đúng trạng thái, và đo xong loạt đó trong 25 phút. 40 lượt thì chia thành vài loạt.
 
+Trước khi đo, bảo cầu nối **giữ lại mọi ảnh** của hộp này, để sau còn xem lại những lượt sai. Trong `config.yaml`, thêm
+`keep_all_photos: true` vào dòng của hộp rồi chạy lại cầu nối; đo xong thì bỏ đi. Không có dòng này thì phần lớn ảnh bị xóa sau 10 phút
+([mục 10.2](#102-thời-gian-dùng-pin)):
+
+```yaml
+      - {id: box-1, bay: C1-1, sensor_index: 0, keep_all_photos: true}
+```
+
 1. Có số liệu thử từ trước thì cất đi để bắt đầu loạt mới. Tên mới phải chưa có trong thư mục. Các lượt thử đã gửi vẫn còn ở nền
    tảng:
 
    ```powershell
-   Rename-Item ..\data\trials.csv trials-thu.csv
+   Rename-Item ..\data\box-1\trials.csv trials-thu.csv
    ```
 
 2. Chạy ở cửa sổ B, đăng nhập bằng tài khoản quản trị trong `platform\.env`. Mật khẩu không hiện khi gõ:
@@ -706,12 +733,12 @@ Công cụ đo phải chạy trên **chính PC đang chạy cầu nối**, để
 3. Với mỗi lượt:
    - Nhấn **Enter đúng lúc xe dừng hẳn**, hoặc lúc **đuôi xe ra khỏi vạch**.
    - Gõ `v` (vào) hoặc `r` (ra). Bấm nhầm thì gõ `x`.
-   - Ghi loại xe, Enter. Lượt đo được lưu ngay vào `..\data\trials.csv`.
+   - Ghi loại xe, Enter. Lượt đo được lưu ngay vào `..\data\box-1\trials.csv`.
    - Giữ nguyên xe và ô tới khi hiện kết quả của hai nguồn, tức 10 giây sau lần Enter đầu.
    - Báo `the platform did not take it` nghĩa là lượt đo **vẫn được lưu**, chỉ nền tảng chưa nhận. Nhấn Enter để gửi lại,
      hoặc `s` để bỏ qua.
    - Dòng `WARNING: no report from the box` hoặc `the camera judged no photo`: hộp, cầu nối hoặc nhánh camera không chạy, nhưng
-     lượt đo vẫn bị chấm theo trạng thái cũ. Sửa lỗi, xóa dòng của lượt đó trong `..\data\trials.csv` bằng Notepad, rồi đo lại.
+     lượt đo vẫn bị chấm theo trạng thái cũ. Sửa lỗi, xóa dòng của lượt đó trong `..\data\box-1\trials.csv` bằng Notepad, rồi đo lại.
    - Kết quả có `camera unknown (blurred)`: camera có ảnh nhưng không xét được, và lượt đó bị tính là sai. Trong ngoặc là lý do.
      Gặp `blurred` hoặc `too_dark` khi có xe thì dừng lại, làm lại bước 3 đến 6 của mục 8.5 với xe này, rồi đo lại từ đầu.
 4. Gõ `q` để dừng. Chạy lại lệnh bất cứ lúc nào để đo tiếp vào cùng tệp.
@@ -725,7 +752,7 @@ Công cụ đo phải chạy trên **chính PC đang chạy cầu nối**, để
    theo giờ địa phương như `trial report`:
 
    ```powershell
-   $old = $null; Import-Csv (Get-ChildItem ..\data\reports-*.csv | Select-Object -Last 1).FullName | ForEach-Object { $t = [datetime]$_.ts; if ($old -and ($t - $old).TotalSeconds -gt 3) { '{0:HH:mm:ss} - {1:HH:mm:ss}' -f $old, $t }; $old = $t }
+   $old = $null; Import-Csv (Get-ChildItem ..\data\box-1\reports-*.csv | Select-Object -Last 1).FullName | ForEach-Object { $t = [datetime]$_.ts; if ($old -and ($t - $old).TotalSeconds -gt 3) { '{0:HH:mm:ss} - {1:HH:mm:ss}' -f $old, $t }; $old = $t }
    ```
 
    Nếu giờ của lượt đó nằm trong một khoảng như vậy, hoặc trước nó vài giây, thì hộp đã im đúng lúc xe dừng. Khoảng im do đọc pin đến
@@ -733,7 +760,8 @@ Công cụ đo phải chạy trên **chính PC đang chạy cầu nối**, để
    kết quả.
 
 Đạt khi mỗi nguồn đúng **≥ 38/40**, p95 **< 5 giây**, dài nhất **≤ 10 giây**. Nếu p95 vượt 5 giây, giảm `measure_s` xuống
-1–1,5 trong `config.yaml`, chạy lại cầu nối và đo lại từ đầu.
+1–1,5 trong `config.yaml`, chạy lại cầu nối và đo lại từ đầu. Chỉ làm được khi `config.yaml` có **một hộp**: nhiều hộp phải đo lần lượt
+nên cần ít nhất 1,8 giây, và cầu nối từ chối số nhỏ hơn.
 
 **Đọc số nào.**
 
@@ -769,7 +797,7 @@ Các số này là **tính ra, chưa đo**. Giả định: 6000 mAh dùng đư�
 3. Dưới 3,4 V cầu nối báo `battery is low`. Hộp im hẳn là hết pin. Giờ kết thúc là dòng cuối của tệp mới nhất:
 
    ```powershell
-   Import-Csv (Get-ChildItem ..\data\reports-*.csv | Select-Object -Last 1).FullName | Select-Object -Last 1
+   Import-Csv (Get-ChildItem ..\data\box-1\reports-*.csv | Select-Object -Last 1).FullName | Select-Object -Last 1
    ```
 
 4. **Sạc lại ngay trong ngày hộp cạn**, vì pin để cạn sẽ hỏng. Tắt công tắc, tháo pin, để yên một giờ rồi đo từng viên:
@@ -778,11 +806,19 @@ Các số này là **tính ra, chưa đo**. Giả định: 6000 mAh dùng đư�
 5. Ghi số thật vào [bảng kết quả](#11-bảng-kết-quả), rồi thay vào bảng pin ở mục 5 của
    [thiết kế](../../docs/superpowers/specs/2026-12-22-ceiling-box-design.md).
 
-**Chỗ trên đĩa** (số tính). Ở demo, `measure_s: 2`, hộp gửi 43 200 ảnh mỗi ngày. Với 15 KB một ảnh như thiết kế giả định, đó là
-khoảng 0,65 GB mỗi ngày, và khoảng 20 GB khi đủ 30 ngày được giữ lại. Lệnh này cho số ảnh, cỡ trung bình và tổng, tính bằng byte:
+**Chỗ trên đĩa** (số tính). Cầu nối xét mỗi ảnh ngay khi nhận được; giữ ảnh chỉ để người xem lại sau. Có hai chỗ giữ:
+
+| Thư mục của hộp | Ảnh nào | Giữ bao lâu |
+|---|---|---|
+| `recent` | Mọi ảnh vừa nhận | 10 phút, đủ để hiệu chuẩn |
+| `photos` | Ảnh lúc ô đổi trạng thái, và mỗi 10 phút một ảnh | 30 ngày |
+
+Có `keep_all_photos: true` thì mọi ảnh của hộp đó vào `photos`. Ở demo là 43 200 ảnh mỗi ngày; với 15 KB một ảnh như thiết kế giả định,
+đó là khoảng 0,65 GB mỗi ngày và khoảng 20 GB khi đủ 30 ngày. Vì vậy chỉ bật cho hộp đang đo với xe thật. Lệnh này cho số ảnh, cỡ
+trung bình và tổng của mọi hộp, tính bằng byte:
 
 ```powershell
-Get-ChildItem ..\data\photos -Recurse -File | Measure-Object Length -Average -Sum | Format-List Count, Average, Sum
+Get-ChildItem ..\data -Recurse -Filter *.jpg | Measure-Object Length -Average -Sum | Format-List Count, Average, Sum
 ```
 
 **Tắt hộp khi tắt PC.** Hộp nào cũng khởi động ở chế độ demo, và chỉ cầu nối mới chuyển được nó sang tiết kiệm. Nếu hộp khởi
@@ -838,8 +874,13 @@ Chép bảng sang tệp mới `edge/ceiling_box/RESULTS.md` rồi điền. **Ghi
 
 | Dấu hiệu | Nguyên nhân và cách sửa |
 |---|---|
-| Log của hộp: `401` | `BOX_TOKEN` trong `secrets.h` khác `.env` của cầu nối. Chép lại, dịch lại, nạp lại |
-| Log: `404` | `BOX_ID` khác `box_id` trong `config.yaml`, hoặc `BRIDGE_URL` không kết thúc bằng `/box/v1/report` |
+| Log của hộp: `401` | `BOX_TOKEN` trong `secrets.h` không có trong `box-tokens.yaml`. Chép lại, dịch lại, nạp lại. Vừa tạo mã thì chạy lại cầu nối |
+| Log: `404` | `BOX_TOKEN` là mã của **hộp khác**, không phải của `BOX_ID`; hoặc `BRIDGE_URL` không kết thúc bằng `/box/v1/report` |
+| Cầu nối: `box-tokens.yaml` không có mã của một hộp | Vừa thêm hộp vào `config.yaml`: chạy `tools.tokens` ([mục 4.1](#41-điền-secretsh)) |
+| Cầu nối: `MQTT_USERS has no password for ...` | Thiếu nút đó trong `.env` của cầu nối. Chép cặp `tên:mật khẩu` từ `platform\.env` |
+| Cầu nối: `not heard yet: ...` | Các hộp có trong `config.yaml` nhưng chưa gửi gì: chưa bật, sai Wi-Fi, hoặc sai mã |
+| Cầu nối: `... is silent: its bay ... is unknown` | Hộp đó mất liên lạc: hết pin hoặc mất Wi-Fi. Các ô khác không bị ảnh hưởng |
+| `calibrate` hoặc `trial` báo `say which, such as --box ...` | `config.yaml` có nhiều hộp: thêm `--box` và tên hộp vào lệnh |
 | Log: `no answer from http://...` | Làm lại phép thử bằng điện thoại ở mục 3.4. **Điện thoại cũng không vào được**: cầu nối chưa chạy, mạng PC là Public, thiếu quy tắc tường lửa, hoặc có quy tắc chặn Python (xem dưới bảng). **Điện thoại vào được**: `BRIDGE_URL` sai, thường do địa chỉ PC đã đổi |
 | Điện thoại và PC cùng mạng mà vẫn không thấy nhau | Router bật cách ly thiết bị (*AP isolation*), hoặc hộp ở mạng khách. Dùng Wi-Fi chính |
 | Bật nền tảng báo `port is already allocated`, hoặc backend không vào được cơ sở dữ liệu | Có thể đang dùng `platform\.env` của hệ thống khác. Dừng lại, xem đầu mục 3 và bước 1 của mục 3.1 |
@@ -884,24 +925,26 @@ docker compose -p spl-box -f D:\SmartParkingLot\.claude\worktrees\ceiling-box\pl
 
 **Bật lại:** nền tảng (mục 3.1, bước 1 đến 3), cầu nối (mục 3.4), hộp sau cùng.
 
-**Ảnh** chỉ nằm trên PC, trong `..\data\photos`, và tự xóa sau 30 ngày. Ảnh nền không bị xóa. Ảnh có thể có người: không đưa
+**Ảnh** chỉ nằm trên PC, trong thư mục của từng hộp ở `..\data`, và tự xóa sau 10 phút hoặc 30 ngày
+([mục 10.2](#102-thời-gian-dùng-pin)). Ảnh nền không bị xóa. Ảnh có thể có người: không đưa
 lên mạng.
 
 **Mạng.** Đường truyền từ hộp tới PC **không mã hóa**. Ai ở cùng Wi-Fi cũng có thể xem ảnh, đọc `BOX_TOKEN` rồi gửi bản tin giả.
 Nền tảng `spl-box` cũng mở MQTT (1893), cơ sở dữ liệu (5442), API (8100) và dashboard (3100) cho mọi máy trong mạng. Vì vậy chỉ dùng
-Wi-Fi mà bạn quản lý, không dùng Wi-Fi khách hay Wi-Fi công cộng. Nghi mã bị lộ thì đổi `BOX_TOKEN` ở **cả hai chỗ**, `.env` của cầu
-nối và `firmware\main\secrets.h`, chạy lại cầu nối, rồi dịch và nạp lại hộp ([mục 4](#4-nạp-firmware)).
+Wi-Fi mà bạn quản lý, không dùng Wi-Fi khách hay Wi-Fi công cộng. Nghi mã của một hộp bị lộ thì xóa dòng của hộp đó
+trong `box-tokens.yaml`, chạy `tools.tokens` để có mã mới, chạy lại cầu nối, rồi chép mã mới vào `secrets.h`, dịch và nạp lại hộp đó
+([mục 4](#4-nạp-firmware)). Mã của hộp này không dùng được cho hộp khác, nên các hộp còn lại không phải nạp lại.
 
 **Giữ lại thư mục kho này** (một git worktree) khi nhánh được gộp vào `main`: hộp luôn chạy từ đây, không chạy từ
-`D:\SmartParkingLot` ([mục 3](#3-chuẩn-bị-pc)). Chỉ xóa khi không dùng hộp nữa, và chép dữ liệu ra ngoài trước. `data` và `config.yaml`
-không nằm trong git, nên xóa worktree là mất hết ảnh, lượt đo và số hiệu chuẩn. Thư mục đích phải chưa có:
+`D:\SmartParkingLot` ([mục 3](#3-chuẩn-bị-pc)). Chỉ xóa khi không dùng hộp nữa, và chép dữ liệu ra ngoài trước. `data`, `config.yaml` và
+`box-tokens.yaml` không nằm trong git, nên xóa worktree là mất hết ảnh, lượt đo, số hiệu chuẩn và mã của các hộp. Thư mục đích phải chưa có:
 
 ```powershell
 Copy-Item -Recurse D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\data D:\ceiling-box-data
 ```
 
 ```powershell
-Copy-Item D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\bridge\config.yaml D:\ceiling-box-data
+Copy-Item D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\bridge\config.yaml, D:\SmartParkingLot\.claude\worktrees\ceiling-box\edge\ceiling_box\bridge\box-tokens.yaml D:\ceiling-box-data
 ```
 
 **Thử không cần hộp thật:** hộp giả nói chuyện với cầu nối y như hộp thật. Chỉ dùng khi **chưa có số liệu thật**, vì ảnh vẽ sẽ
@@ -931,14 +974,14 @@ Với `platform\.env` thì **dừng hẳn lại**: tệp đó có thể là bả
    | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` | `http://localhost:8100`, `ws://localhost:8100` |
    | `CORS_ORIGINS` | `http://localhost:3100` |
 
-2. Trong thư mục `bridge` của mục 3, tạo `.env` của cầu nối. `BOX_TOKEN` là chuỗi ngẫu nhiên từ 16 ký tự. Hai mật khẩu MQTT chép từ
-   `sonar-c1` và `zone-c-1` trong `MQTT_USERS` của tệp trên:
+2. Trong thư mục `bridge` của mục 3, tạo `.env` của cầu nối. Tệp chỉ có một dòng, `MQTT_USERS=`. Chép vào đó hai cặp
+   `tên:mật khẩu` của `sonar-c1` và `zone-c-1` từ dòng `MQTT_USERS` của tệp trên, cách nhau bằng dấu phẩy:
 
    ```powershell
    if (Test-Path .env) { 'STOP: .env already exists, nothing was copied' } else { Copy-Item .env.example .env }
    ```
 
-3. Tạo `config.yaml`, cũng ở đó:
+3. Tạo `config.yaml`, cũng ở đó. Mã của hộp thì tạo ở [mục 4.1](#41-điền-secretsh), và phải có trước khi chạy cầu nối:
 
    ```powershell
    if (Test-Path config.yaml) { 'STOP: config.yaml already exists, nothing was copied' } else { Copy-Item config.example.yaml config.yaml }
@@ -957,3 +1000,115 @@ Với `platform\.env` thì **dừng hẳn lại**: tệp đó có thể là bả
    Từ đó dùng `.venv\Scripts\python.exe` thay cho `D:\SmartParkingLot\platform\.venv\Scripts\python.exe` trong mọi lệnh.
 
 5. Làm mục 3.1 từ bước 1: `ENVIRONMENT` phải là `ceiling-box`. Lần bật nền tảng đầu tiên, thêm `--build` vào sau `up -d`.
+
+**Đang có tệp từ bản chỉ một hộp** (`config.yaml` có dòng `slot_code`, `.env` có dòng `BOX_TOKEN`). Cầu nối mới không đọc các tệp đó và
+báo lỗi ngay khi chạy. Dừng cầu nối cũ rồi làm một lần:
+
+1. Cất dữ liệu và hai tệp cũ vào thư mục `data-cu`, rồi tạo hai tệp mới theo bước 2 và 3 ở trên:
+
+   ```powershell
+   New-Item -ItemType Directory -Force ..\data | Out-Null; Rename-Item ..\data data-cu; Move-Item config.yaml, .env ..\data-cu
+   ```
+
+2. Chép `height_mm`, đa giác và các ngưỡng đã đo từ `..\data-cu\config.yaml` sang `config.yaml` mới.
+3. Nếu dữ liệu cũ là của hộp thật thì chuyển nó vào thư mục của hộp. Của hộp giả thì để nguyên trong `data-cu`:
+
+   ```powershell
+   New-Item -ItemType Directory ..\data\box-1; Get-ChildItem ..\data-cu -Exclude config.yaml, .env | Move-Item -Destination ..\data\box-1
+   ```
+
+4. Tạo mã mới và nạp lại hộp ([mục 4](#4-nạp-firmware)): firmware `box-0.1.0` không biết đo theo lượt.
+
+## 14. Nhiều hộp và cả bãi
+
+Một cầu nối nói thay cho mọi hộp. Với nền tảng, mười hộp của một khu xe máy là **một** nút siêu âm có sẵn (`sonar-m1`), nên không phải sửa
+gì ở nền tảng. Mỗi hộp vẫn có mã, ảnh nền và phiếu xét của riêng nó.
+
+**Một hộp hỏng chỉ làm mất ô của nó.** Hộp im quá 10 giây ở demo, 25 giây ở tiết kiệm, thì ô đó thành `unknown`; các ô khác vẫn báo như
+thường. Chỉ khi cả nhóm cùng im thì nút siêu âm của nhóm mới bị coi là mất liên lạc.
+
+### 14.1 Khai hộp
+
+Tệp `config.lot.yaml` đã kê sẵn đủ 60 ô. Có hai cách:
+
+- **Thêm dần:** chép từng khu, từng dòng hộp từ `config.lot.yaml` sang `config.yaml` của bạn. Chỉ khai hộp **đã treo**; ô khai mà chưa có hộp
+  thì luôn `unknown` và làm dài dòng `not heard yet`.
+- **Cả bãi một lúc:** dùng `config.lot.yaml` thay cho `config.example.yaml` ở bước 3 của mục 13.
+
+Một khu trông như sau:
+
+```yaml
+zones:
+  - id: 1
+    class: motorbike
+    height_mm: 2400            # dùng cho mọi hộp của khu
+    sonar_node: sonar-m1
+    zone_node: zone-m-1
+    camera_from: bridge
+    boxes:
+      - {id: box-m1-01, bay: M1-01, sensor_index: 0}
+      - {id: box-m1-02, bay: M1-02, sensor_index: 1, height_mm: 2450}   # hộp này cao hơn
+```
+
+- `sensor_index`: 0 đến 4 là một dãy, 5 đến 9 là dãy đối diện, 5 đứng trước mặt 0. Khai sai thì các hộp gần nhau có thể đo cùng lúc.
+- Hộp đầu tiên của bạn tên `box-1`, còn `config.lot.yaml` gọi hộp ở C1-1 là `box-c1-1`. Giữ tên `box-1` thì không phải nạp lại hộp đó: sửa tên ở
+  dòng C1-1.
+- Ô xe máy dùng đa giác `motorbike` dưới `polygons`. Hai đa giác trong tệp là số tính, chưa thử với ảnh thật.
+
+### 14.2 Với mỗi hộp mới
+
+1. Khai hộp trong `config.yaml`, rồi chạy `tools.tokens`. Lệnh chỉ thêm mã cho hộp mới.
+2. Thêm nút mới vào `MQTT_USERS` trong `.env` của cầu nối, nếu khu đó chưa có: cả `sonar_node` lẫn `zone_node`.
+3. Điền `BOX_ID` và `BOX_TOKEN` của hộp này vào `secrets.h`, dịch và nạp ([mục 4](#4-nạp-firmware)). **Mỗi hộp phải dịch một lần**, vì mã nằm trong
+   firmware. Dán nhãn tên lên hộp ngay khi nạp xong.
+4. Chạy lại cầu nối, bật hộp, chờ dòng `<tên hộp> is heard`.
+5. Treo và hiệu chuẩn như [mục 8](#8-lắp-lên-trần-và-hiệu-chuẩn). Mỗi hộp cần **ảnh nền riêng**, chụp lúc ô của nó trống. Trong mọi lệnh `calibrate` và
+   `trial`, thêm `--box` và tên hộp; trong đường dẫn, thay `box-1` bằng tên đó:
+
+   ```powershell
+   D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.calibrate preview --box box-m1-02
+   ```
+
+### 14.3 Hộp đo theo lượt
+
+Hai siêu âm gần nhau mà kêu cùng lúc thì nghe nhầm tiếng của nhau. Vì vậy cầu nối chia mỗi 2 giây thành **sáu lượt**. Hai hộp cách nhau một
+hoặc hai ô luôn khác lượt, dù cùng dãy, ở dãy đối diện hay ở hai dãy quay lưng vào nhau như M1 và M2. Theo bản đồ bãi, hai hộp **cùng lượt**
+gần nhau nhất cũng cách 4,76 m.
+
+- Lượt đi kèm câu trả lời của cầu nối: "đo lần tới sau bao nhiêu mili giây". Hộp không cần đồng hồ chung.
+- Hộp mất câu trả lời thì **vẫn đo đều**, theo nhịp cũ. Có câu trả lời lại thì chỉnh lại lượt.
+- Vì vậy khi `config.yaml` có nhiều hộp, `measure_s` phải từ 1,8 trở lên.
+
+4,76 m có đủ xa hay không thì **chưa ai thử**. Khi đã treo hai hộp cùng lượt gần nhau, ví dụ M1-06 và M2-04, để cả hai ô trống một giờ và
+xem `events.csv` của từng hộp có lần nào báo `occupied` sai không.
+
+### 14.4 Ai gửi trạng thái camera
+
+`camera_from` của mỗi khu nói ai gửi trạng thái camera của khu đó. **Không bao giờ để cả hai cùng gửi cho một ô.**
+
+| Giá trị | Nghĩa |
+|---|---|
+| `bridge` | Cầu nối xét ảnh của hộp và gửi. Dùng khi chỉ có hộp |
+| `zone_node` | Máy tính của khu (Raspberry Pi với camera khu) gửi. Cầu nối chỉ gửi siêu âm, và không đăng nhập bằng nút của khu |
+
+Nút `zone-m-1` lo cả M1 và M2, `zone-m-2` lo M3 và M4, `zone-c-1` lo C1 và C2. Đổi `camera_from` thì phải đổi **cả hai khu của cặp**; khác nhau
+thì cầu nối báo lỗi và không chạy. Dừng cầu nối trước, đổi, chạy lại cầu nối, rồi mới bật máy của khu.
+
+### 14.5 Thử cả bãi không cần phần cứng
+
+`tools.fake_lot` đóng vai mọi hộp trong `config.yaml` cùng lúc. Cứ hai ô thì một ô có xe. Như với hộp giả ở
+[mục 13](#13-tắt-bật-lại-dựng-trên-máy-khác), chỉ dùng khi **chưa có số liệu thật**, rồi dọn theo mục 3.2.
+
+```powershell
+D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.fake_lot --save-references
+```
+
+Chạy lại cầu nối, rồi cho cả bãi chạy một phút. Ở giây thứ 30, một hộp im hẳn: chỉ ô M1-03 được thành `unknown`:
+
+```powershell
+D:\SmartParkingLot\platform\.venv\Scripts\python.exe -m tools.fake_lot --seconds 60 --stop box-m1-03 --stop-after 30
+```
+
+Dòng cuối, `neighbours measured together 0 times`, là số lần hai hộp gần nhau đo trùng. Đã chạy như vậy ngày 2026-12-27 với 60 hộp giả và một
+nền tảng riêng: đủ 60 ô sau khoảng 10 giây, ô của hộp bị dừng thành `unknown` sau khoảng 8 giây, 59 ô còn lại vẫn đúng, 0 lần đo trùng.
+Đó là chương trình với chương trình trên cùng một PC. **Wi-Fi thật với 60 hộp, và siêu âm thật ở cạnh nhau, chưa ai đo.**

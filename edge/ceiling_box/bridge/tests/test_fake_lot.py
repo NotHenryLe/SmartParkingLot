@@ -142,12 +142,13 @@ def test_a_wrong_command_is_refused_shortly(folder, capsys, args):
 
 
 def test_a_stopped_box_reports_no_more_and_the_others_do(folder, monkeypatch, capsys):
-    """Half the boxes over a vehicle, and the one named silent after a second."""
-    posts = []
+    """Half the boxes over a vehicle, and the one named silent after a second. They share
+    a client: sixty of them take ten seconds to make."""
+    posts, clients = [], []
 
     class Client:
         def __init__(self, **kwargs):
-            pass
+            clients.append(self)
 
         def __enter__(self):
             return self
@@ -176,5 +177,6 @@ def test_a_stopped_box_reports_no_more_and_the_others_do(folder, monkeypatch, ca
     sent = {box_id: [d for b, d in posts if b == box_id] for box_id in "ab"}
     assert 2 <= len(sent["b"]) < len(sent["a"]) / 1.5
     assert set(sent["a"]) == {"1150"} and set(sent["b"]) == {"2600"}
+    assert len(clients) == 1
     out = capsys.readouterr().out
     assert "b stopped" in out and "together" in out and "1" * 32 not in out
