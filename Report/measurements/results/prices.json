@@ -1,8 +1,14 @@
 {
- "measured_at": "2026-12-26T05:02:44+00:00",
+ "measured_at": "2026-12-27T14:11:54+00:00",
  "command": "prices.py",
- "code_commit": "1a7fdb6",
+ "code_commit": "849116b",
  "product_changes": [
+  "platform/backend/scripts/seed.py",
+  "platform/backend/tests/test_db_seed.py",
+  "platform/backend/tests/test_slot_create.py",
+  "platform/frontend/src/app/admin/zones/page.tsx",
+  "platform/frontend/src/types/api.d.ts",
+  "platform/shared/sp_schemas/sp_schemas/api.py",
   "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
   "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
   "sim/unity/tools/accept_run.py"
@@ -122,30 +128,19 @@
    "total_vnd": 556000
   },
   {
-   "section": "camera",
-   "key": "C1",
-   "what": "Zone camera, 2 MP IP bullet, infrared",
-   "quantity": 7,
-   "url": "https://phongvu.vn/camera-ip-hikvision-ds-2cd1023g2-liu-2mp-than-tru--s260900574",
-   "article": "Camera IP Hikvision DS-2CD1023G2-LIU 2MP thân trụ",
-   "unit_vnd": 1090000,
-   "in_stock": false,
-   "total_vnd": 7630000
-  },
-  {
-   "section": "camera",
-   "key": "C3",
-   "what": "12 V supply for the camera",
-   "quantity": 7,
-   "url": "https://icdayroi.com/nguon-adapter-12v5a",
-   "article": "Nguồn adapter 12V5A",
-   "unit_vnd": 95000,
+   "section": "box",
+   "key": "B1",
+   "what": "ESP32-CAM with OV2640 camera",
+   "quantity": 66,
+   "url": "https://dientutuyetnga.com/products/esp32-cam-module-wifi-esp32-camera-ov2640",
+   "article": "ESP32-CAM Module Wifi ESP32 Camera OV2640",
+   "unit_vnd": 205000,
    "in_stock": true,
-   "total_vnd": 665000
+   "total_vnd": 13530000
   },
   {
-   "section": "ultrasonic",
-   "key": "U1",
+   "section": "box",
+   "key": "B2",
    "what": "HC-SR04 ranging module",
    "quantity": 66,
    "url": "https://hshop.vn/cam-bien-sieu-am-srf04",
@@ -155,41 +150,52 @@
    "total_vnd": 1782000
   },
   {
-   "section": "ultrasonic",
-   "key": "U4",
-   "what": "ESP32 development board",
-   "quantity": 7,
-   "url": "https://chotroihn.vn/bo-mach-esp32-devkit-v1-38p-cp2102",
-   "article": "Bo mạch ESP32 DevKit V1 38P ( CP2102)",
-   "unit_vnd": 135000,
-   "in_stock": true,
-   "total_vnd": 945000
-  },
-  {
-   "section": "ultrasonic",
-   "key": "U5",
-   "what": "Eight-channel level shifter, two a node",
-   "quantity": 12,
-   "url": "https://icdayroi.com/txs0108e-8-kenh-chuyen-muc-logic-1-8v-3-3v-5v",
-   "article": "TXS0108E 8 kênh chuyển mức logic 1.8v 3.3v 5v",
-   "unit_vnd": 15000,
-   "in_stock": true,
-   "total_vnd": 180000
-  },
-  {
-   "section": "ultrasonic",
-   "key": "U6",
-   "what": "Sensor bracket",
+   "section": "box",
+   "key": "B3",
+   "what": "Step-down converter MP1584EN, 24 V to 5 V",
    "quantity": 66,
-   "url": "https://icdayroi.com/ga-cam-bien-sieu-am-hc-sr04-hc-sr05",
-   "article": "Gá cảm biến siêu âm HC-SR04, HC-SR05",
-   "unit_vnd": 6000,
+   "url": "https://chotroihn.vn/module-buck-3a-mp1584en-mini",
+   "article": "Module Hạ Áp Buck 3A MP1584EN Mini",
+   "unit_vnd": 18000,
    "in_stock": true,
-   "total_vnd": 396000
+   "total_vnd": 1188000
   },
   {
-   "section": "ultrasonic",
-   "key": "U7",
+   "section": "box",
+   "key": "B4",
+   "what": "Sealed enclosure, 115x90x55 mm",
+   "quantity": 66,
+   "url": "https://chotroihn.vn/hop-nhua-115x90x55mm-chong-nuoc-ct",
+   "article": "Hộp Nhựa 115x90x55mm - Chống Nước CT",
+   "unit_vnd": 39000,
+   "in_stock": true,
+   "total_vnd": 2574000
+  },
+  {
+   "section": "box",
+   "key": "B5",
+   "what": "Programming base for the ESP32-CAM",
+   "quantity": 2,
+   "url": "https://icdayroi.com/de-nap-chuong-trinh-esp32-cam",
+   "article": "Đế nạp chương trình ESP32-CAM",
+   "unit_vnd": 27000,
+   "in_stock": true,
+   "total_vnd": 54000
+  },
+  {
+   "section": "box",
+   "key": "B6",
+   "what": "24 V 2 A supply, one for ten boxes",
+   "quantity": 6,
+   "url": "https://icdayroi.com/nguon-xung-24v2a-nguon-to-ong",
+   "article": "Nguồn xung 24V2A (nguồn tổ ong)",
+   "unit_vnd": 105000,
+   "in_stock": true,
+   "total_vnd": 630000
+  },
+  {
+   "section": "box",
+   "key": "B7",
    "what": "Aluminium profile 20x20, one metre",
    "quantity": 120,
    "url": "https://icdayroi.com/nhom-dinh-hinh-20x20-dai-50cm",
@@ -199,73 +205,62 @@
    "total_vnd": 15600000
   },
   {
-   "section": "ultrasonic",
-   "key": "U9",
-   "what": "Screw terminal board",
-   "quantity": 7,
-   "url": "https://chotroihn.vn/bo-mo-rong-esp32",
-   "article": "Bộ Mở Rộng ESP32 – Expansion Board & Terminal Adapter| Linh kiện 3M",
-   "unit_vnd": 35000,
-   "in_stock": true,
-   "total_vnd": 245000
-  },
-  {
-   "section": "compute",
+   "section": "server",
    "key": "P1",
    "what": "Raspberry Pi 5, 8 GB",
-   "quantity": 5,
+   "quantity": 1,
    "url": "https://hshop.vn/may-tinh-raspberry-pi-5-made-in-uk",
    "article": "Máy tính Raspberry Pi 5 RAM 2/4/8/16GB (Made in UK)",
    "unit_vnd": 5508000,
    "in_stock": true,
-   "total_vnd": 27540000
+   "total_vnd": 5508000
   },
   {
-   "section": "compute",
+   "section": "server",
    "key": "P2",
    "what": "Active cooler",
-   "quantity": 5,
+   "quantity": 1,
    "url": "https://hshop.vn/tan-nhiet-raspberry-pi-5-heatsink-pwm-fan",
    "article": "Tản nhiệt nhôm kèm quạt Aluminum Active Cooler for Raspberry Pi 5",
    "unit_vnd": 135000,
    "in_stock": true,
-   "total_vnd": 675000
+   "total_vnd": 135000
   },
   {
-   "section": "compute",
+   "section": "server",
    "key": "P3",
    "what": "27 W power supply",
-   "quantity": 5,
+   "quantity": 1,
    "url": "https://hshop.vn/nguon-chinh-hang-official-raspberry-pi-5-power-supply-5vdc-5a-27w-usb-c",
    "article": "Nguồn chính hãng Official Raspberry Pi 5 Power Supply PD 5.1VDC 5A 27W USB-C",
    "unit_vnd": 405000,
    "in_stock": true,
-   "total_vnd": 2025000
+   "total_vnd": 405000
   },
   {
-   "section": "compute",
+   "section": "server",
    "key": "P4a",
    "what": "M.2 adapter board",
-   "quantity": 5,
+   "quantity": 1,
    "url": "https://hshop.vn/mach-waveshare-pcie-to-m-2-adapter-board-d-for-raspberry-pi-5",
    "article": "Mạch Waveshare PCIe To M.2 NVMe PCIe SSD Adapter Board (D) for Raspberry Pi 5, 27709",
    "unit_vnd": 162000,
    "in_stock": true,
-   "total_vnd": 810000
+   "total_vnd": 162000
   },
   {
-   "section": "compute",
+   "section": "server",
    "key": "P4b",
    "what": "NVMe drive, 250 GB",
-   "quantity": 5,
+   "quantity": 1,
    "url": "https://hshop.vn/o-cung-ssd-m-2-2280-nvme-pcie-lexar-raspberry-pi-jetson-nano",
    "article": "Ổ cứng SSD M.2 2280 NVME PCie Lexar 250GB cho Raspberry Pi / NVIDIA Jetson",
    "unit_vnd": 1620000,
    "in_stock": true,
-   "total_vnd": 8100000
+   "total_vnd": 1620000
   },
   {
-   "section": "compute",
+   "section": "server",
    "key": "P5",
    "what": "Mini PC, Intel N100",
    "quantity": 1,
@@ -276,7 +271,7 @@
    "total_vnd": 7090000
   },
   {
-   "section": "compute",
+   "section": "server",
    "key": "P6",
    "what": "Hailo-8L accelerator, 13 TOPS",
    "quantity": 1,
@@ -291,11 +286,11 @@
    "key": "D1",
    "what": "Monitor, 24 inch",
    "quantity": 1,
-   "url": "https://www.anphatpc.com.vn/man-hinh-viewsonic-va2432-h-w-2.html",
-   "article": "Màn Hình ViewSonic VA2432-H-W-2 (23.8 inch - FHD - IPS - 100Hz - 1ms)",
-   "unit_vnd": 2289000,
+   "url": "https://www.phucanh.vn/man-hinh-viewsonic-va2432-h-2.html",
+   "article": "Màn hình Viewsonic VA2432-H-2 | Giá Rẻ | Dịch Vụ Dẫn Đầu",
+   "unit_vnd": 1939000,
    "in_stock": true,
-   "total_vnd": 2289000
+   "total_vnd": 1939000
   },
   {
    "section": "display",
@@ -312,23 +307,34 @@
    "section": "network",
    "key": "N1",
    "what": "Gigabit switch, eight ports",
-   "quantity": 2,
+   "quantity": 1,
    "url": "https://phongvu.vn/switch-tplink-tlsg108-8-cong--s200500010",
    "article": "Switch TP-Link TL-SG108 8 cổng | Chính hãng | Phong Vũ",
    "unit_vnd": 479000,
    "in_stock": true,
-   "total_vnd": 958000
+   "total_vnd": 479000
+  },
+  {
+   "section": "network",
+   "key": "N2",
+   "what": "Wi-Fi access point, two bands",
+   "quantity": 2,
+   "url": "https://www.phucanh.vn/bo-thu-phat-tp-link-eap225-ac1200mbps.html",
+   "article": "Bộ phát wifi TP-Link EAP225 | Chính Hãng | GIÁ RẺ QUÁ",
+   "unit_vnd": 1149000,
+   "in_stock": true,
+   "total_vnd": 2298000
   },
   {
    "section": "network",
    "key": "N3",
    "what": "5 V 5 A supply",
-   "quantity": 7,
+   "quantity": 1,
    "url": "https://icdayroi.com/nguon-xung-5v5a-nguon-to-ong",
    "article": "Nguồn xung 5V5A (nguồn tổ ong)",
    "unit_vnd": 95000,
    "in_stock": true,
-   "total_vnd": 665000
+   "total_vnd": 95000
   },
   {
    "section": "network",
@@ -373,38 +379,125 @@
    "unit_vnd": 64000,
    "in_stock": true,
    "total_vnd": 640000
+  },
+  {
+   "section": "upgrade",
+   "key": "C1",
+   "what": "Zone camera, 2 MP IP bullet, infrared",
+   "quantity": 7,
+   "url": "https://phongvu.vn/camera-ip-hikvision-ds-2cd1023g2-liu-2mp-than-tru--s260900574",
+   "article": "Camera IP Hikvision DS-2CD1023G2-LIU 2MP thân trụ",
+   "unit_vnd": 1090000,
+   "in_stock": false,
+   "total_vnd": 7630000
+  },
+  {
+   "section": "upgrade",
+   "key": "C2",
+   "what": "12 V supply for the camera",
+   "quantity": 7,
+   "url": "https://icdayroi.com/nguon-adapter-12v5a",
+   "article": "Nguồn adapter 12V5A",
+   "unit_vnd": 95000,
+   "in_stock": true,
+   "total_vnd": 665000
+  },
+  {
+   "section": "upgrade",
+   "key": "C3",
+   "what": "Raspberry Pi 5, 8 GB",
+   "quantity": 4,
+   "url": "https://hshop.vn/may-tinh-raspberry-pi-5-made-in-uk",
+   "article": "Máy tính Raspberry Pi 5 RAM 2/4/8/16GB (Made in UK)",
+   "unit_vnd": 5508000,
+   "in_stock": true,
+   "total_vnd": 22032000
+  },
+  {
+   "section": "upgrade",
+   "key": "C4",
+   "what": "Active cooler",
+   "quantity": 4,
+   "url": "https://hshop.vn/tan-nhiet-raspberry-pi-5-heatsink-pwm-fan",
+   "article": "Tản nhiệt nhôm kèm quạt Aluminum Active Cooler for Raspberry Pi 5",
+   "unit_vnd": 135000,
+   "in_stock": true,
+   "total_vnd": 540000
+  },
+  {
+   "section": "upgrade",
+   "key": "C5",
+   "what": "27 W power supply",
+   "quantity": 4,
+   "url": "https://hshop.vn/nguon-chinh-hang-official-raspberry-pi-5-power-supply-5vdc-5a-27w-usb-c",
+   "article": "Nguồn chính hãng Official Raspberry Pi 5 Power Supply PD 5.1VDC 5A 27W USB-C",
+   "unit_vnd": 405000,
+   "in_stock": true,
+   "total_vnd": 1620000
+  },
+  {
+   "section": "upgrade",
+   "key": "C6a",
+   "what": "M.2 adapter board",
+   "quantity": 4,
+   "url": "https://hshop.vn/mach-waveshare-pcie-to-m-2-adapter-board-d-for-raspberry-pi-5",
+   "article": "Mạch Waveshare PCIe To M.2 NVMe PCIe SSD Adapter Board (D) for Raspberry Pi 5, 27709",
+   "unit_vnd": 162000,
+   "in_stock": true,
+   "total_vnd": 648000
+  },
+  {
+   "section": "upgrade",
+   "key": "C6b",
+   "what": "NVMe drive, 250 GB",
+   "quantity": 4,
+   "url": "https://hshop.vn/o-cung-ssd-m-2-2280-nvme-pcie-lexar-raspberry-pi-jetson-nano",
+   "article": "Ổ cứng SSD M.2 2280 NVME PCie Lexar 250GB cho Raspberry Pi / NVIDIA Jetson",
+   "unit_vnd": 1620000,
+   "in_stock": true,
+   "total_vnd": 6480000
+  },
+  {
+   "section": "upgrade",
+   "key": "C7",
+   "what": "Gigabit switch, eight ports",
+   "quantity": 2,
+   "url": "https://phongvu.vn/switch-tplink-tlsg108-8-cong--s200500010",
+   "article": "Switch TP-Link TL-SG108 8 cổng | Chính hãng | Phong Vũ",
+   "unit_vnd": 479000,
+   "in_stock": true,
+   "total_vnd": 958000
   }
  ],
  "section_totals_vnd": {
   "gate": 8804000,
-  "camera": 8295000,
-  "ultrasonic": 19148000,
-  "compute": 48832000,
-  "display": 3018000,
-  "network": 4123000
+  "box": 35358000,
+  "server": 17512000,
+  "display": 2668000,
+  "network": 5372000,
+  "upgrade": 40573000
  },
- "total_vnd": 92220000,
+ "total_vnd": 69714000,
  "unpriced": {
   "gate": [
    "infrared illuminator",
    "barrier arm",
    "camera pole"
   ],
-  "camera": [
-   "pole, 5 to 6 m, with cross-arm",
-   "outdoor network cable"
+  "box": [
+   "two-core cable from the 24 V supplies",
+   "capacitor, resistors and fuse of a box"
   ],
-  "ultrasonic": [
-   "four-core shielded cable"
-  ],
-  "compute": [],
+  "server": [],
   "display": [
    "stand and weatherproof housing"
   ],
   "network": [
-   "Wi-Fi access point",
-   "capacitors",
    "wiring, trunking and glands"
+  ],
+  "upgrade": [
+   "pole, 5 to 6 m, with cross-arm",
+   "outdoor network cable"
   ]
  }
 }

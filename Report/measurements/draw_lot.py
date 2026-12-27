@@ -65,10 +65,10 @@ def main() -> int:
     x0, z0, x1, z1 = lot.site_bounds()
     out += [
         r"\node[anchor=north west, align=left, font=\scriptsize\sffamily] at (6,31.8) {%",
-        r"  \tikz[baseline=-0.6ex]\fill[red!75!black] (0,0) circle[radius=0.12cm];~zone camera\\[1pt]",
+        r"  \tikz[baseline=-0.6ex]\fill[red!75!black] (0,0) circle[radius=0.12cm];~zone camera (upgrade)\\[1pt]",
         r"  \tikz[baseline=-0.6ex]\draw[line width=2pt, green!50!black] (0,0) -- (0.5,0);~entry barrier\quad",
         r"  \tikz[baseline=-0.6ex]\draw[line width=2pt, red!70!black] (0,0) -- (0.5,0);~exit barrier\\[1pt]",
-        r"  one ultrasonic sensor hangs over every bay (not drawn)};",
+        r"  one box hangs over every bay (not drawn)};",
         rf"\draw[|-|, line width=0.5pt] (0,{z0 - 3.4}) -- node[below, font=\tiny\sffamily] {{10 m}} (10,{z0 - 3.4});",
         r"\draw[->, line width=0.8pt] (30,20) -- node[right, font=\tiny\sffamily] {N} (30,24);",
         r"\end{tikzpicture}"]

@@ -1,7 +1,7 @@
 \chapter{System Architecture and Implementation}
 \label{ch:architecture}
 
-This chapter shows how the system is built. It starts with the whole and then follows a vehicle: through the gate, past the recogniser, to the exit decision, and into a bay. The last sections cover the data, the messages, the hardware, the simulator that stands in for the hardware today, and the organisation of the code. Every threshold and time limit quoted here was copied from the source code at the measured commit. The file \texttt{Report/SOURCES.md} in the repository lists the line each one came from.
+This chapter shows how the system is built. It starts with the whole and then follows a vehicle: through the gate, past the recogniser, to the exit decision, and into a bay with its box. The last sections cover the data, the messages, the hardware, the simulator that stands in for the hardware today, and the organisation of the code. Every threshold and time limit quoted here was copied from the source code at the measured commit, and those of the box from the separate branch on which its software lives. The file \texttt{Report/SOURCES.md} in the repository lists the line each one came from.
 
 \section{Overall Architecture}
 \label{sec:architecture}
@@ -26,7 +26,7 @@ A device never writes to the database and never decides whether a barrier opens.
     \toprule
     Decision & Reason & Price \\
     \midrule
-    Images stay near the camera; the server gets results & A few hundred bytes per message instead of a video stream & Each zone needs a small computer \\
+    One box over every bay is the main system; zone cameras with deep learning are an optional upgrade & A broken box hides one bay, a broken zone camera a whole zone; no trained network is needed to start & Sixty devices need power, Wi-Fi and something to hang from \\
     \addlinespace
     MQTT for device messages, HTTP for photos & MQTT reports a dead device by itself and works with microcontrollers; a photo is too large for it & Two protocols to secure \\
     \addlinespace
@@ -208,35 +208,28 @@ If a plate enters while a session with the same plate is still open, one of the 
 
 A held vehicle appears on the dashboard at once, with the entry photo beside the exit photo and the reason for the hold. The operator answers one question: is this the right vehicle? ``Right'' releases it, closes the session and opens the barrier. ``Wrong'' keeps the barrier closed, and the vehicle can then leave only when somebody writes down why. While a vehicle is held and nobody has answered, a second card without a photo is refused at that gate, because it may belong to the same vehicle. Every answer is stored with the name of the operator and the time.
 
-\section{Bays by Camera}
-\label{sec:slot-camera}
+\section{A Box Over Every Bay}
+\label{sec:slot-sonar}
 
-One camera watches one zone and must say for each bay whether a vehicle stands in it. A test of ``does a vehicle's box touch the bay'' fails, because boxes of neighbouring vehicles overlap. The system uses the share of the bay's area that vehicle pixels cover, called the fill ratio. Figure~\ref{fig:fill-ratio} shows the measure and the rule that turns it into a state.
+The main system hangs one small box over every bay (Figure~\ref{fig:box}). It contains an ESP32-CAM, which is a microcontroller with Wi-Fi and a camera, an HC-SR04 ultrasonic sensor~\cite{hcsr04} and a converter for the supply. The box decides nothing. Every two seconds it measures the distance to whatever is below it, takes a small grey photo, and sends both to a program on the server, the \emph{bridge}. The bridge judges the readings of all boxes and reports the states of the bays to the platform.
 
 \begin{figure}[htbp]
   \centering
-  \resizebox{\linewidth}{!}{\input{figures/fill-ratio}}
-  \caption{From pixels to a bay state. Bay A is occupied. Bays B and C are touched by a badly parked vehicle, but each is covered by less than a quarter and both stay free. The values in (b) are an illustration, not a measurement.}
-  \label{fig:fill-ratio}
+  \resizebox{\linewidth}{!}{\input{figures/box}}
+  \caption{One box, and the way of its data. The ultrasonic sensor decides whether a bay is occupied. The photo gives a second opinion and shows the operator what stands there. The dashed part is the optional upgrade of Section~\ref{sec:slot-camera}, which replaces the second opinion.}
+  \label{fig:box}
 \end{figure}
 
-A bay becomes occupied at a ratio of 0.45 and free at 0.25. In the band between them it keeps its state. The camera looks every 2\,s, and a change needs two agreeing readings out of three. A person walking through a bay therefore changes nothing, at the price of a few seconds of delay.
+To the platform, the ten boxes of a finger look like one device with ten sensors, because the bridge uses one account for them. The platform needed no change for the boxes.
 
-Only vehicles of the zone's class count. A motorbike in a car bay is therefore invisible to the camera but not to the ultrasonic sensor, and the disagreement between the two shows a wrongly parked vehicle.
+\subsection{The Ultrasonic Sensor Decides}
 
-The pose of the camera follows from the plan of the lot. The aisle between motorbike rows is 2.5\,m wide, too narrow for a camera to see a whole row from the side. The motorbike cameras therefore hang 4.5\,m over the middle of the aisle and look straight down, which also removes the problem of one vehicle hiding another. The car cameras stand 5.5\,m high and look across their row.
-
-\paragraph{State of this part.} The rule above, the calibration page and the storage are complete. The vehicle pixels come from the simulator today. On a real node they will come from a segmentation network. Published results for this method with the YOLO family report a best balanced accuracy of 99.68\,\% on 3{,}484 images~\cite{daluz2024pixelwise}. This project has not trained or measured such a network yet.
-
-\section{Bays by Ultrasound}
-\label{sec:slot-sonar}
-
-The second method hangs one HC-SR04 sensor~\cite{hcsr04} 2.4\,m above each bay. It sends a sound pulse and measures the time until the echo returns. Figure~\ref{fig:sonar-geometry} explains why one sensor per bay works although a motorbike bay is narrower than the sound cone at floor level.
+The sensor sends a sound pulse and measures the time until the echo returns. It hangs 2.4\,m above the bay. If the echo comes from less than 1.90\,m, something stands there. Figure~\ref{fig:sonar-geometry} explains why one sensor per bay works although a motorbike bay is narrower than the sound cone at floor level.
 
 \begin{figure}[htbp]
   \centering
   \resizebox{\linewidth}{!}{\input{figures/sonar-geometry}}
-  \caption{Geometry of the overhead sensor over three motorbike bays. What matters is the width of the cone at the height of the vehicle and not at the floor.}
+  \caption{Geometry of the box over three motorbike bays. What matters is the width of the cone at the height of the vehicle and not at the floor.}
   \label{fig:sonar-geometry}
 \end{figure}
 
@@ -259,11 +252,43 @@ The width of a cone with full angle $\theta$ at distance $d$ is $D = 2d\tan(\the
   \end{tabular}
 \end{table}
 
-Two sensors that fire together could hear each other, so the ten sensors of a node take turns. Each one sends three pulses, 60\,ms apart, and keeps the median, so one false echo is outvoted. A full round takes $10 \times 3 \times 60\,\mathrm{ms} = 1.8$\,s. As with the camera, a change needs two agreeing rounds out of three, so it is confirmed within 3.6\,s, or 5.4\,s when one round is disturbed. The first version sent five pulses per sensor. Its round of 3.0\,s was too slow for NFR-1, as Section~\ref{sec:unity-results} shows.
+A box sends five pulses, 60\,ms apart, and the bridge keeps the median, so two false echoes are outvoted. A bay changes its state only when two of the last three measurements agree. With a measurement every 2\,s, a change is confirmed within 4\,s, or 6\,s when one measurement is disturbed.
 
-The same calculation sets the size of a node. With 30 sensors on one node, a disturbed change would need 16.2\,s and would break the limit of 10\,s in NFR-1. The lot therefore needs six nodes of ten sensors.
+\subsection{Boxes Must Take Turns}
 
-As with the camera, the filter and its limits exist in the simulator, which also adds noise and lost echoes. The firmware for the real node remains to be written.
+Two sensors that fire together can hear each other. Sixty boxes with their own clocks would do this sooner or later, and two boxes in step could disturb each other for minutes. The bridge therefore gives every box a turn in its reply. Five pulses take 0.3\,s, so six turns fit into the two seconds. The five boxes of a row get five different turns, and the turns of the two rows of an aisle are shifted against each other.
+
+\subsection{The Photo}
+
+The bridge compares each photo with photos of the empty bay, square by square, and counts the share that has changed. This is ordinary image processing and not deep learning. It notices that something stands in the bay, but it cannot tell a motorbike from a carton. Its result is stored as the second source of the bay. The more useful part is the photo itself, because the operator can look at the bay before sending somebody there.
+
+\subsection{State of This Part}
+
+The rules, the filters and the storage work, and Chapter~\ref{ch:integration} measures them in the simulated lot. The simulator still models an earlier design, in which ten plain sensors share one microcontroller. They fire in turn, with three pulses each, and a round takes $10 \times 3 \times 60\,\mathrm{ms} = 1.8$\,s. The distance rule and the vote are the same as in the box. What differs is the interval, 1.8 instead of 2\,s, and the effect of a failure, ten bays instead of one.
+
+For one box the firmware and the bridge exist and pass their automated tests. Three things are missing: a box on real hardware, a bridge that serves many boxes, and the turns.
+
+\section{The Upgrade: Zone Cameras With Deep Learning}
+\label{sec:slot-camera}
+
+The boxes are complete without this section. A lot that wants a second, independent opinion can add seven cameras, one over each zone, and four Raspberry~Pi~5 computers that run a segmentation network. Such a network marks the pixels that belong to vehicles. Two things speak for it. A zone camera keeps watching when a box is silent, and a trained network knows that a carton is not a motorbike. Section~\ref{sec:upgrade-gain} measures what this is worth.
+
+One camera watches one zone and must say for each bay whether a vehicle stands in it. A test of ``does a vehicle's box touch the bay'' fails, because boxes of neighbouring vehicles overlap. The system uses the share of the bay's area that vehicle pixels cover, called the fill ratio. Figure~\ref{fig:fill-ratio} shows the measure and the rule that turns it into a state.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/fill-ratio}}
+  \caption{From pixels to a bay state. Bay A is occupied. Bays B and C are touched by a badly parked vehicle, but each is covered by less than a quarter and both stay free. The values in (b) are an illustration, not a measurement.}
+  \label{fig:fill-ratio}
+\end{figure}
+
+A bay becomes occupied at a ratio of 0.45 and free at 0.25. In the band between them it keeps its state. The camera looks every 2\,s, and as with the boxes a change needs two agreeing readings out of three. A person walking through a bay therefore changes nothing, at the price of a few seconds of delay.
+
+Only vehicles of the zone's class count. A motorbike in a car bay is therefore invisible to the zone camera but not to the box, and the disagreement between the two shows a wrongly parked vehicle.
+
+The pose of the camera follows from the plan of the lot. The aisle between motorbike rows is 2.5\,m wide, too narrow for a camera to see a whole row from the side. The motorbike cameras therefore hang 4.5\,m over the middle of the aisle and look straight down, which also removes the problem of one vehicle hiding another. The car cameras stand 5.5\,m high and look across their row.
+
+\paragraph{State of this part.} The rule above, the calibration page and the storage are complete. The vehicle pixels come from the simulator today. On a real node they will come from the network. The published accuracies in Section~\ref{sec:bg-bays} lie between 95.10\,\% for a small network that is used without training for the lot~\cite{daluz2024pixelwise} and 97.69\,\% for one that knows the lot~\cite{yuldashev2023mobilenet}. The best network, with 99.68\,\%, is too slow for a Raspberry~Pi. This project has not trained or measured a network yet.
 
 \section{Data Model and the State of a Bay}
 \label{sec:data-model}
@@ -279,7 +304,7 @@ The backend stores its data in PostgreSQL with the TimescaleDB extension~\cite{t
 
 \subsection{Two Sources, One State}
 
-Camera and ultrasound write to the same event table, each row marked with its source. Neither replaces the other. For display, each bay has a primary source. The board shows the state from the primary source while it is fresh, then the state from the other source, and ``unknown'' when both are silent. Showing the last known state would be easier, but a driver would be sent to a bay that was filled an hour ago.
+Ultrasound and camera write to the same event table, each row marked with its source. Neither replaces the other. For display, each bay has a primary source, which is the ultrasonic sensor of its box. The board shows the state from the primary source while it is fresh, then the state from the other source, and ``unknown'' when both are silent. An administrator can put the camera first for single bays, and Section~\ref{sec:upgrade-gain} says when this pays. Showing the last known state would be easier, but a driver would be sent to a bay that was filled an hour ago.
 
 \subsection{Which Vehicle Is in Which Bay}
 
@@ -334,12 +359,12 @@ The connection to the broker is not encrypted in this phase, which is acceptable
 \section{Hardware Design}
 \label{sec:hardware}
 
-Table~\ref{tab:hardware} gives the parts for the lot and for the pilot. The quantities follow from the plan: one ultrasonic sensor per bay, one camera per zone, one node per ten sensors, and one reader, camera and barrier per lane.
+Table~\ref{tab:hardware} gives the parts for the lot and for the pilot. The quantities follow from the plan: one box per bay, and one reader, camera and barrier per lane. The upgrade adds one camera per zone and one computer for one or two zones.
 
 \begin{table}[htbp]
   \centering
   \small
-  \caption{Main hardware of the lot with 60 bays and of the pilot with 10 bays. Spare parts are included for cards and ultrasonic sensors. Prices follow in Section~\ref{sec:comparison}.}
+  \caption{Main hardware of the lot with 60 bays and of the pilot with 10 bays. Spare parts are included for cards and boxes. The pilot takes one set of the upgrade, to compare both methods over the same bays. Prices follow in Section~\ref{sec:comparison}.}
   \label{tab:hardware}
   \begin{tabularx}{\linewidth}{@{}L{2.6cm} Y r r@{}}
     \toprule
@@ -350,21 +375,24 @@ Table~\ref{tab:hardware} gives the parts for the lot and for the pilot. The quan
      & Microcontroller ESP32-S3~\cite{esp32s3} with barrier servo, traffic light and presence sensor & 4 & 2 \\
     Cards & MIFARE cards & 70 & 20 \\
     \addlinespace
-    Zone, camera & Full HD network camera, wide lens & 7 & 1 \\
-     & Raspberry Pi 5, one per zone node & 4 & 1 \\
-    \addlinespace
-    Zone, ultrasound & HC-SR04 sensor & 66 & 12 \\
-     & ESP32 node for ten sensors, with level shifters & 6 & 1 \\
-     & Frame over ten bays, 2.4 m high & 6 & 1 \\
+    Box over a bay & ESP32-CAM, HC-SR04 sensor, 5 V converter, sealed enclosure & 66 & 12 \\
+     & 24 V supply for ten boxes & 6 & 1 \\
+     & Frame over ten bays, 2.4 m high, where there is no ceiling & 6 & 1 \\
+     & Wi-Fi access point & 2 & 1 \\
     \addlinespace
     Shared & Raspberry Pi 5 for the gate photos & 1 & 1 \\
-     & Mini computer for the platform & 1 & 1 \\
+     & Mini computer for the platform and the bridge & 1 & 1 \\
      & Monitor for the public board & 1 & 1 \\
+    \addlinespace
+    Upgrade & Full HD network camera, wide lens & 7 & 1 \\
+     & Raspberry Pi 5, one per zone node & 4 & 1 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-Three details matter when such a node is built. The echo output of the HC-SR04 is a 5\,V signal and an ESP32 input accepts 3.3\,V, so every echo line needs a level shifter. Ten sensors pulse the supply, so they get their own 5\,V supply with a common ground. The MIFARE Classic cards are cheap and common, but their cipher was broken years ago and they can be cloned~\cite{garcia2008mifare,gans2008practical}. The system therefore never treats a card as proof of ownership. The plate and the vehicle are checked every time.
+Three details matter when a box is built. The echo output of the HC-SR04 is a 5\,V signal and an ESP32 input accepts 3.3\,V, so the echo line needs two resistors as a voltage divider. The Wi-Fi module draws its current in short peaks, so a large capacitor stands beside the converter. And the first box runs from a battery, which lasts six to ten days by our calculation. Sixty boxes get a cable with 24\,V instead, because nobody will change sixty batteries a week.
+
+The cards need a word as well. The MIFARE Classic cards are cheap and common, but their cipher was broken years ago and they can be cloned~\cite{garcia2008mifare,gans2008practical}. The system therefore never treats a card as proof of ownership. The plate and the vehicle are checked every time.
 
 None of this hardware has been bought or assembled yet. The table is the shopping list for Phase~2.
 
@@ -380,7 +408,7 @@ A platform without devices cannot be tested, and devices without a tested platfo
   \label{fig:unity-lot}
 \end{figure}
 
-The model contains 60 ultrasonic sensors on six nodes and seven cameras on four nodes. An ultrasonic sensor is a bundle of 13 rays in a 30\textdegree{} cone, with random noise and 2\,\% lost echoes. A camera draws a mask of the vehicles in its view, and the node computes the fill ratio from it as in Section~\ref{sec:slot-camera}. Vehicles arrive at random, are photographed and tap a card at the gate, wait for the barrier, park, and leave. Some journeys go wrong on purpose: a card is tapped twice, the lot is full, or a node falls silent. A recording of the simulator from 16 October 2026 shows it at work: \SimVideoURL. The results in this report come from the later runs of Section~\ref{sec:unity-results}.
+The model contains 60 ultrasonic sensors on six nodes, which stand for the boxes, and the seven zone cameras of the upgrade on four nodes. An ultrasonic sensor is a bundle of 13 rays in a 30\textdegree{} cone, with random noise and 2\,\% lost echoes. A camera draws a mask of the vehicles in its view, and the node computes the fill ratio from it as in Section~\ref{sec:slot-camera}. Vehicles arrive at random, are photographed and tap a card at the gate, wait for the barrier, park, and leave. Some journeys go wrong on purpose: a card is tapped twice, the lot is full, or a node falls silent. A recording of the simulator from 16 October 2026 shows it at work: \SimVideoURL. The results in this report come from the later runs of Section~\ref{sec:unity-results}.
 
 The simulator also knows the truth. It writes the real state of every bay to the database, and Section~\ref{sec:unity-results} compares both sensing methods with it. What this can show is limited. Rays do not behave like sound, and a drawn mask has no detection errors. The simulator tests the filters, the messages and the platform. It says nothing about the accuracy of real sensors.
 

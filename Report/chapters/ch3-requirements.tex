@@ -11,13 +11,13 @@ The system is designed for a motorbike-first lot, because that is what a Vietnam
 \begin{figure}[htbp]
   \centering
   \input{figures/lot-plan}
-  \caption{Plan of the reference lot, in metres. Five motorbike fingers (M1--M5) of ten bays and two car rows (C1, C2) of five bays open onto one central one-way road. Each finger or row is one zone with one camera. Vehicles enter on the left and leave on the right, and each vehicle class has its own entry lane and its own exit lane. Finger M1, shaded, is the pilot that will be built first.}
+  \caption{Plan of the reference lot, in metres. Five motorbike fingers (M1--M5) of ten bays and two car rows (C1, C2) of five bays open onto one central one-way road. A box hangs over every bay. Each finger or row is one zone, and the red dots mark the zone cameras of the optional upgrade. Vehicles enter on the left and leave on the right, and each vehicle class has its own entry lane and its own exit lane. Finger M1, shaded, is the pilot that will be built first.}
   \label{fig:lot-plan}
 \end{figure}
 
-Three properties of the plan shape the rest of the design. First, a finger is one aisle with a row of five bays on each side. It is also one zone, one camera and one ultrasonic node, so adding a finger adds a fixed set of parts. Second, a motorbike aisle is only 2.5\,m wide. A camera standing in it cannot look along the row, so the motorbike cameras hang 4.5\,m above the aisle and look straight down, while the car rows keep an oblique camera. Third, the barriers stand at the plazas, well before the first bay. A vehicle needs several seconds to drive from the barrier to a bay, and the system uses that delay to guess which session has taken which bay.
+Three properties of the plan shape the rest of the design. First, a finger is one aisle with a row of five bays on each side. It is also one zone with ten boxes, and with the upgrade one zone camera, so adding a finger adds a fixed set of parts. Second, a motorbike aisle is only 2.5\,m wide. A camera standing in it cannot look along the row. The zone cameras for motorbikes therefore hang 4.5\,m above the aisle and look straight down, while the car rows get an oblique camera. Third, the barriers stand at the plazas, well before the first bay. A vehicle needs several seconds to drive from the barrier to a bay, and the system uses that delay to guess which session has taken which bay.
 
-Two scales appear in this report. \emph{The lot} is what the software runs today: all 60 bays, all four gate lanes and both kinds of sensor on every bay, fed by a simulation. \emph{The pilot} is what will be built with real hardware in Phase~2: finger M1 with its ten bays, both sensing methods on the same bays, and the two motorbike lanes. No result in this report comes from pilot hardware, because none has been installed yet.
+Two scales appear in this report. \emph{The lot} is what the software runs today: all 60 bays, all four gate lanes and both kinds of sensor on every bay, fed by a simulation. \emph{The pilot} is what will be built with real hardware in Phase~2: finger M1 with a box over each of its ten bays, one zone camera over the same bays to measure what the upgrade adds, and the two motorbike lanes. No result in this report comes from pilot hardware, because none has been installed yet.
 
 \section{Operating Scenarios}
 \label{sec:scenarios}
@@ -34,7 +34,7 @@ Table~\ref{tab:scenarios} lists the situations the system has to handle. The fir
     & Situation & Expected behaviour \\
     \midrule
     S1 & A vehicle arrives and there is room & The camera photo is read, the driver taps a card, a session opens and the barrier rises \\
-    S2 & A vehicle parks or leaves a bay & Both sensing methods report the change, and the board and the dashboard follow \\
+    S2 & A vehicle parks or leaves a bay & The box reports the change, with the upgrade the zone camera as well, and the board and the dashboard follow \\
     S3 & A vehicle leaves with its own card & Plate and vehicle agree with the entry, the fee is computed and the barrier rises \\
     \addlinespace
     S4 & The card belongs to another vehicle & The plates differ, the barrier stays closed and an operator sees both photos \\
@@ -43,7 +43,7 @@ Table~\ref{tab:scenarios} lists the situations the system has to handle. The fir
     S7 & A plate enters while the same plate is inside & Both vehicles are held at the exit until a person has looked at them \\
     \addlinespace
     S8 & The entry camera or the recogniser is dead & The barrier still opens and the session is marked for review \\
-    S9 & A zone camera or a sensor node goes silent & Its bays turn to ``unknown'' instead of keeping an old state \\
+    S9 & A box, a node or a zone camera goes silent & Its bays show the other source, or ``unknown'' if there is none, but never an old state \\
     S10 & The lot is full for this vehicle class & The entry is refused before a card is accepted \\
     \bottomrule
   \end{tabularx}
@@ -69,8 +69,8 @@ The project keeps a numbered requirements document in its repository. It holds 1
     FR-2 & RFID cards & 7 & One card belongs to exactly one open session (FR-2.2) & \ref{sec:gate-flow} \\
     FR-3 & Vehicle recognition & 13 & Read one-line and two-line Vietnamese plates (FR-3.1) & \ref{sec:recogniser-design} \\
     FR-4 & Sessions and linking & 18 & Hold the exit when plates or vehicles differ (FR-4.5) & \ref{sec:exit-decision} \\
-    FR-5 & Bays by camera & 9 & Occupancy is a ratio of areas, not a box test (FR-5.3) & \ref{sec:slot-camera} \\
-    FR-6 & Bays by ultrasound & 8 & Works without the camera solution (FR-6.6) & \ref{sec:slot-sonar} \\
+    FR-5 & Bays by zone camera (upgrade) & 9 & Occupancy is a ratio of areas, not a box test (FR-5.3) & \ref{sec:slot-camera} \\
+    FR-6 & Bays by ultrasound (boxes) & 8 & Works without the camera solution (FR-6.6) & \ref{sec:slot-sonar} \\
     FR-7 & IoT platform & 11 & The two sources never overwrite each other (FR-7.4) & \ref{sec:data-model} \\
     FR-8 & Admin dashboard & 12 & Live plan with both sources per bay (FR-8.2) & \ref{sec:ui} \\
     FR-9 & Public board & 9 & No plate, card or session data in public (FR-9.7) & \ref{sec:ui} \\
@@ -108,7 +108,7 @@ The non-functional requirements in Table~\ref{tab:nfr} set the limits for speed,
   \end{tabularx}
 \end{table}
 
-Seven constraints limit the choices. The system runs on a local network with no cloud service (CON-2). It uses open-source or academically licensed parts only (CON-3). Plates follow the current registration rules (CON-1), which since 1 January 2025 are those of Circular 79/2024/TT-BCA~\cite{tt79}. Ultrasonic sensors need something to hang from, so that solution is limited to covered bays or bays with a frame (CON-4). The budget is a student budget (CON-5), vehicles are not part of the parts list (CON-6), and both sensing methods must fit on the same bays at the same time, because the comparison depends on it (CON-7).
+Seven constraints limit the choices. The system runs on a local network with no cloud service (CON-2). It uses open-source or academically licensed parts only (CON-3). Plates follow the current registration rules (CON-1), which since 1 January 2025 are those of Circular 79/2024/TT-BCA~\cite{tt79}. Boxes need something to hang from, so they are limited to covered bays or bays with a frame (CON-4). The budget is a student budget (CON-5), vehicles are not part of the parts list (CON-6), and both sensing methods must fit on the bays of the pilot at the same time, because the comparison depends on it (CON-7).
 
 \section{Acceptance Criteria}
 \label{sec:criteria}
@@ -148,20 +148,22 @@ Numbers mean little alone, so each part of the system is compared with something
 \begin{itemize}[leftmargin=1.4em]
   \item \textbf{Plate reading} is compared with the published global model of \texttt{fast-plate-ocr}~\cite{fastplateocr}, a ready-made reader that was not trained by us. If our reader were not better on two-line plates, training it would have been a waste.
   \item \textbf{The gate} is compared with common practice in Vietnamese lots today: the system stores a photo and a card number, and a guard compares them by eye~\cite{khoa2022motorbike}. In that practice the card alone opens the barrier when nobody looks. Section~\ref{sec:fraud} therefore reports, for each fraud scenario, what the card alone would have done and what the system did.
-  \item \textbf{Bay monitoring} compares the two methods with each other. Camera and ultrasound watch the same bays at the same time, and the simulator knows the truth.
+  \item \textbf{Bay monitoring} compares the two methods with each other. Camera and ultrasound watch the same bays at the same time, and the simulator knows the truth. The upgrade is compared with the lot without it.
 \end{itemize}
 
 \section{How Results Are Measured}
 \label{sec:method}
 
-All measurements were taken on 26~December 2026 on one desktop computer with an Intel Core i5-13400F, 16\,GB of memory, an NVIDIA GeForce RTX~5060 and Windows~11. Recognition runs on the processor only. The graphics card is used by the simulation alone. Thirteen experiments, E1 to E13, cover the criteria above. Table~\ref{tab:experiments} lists them.
+The measurements were taken on 26~December 2026, E14 and the prices on 27~December, on one desktop computer with an Intel Core i5-13400F, 16\,GB of memory, an NVIDIA GeForce RTX~5060 and Windows~11. Recognition runs on the processor only. The graphics card is used by the simulation alone. Fourteen experiments, E1 to E14, cover the criteria above and the question of the upgrade. Table~\ref{tab:experiments} lists them.
 
 The measurements were made in two rounds. The first round used commit \texttt{1a7fdb6} of the source code and missed three targets of the platform: the delay of a bay state (NFR-1), the events kept over a restart (NFR-5) and the size of the database (NFR-7). All three had a cause in the software. It was corrected in commit \texttt{c1c8819}, and the experiments on the corrected parts, E1 and E8 to E13, were repeated with the new code. The report shows these results and gives the earlier values beside them where they changed. E2 to E7 come from the first round, because the corrections do not touch the recogniser or the rules of the gate. E7 was run once more with the new code as a check. Every decision was the same, and the barrier opened after \GtAgainInPfn\,s at the entry and \GtAgainOutPfn\,s at the exit at the 95th percentile, compared with \GtInPfn\,s and \GtOutPfn\,s in the first round. One thing was added for the measurements only: the start value of the simulator's random numbers can be chosen, so that E8 runs with different traffic.
+
+E14 makes no new runs. It replays the recorded runs of E8 and calculates what the board would have shown with and without the upgrade. After the measurements the platform's default was changed so that a new bay shows its box first and not its camera. No result depends on this setting: E8 scores each method alone, and E14 sets the order itself.
 
 \begin{table}[htbp]
   \centering
   \small
-  \caption{The thirteen experiments, the data each one uses and the class of its evidence. ``Public'' means published photos that nobody in the project took, ``simulation'' means the Unity model of the lot, ``platform'' means the real server software fed with test messages, and ``tests'' means the automated test suites.}
+  \caption{The fourteen experiments, the data each one uses and the class of its evidence. ``Public'' means published photos that nobody in the project took, ``simulation'' means the Unity model of the lot, ``platform'' means the real server software fed with test messages, and ``tests'' means the automated test suites.}
   \label{tab:experiments}
   \begin{tabularx}{\linewidth}{@{}l Y L{5.2cm} l l@{}}
     \toprule
@@ -180,6 +182,7 @@ The measurements were made in two rounds. The first round used commit \texttt{1a
     E11 & Growth of the database & \DbHours{} hours of simulated traffic & platform & \ref{sec:storage} \\
     E12 & Start-up time and memory & The five server containers & platform & \ref{sec:deployment} \\
     E13 & Devices that fall silent & Ten devices, twice & platform & \ref{sec:restarts} \\
+    E14 & What zone cameras add to the boxes & The runs of E8, \UpBayHours{} bay-hours & simulation & \ref{sec:upgrade-gain} \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -204,11 +207,11 @@ The project was given five tasks. Table~\ref{tab:supervisor} shows where each on
     \midrule
     T1 & Survey the overall architecture and design the entry and exit station with a camera and an RFID reader & FR-1, FR-2 & Sections~\ref{sec:architecture}, \ref{sec:gate-flow}, \ref{sec:hardware} \\
     T2 & Recognise the plate, the vehicle type and the main colour, and link entry and exit records to the RFID card & FR-3, FR-4 & Sections~\ref{sec:recogniser-design}, \ref{sec:exit-decision}, Chapter~\ref{ch:pipelines} \\
-    T3 & Monitor the bays with ultrasonic sensors, and with cameras and deep learning as the advanced solution & FR-5, FR-6 & Sections~\ref{sec:slot-camera}, \ref{sec:slot-sonar} \\
+    T3 & Monitor the bays with ultrasonic sensors, and with cameras and deep learning as the advanced solution & FR-5, FR-6 & Sections~\ref{sec:slot-sonar}, \ref{sec:slot-camera} \\
     T4 & Build the IoT platform that stores the data and a dashboard with bay states and entry and exit history & FR-7, FR-8, FR-9 & Sections~\ref{sec:data-model}, \ref{sec:ui} \\
-    T5 & Test the two monitoring solutions and compare accuracy, cost, scalability and reliability & FR-10 & Sections~\ref{sec:unity-results}, \ref{sec:comparison} \\
+    T5 & Test the two monitoring solutions and compare accuracy, cost, scalability and reliability & FR-10 & Sections~\ref{sec:unity-results} to \ref{sec:comparison} \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-The server side of all five tasks is built and tested. What runs on the devices is not. The logic of the gate, camera and ultrasonic nodes exists today inside the simulation, which speaks the same messages as real nodes would. The firmware for the microcontrollers and the segmentation model on a real zone camera are still to be written. T2 is measured on public photos, and T3 and T5 are measured in simulation only. What the pilot must add is listed in Section~\ref{sec:phase2}.
+The server side of all five tasks is built and tested. What runs on the devices is not. The logic of the gate, the ultrasonic sensors and the zone cameras exists today inside the simulation, which speaks the same messages as real nodes would. A single box has firmware and a program on the server that receives its data, but it has not run on hardware. The firmware of the gate and the network for a real zone camera are still to be made. T2 is measured on public photos, and T3 and T5 are measured in simulation only. What the pilot must add is listed in Section~\ref{sec:phase2}.

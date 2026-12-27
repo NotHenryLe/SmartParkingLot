@@ -14,6 +14,8 @@ import sys
 import common
 
 COMMIT = "c1c8819"
+#: The box over a bay is on the branch feat/ceiling-box, which is not merged.
+BOX_COMMIT, BOX = "8ea168f", "edge/ceiling_box/"
 CONFIG = "platform/backend/app/config.py"
 RULES = "platform/backend/app/services/session_rules.py"
 RECOGNITION = "platform/shared/sp_schemas/sp_schemas/recognition.py"
@@ -86,12 +88,19 @@ ROWS = [
      r"^COMPRESS_AFTER_DAYS = 7"),
     ("Messages the broker keeps for a client", "1,000", "platform/mosquitto/mosquitto.conf",
      r"^max_queued_messages 1000"),
+    ("Box: pulses of a measurement", "5", BOX + "firmware/main/app_main.c", r"^#define SAMPLES 5$"),
+    ("Box: between two pulses", "60 ms", BOX + "firmware/main/sonar.c", r"^#define PING_EVERY_MS 60$"),
+    ("Box: between two measurements", "2 s", BOX + "bridge/box_bridge/config.py", r"measure_s: float = Field\(default=2\.0"),
+    ("Box: nearer than the floor by", "0.5 m", BOX + "bridge/box_bridge/config.py", r"^VEHICLE_CLEARANCE_MM = 500$"),
+    ("Box: votes that must agree", "2", BOX + "bridge/box_bridge/voting.py", r"^NEEDED = 2$"),
+    ("Box: votes looked at", "3", BOX + "bridge/box_bridge/voting.py", r"^WINDOW = 3$"),
     ("Requirements: functional, non-functional, constraints", "104, 12, 7", "docs/02-requirements.md", None),
 ]
 
 
 def show(path: str) -> list[str]:
-    return subprocess.run(["git", "show", f"{COMMIT}:{path}"], cwd=common.REPO, text=True, capture_output=True,
+    commit = BOX_COMMIT if path.startswith(BOX) else COMMIT
+    return subprocess.run(["git", "show", f"{commit}:{path}"], cwd=common.REPO, text=True, capture_output=True,
                           encoding="utf-8", check=True).stdout.splitlines()
 
 
@@ -123,8 +132,10 @@ def main() -> int:
 Written by `measurements/sources.py`; do not edit. Three kinds of number stand in the report:
 
 - **Measured numbers** come from `measurements/results/*.json` through `numbers.tex`, whose comments name the file.
-- **Design numbers** are listed here with the line that sets them, at commit `{COMMIT}`.
-- **Numbers from the literature** stand beside their citation. Each source was opened again on 26 December 2026.
+- **Design numbers** are listed here with the line that sets them, at commit `{COMMIT}`;
+  those of the box (`{BOX}`) at `{BOX_COMMIT}` of the branch `feat/ceiling-box`.
+- **Numbers from the literature** stand beside their citation. Each source was opened again on 26 December 2026,
+  those on the accuracy of occupancy networks on 27 December.
 
 | Number | Value | Line |
 |---|---|---|

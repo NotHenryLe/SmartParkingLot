@@ -81,7 +81,7 @@ A camera records red, green and blue, and all three change with the light. Two t
 \section{Sensing a Parking Bay}
 \label{sec:bg-bays}
 
-Reviews of smart parking name magnetometers, ultrasonic sensors and cameras as the most common sensors~\cite{paidi2018sensors,lin2017survey,barriga2019smart}. This project compares the last two.
+Reviews of smart parking name magnetometers, ultrasonic sensors and cameras as the most common sensors~\cite{paidi2018sensors,lin2017survey,barriga2019smart}. This project uses the last two: ultrasound in a box over every bay, and cameras over whole zones as an upgrade.
 
 \subsection{Ultrasound}
 
@@ -100,10 +100,12 @@ One camera can watch many bays. Three methods are in use:
 \begin{itemize}[leftmargin=1.4em]
   \item \textbf{Classify each bay.} The picture is cut into one piece per bay, and a small network says ``free'' or ``occupied''. The PKLot data set~\cite{almeida2015pklot} made this approach popular, and Amato et al.\ ran it in cameras on site instead of a central server~\cite{amato2017deep}.
   \item \textbf{Detect vehicles, then compare boxes with bays.} One pass covers all bays, but the box of a vehicle seen at an angle also covers a part of the bays beside it.
-  \item \textbf{Compare pixels with bays.} The exact outline of the bay is used and the share of covered pixels is counted. Da Luz et al.\ report a best balanced accuracy of 99.68\,\% on 3{,}484 pictures with this method. On small edge devices one picture took between 1 and 92 seconds, depending on the device and the network~\cite{daluz2024pixelwise}.
+  \item \textbf{Compare pixels with bays.} The exact outline of the bay is used and the share of covered pixels is counted. Da Luz et al.\ tested it on 3{,}484 pictures of one lot. Their best network, YOLOv9e, reached a balanced accuracy of 99.68\,\%, and the small YOLO11n 95.10\,\%. On a Raspberry~Pi~4 the heavy one needed 16 seconds for a picture and the small one about one second~\cite{daluz2024pixelwise}.
 \end{itemize}
 
-We use the third method. It is the only one that gives a number that means something to an operator, namely how much of a bay is covered. The spread of computing times also matters. A small network is fast enough for a reading every three seconds, the most accurate one is not.
+Our upgrade uses the third method. It is the only one that gives a number that means something to an operator, namely how much of a bay is covered. The computing times decide which network is possible: a small one can be fast enough for a reading every two seconds, the most accurate one cannot. The 99.68\,\% are therefore not a figure that our zone computers could reach.
+
+The accuracy also depends on the place. An improved MobileNetV3 that classifies single bays is right in 97.69\,\% of the test pictures of CNRPark-EXT, after training on other pictures of the same lot~\cite{yuldashev2023mobilenet}. Hochuli et al.\ trained such a network on one data set and tested it on eleven cameras it had never seen. The mean was 95.5\,\%, but single cameras lay between 84.8 and 99.7\,\%~\cite{hochuli2023ensembles}. Section~\ref{sec:upgrade-gain} uses these figures to ask what a real network would add to our lot.
 
 A review of open parking lots concludes that cameras are better suited to them than a sensor per bay, because of cost and weather~\cite{paidi2018sensors}. Chapter~\ref{ch:integration} looks at this claim with current prices for our lot.
 
@@ -181,7 +183,7 @@ Figure~\ref{fig:related-flows} compares the processing steps of three systems wi
     Liu et al.\ 2016~\cite{liu2016veri} & & $\bullet$ & & & Data set of 619 vehicles and a baseline \\
     Almeida et al.\ 2015~\cite{almeida2015pklot} & & & $\bullet$ & & Data set for classifying bays \\
     Amato et al.\ 2017~\cite{amato2017deep} & & & $\bullet$ & & Classification inside the camera \\
-    Da Luz et al.\ 2024~\cite{daluz2024pixelwise} & & & $\bullet$ & & 99.68\,\% balanced accuracy \\
+    Da Luz et al.\ 2024~\cite{daluz2024pixelwise} & & & $\bullet$ & & 95.10 to 99.68\,\% balanced accuracy, small and heavy network \\
     Khoa et al.\ 2022~\cite{khoa2022motorbike} & $\bullet$ & driver's face & & $\bullet$ & 93\,\% of plates, 84\,\% of faces \\
     \addlinespace
     This project & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$ & Chapters~\ref{ch:pipelines} and~\ref{ch:integration} \\
@@ -191,4 +193,4 @@ Figure~\ref{fig:related-flows} compares the processing steps of three systems wi
 
 The work of Khoa et al.\ is closest to ours. It was made for motorbikes in Vietnam and also replaces the comparison by eye. It compares the face of the driver. We chose the vehicle instead, for two reasons. Friends and family members often share a motorbike, so the person who collects it may be another one. And a database of faces needs far stronger protection than a database of vehicles.
 
-Three gaps remain in the works above. Most treat the gate and the bays as separate problems. Those that read plates do not ask what happens when the plate is right and the vehicle is wrong. And the comparison between ultrasonic sensors and cameras is usually drawn from different publications with different lots. This project connects the gate and the bays in one platform, checks the vehicle behind the plate, and places both sensors over the same bays. Its results for the last point come from simulation in this phase, and the pilot in Phase~2 has to confirm them.
+Three gaps remain in the works above. Most treat the gate and the bays as separate problems. Those that read plates do not ask what happens when the plate is right and the vehicle is wrong. And the comparison between ultrasonic sensors and cameras is usually drawn from different publications with different lots. This project connects the gate and the bays in one platform, checks the vehicle behind the plate, and can place both sensors over the same bays. Its results for the last point come from simulation in this phase, and the pilot in Phase~2 has to confirm them.

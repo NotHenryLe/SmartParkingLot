@@ -133,13 +133,66 @@ The ultrasonic sensors have another weakness. The simulator put an object that i
 
 \paragraph{Delay.} Figure~\ref{fig:settle} shows how the right state arrives. NFR-1 asks for a 95th percentile below 5\,s. In the simulation the camera reaches \UnCamPfn\,s and ultrasound \UnSonPfn\,s. In the first round of \UnRuns{} runs both had missed the target, with \UnCamBeforePfn\,s and \UnSonBeforePfn\,s. The reason was our own setting, a reading every 3\,s. The second agreeing reading confirms a change, and it comes between one and two intervals after the change. Even a sensor without any error therefore has its 95th percentile at 1.95 intervals, which is 5.85\,s for an interval of 3\,s and 3.9\,s for 2\,s. The camera now reads every 2\,s, and the ultrasonic node sends three pulses per sensor instead of five, which shortens its round from 3.0 to 1.8\,s.
 
-Two things are missing in these delays. The simulator looks at the true state once a second, so it notices a change half a second late on average, and the delays shown are too short by that much. The simulated camera also analyses a picture in no time. Ultrasound has room for the first point and is not affected by the second. For the camera the two use up the margin. Our estimates for a Raspberry~Pi~5 reach from 0.35 to 1.2\,s per picture, and none of them was measured. With them the 95th percentile would lie between about \UnCamRealMin{} and \UnCamRealMax\,s, slightly above the target. The simulation therefore does not settle NFR-1 for the camera. The pilot has to measure the analysis time on its first camera node, before the other nodes are bought. A smaller picture, a shorter interval between two pictures or an accelerator for about 70 US dollars per node can win the missing time.
+Two things are missing in these delays. The simulator looks at the true state once a second, so it notices a change half a second late on average, and the delays shown are too short by that much. The simulated camera also analyses a picture in no time. Ultrasound has room for the first point and is not affected by the second. A box measures every 2\,s instead of 1.8\,s. With this and the half second, its 95th percentile would be about \UnBoxReal\,s, and what remains up to 5\,s is left for the Wi-Fi. The pilot must measure this as well. If it is not enough, the box can measure every 1.5\,s. For the camera the two use up the margin. Our estimates for a Raspberry~Pi~5 reach from 0.35 to 1.2\,s per picture, and none of them was measured. With them the 95th percentile would lie between about \UnCamRealMin{} and \UnCamRealMax\,s, slightly above the target. The simulation therefore does not settle NFR-1 for the camera. The pilot has to measure the analysis time on one camera node, before anybody buys the upgrade for the whole lot. A smaller picture, a shorter interval between two pictures or an accelerator for about 70 US dollars per node can win the missing time.
 
 NFR-1 also allows no delay above 10\,s. As long as its node was running, ultrasound needed \UnSonCalmMax\,s at most. The camera broke this limit in the \UnLeanN{} cases at the end of a car row described above.
 
-\paragraph{What it means.} The filters, the messages and the comparison work for both methods at the same time, and a switched-off node does not disturb the others. The small difference between the two accuracies says nothing about how well a camera or a sound pulse detects a vehicle. It depends on which nodes were silent and how many vehicles moved there at that moment. In the first round the order was even the other way round, with \UnCamBeforePct\,\% for the camera and \UnSonBeforePct\,\% for ultrasound.
+\paragraph{What it means.} The runs used the simulated nodes of ten sensors, which stand for the boxes (Section~\ref{sec:slot-sonar}). The filters, the messages and the comparison work for both methods at the same time, and a switched-off node does not disturb the others. The small difference between the two accuracies says nothing about how well a camera or a sound pulse detects a vehicle. It depends on which nodes were silent and how many vehicles moved there at that moment. In the first round the order was even the other way round, with \UnCamBeforePct\,\% for the camera and \UnSonBeforePct\,\% for ultrasound.
 
-\section{Camera or Ultrasound?}
+\section{What the Upgrade Adds}
+\label{sec:upgrade-gain}
+
+The boxes are the main system, and zone cameras with deep learning can be added. This section asks how much better the lot becomes and what the network must be able to do.
+
+\paragraph{Method.} E14 replays the \UnRuns{} runs of E8, together \UpBayHours{} bay-hours. For every bay and every moment it applies the platform's rule for the display and asks whether the board was right. ``Unknown'' does not count as right. All variants are judged on the same bays at the same moments, so their difference does not depend on the traffic. The interval says how much this difference varies between the runs.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Share of time in which the board shows the right state of a bay, in simulation. The first three lines are replays. The last three combine the replay with the accuracy of a published network; they are calculations and not tests of that network.}
+  \label{tab:upgrade}
+  \begin{tabularx}{\linewidth}{@{}Y r r l@{}}
+    \toprule
+    Variant & Right, \% & Gain, points & 95\,\% interval \\
+    \midrule
+    Boxes alone & \UpBoxRight & & \\
+    Boxes first, zone camera when a box is silent & \UpBehindRight & $+\UpBehindGain$ & \UpBehindGainCI \\
+    Zone camera first, a network that never errs & \UpFirstRight & $+\UpFirstGain$ & \UpFirstGainCI \\
+    \addlinespace
+    Zone camera first, YOLO11n without training, \UpSmallAcc\,\%~\cite{daluz2024pixelwise} & \UpSmallFirstRight & \UpSmallFirst & \\
+    Zone camera first, MobileNetV3 trained on its lot, \UpOwnAcc\,\%~\cite{yuldashev2023mobilenet} & \UpOwnFirstRight & \UpOwnFirst & \\
+    Zone camera first, YOLOv9e, \UpHeavyAcc\,\%, too slow for the node~\cite{daluz2024pixelwise} & \UpHeavyFirstRight & \UpHeavyFirst & \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Result.} The table shows the gain. With boxes alone the board is right \UpBoxRight\,\% of the time. Zone cameras behind the boxes raise this to \UpBehindRight\,\%, a gain of \UpBehindGain{} percentage points. In other words, the time with a wrong or unknown state falls from \UpBoxBad{} to \UpBehindBad\,\%. This gain comes only from the moments in which a box is silent, \UpSilent\,\% of the time in these runs.
+
+A network without any error could be trusted first. It would add \UpFirstGain{} points, because it also knows that an object is not a vehicle. Such objects stood in the bays \UpObject\,\% of the time. No published network is free of errors, however. With the accuracy of a small network, a zone camera in front of the boxes makes the board worse by \UpOwnChange{} to \UpSmallChange{} points. It needs at least \UpNeeds\,\% to be better than the boxes alone.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The same calculation for boxes that are worse than the simulated ones. The first column is an assumption: the share of time in which a real sensor is wrong in addition to the errors of the simulation. The last column gives the accuracy from which the zone camera should come first.}
+  \label{tab:upgrade-box}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    & & & \multicolumn{3}{c}{Zone camera first, network of} & \\
+    \cmidrule(lr){4-6}
+    Box also wrong & Boxes alone, \% & Behind & \UpSmallAcc\,\% & \UpOwnAcc\,\% & \UpHeavyAcc\,\% & Camera first from, \% \\
+    \midrule
+    \UpgradeRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{If the real box is worse.} The simulated sensor hardly ever errs, and a real one may. Table~\ref{tab:upgrade-box} repeats the calculation with additional errors of the box. If the box is wrong in a further 5\,\% of the time, the board is right in only \UpOneInTwentyBox\,\%, and a zone camera with \UpOwnAcc\,\% in front of it adds \UpOneInTwentyOwn{} points. The upgrade is therefore worth more, the worse the boxes turn out to be.
+
+\paragraph{What it means.} The rule for the pilot is simple. The box comes first. A zone camera may stand behind it from the first day, because it can only help there. It moves to the first place only when both have been measured over the same bays and the camera is right more often.
+
+These numbers have limits. The time in which a node is silent and the number of foreign objects are settings of the simulator. A silent node hides ten bays there, while a silent box hides one. The network's errors are spread evenly over the time in the calculation, and in a real lot they gather in bad light and in single bays. A bay with a carton in it counts as free here, although nobody can park in it. The gain in a real lot can therefore be smaller or larger.
+
+\section{Boxes and Zone Cameras Compared}
 \label{sec:comparison}
 
 The fifth task of the project asks for a comparison by accuracy, cost, scalability and reliability. Table~\ref{tab:comparison} brings together what is known now and separates it from what the pilot must still show.
@@ -147,33 +200,34 @@ The fifth task of the project asks for a comparison by accuracy, cost, scalabili
 \begin{table}[htbp]
   \centering
   \small
-  \caption{The two sensing methods side by side. The first two columns hold what is known at the end of Phase~1. Values marked ``sim.'' come from the simulator, prices from Table~\ref{tab:prices}.}
+  \caption{The main system and the upgrade side by side. The first two columns hold what is known at the end of Phase~1. Values marked ``sim.'' come from the simulator, prices from Table~\ref{tab:prices}.}
   \label{tab:comparison}
   \begin{tabularx}{\linewidth}{@{}l Y Y L{3.6cm}@{}}
     \toprule
-    & Camera above a zone & Ultrasonic sensor per bay & Open until the pilot \\
+    & Box over each bay & Zone cameras with Raspberry Pi 5 & Open until the pilot \\
     \midrule
-    Accuracy & \UnCamPct\,\% (sim.) & \UnSonPct\,\% (sim.) & Real light, rain, motorbikes that hide each other \\ \addlinespace
-    Delay & \UnCamMed\,s median (sim.) & \UnSonMed\,s median (sim.) & Speed of the zone computer \\ \addlinespace
-    Parts per bay & \CostCameraBay\,VND & \CostSonarBay\,VND with frame & Work of mounting and wiring \\ \addlinespace
-    More bays & One more camera covers a whole zone & One more sensor and cable for every bay, one more node for every ten & Number of cameras that one computer can serve \\ \addlinespace
-    One device fails & One zone becomes unknown, or two if a shared computer fails & One bay becomes unknown, or ten if the node fails & Failures in 72 hours \\ \addlinespace
-    Weak point & Needs light and a free view from above & Needs something to hang from; reports any object below it & How often each one happens \\ \addlinespace
-    Extra use & The picture shows what is in the bay & None, only a distance & -- \\
+    Accuracy & \UnSonPct\,\% (sim.) & \UnCamPct\,\% with a perfect mask (sim.); 95.10 to 97.69\,\% in publications & Real light, rain, motorbikes that hide each other \\ \addlinespace
+    Delay & \UnSonMed\,s median (sim.) & \UnCamMed\,s median (sim.) & Wi-Fi of sixty boxes; speed of the zone computer \\ \addlinespace
+    Parts per bay & \CostBoxBay\,VND with frame, \CostBoxBayNoFrame\,VND under a ceiling & \CostUpgradeBay\,VND & Work of mounting and wiring \\ \addlinespace
+    More bays & One more box for every bay & One more camera for a whole zone & Number of cameras that one computer can serve \\ \addlinespace
+    One device fails & One bay becomes unknown, or all if the bridge fails & One zone becomes unknown, or two if a shared computer fails & Failures in 72 hours \\ \addlinespace
+    Weak point & Needs something to hang from; reports any object below it & Needs light, a free view from above and a trained network & How often each one happens \\ \addlinespace
+    Extra use & A close photo of each bay & Knows vehicles from other objects & -- \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\paragraph{What it means.} No method wins on every line. The camera scales better, because one device watches many bays, but one failure hides one or two whole zones. The ultrasonic sensor is simple and fails one bay at a time, but each bay needs its own sensor, its own cable and something above it. In the simulation both are scored under ideal mounting, so the first two lines show that the filters work and not which device is better outdoors.
+\paragraph{What it means.} The box is simple, needs no trained network and fails one bay at a time. Its price is a device over every bay. The zone camera needs fewer devices, but one failure hides one or two whole zones, and its accuracy depends on a network that does not exist yet. This is why the box carries the system and the zone camera is an addition. In the simulation both work under ideal mounting, so the first two lines show that the filters work and not which device is better outdoors.
 
 \subsection{Cost}
+\label{sec:cost}
 
-Table~\ref{tab:prices} gives prices for the lot. They were taken from the web pages of Vietnamese shops on 26 December 2026. Appendix~\ref{app:setup} lists every article with its shop.
+Table~\ref{tab:prices} gives prices for the lot. They were taken from the web pages of Vietnamese shops on 27 December 2026. Appendix~\ref{app:setup} lists every article with its shop.
 
 \begin{table}[htbp]
   \centering
   \small
-  \caption{Cost of the parts for the lot with 60 bays, in Vietnamese dong, tax included. The last column names parts for which no shop price was found. They are missing in the total, and so are labour and transport.}
+  \caption{Cost of the parts for the lot with 60 bays, in Vietnamese dong, tax included. The last column names parts for which no shop price was found. They are missing in the totals, and so are labour and transport.}
   \label{tab:prices}
   \begin{tabularx}{\linewidth}{@{}l r r Y@{}}
     \toprule
@@ -181,16 +235,20 @@ Table~\ref{tab:prices} gives prices for the lot. They were taken from the web pa
     \midrule
     \PriceRows
     \midrule
-    Total of the priced parts & \PriceItems & \PriceTotal & \\
+    Main system & \PriceBaseItems & \PriceTotal & \\
+    \addlinespace
+    \PriceUpgradeRows
+    \midrule
+    With the upgrade & \PriceItems & \PriceBothTotal & \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-To compare the two methods, each one must carry what it needs beyond the shared platform. For the camera these are the cameras with their supplies and four small computers with storage and cooling, together \CostCamera{} million dong or about \CostCameraBay{} dong per bay. For ultrasound they are the sensors, six nodes, six power supplies and the frame, together \CostSonar{} million dong or about \CostSonarBay{} dong per bay.
+The main system costs \PriceMillion{} million dong. The boxes with their supplies and the frame are \CostBox{} million of it, about \CostBoxBay{} dong per bay. One box costs \PriceOneBox{} dong, and \PriceCamModule{} dong of this is the ESP32-CAM. The frame alone costs \PriceFrame{} million dong. In a car park with a ceiling it is not needed, and the boxes cost \CostBoxNoFrame{} million dong.
 
-The sensors themselves are the small part of the ultrasonic solution. The frame that holds them costs \PriceFrame{} million dong. In a car park with a ceiling the frame is not needed, and the price falls to \CostSonarNoFrame{} million dong. For the camera it is the computers that dominate. The poles for the cameras are not in these figures, because no shop lists a price for them. A lot without existing poles must add seven, so the real distance between the two methods is larger than the table shows, to the disadvantage of the camera.
+The upgrade adds \CostUpgrade{} million dong or \CostUpgradePct\,\%, about \CostUpgradeBay{} dong per bay. The four computers are the largest part, at \PricePi{} million dong each. The poles for the cameras are not included, because no shop lists a price for them. For this money the simulation shows a gain of \UpBehindGain{} percentage points. The same money would buy the boxes with frame for another lot of this size.
 
-These numbers contradict an expectation in our own design document, which said that the camera would win on total cost. With the prices of today it does not win on parts, because each zone node was planned as a full Raspberry~Pi~5. The work of mounting and wiring 60 sensors is not in the figures, and it speaks for the camera. One computer for all seven cameras would change the result. Whether one computer is fast enough is a question for Phase~2.
+The boxes are not the cheapest solution. An earlier design had plain ultrasonic sensors, ten on one microcontroller, for \CostPlain{} million dong with the frame and \CostPlainNoFrame{} million without it, at the prices of one day earlier. The boxes cost more because each has its own microcontroller, camera and enclosure. In return a failure hides one bay instead of ten, no sensor cable crosses the lot, and the operator can see the bay. The older design remains a way back if the ESP32-CAM is hard to buy. On the day of our search one of three shops had none left, and another asked 395{,}000 dong for it.
 
 \section{User Interfaces}
 \label{sec:ui}
@@ -331,6 +389,6 @@ With compression the database reaches \DbYear\,GB after a year, and NFR-7 is met
 
 The whole chain from the photo to the barrier works and stays within its time limit when one gate is busy. Every vehicle with a wrong, hidden, loose or copied plate was stopped in the test. A plate that is moved to a car of similar look remains the weak point: most cases are reported, few are stopped, and some leave unnoticed.
 
-The simulated lot shows that both sensing methods can feed the same platform at the same time, and that the comparison works. It does not show which method is better in a real lot. The prices of today give the ultrasonic sensors a clear advantage, which mounting and wiring may reduce.
+In the simulated lot the ultrasonic sensors of the boxes alone give the right picture in \UpBoxRight\,\% of the time. Zone cameras with deep learning behind them add \UpBehindGain{} percentage points for \CostUpgradePct\,\% more parts cost. In front of the boxes they would do harm with the accuracy that small networks have in publications. The boxes therefore stay the main system, and the zone cameras are an upgrade for a lot that needs the last percent or whose boxes turn out worse than the simulated ones.
 
 The first round of measurements missed three targets of the platform. A change of a bay was confirmed too late, events were lost when the broker or the backend restarted, and the history of the bays grew too fast. All three had their cause in the software. After the correction no event is lost in the restarts, and the storage stays within its limit in a calculation from measured row sizes. The delay reaches its target in simulation. For the camera this holds only if a zone node analyses a picture fast enough, which nobody has measured yet.

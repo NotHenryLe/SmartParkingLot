@@ -1,4 +1,4 @@
-"""The macros of E1, E8 and E11; called by make_numbers.py."""
+"""The macros of E1, E8, E11 and E14; called by make_numbers.py."""
 
 CHECKS = [
     ("lint", "Style and common mistakes in the Python code"),
@@ -73,6 +73,9 @@ def fill(load, put, rows, prop, count, pct) -> None:
             put(f"Un{name}CalmMax", f"{d['latency_without_silence_s'][source]['max']:.1f}")
         # What the simulation leaves out: half a second until the truth is looked at, on average, and the
         # analysis of a picture on a Raspberry Pi 5, estimated at 0.35 to 1.2 s (docs/01, section 6).
+        # A box measures every 2 s, the simulated node every 1.8 s; the second reading confirms, and the
+        # simulator notices a change half a second late.
+        put("UnBoxReal", f"{d['latency_s']['ultrasonic']['p95'] + 1.95 * 0.2 + 0.5:.1f}")
         for estimate, short in ((0.35, "Min"), (1.2, "Max")):
             put(f"UnCamReal{short}", f"{d['latency_s']['camera']['p95'] + 0.5 + estimate:.1f}")
         rows("UnityRows", [
@@ -117,3 +120,43 @@ def fill(load, put, rows, prop, count, pct) -> None:
         put("DbHours", str(d["tables"]["slot_events"]["hours_with_data"]))
         put("DbEventsDay", count(round(d["tables"]["slot_events"]["rows_per_hour"] * 24)))
         put("DbEventsYear", f"{d['tables']['slot_events']['bytes_after_a_year'] / 1e9:.1f}")
+    if d := load("e14_upgrade"):
+        def signed(value: float) -> str:
+            return f"${100 * value:+.1f}$"
+
+        def gain(name: str, s: dict) -> None:
+            put(f"Up{name}Gain", pct(s["mean"]))
+            put(f"Up{name}GainCI", f"{pct(s['low'])} to {pct(s['high'])}")
+
+        whole, running = d["all"], d["running"]
+        put("UpBayHours", count(whole["box"]["bay_hours"]))
+        for system, name in (("box", "Box"), ("behind", "Behind"), ("first", "First")):
+            put(f"Up{name}Right", pct(whole[system]["right"]))
+            put(f"Up{name}Bad", pct(1 - whole[system]["right"]))
+            put(f"Up{name}Unknown", pct(whole[system]["unknown"]))
+            put(f"Up{name}Wrong", pct(whole[system]["wrong"]))
+            put(f"Up{name}RunRight", pct(running[system]["right"]))
+            if system != "box":
+                gain(name, whole[system]["gain"])
+        gain("FirstRun", running["first"]["gain"])
+        put("UpSilent", pct(d["silent_share"]))
+        put("UpObject", pct(d["object_share"]))
+        put("UpChange", pct(d["wrong_because"]["box"]["change"]))
+        put("UpNeeds", pct(d["camera_first_needs"]["all"]))
+        nets = ("yolo11n_not_trained", "mobilenetv3_same_lot", "yolov9e_not_trained")
+        for net, name in zip(nets, ("Small", "Own", "Heavy"), strict=True):
+            entry = d["with_real_network"][net]
+            put(f"Up{name}Acc", pct(entry["a"]))
+            put(f"Up{name}First", signed(entry["gain"]["first"]["all"]))
+            put(f"Up{name}Change", pct(abs(entry["gain"]["first"]["all"])))
+            put(f"Up{name}FirstRight", pct(whole["box"]["right"] + entry["gain"]["first"]["all"]))
+        table = []
+        for line in d["with_real_box"]:
+            behind = {signed(line["gain"][n]["behind"]) for n in nets}
+            assert len(behind) == 1, behind
+            needs = line["camera_first_beats_behind_from"]
+            table.append(f"{100 * line['also_wrong']:.0f}\\,\\% & {pct(line['box'])} & {behind.pop()} & "
+                         + " & ".join(signed(line["gain"][n]["first"]) for n in nets) + f" & {pct(needs)}")
+        rows("UpgradeRows", table)
+        put("UpOneInTwentyBox", pct(d["with_real_box"][2]["box"]))
+        put("UpOneInTwentyOwn", pct(d["with_real_box"][2]["gain"]["mobilenetv3_same_lot"]["first"]))

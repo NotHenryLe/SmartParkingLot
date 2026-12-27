@@ -15,6 +15,7 @@ of the main checkout, where the photos and the model files live.
 | E13 | platform | `e13_silent.py` |
 | Screenshots | platform | `shots.py` |
 | E8 | platform | `e08_unity.py run` (about 40 minutes a seed), then `e08_unity.py summarise` |
+| E14 | any | `e14_upgrade.py` (replays the result of E8 in a second) |
 | E11 | platform | `e11_storage.py` (reads the live database, writes nothing) |
 | Prices | any | `prices.py` |
 | Lot picture | platform | `lot_picture.py` (needs the Unity editor) |

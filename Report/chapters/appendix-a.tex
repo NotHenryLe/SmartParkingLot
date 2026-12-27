@@ -50,10 +50,11 @@ Table~\ref{tab:settings} lists the settings that decide how the system behaves. 
   Photos kept & 30 days & Then deleted, for privacy \\
   Bay events kept & 1 year & Compressed after 7 days; sessions are kept without limit \\
   \addlinespace
+  Source shown first & ultrasonic & For each bay; the camera takes over when the box is silent \\
   Bay occupied, bay free & 0.45, 0.25 & Share of the bay covered by a vehicle \\
   Confirmation & 2 of 3 & Readings that must agree before a bay changes \\
-  Camera reading & every 2\,s & For all bays of a zone \\
-  Ultrasonic reading & every 1.8\,s & Three pulses for each of ten sensors \\
+  Zone camera reading & every 2\,s & For all bays of a zone \\
+  Ultrasonic reading & every 1.8\,s & Three pulses for each of ten sensors in the simulator; a box sends five pulses every 2\,s \\
   Heartbeat, bay repeat & 5\,s, 60\,s & Sent even when nothing changes \\
   \addlinespace
   Appearance: hold, warn & 0.70, 0.90 & A similarity below the first holds a car, below the second it warns \\
@@ -89,6 +90,7 @@ The scripts lie in \texttt{Report/measurements}. Each one writes a file in \text
   \texttt{e10\_restarts.py} & E10, E12 & Restarts parts of the server, times the start, reads the memory \\
   \texttt{e13\_silent.py} & E13 & Stops the heartbeats of ten devices and times the plan \\
   \texttt{e08\_unity.py} & E8 & Runs the simulated lot once per random seed and scores it \\
+  \texttt{e14\_upgrade.py} & E14 & Replays the runs of E8 with and without the zone cameras \\
   \texttt{e11\_storage.py} & E11 & Reads the growth of the database, without writing \\
   \texttt{e00\_facts.py} & & Counts files, lines and photos \\
   \texttt{prices.py} & & Reads the prices from the pages of the shops \\
@@ -103,7 +105,7 @@ Table~\ref{tab:price-items} contains every article behind Table~\ref{tab:prices}
 
 {\small
 \begin{longtable}{@{}l L{5.6cm} r r r l@{}}
-  \caption{Prices of 26 December 2026 in Vietnamese dong, tax included. G: gate, C: camera monitoring, U: ultrasonic monitoring, S: server and nodes, D: board, N: network. An asterisk marks an article that was out of stock on that day.}
+  \caption{Prices of 27 December 2026 in Vietnamese dong, tax included. G: gate, B: boxes, P: computers, D: board, N: network, C: upgrade with zone cameras. An asterisk marks an article that was out of stock on that day.}
   \label{tab:price-items} \\
   \toprule
   & Article & Number & Price each & Sum & Shop \\

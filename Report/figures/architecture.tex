@@ -22,8 +22,8 @@
   % broker
   \node[block, minimum width=99mm, fill=gray!14] (mq) at (1.35,-7.15) {MQTT broker (Mosquitto): one account and one access list per device};
   % edge
-  \node[block, minimum width=30mm] (zone) at (-2.1,-9.25) {Zone node $\times$4\\\fontsize{6.5}{7.5}\selectfont 7 cameras, area ratio};
-  \node[block, minimum width=30mm] (son) at (1.35,-9.25) {Sonar node $\times$6\\\fontsize{6.5}{7.5}\selectfont 60 ultrasonic sensors};
+  \node[block, dashed, minimum width=30mm] (zone) at (-2.1,-9.25) {Upgrade: zone node $\times$4\\\fontsize{6.5}{7.5}\selectfont 7 cameras, deep learning};
+  \node[block, minimum width=30mm, fill=hcmutcyan!10] (son) at (1.35,-9.25) {Box $\times$60, one bridge\\\fontsize{6.5}{7.5}\selectfont ultrasonic sensor, camera};
   \node[block, minimum width=30mm] (gio) at (4.8,-9.25) {Gate node $\times$4\\\fontsize{6.5}{7.5}\selectfont RFID, barrier, lamp};
   \node[block, minimum width=27mm] (gcam) at (9.3,-9.25) {Gate camera $\times$4\\\fontsize{6.5}{7.5}\selectfont one photo per vehicle};
   \begin{scope}[on background layer]
@@ -37,7 +37,7 @@
   \draw[link, <->] (red.north |- api.south) -- (red.north);
   \draw[link] (api.south east) ++(-0.3,0) |- ($(fil.west)+(0,0.0)$);
   \draw[link, <->] ($(mq.north)+(4.55,0)$) -- node[tag, right, pos=0.2] {MQTT, QoS 1} ($(api.south)+(4.55,0)$);
-  \draw[link] (zone.north) -- node[tag, left] {bay states} (zone.north |- mq.south);
+  \draw[link, dashed] (zone.north) -- node[tag, left] {bay states} (zone.north |- mq.south);
   \draw[link] (son.north) -- node[tag, left] {states, distances} (son.north |- mq.south);
   \draw[link, <->] (gio.north) -- node[tag, right] {card / open} (gio.north |- mq.south);
   \draw[link] (gcam.east) -- ++(0.55,0) |- node[tag, pos=0.25, rotate=90, above] {photo by HTTP POST, token per gate} ($(api.north east)+(0,0.35)$) -| ($(api.north east)+(-0.6,0)$);
@@ -45,5 +45,5 @@
   \node[anchor=west, font=\fontsize{6.5}{7.5}\selectfont\sffamily\itshape, text=black!65] at (-4.1,-1.62) {Sections~\ref{sec:gate-flow}--\ref{sec:exit-decision}};
   \node[anchor=east, font=\fontsize{6.5}{7.5}\selectfont\sffamily\itshape, text=black!65] at (10.75,-3.85) {Section~\ref{sec:recogniser-design}};
   \node[anchor=west, font=\fontsize{6.5}{7.5}\selectfont\sffamily\itshape, text=black!65] at (-4.1,-6.3) {Sections~\ref{sec:data-model}, \ref{sec:messages}};
-  \node[anchor=west, font=\fontsize{6.5}{7.5}\selectfont\sffamily\itshape, text=black!65] at (-4.1,-10.15) {Sections~\ref{sec:slot-camera}, \ref{sec:slot-sonar}, \ref{sec:hardware}; simulated today by Unity, Section~\ref{sec:unity-design}};
+  \node[anchor=west, font=\fontsize{6.5}{7.5}\selectfont\sffamily\itshape, text=black!65] at (-4.1,-10.15) {Sections~\ref{sec:slot-sonar}, \ref{sec:slot-camera}, \ref{sec:hardware}; simulated today by Unity, Section~\ref{sec:unity-design}};
 \end{tikzpicture}

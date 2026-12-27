@@ -1,0 +1,33 @@
+\begin{tikzpicture}[execute at begin node=\hyphenpenalty10000\exhyphenpenalty10000\relax, font=\scriptsize\sffamily, >=Stealth,
+  s/.style={draw=black!65, rounded corners=1.5pt, align=center, minimum height=9mm, text width=27mm, fill=white},
+  r/.style={s, fill=hcmutcyan!10}, o/.style={s, fill=green!10}, up/.style={s, dashed, fill=orange!10},
+  tag/.style={font=\fontsize{6.5}{7.5}\selectfont\sffamily, inner sep=1.5pt, text=black!75, align=center}]
+  % the bay with its box
+  \begin{scope}[x=1.3cm, y=1.3cm, shift={(0,-1.55)}]
+    \draw[line width=1pt] (-0.95,0) -- (1.35,0);
+    \draw[line width=2.2pt, gray!70] (-0.95,2.75) -- (1.35,2.75);
+    \path[fill=hcmutcyan!14] (0.1,2.4) -- (-0.54,0) -- (0.74,0) -- cycle;
+    \draw[hcmutcyan] (0.1,2.4) -- (-0.54,0); \draw[hcmutcyan] (0.1,2.4) -- (0.74,0);
+    \draw (0.1,2.75) -- (0.1,2.62);
+    \node[draw, fill=white, rounded corners=1pt, minimum width=11mm, minimum height=4mm, inner sep=0pt] at (0.1,2.5) {\tiny box};
+    \path[fill=orange!65] (0.01,0.1) rectangle (0.19,0.78) (-0.25,1.02) rectangle (0.45,1.10) (0.05,0.7) rectangle (0.15,1.08);
+    \draw[<->] (-0.8,0) -- node[tag, fill=white] {2.4 m} (-0.8,2.4);
+  \end{scope}
+  \node[s] (d) at (4.6,0.95) {Distance\\ five pulses, every 2 s};
+  \node[s] (f) at (4.6,-0.75) {Photo\\ small, grey};
+  \draw[->] (0.72,1.235) -- (d.west); \draw[->] (0.72,1.235) -- (f.west);
+  \node[r] (v) at (8.7,0.95) {Median, limit 1.90 m, two of three agree};
+  \node[r] (c) at (8.7,-0.75) {Compare with photos of the empty bay};
+  \draw[->] (d) -- node[tag, above] {Wi-Fi} (v); \draw[->] (f) -- node[tag, above] {Wi-Fi} (c);
+  \node[tag, font=\scriptsize\sffamily\bfseries, text=black] (bl) at (8.7,1.95) {Bridge on the server};
+  \node[o] (p1) at (12.8,0.95) {Source \emph{ultrasonic}\\ shown first};
+  \node[o] (p2) at (12.8,-0.75) {Source \emph{camera}\\ shown if the first is silent};
+  \draw[->] (v) -- node[tag, above] {MQTT} (p1); \draw[->] (c) -- node[tag, above] {MQTT} (p2);
+  \node[tag, font=\scriptsize\sffamily\bfseries, text=black] at (12.8,1.95) {Platform};
+  \node[up] (z) at (4.6,-2.45) {Zone camera\\ one per zone};
+  \node[up] (n) at (8.7,-2.45) {Raspberry Pi 5\\ segmentation network};
+  \draw[->, dashed] (z) -- (n); \draw[->, dashed] (n.east) -| node[tag, pos=0.25, above] {upgrade} (p2.south);
+  \begin{scope}[on background layer]
+    \node[draw=black!25, fill=black!3, rounded corners=3pt, inner sep=5pt, fit=(bl)(v)(c)] {};
+  \end{scope}
+\end{tikzpicture}

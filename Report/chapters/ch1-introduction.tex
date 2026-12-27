@@ -59,7 +59,7 @@ Phase~1, the subject of this report, covers the design, the complete server soft
 \begin{itemize}[leftmargin=1.4em]
   \item \textbf{A gate that checks the vehicle and not only the card.} At the exit the system compares plate, type, colour and appearance with the entry, finds copied plates, and holds the vehicle until a person decides. When equipment fails, the barrier opens and the case is recorded.
   \item \textbf{A reader for one-line and two-line Vietnamese plates} that runs on an ordinary processor, tested against a published reader on public photos.
-  \item \textbf{Two independent ways of sensing the same bays}, by camera and by ultrasound, stored side by side so that they can be compared at any time.
+  \item \textbf{A box over every bay} with an ultrasonic sensor and a camera as the main system, and zone cameras with deep learning as an optional upgrade. The report says how much the upgrade adds, what it costs, and when it would do harm.
   \item \textbf{A complete platform} with live plan, history, review queue, public board and evaluation pages, for a lot of 60 bays with motorbikes and cars.
   \item \textbf{A simulated lot that speaks the language of the real devices.} The platform could be tested with 60 ultrasonic sensors, seven cameras and four gates before any of them was bought.
   \item \textbf{Measurements that can be repeated.} Each number in the evaluation is produced by a script in the repository, with its sample size and uncertainty. Unfavourable results are reported in the same way as good ones.
@@ -90,14 +90,14 @@ The system is meant for one lot with a local network. Payment, booking in advanc
 \noindent\textbf{Chapter~\ref{ch:requirements}} describes the lot and turns the tasks into requirements that can be checked.
 \begin{itemize}[leftmargin=1.4em, topsep=2pt, itemsep=0pt]
   \item ten operating scenarios, from the normal day to a stolen vehicle and a dead camera
-  \item ten acceptance criteria with targets, and the thirteen experiments that test them
+  \item ten acceptance criteria with targets, and the fourteen experiments that test them
 \end{itemize}
 
 \medskip
 \noindent\textbf{Chapter~\ref{ch:architecture}} shows how the system is built and why.
 \begin{itemize}[leftmargin=1.4em, topsep=2pt, itemsep=0pt]
   \item architecture, protocols, data model and hardware design
-  \item the entry flow, the recogniser, the exit decision and the two ways of sensing bays
+  \item the entry flow, the recogniser, the exit decision, the box over each bay and the upgrade with zone cameras
 \end{itemize}
 
 \medskip
@@ -111,7 +111,7 @@ The system is meant for one lot with a local network. Payment, booking in advanc
 \noindent\textbf{Chapter~\ref{ch:integration}} measures the parts together.
 \begin{itemize}[leftmargin=1.4em, topsep=2pt, itemsep=0pt]
   \item eleven scenarios at the gate, six of them attempts to cheat
-  \item the simulated lot, the comparison of the two sensing methods, failures, storage and cost
+  \item the simulated lot, the gain from the upgrade, the comparison of the two sensing methods, failures, storage and cost
 \end{itemize}
 
 \medskip

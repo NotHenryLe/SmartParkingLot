@@ -273,40 +273,61 @@ def money(vnd: float) -> str:
     return count(vnd)
 
 
-SECTIONS = {"gate": "Four gate lanes", "camera": "Bay monitoring by camera", "ultrasonic": "Bay monitoring by ultrasound",
-            "compute": "Computers", "display": "Public board", "network": "Network and power"}
+SECTIONS = {"gate": "Four gate lanes", "box": "Boxes for 60 bays, frame, supplies", "server": "Computers for the gate and the platform",
+            "display": "Public board", "network": "Network and power"}
 
 
 def prices() -> None:
     if d := load("prices"):
-        totals = d["section_totals_vnd"]
-        rows("PriceRows", [f"{label} & {sum(i['section'] == key for i in d['items'])} & {money(totals[key])} & "
-                           f"{', '.join(d['unpriced'][key]) or '---'}" for key, label in SECTIONS.items()])
+        totals, items = d["section_totals_vnd"], {i["key"]: i for i in d["items"]}
+
+        def group(key: str, label: str) -> str:
+            return (f"{label} & {sum(i['section'] == key for i in d['items'])} & {money(totals[key])} & "
+                    f"{', '.join(d['unpriced'][key]) or '---'}")
+
+        def million(n: float) -> str:
+            return f"{n / 1e6:.1f}"
+
+        def bay(n: float) -> str:
+            return count(n / 60 / 1000) + "{,}000"
+
+        rows("PriceRows", [group(key, label) for key, label in SECTIONS.items()])
+        rows("PriceUpgradeRows", [group("upgrade", "Seven zone cameras, four computers")])
         put("PriceTotal", money(d["total_vnd"]))
-        put("PriceMillion", f"{d['total_vnd'] / 1e6:.1f}")
+        put("PriceMillion", million(d["total_vnd"]))
+        put("PriceBaseItems", sum(i["section"] != "upgrade" for i in d["items"]))
         put("PriceItems", len(d["items"]))
-        frame = next(i for i in d["items"] if i["key"] == "U7")
-        put("PriceFrame", f"{frame['total_vnd'] / 1e6:.1f}")
-        # What each method adds for the lot: its own parts and, for the camera, its four zone computers.
-        pi = sum(i["unit_vnd"] for i in d["items"] if i["key"] in ("P1", "P2", "P3", "P4a", "P4b"))
-        camera, sonar = totals["camera"] + 4 * pi, totals["ultrasonic"]
-        supplies = 6 * next(i["unit_vnd"] for i in d["items"] if i["key"] == "N3")
-        sonar += supplies
-        put("PricePi", f"{pi / 1e6:.1f}")
-        put("CostCamera", f"{camera / 1e6:.1f}")
-        put("CostSonar", f"{sonar / 1e6:.1f}")
-        put("CostCameraParts", f"{totals['camera'] / 1e6:.1f}")
-        put("CostSonarParts", f"{totals['ultrasonic'] / 1e6:.1f}")
-        put("CostCameraBay", count(camera / 60 / 1000) + "{,}000")
-        put("CostSonarBay", count(sonar / 60 / 1000) + "{,}000")
-        put("CostSonarNoFrame", f"{(sonar - frame['total_vnd']) / 1e6:.1f}")
+        put("PriceBothTotal", money(d["total_vnd"] + totals["upgrade"]))
+        put("PriceBothMillion", million(d["total_vnd"] + totals["upgrade"]))
+        frame = items["B7"]["total_vnd"]
+        put("PriceFrame", million(frame))
+        put("PriceOneBox", money(sum(items[k]["unit_vnd"] for k in ("B1", "B2", "B3", "B4"))))
+        put("PriceCamModule", money(items["B1"]["unit_vnd"]))
+        put("CostBox", million(totals["box"]))
+        put("CostBoxBay", bay(totals["box"]))
+        put("CostBoxNoFrame", million(totals["box"] - frame))
+        put("CostBoxBayNoFrame", bay(totals["box"] - frame))
+        put("CostUpgrade", million(totals["upgrade"]))
+        put("CostUpgradeBay", bay(totals["upgrade"]))
+        put("CostUpgradePct", count(100 * totals["upgrade"] / d["total_vnd"]))
+        put("PricePi", million(sum(items[k]["unit_vnd"] for k in ("C3", "C4", "C5", "C6a", "C6b"))))
         rows("PriceItemRows", [rf"{i['key']} & {i['what']} & {i['quantity']} & {money(i['unit_vnd'])} & "
                                rf"{money(i['total_vnd'])} & \href{{{i['url']}}}{{{i['url'].split('/')[2].removeprefix('www.')}}}"
                                + ("" if i["in_stock"] else r"\textsuperscript{*}") for i in d["items"]])
 
 
+def earlier_prices() -> None:
+    """Plain sensors, ten to a node: the design before the boxes, with the prices of 26 December 2026."""
+    if d := load("before/prices_sensor_nodes"):
+        items = {i["key"]: i for i in d["items"]}
+        # Six of the seven 5 V supplies in the network group belonged to the six sensor nodes.
+        plain, frame = d["section_totals_vnd"]["ultrasonic"] + 6 * items["N3"]["unit_vnd"], items["U7"]["total_vnd"]
+        put("CostPlain", f"{plain / 1e6:.1f}")
+        put("CostPlainNoFrame", f"{(plain - frame) / 1e6:.1f}")
+
+
 def main() -> int:
-    for part in (facts, plates, types, colours, pairs, recogniser_time, gate, websocket, restarts, prices):
+    for part in (facts, plates, types, colours, pairs, recogniser_time, gate, websocket, restarts, prices, earlier_prices):
         part()
     try:
         import numbers_late  # E1, E8 and E11, whose files have their own shapes
@@ -317,7 +338,7 @@ def main() -> int:
     used = set()
     for chapter in [*(common.HERE.parent / "chapters").glob("*.tex"), *(common.HERE.parent / "figures").glob("*.tex")]:
         used |= set(re.findall(r"\\([A-Z][A-Za-z]*)", chapter.read_text(encoding="utf-8")))
-    prefixes = ("Pl", "Bs", "Ty", "Co", "Pr", "Ps", "Rc", "Gt", "Ws", "Rs", "St", "Mem", "Un", "Db", "Ck", "Si", "Cost", "Price")
+    prefixes = ("Pl", "Bs", "Ty", "Co", "Pr", "Ps", "Rc", "Gt", "Ws", "Rs", "St", "Mem", "Un", "Up", "Db", "Ck", "Si", "Cost", "Price")
     known = {"PrimitiveError", "SimVideoURL", "StudentNamesOnly", "StudentList"}
     missing = sorted(u for u in used - macros.keys() - known if u.startswith(prefixes) or u.endswith("Rows"))
     lines = ["% Written by measurements/make_numbers.py from measurements/results. Do not edit."]

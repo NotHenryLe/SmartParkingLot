@@ -298,23 +298,28 @@
 \newcommand{\MemTotal}{1.2}% e12_start_and_memory
 \newcommand{\MemRecogniser}{985}% e12_start_and_memory
 \newcommand{\PriceRows}{Four gate lanes & 10 & 8{,}804{,}000 & infrared illuminator, barrier arm, camera pole \\
-    Bay monitoring by camera & 2 & 8{,}295{,}000 & pole, 5 to 6 m, with cross-arm, outdoor network cable \\
-    Bay monitoring by ultrasound & 6 & 19{,}148{,}000 & four-core shielded cable \\
-    Computers & 7 & 48{,}832{,}000 & --- \\
-    Public board & 2 & 3{,}018{,}000 & stand and weatherproof housing \\
-    Network and power & 6 & 4{,}123{,}000 & Wi-Fi access point, capacitors, wiring, trunking and glands \\}% prices
-\newcommand{\PriceTotal}{92{,}220{,}000}% prices
-\newcommand{\PriceMillion}{92.2}% prices
-\newcommand{\PriceItems}{33}% prices
+    Boxes for 60 bays, frame, supplies & 7 & 35{,}358{,}000 & two-core cable from the 24 V supplies, capacitor, resistors and fuse of a box \\
+    Computers for the gate and the platform & 7 & 17{,}512{,}000 & --- \\
+    Public board & 2 & 2{,}668{,}000 & stand and weatherproof housing \\
+    Network and power & 7 & 5{,}372{,}000 & wiring, trunking and glands \\}% prices
+\newcommand{\PriceUpgradeRows}{Seven zone cameras, four computers & 8 & 40{,}573{,}000 & pole, 5 to 6 m, with cross-arm, outdoor network cable \\}% prices
+\newcommand{\PriceTotal}{69{,}714{,}000}% prices
+\newcommand{\PriceMillion}{69.7}% prices
+\newcommand{\PriceBaseItems}{33}% prices
+\newcommand{\PriceItems}{41}% prices
+\newcommand{\PriceBothTotal}{110{,}287{,}000}% prices
+\newcommand{\PriceBothMillion}{110.3}% prices
 \newcommand{\PriceFrame}{15.6}% prices
+\newcommand{\PriceOneBox}{289{,}000}% prices
+\newcommand{\PriceCamModule}{205{,}000}% prices
+\newcommand{\CostBox}{35.4}% prices
+\newcommand{\CostBoxBay}{589{,}000}% prices
+\newcommand{\CostBoxNoFrame}{19.8}% prices
+\newcommand{\CostBoxBayNoFrame}{329{,}000}% prices
+\newcommand{\CostUpgrade}{40.6}% prices
+\newcommand{\CostUpgradeBay}{676{,}000}% prices
+\newcommand{\CostUpgradePct}{58}% prices
 \newcommand{\PricePi}{7.8}% prices
-\newcommand{\CostCamera}{39.6}% prices
-\newcommand{\CostSonar}{19.7}% prices
-\newcommand{\CostCameraParts}{8.3}% prices
-\newcommand{\CostSonarParts}{19.1}% prices
-\newcommand{\CostCameraBay}{660{,}000}% prices
-\newcommand{\CostSonarBay}{329{,}000}% prices
-\newcommand{\CostSonarNoFrame}{4.1}% prices
 \newcommand{\PriceItemRows}{G1 & Plate camera, 2 MP IP bullet, infrared & 4 & 1{,}090{,}000 & 4{,}360{,}000 & \href{https://phongvu.vn/camera-ip-hikvision-ds-2cd1023g2-liu-2mp-than-tru--s260900574}{phongvu.vn}\textsuperscript{*} \\
     G2 & Context camera, USB Full HD & 4 & 300{,}000 & 1{,}200{,}000 & \href{https://chotroihn.vn/webcam-usb-do-phan-giai-full-hd-1080p-usb-30fps}{chotroihn.vn} \\
     G4 & RFID reader MFRC522 & 4 & 36{,}000 & 144{,}000 & \href{https://hshop.vn/mach-rfid-rc522-nfc-13-56mhz}{hshop.vn} \\
@@ -325,29 +330,39 @@
     G10a & Traffic light module & 4 & 10{,}000 & 40{,}000 & \href{https://icdayroi.com/mach-led-giao-thong-5v}{icdayroi.com} \\
     G10b & Buzzer module & 4 & 12{,}000 & 48{,}000 & \href{https://icdayroi.com/module-buzzer-5v}{icdayroi.com} \\
     G12 & Sealed enclosure & 4 & 139{,}000 & 556{,}000 & \href{https://chotroihn.vn/hop-nhua-263x185x95mm-chong-nuoc-kt}{chotroihn.vn} \\
-    C1 & Zone camera, 2 MP IP bullet, infrared & 7 & 1{,}090{,}000 & 7{,}630{,}000 & \href{https://phongvu.vn/camera-ip-hikvision-ds-2cd1023g2-liu-2mp-than-tru--s260900574}{phongvu.vn}\textsuperscript{*} \\
-    C3 & 12 V supply for the camera & 7 & 95{,}000 & 665{,}000 & \href{https://icdayroi.com/nguon-adapter-12v5a}{icdayroi.com} \\
-    U1 & HC-SR04 ranging module & 66 & 27{,}000 & 1{,}782{,}000 & \href{https://hshop.vn/cam-bien-sieu-am-srf04}{hshop.vn} \\
-    U4 & ESP32 development board & 7 & 135{,}000 & 945{,}000 & \href{https://chotroihn.vn/bo-mach-esp32-devkit-v1-38p-cp2102}{chotroihn.vn} \\
-    U5 & Eight-channel level shifter, two a node & 12 & 15{,}000 & 180{,}000 & \href{https://icdayroi.com/txs0108e-8-kenh-chuyen-muc-logic-1-8v-3-3v-5v}{icdayroi.com} \\
-    U6 & Sensor bracket & 66 & 6{,}000 & 396{,}000 & \href{https://icdayroi.com/ga-cam-bien-sieu-am-hc-sr04-hc-sr05}{icdayroi.com} \\
-    U7 & Aluminium profile 20x20, one metre & 120 & 130{,}000 & 15{,}600{,}000 & \href{https://icdayroi.com/nhom-dinh-hinh-20x20-dai-50cm}{icdayroi.com} \\
-    U9 & Screw terminal board & 7 & 35{,}000 & 245{,}000 & \href{https://chotroihn.vn/bo-mo-rong-esp32}{chotroihn.vn} \\
-    P1 & Raspberry Pi 5, 8 GB & 5 & 5{,}508{,}000 & 27{,}540{,}000 & \href{https://hshop.vn/may-tinh-raspberry-pi-5-made-in-uk}{hshop.vn} \\
-    P2 & Active cooler & 5 & 135{,}000 & 675{,}000 & \href{https://hshop.vn/tan-nhiet-raspberry-pi-5-heatsink-pwm-fan}{hshop.vn} \\
-    P3 & 27 W power supply & 5 & 405{,}000 & 2{,}025{,}000 & \href{https://hshop.vn/nguon-chinh-hang-official-raspberry-pi-5-power-supply-5vdc-5a-27w-usb-c}{hshop.vn} \\
-    P4a & M.2 adapter board & 5 & 162{,}000 & 810{,}000 & \href{https://hshop.vn/mach-waveshare-pcie-to-m-2-adapter-board-d-for-raspberry-pi-5}{hshop.vn} \\
-    P4b & NVMe drive, 250 GB & 5 & 1{,}620{,}000 & 8{,}100{,}000 & \href{https://hshop.vn/o-cung-ssd-m-2-2280-nvme-pcie-lexar-raspberry-pi-jetson-nano}{hshop.vn} \\
+    B1 & ESP32-CAM with OV2640 camera & 66 & 205{,}000 & 13{,}530{,}000 & \href{https://dientutuyetnga.com/products/esp32-cam-module-wifi-esp32-camera-ov2640}{dientutuyetnga.com} \\
+    B2 & HC-SR04 ranging module & 66 & 27{,}000 & 1{,}782{,}000 & \href{https://hshop.vn/cam-bien-sieu-am-srf04}{hshop.vn} \\
+    B3 & Step-down converter MP1584EN, 24 V to 5 V & 66 & 18{,}000 & 1{,}188{,}000 & \href{https://chotroihn.vn/module-buck-3a-mp1584en-mini}{chotroihn.vn} \\
+    B4 & Sealed enclosure, 115x90x55 mm & 66 & 39{,}000 & 2{,}574{,}000 & \href{https://chotroihn.vn/hop-nhua-115x90x55mm-chong-nuoc-ct}{chotroihn.vn} \\
+    B5 & Programming base for the ESP32-CAM & 2 & 27{,}000 & 54{,}000 & \href{https://icdayroi.com/de-nap-chuong-trinh-esp32-cam}{icdayroi.com} \\
+    B6 & 24 V 2 A supply, one for ten boxes & 6 & 105{,}000 & 630{,}000 & \href{https://icdayroi.com/nguon-xung-24v2a-nguon-to-ong}{icdayroi.com} \\
+    B7 & Aluminium profile 20x20, one metre & 120 & 130{,}000 & 15{,}600{,}000 & \href{https://icdayroi.com/nhom-dinh-hinh-20x20-dai-50cm}{icdayroi.com} \\
+    P1 & Raspberry Pi 5, 8 GB & 1 & 5{,}508{,}000 & 5{,}508{,}000 & \href{https://hshop.vn/may-tinh-raspberry-pi-5-made-in-uk}{hshop.vn} \\
+    P2 & Active cooler & 1 & 135{,}000 & 135{,}000 & \href{https://hshop.vn/tan-nhiet-raspberry-pi-5-heatsink-pwm-fan}{hshop.vn} \\
+    P3 & 27 W power supply & 1 & 405{,}000 & 405{,}000 & \href{https://hshop.vn/nguon-chinh-hang-official-raspberry-pi-5-power-supply-5vdc-5a-27w-usb-c}{hshop.vn} \\
+    P4a & M.2 adapter board & 1 & 162{,}000 & 162{,}000 & \href{https://hshop.vn/mach-waveshare-pcie-to-m-2-adapter-board-d-for-raspberry-pi-5}{hshop.vn} \\
+    P4b & NVMe drive, 250 GB & 1 & 1{,}620{,}000 & 1{,}620{,}000 & \href{https://hshop.vn/o-cung-ssd-m-2-2280-nvme-pcie-lexar-raspberry-pi-jetson-nano}{hshop.vn} \\
     P5 & Mini PC, Intel N100 & 1 & 7{,}090{,}000 & 7{,}090{,}000 & \href{https://www.thegioididong.com/may-tinh-de-ban/minipc-msi-cubi-n-adl-235xvn-n100}{thegioididong.com}\textsuperscript{*} \\
     P6 & Hailo-8L accelerator, 13 TOPS & 1 & 2{,}592{,}000 & 2{,}592{,}000 & \href{https://hshop.vn/raspberry-pi-ai-kit-m-2-hat-with-13-tops-hailo-8l-ai-acceleration-module}{hshop.vn} \\
-    D1 & Monitor, 24 inch & 1 & 2{,}289{,}000 & 2{,}289{,}000 & \href{https://www.anphatpc.com.vn/man-hinh-viewsonic-va2432-h-w-2.html}{anphatpc.com.vn} \\
+    D1 & Monitor, 24 inch & 1 & 1{,}939{,}000 & 1{,}939{,}000 & \href{https://www.phucanh.vn/man-hinh-viewsonic-va2432-h-2.html}{phucanh.vn} \\
     D2 & Raspberry Pi Zero 2 W & 1 & 729{,}000 & 729{,}000 & \href{https://hshop.vn/may-tinh-raspberry-pi-zero-2-w}{hshop.vn}\textsuperscript{*} \\
-    N1 & Gigabit switch, eight ports & 2 & 479{,}000 & 958{,}000 & \href{https://phongvu.vn/switch-tplink-tlsg108-8-cong--s200500010}{phongvu.vn} \\
-    N3 & 5 V 5 A supply & 7 & 95{,}000 & 665{,}000 & \href{https://icdayroi.com/nguon-xung-5v5a-nguon-to-ong}{icdayroi.com} \\
+    N1 & Gigabit switch, eight ports & 1 & 479{,}000 & 479{,}000 & \href{https://phongvu.vn/switch-tplink-tlsg108-8-cong--s200500010}{phongvu.vn} \\
+    N2 & Wi-Fi access point, two bands & 2 & 1{,}149{,}000 & 2{,}298{,}000 & \href{https://www.phucanh.vn/bo-thu-phat-tp-link-eap225-ac1200mbps.html}{phucanh.vn} \\
+    N3 & 5 V 5 A supply & 1 & 95{,}000 & 95{,}000 & \href{https://icdayroi.com/nguon-xung-5v5a-nguon-to-ong}{icdayroi.com} \\
     N4 & 12 V 5 A supply & 2 & 105{,}000 & 210{,}000 & \href{https://icdayroi.com/nguon-xung-12v5a-nguon-to-ong}{icdayroi.com} \\
     N5 & Buck converter LM2596 & 10 & 20{,}000 & 200{,}000 & \href{https://hshop.vn/mach-giamop-dc-lm2596-3a}{hshop.vn} \\
     N7 & UPS, 500 VA & 1 & 1{,}450{,}000 & 1{,}450{,}000 & \href{https://www.phucanh.vn/bo-luu-dien-offline-santak-tg500.html}{phucanh.vn} \\
-    N10 & Junction box & 10 & 64{,}000 & 640{,}000 & \href{https://chotroihn.vn/hop-nhua-200x120x75mm-chong-nuoc-ct}{chotroihn.vn} \\}% prices
+    N10 & Junction box & 10 & 64{,}000 & 640{,}000 & \href{https://chotroihn.vn/hop-nhua-200x120x75mm-chong-nuoc-ct}{chotroihn.vn} \\
+    C1 & Zone camera, 2 MP IP bullet, infrared & 7 & 1{,}090{,}000 & 7{,}630{,}000 & \href{https://phongvu.vn/camera-ip-hikvision-ds-2cd1023g2-liu-2mp-than-tru--s260900574}{phongvu.vn}\textsuperscript{*} \\
+    C2 & 12 V supply for the camera & 7 & 95{,}000 & 665{,}000 & \href{https://icdayroi.com/nguon-adapter-12v5a}{icdayroi.com} \\
+    C3 & Raspberry Pi 5, 8 GB & 4 & 5{,}508{,}000 & 22{,}032{,}000 & \href{https://hshop.vn/may-tinh-raspberry-pi-5-made-in-uk}{hshop.vn} \\
+    C4 & Active cooler & 4 & 135{,}000 & 540{,}000 & \href{https://hshop.vn/tan-nhiet-raspberry-pi-5-heatsink-pwm-fan}{hshop.vn} \\
+    C5 & 27 W power supply & 4 & 405{,}000 & 1{,}620{,}000 & \href{https://hshop.vn/nguon-chinh-hang-official-raspberry-pi-5-power-supply-5vdc-5a-27w-usb-c}{hshop.vn} \\
+    C6a & M.2 adapter board & 4 & 162{,}000 & 648{,}000 & \href{https://hshop.vn/mach-waveshare-pcie-to-m-2-adapter-board-d-for-raspberry-pi-5}{hshop.vn} \\
+    C6b & NVMe drive, 250 GB & 4 & 1{,}620{,}000 & 6{,}480{,}000 & \href{https://hshop.vn/o-cung-ssd-m-2-2280-nvme-pcie-lexar-raspberry-pi-jetson-nano}{hshop.vn} \\
+    C7 & Gigabit switch, eight ports & 2 & 479{,}000 & 958{,}000 & \href{https://phongvu.vn/switch-tplink-tlsg108-8-cong--s200500010}{phongvu.vn} \\}% prices
+\newcommand{\CostPlain}{19.7}% before/prices_sensor_nodes
+\newcommand{\CostPlainNoFrame}{4.1}% before/prices_sensor_nodes
 \newcommand{\CkTests}{2{,}336}% e01_checks
 \newcommand{\CkFailed}{none}% e01_checks
 \newcommand{\CkDb}{574}% e01_checks
@@ -425,6 +440,7 @@
 \newcommand{\UnSonEnded}{2}% e08_unity
 \newcommand{\UnSonRest}{1}% e08_unity
 \newcommand{\UnSonCalmMax}{4.2}% e08_unity
+\newcommand{\UnBoxReal}{4.2}% e08_unity
 \newcommand{\UnCamRealMin}{5.3}% e08_unity
 \newcommand{\UnCamRealMax}{6.2}% e08_unity
 \newcommand{\UnityRows}{20261226 & 213 & 3 & 0 & 94.8 & 99.5 & 10 of 10 \\
@@ -461,3 +477,47 @@
 \newcommand{\DbHours}{73}% e11_storage
 \newcommand{\DbEventsDay}{237{,}212}% e11_storage
 \newcommand{\DbEventsYear}{28.6}% e11_storage
+\newcommand{\UpBayHours}{116}% e14_upgrade
+\newcommand{\UpBoxRight}{98.0}% e14_upgrade
+\newcommand{\UpBoxBad}{2.0}% e14_upgrade
+\newcommand{\UpBoxUnknown}{0.9}% e14_upgrade
+\newcommand{\UpBoxWrong}{1.1}% e14_upgrade
+\newcommand{\UpBoxRunRight}{98.9}% e14_upgrade
+\newcommand{\UpBehindRight}{98.9}% e14_upgrade
+\newcommand{\UpBehindBad}{1.1}% e14_upgrade
+\newcommand{\UpBehindUnknown}{0.0}% e14_upgrade
+\newcommand{\UpBehindWrong}{1.1}% e14_upgrade
+\newcommand{\UpBehindRunRight}{98.9}% e14_upgrade
+\newcommand{\UpBehindGain}{0.9}% e14_upgrade
+\newcommand{\UpBehindGainCI}{0.3 to 1.6}% e14_upgrade
+\newcommand{\UpFirstRight}{99.2}% e14_upgrade
+\newcommand{\UpFirstBad}{0.8}% e14_upgrade
+\newcommand{\UpFirstUnknown}{0.0}% e14_upgrade
+\newcommand{\UpFirstWrong}{0.8}% e14_upgrade
+\newcommand{\UpFirstRunRight}{99.2}% e14_upgrade
+\newcommand{\UpFirstGain}{1.2}% e14_upgrade
+\newcommand{\UpFirstGainCI}{0.4 to 2.0}% e14_upgrade
+\newcommand{\UpFirstRunGain}{0.3}% e14_upgrade
+\newcommand{\UpFirstRunGainCI}{0.1 to 0.4}% e14_upgrade
+\newcommand{\UpSilent}{2.9}% e14_upgrade
+\newcommand{\UpObject}{0.4}% e14_upgrade
+\newcommand{\UpChange}{0.6}% e14_upgrade
+\newcommand{\UpNeeds}{98.8}% e14_upgrade
+\newcommand{\UpSmallAcc}{95.1}% e14_upgrade
+\newcommand{\UpSmallFirst}{$-3.6$}% e14_upgrade
+\newcommand{\UpSmallChange}{3.6}% e14_upgrade
+\newcommand{\UpSmallFirstRight}{94.4}% e14_upgrade
+\newcommand{\UpOwnAcc}{97.7}% e14_upgrade
+\newcommand{\UpOwnFirst}{$-1.1$}% e14_upgrade
+\newcommand{\UpOwnChange}{1.1}% e14_upgrade
+\newcommand{\UpOwnFirstRight}{96.9}% e14_upgrade
+\newcommand{\UpHeavyAcc}{99.7}% e14_upgrade
+\newcommand{\UpHeavyFirst}{$+0.9$}% e14_upgrade
+\newcommand{\UpHeavyChange}{0.9}% e14_upgrade
+\newcommand{\UpHeavyFirstRight}{98.9}% e14_upgrade
+\newcommand{\UpgradeRows}{0\,\% & 98.0 & $+0.9$ & $-3.6$ & $-1.1$ & $+0.9$ & 99.7 \\
+    2\,\% & 96.1 & $+0.9$ & $-1.7$ & $+0.8$ & $+2.8$ & 97.8 \\
+    5\,\% & 93.2 & $+0.9$ & $+1.2$ & $+3.7$ & $+5.7$ & 94.8 \\
+    10\,\% & 88.3 & $+0.9$ & $+6.0$ & $+8.5$ & $+10.5$ & 89.8 \\}% e14_upgrade
+\newcommand{\UpOneInTwentyBox}{93.2}% e14_upgrade
+\newcommand{\UpOneInTwentyOwn}{3.7}% e14_upgrade
