@@ -3,10 +3,11 @@
     python -m tools.trial run       run in the bridge's folder, while the bridge runs
     python -m tools.trial report    the score so far; needs no sign-in
 
-Press Enter the moment the car has stopped, or its tail has left the line. That is a
-trial: a time and the truth. It goes to data/trials.csv at once, and ten seconds later
-to the platform as ground truth. Posted at once, the truth would be compared with the
-state from before the car moved, and count as wrong.
+Add --box ID when the config has more than one: a trial is about one bay. Press Enter the
+moment the car has stopped, or its tail has left the line. That is a trial: a time and
+the truth. It goes to the box's trials.csv at once, and ten seconds later to the platform
+as ground truth. Posted at once, the truth would be compared with the state from before
+the car moved, and count as wrong.
 
 The score comes from trials.csv and from the bridge's events.csv. Both hold this PC's
 clock, in UTC."""
@@ -27,7 +28,7 @@ import httpx
 import yaml
 from sp_schemas.enums import SlotState, Source
 
-from box_bridge.config import BridgeConfig, load_config
+from box_bridge.config import BoxConfig, load_config
 from box_bridge.store import append_row, newest_reports
 
 #: A source is judged on its state this long after the Enter.
@@ -328,7 +329,7 @@ def _now_shows(trial: Trial, data_dir: Path) -> str:
 
 
 def run(
-    config: BridgeConfig,
+    config: BoxConfig,
     platform: Platform,
     ask: Callable[[str], str] = input,
     out: Callable[[str], None] = print,
@@ -434,11 +435,12 @@ def main(argv: list[str] | None = None) -> int:
     report_task = tasks.add_parser("report", help="the score of the trials so far")
     for task in (run_task, report_task):
         task.add_argument("--config", type=Path, default=Path("config.yaml"))
+        task.add_argument("--box", metavar="ID", help="which one, if there are more than one")
     args = parser.parse_args(argv)
     # Output sent to a file may have a code page without a note's letters.
     sys.stdout.reconfigure(errors="replace")
     try:
-        config = load_config(args.config)
+        config = load_config(args.config).box(args.box)
         # So that the paths are shown in full.
         config = config.model_copy(update={"data_dir": config.data_dir.resolve()})
         if args.task == "run":

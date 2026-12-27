@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from box_bridge.config import BridgeConfig
 from box_bridge.pipeline import Reply
 from box_bridge.server import PATH, create_app
 
@@ -21,22 +20,26 @@ TOKEN = "a-token-of-thirty-two-characters"
         ("report", "saver", None, None),
     ],
 )
-def test_the_bridge_reads_what_the_firmware_writes(tmp_path, name, mode, battery_mv, photo):
+def test_the_bridge_reads_what_the_firmware_writes(name, mode, battery_mv, photo):
     received = []
 
     class Pipeline:
         def handle(self, report):
             received.append(report)
             return Reply(
-                mode="demo", measure_s=2.0, report_s=10.0, threshold_mm=2100, want_photo=False
+                mode="demo",
+                measure_s=2.0,
+                report_s=10.0,
+                threshold_mm=2100,
+                want_photo=False,
+                measure_in_ms=2000,
             )
 
-    config = BridgeConfig(height_mm=2600, polygon=[(0, 0), (1, 0), (1, 1)], data_dir=tmp_path)
     headers = {
         "X-Box-Token": TOKEN,
         "Content-Type": "multipart/form-data; boundary=spl-box-fixture",
     }
-    with TestClient(create_app(Pipeline(), config, TOKEN)) as client:
+    with TestClient(create_app(Pipeline(), {"box-1": TOKEN})) as client:
         body = (FIXTURES / f"{name}.multipart").read_bytes()
         response = client.post(PATH, content=body, headers=headers)
     assert response.status_code == 200, response.text

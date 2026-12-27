@@ -5,6 +5,7 @@ import logging
 from datetime import UTC, datetime
 
 import pytest
+from fakes import one_box
 from paho.mqtt.client import CallbackAPIVersion
 from sp_schemas.enums import SlotState, Source
 from sp_schemas.ids import uuid7
@@ -16,7 +17,6 @@ from sp_schemas.mqtt import (
     ZoneSlots,
 )
 
-from box_bridge.config import BridgeConfig, Secrets
 from box_bridge.mqtt import MqttPublisher
 
 SONAR, ZONE = "sonar-c1", "zone-c-1"
@@ -93,27 +93,19 @@ class FakeClient:
 
 @pytest.fixture
 def config(tmp_path):
-    polygon = [(0.1, 0.1), (0.9, 0.1), (0.9, 0.9)]
-    return BridgeConfig(height_mm=2600, polygon=polygon, data_dir=tmp_path, mqtt_port=1999)
+    return one_box(tmp_path, mqtt_port=1999)
 
 
-@pytest.fixture
-def secrets():
-    return Secrets(
-        _env_file=None,
-        box_token="t" * 32,
-        mqtt_password_sonar="sonar-secret",
-        mqtt_password_zone="zone-secret",
-    )
+PASSWORDS = {SONAR: "sonar-secret", ZONE: "zone-secret"}
 
 
 class Broker:
-    """A started publisher and its two clients."""
+    """A started publisher and its clients."""
 
-    def __init__(self, config, secrets):
+    def __init__(self, config, passwords=PASSWORDS):
         self.clients = {}
         self.reconnects = []
-        self.publisher = MqttPublisher(config, secrets, self.reconnects.append, self.make)
+        self.publisher = MqttPublisher(config, passwords, self.reconnects.append, self.make)
         self.publisher.start()
 
     def make(self, *args, **kwargs):
@@ -127,8 +119,8 @@ class Broker:
 
 
 @pytest.fixture
-def broker(config, secrets):
-    return Broker(config, secrets)
+def broker(config):
+    return Broker(config)
 
 
 def envelope(node_id):
@@ -161,13 +153,13 @@ def test_each_node_has_its_own_client_login_and_last_will(broker):
 def test_messages_go_to_their_topics_through_their_clients(broker):
     broker.connect()
     broker.publisher.readings(readings())
-    broker.publisher.slots(slots())
+    broker.publisher.slots(6, slots())
     broker.publisher.health(SONAR, NodeHealth(node_id=SONAR, online=True))
     sonar, zone = broker.clients[SONAR], broker.clients[ZONE]
     (reading_topic, reading, reading_qos, reading_retain), health = sonar.published
     assert (reading_topic, reading_qos, reading_retain) == (
         "spl/v1/sensor/sonar-c1/readings",
-        0,
+        1,  # a lost one would leave the bay wrong for up to a minute
         False,
     )
     assert SensorReadings.model_validate(reading).readings[0].distance_mm == 1150
@@ -178,10 +170,24 @@ def test_messages_go_to_their_topics_through_their_clients(broker):
     assert ZoneSlots.model_validate(slot).node_id == ZONE
 
 
+def test_a_shared_login_sends_each_state_to_its_own_zone(broker):
+    broker.connect()
+    broker.publisher.slots(6, slots())
+    broker.publisher.slots(7, slots())
+    topics = [topic for topic, *_ in broker.clients[ZONE].published]
+    assert topics == ["spl/v1/zone/6/slots", "spl/v1/zone/7/slots"]
+
+
+def test_a_zone_node_that_sends_for_itself_keeps_its_login(tmp_path):
+    """A second client under that login would throw the first off the broker."""
+    config = one_box(tmp_path, zone={"camera_from": "zone_node"})
+    assert set(Broker(config, {SONAR: "sonar-secret"}).clients) == {SONAR}
+
+
 def test_nothing_is_published_while_not_connected(broker):
     def publish_all():
         broker.publisher.readings(readings())
-        broker.publisher.slots(slots())
+        broker.publisher.slots(6, slots())
         broker.publisher.health(SONAR, NodeHealth(online=False))
 
     publish_all()
@@ -202,8 +208,7 @@ def test_every_connect_drops_stale_messages_then_asks_for_the_state_again(broker
     assert sonar.calls.count("drop") == 2
 
 
-def test_the_state_can_be_published_from_within_the_reconnect(config, secrets):
-    broker = Broker(config, secrets)
+def test_the_state_can_be_published_from_within_the_reconnect(broker):
     broker.publisher._on_reconnect = lambda node_id: broker.publisher.health(
         node_id, NodeHealth(online=True)
     )
@@ -266,7 +271,7 @@ def test_nothing_is_published_after_stop_even_if_the_broker_comes_back(broker):
     broker.connect()
     broker.publisher.health(SONAR, NodeHealth(online=True))
     broker.publisher.readings(readings())
-    broker.publisher.slots(slots())
+    broker.publisher.slots(6, slots())
     assert {node_id: client.published for node_id, client in broker.clients.items()} == sent
     assert broker.reconnects == [SONAR, ZONE]
 

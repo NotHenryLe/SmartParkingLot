@@ -1,5 +1,5 @@
-"""Give the ceiling box's own stack the lot it needs: zones, bays, the site plan and
-the fee policies, with C1-1 shown from the ultrasonic sensor.
+"""Give the ceiling boxes' own stack the lot it needs: zones, bays, the site plan and
+the fee policies, with every bay shown from its ultrasonic sensor.
 
 Run inside that stack's backend container, never on the live one. In PowerShell, from
 the repository's root:
@@ -18,11 +18,10 @@ from app.config import settings
 from app.models import ParkingSession, Slot, Zone
 from scripts.seed import seed_fee_policies, seed_lot, seed_site
 from sp_schemas import PrimarySource
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.orm import Session
 
 ENVIRONMENT = "ceiling-box"
-BAY = "C1-1"
 
 
 def refuse(reason: str) -> int:
@@ -41,14 +40,13 @@ def main() -> int:
         seed_lot(session)
         seed_site(session)
         seed_fee_policies(session)
-        bay = session.execute(select(Slot).where(Slot.code == BAY)).scalar_one()
-        bay.primary_source = PrimarySource.ULTRASONIC
+        session.execute(update(Slot).values(primary_source=PrimarySource.ULTRASONIC))
         session.commit()
         zones = session.execute(select(func.count()).select_from(Zone)).scalar_one()
         bays = session.execute(
             select(func.count()).select_from(Slot).where(Slot.is_active.is_(True))
         ).scalar_one()
-        print(f"{zones} zones, {bays} bays, {BAY} primary={bay.primary_source.value}")
+        print(f"{zones} zones, {bays} bays, all primary={PrimarySource.ULTRASONIC.value}")
     return 0
 
 

@@ -262,10 +262,10 @@ static int send_report(size_t head_len, const uint8_t *jpeg, size_t jpeg_len)
 static void log_refusal(int status)
 {
     if (status == 401) {
-        ESP_LOGE(TAG, "401: BOX_TOKEN in secrets.h is not the one in the bridge's .env");
+        ESP_LOGE(TAG, "401: BOX_TOKEN in secrets.h is not in the bridge's box-tokens.yaml");
     } else if (status == 404) {
-        ESP_LOGE(TAG, "404: check that BOX_ID in secrets.h is box_id in the bridge's "
-                      "config.yaml, and that BRIDGE_URL ends in /box/v1/report");
+        ESP_LOGE(TAG, "404: check that BOX_ID in secrets.h is the box whose token "
+                      "BOX_TOKEN is, and that BRIDGE_URL ends in /box/v1/report");
     } else {
         ESP_LOGW(TAG, "the bridge answered %d: %.120s", status, s_reply);
     }
@@ -295,6 +295,7 @@ static bool read_reply(box_reply_t *reply)
     }
     take_number(json, "measure_s", &reply->measure_s);
     take_number(json, "report_s", &reply->report_s);
+    take_number(json, "measure_in_ms", &reply->measure_in_ms);
     const cJSON *threshold = cJSON_GetObjectItemCaseSensitive(json, "threshold_mm");
     if (cJSON_IsNumber(threshold)) {
         reply->threshold_mm = threshold->valueint; /* cJSON holds it within an int */

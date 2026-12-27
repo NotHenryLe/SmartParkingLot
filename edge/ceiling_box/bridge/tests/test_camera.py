@@ -7,7 +7,7 @@ from sp_schemas.enums import SlotState
 
 from box_bridge import camera
 from box_bridge.camera import CameraReading, ChangeDetector, load_references
-from box_bridge.config import BridgeConfig
+from box_bridge.config import BoxConfig
 from tools import scenes
 
 #: Their own sensor noise: a reference is never the very photo being judged.
@@ -17,7 +17,7 @@ REFS = [scenes.empty(gain, seed=1) for gain in (1.0, 0.6, 1.4)]
 @pytest.fixture
 def config():
     polygon = [(0.1, 0.15), (0.9, 0.15), (0.9, 0.95), (0.1, 0.95)]
-    return BridgeConfig(height_mm=2600, polygon=polygon, data_dir="data")
+    return BoxConfig(height_mm=2600, polygon=polygon, data_dir="data")
 
 
 @pytest.fixture

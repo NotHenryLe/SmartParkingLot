@@ -9,9 +9,10 @@ from pathlib import Path
 
 import httpx
 import pytest
+from fakes import config_text
 from sp_schemas.enums import SlotState, Source
 
-from box_bridge.config import BridgeConfig
+from box_bridge.config import BoxConfig
 from box_bridge.store import Store
 from tools import trial
 from tools.trial import Event, Platform, Trial, load_events, load_trials, score
@@ -229,7 +230,7 @@ class Person:
 @pytest.fixture
 def config(tmp_path):
     polygon = [(0.1, 0.1), (0.9, 0.1), (0.9, 0.9)]
-    return BridgeConfig(height_mm=2600, polygon=polygon, data_dir=tmp_path)
+    return BoxConfig(height_mm=2600, polygon=polygon, data_dir=tmp_path)
 
 
 @pytest.fixture
@@ -474,10 +475,7 @@ def test_a_camera_with_an_answer_is_shown_without_a_reason(config, api):
 @pytest.fixture
 def config_file(tmp_path):
     path = tmp_path / "config.yaml"
-    path.write_text(
-        "height_mm: 2600\npolygon: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9]]\ndata_dir: data\n",
-        encoding="utf-8",
-    )
+    path.write_text(config_text(), encoding="utf-8")
     return path
 
 
@@ -485,7 +483,7 @@ def test_the_report_needs_no_sign_in_and_says_which_latency_is_valid(
     config_file, capsys, monkeypatch
 ):
     monkeypatch.setattr("getpass.getpass", lambda *args: pytest.fail("asked for a password"))
-    data = config_file.parent / "data"
+    data = config_file.parent / "data" / "box-1"
     store = Store(data)
     for seconds, state in ((0, OCCUPIED), (60, FREE)):
         trial.save(data / "trials.csv", Trial(at(seconds), state, "Vios"))
@@ -503,6 +501,16 @@ def test_the_report_needs_no_sign_in_and_says_which_latency_is_valid(
 def test_a_report_without_trials_says_so(config_file, capsys):
     assert trial.main(["report", "--config", str(config_file)]) == 2
     assert "no trials" in capsys.readouterr().err
+
+
+def test_with_many_boxes_one_must_be_named(config_file, capsys):
+    """A trial counts for one bay."""
+    config_file.write_text(config_text(boxes=("a", "b")), encoding="utf-8")
+    trial.save(config_file.parent / "data" / "b" / "trials.csv", Trial(at(0), FREE, "Vios"))
+    assert trial.main(["report", "--config", str(config_file)]) == 2
+    assert "--box" in capsys.readouterr().err
+    assert trial.main(["report", "--config", str(config_file), "--box", "b"]) == 0
+    assert "Vios" in capsys.readouterr().out
 
 
 def test_a_wrong_config_is_named(tmp_path, capsys):
@@ -527,7 +535,8 @@ def test_run_asks_for_the_password_without_showing_it(config_file, capsys, monke
 
 def test_a_report_into_a_file_survives_a_vietnamese_note(config_file):
     """Redirected on Windows, the output has a code page without these letters."""
-    trial.save(config_file.parent / "data" / "trials.csv", Trial(T0, FREE, "Vios b\u1ea1c"))
+    path = config_file.parent / "data" / "box-1" / "trials.csv"
+    trial.save(path, Trial(T0, FREE, "Vios b\u1ea1c"))
     bridge = Path(trial.__file__).parents[1]
     done = subprocess.run(
         [sys.executable, "-m", "tools.trial", "report", "--config", str(config_file)],

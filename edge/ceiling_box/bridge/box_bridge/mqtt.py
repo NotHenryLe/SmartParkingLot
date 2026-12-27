@@ -1,5 +1,5 @@
-"""The bridge on the broker, as two nodes: the broker's ACL is per node, so the
-sonar and the zone camera each have their own login, connection and last will.
+"""The bridge on the broker, as the nodes its boxes stand for: the broker's ACL is per
+node, so each has its own login, connection and last will.
 
 The pipeline publishes while holding its lock, so publishing only queues. The
 other direction is paho's network thread: `on_connect` calls back into the
@@ -10,13 +10,13 @@ held, so it takes no lock at all."""
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 from paho.mqtt import client as paho
 from sp_schemas import topics
 from sp_schemas.mqtt import NodeHealth, SensorReadings, ZoneSlots
 
-from .config import BridgeConfig, Secrets
+from .config import BridgeConfig
 
 log = logging.getLogger(__name__)
 
@@ -49,25 +49,23 @@ class MqttPublisher:
     def __init__(
         self,
         config: BridgeConfig,
-        secrets: Secrets,
+        passwords: Mapping[str, str],
         on_reconnect: Callable[[str], None],
         client_factory: Callable[..., paho.Client] = paho.Client,
     ) -> None:
+        """`passwords` has one for each of the config's logins."""
         self._config = config
         self._on_reconnect = on_reconnect
         #: Makes stop() and a publish exclude each other.
         self._lock = threading.Lock()
         self._stopping = False
         self._nodes: dict[str, _Node] = {}
-        for node_id, password in (
-            (config.sonar_node_id, secrets.mqtt_password_sonar),
-            (config.zone_node_id, secrets.mqtt_password_zone),
-        ):
+        for node_id in config.logins:
             client = client_factory(
                 paho.CallbackAPIVersion.VERSION2, client_id=f"box-bridge-{node_id}"
             )
             node = self._nodes[node_id] = _Node(node_id, client)
-            client.username_pw_set(node_id, password)
+            client.username_pw_set(node_id, passwords[node_id])
             client.will_set(topics.node_health(node_id), OFFLINE, qos=1, retain=True)
             client.reconnect_delay_set(1, RECONNECT_MAX_S)
             client.on_connect = self._connect_callback(node)
@@ -81,7 +79,7 @@ class MqttPublisher:
             node.client.loop_start()
 
     def stop(self) -> None:
-        """Say offline for both nodes and disconnect; a clean disconnect makes the
+        """Say offline for every node and disconnect; a clean disconnect makes the
         broker drop the last will. Nothing is published afterwards."""
         sent: list[tuple[str, paho.MQTTMessageInfo]] = []
         with self._lock:
@@ -92,7 +90,7 @@ class MqttPublisher:
                 topic = topics.node_health(node.node_id)
                 try:
                     info = node.client.publish(topic, OFFLINE, qos=1, retain=True)
-                except Exception:  # the other node still has to be told
+                except Exception:  # the other nodes still have to be told
                     log.exception("MQTT %s: could not say offline", node.node_id)
                 else:
                     sent.append((node.node_id, info))
@@ -130,10 +128,10 @@ class MqttPublisher:
 
     def readings(self, message: SensorReadings) -> None:
         topic = topics.sensor_readings(message.node_id)
-        self._publish(message.node_id, topic, message, qos=0, retain=False)
+        self._publish(message.node_id, topic, message, qos=1, retain=False)
 
-    def slots(self, message: ZoneSlots) -> None:
-        topic = topics.zone_slots(self._config.zone_id)
+    def slots(self, zone_id: int, message: ZoneSlots) -> None:
+        topic = topics.zone_slots(zone_id)
         self._publish(message.node_id, topic, message, qos=1, retain=False)
 
     def _publish(self, node_id: str, topic: str, message, *, qos: int, retain: bool) -> None:

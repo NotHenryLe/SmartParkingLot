@@ -7,11 +7,10 @@ from datetime import UTC, datetime
 from unittest.mock import ANY
 
 import pytest
-from fakes import CAR_MM, EMPTY_MM, Box, FakeClock, FakePublisher
+from fakes import CAR_MM, EMPTY_MM, Box, FakeClock, FakePublisher, one_box
 from sp_schemas.enums import Source
 
 from box_bridge.camera import ChangeDetector
-from box_bridge.config import BridgeConfig
 from box_bridge.pipeline import Pipeline
 from box_bridge.store import Store
 from tools import scenes
@@ -20,33 +19,34 @@ CAR = scenes.jpeg(scenes.car(210))
 EMPTY = scenes.jpeg(scenes.empty())
 
 
-@pytest.fixture(scope="module")
-def config_values():
-    polygon = [(0.1, 0.15), (0.9, 0.15), (0.9, 0.95), (0.1, 0.95)]
-    return {"height_mm": 2600, "polygon": polygon}
+@pytest.fixture
+def lot(tmp_path):
+    return one_box(tmp_path)
 
 
 @pytest.fixture
-def config(config_values, tmp_path):
-    return BridgeConfig(**config_values, data_dir=tmp_path)
+def config(lot):
+    """The box's own part of it."""
+    return lot.box(None)
 
 
-def make_box(config, detector):
+def make_box(lot, detector):
     clock, published = FakeClock(), FakePublisher()
-    store = Store(config.data_dir)
-    pipeline = Pipeline(config, published, detector, store, clock, clock.now)
+    stores = {"box-1": Store(lot.box(None).data_dir)}
+    detectors = {"box-1": detector} if detector else {}
+    pipeline = Pipeline(lot, published, detectors, stores, clock, clock.now)
     return Box(pipeline, published, clock)
 
 
 @pytest.fixture
-def box(config):
+def box(lot, config):
     references = [scenes.empty(gain, seed=1) for gain in (1.0, 0.6, 1.4)]
-    return make_box(config, ChangeDetector(references, config))
+    return make_box(lot, ChangeDetector(references, config))
 
 
 @pytest.fixture
-def box_without_detector(config):
-    return make_box(config, None)
+def box_without_detector(lot):
+    return make_box(lot, None)
 
 
 def rows(path):
@@ -69,6 +69,7 @@ def test_two_reports_confirm_and_publish_both_sources(box):
     assert (zone.source, zone.slots[0].slot_id, zone.sim) == (Source.CAMERA, "C1-1", False)
     assert sensor.ts == zone.ts == box.clock.now() and sensor.event_id != zone.event_id
     assert zone.slots[0].fill_ratio >= 0.45
+    assert box.published.zones == [6]
 
 
 def test_the_branches_do_not_copy_each_other(box):
@@ -330,7 +331,45 @@ def test_the_reply_carries_the_config(box):
         "report_s": 10.0,
         "threshold_mm": 2100,
         "want_photo": True,
+        "measure_in_ms": 2000,  # it measures first in the period, which starts now
     }
+
+
+def test_the_wait_for_its_turn_is_counted_from_the_reply_and_not_from_the_report(
+    lot, config, monkeypatch
+):
+    """Judging a photo and writing it down take time."""
+    clock, published = FakeClock(), FakePublisher()
+    detector = ChangeDetector([scenes.empty(1.0, seed=1)], config)
+    stores = {"box-1": Store(config.data_dir)}
+    box = Box(Pipeline(lot, published, {"box-1": detector}, stores, clock, clock.now), published,
+              clock)  # fmt: skip
+    observe, photo = detector.observe, stores["box-1"].photo
+
+    def slow_observe(jpeg):
+        box.advance(0.3)
+        return observe(jpeg)
+
+    def slow_photo(*args, **kwargs):
+        box.advance(0.2)
+        return photo(*args, **kwargs)
+
+    monkeypatch.setattr(detector, "observe", slow_observe)
+    monkeypatch.setattr(stores["box-1"], "photo", slow_photo)
+    assert box.report(EMPTY_MM, photo=EMPTY).measure_in_ms == 1500
+
+
+def test_a_photo_of_a_change_is_kept_whichever_source_saw_it(box, config):
+    """Kept photos are the ones worth another look; the rest go after ten minutes."""
+    box.settle(EMPTY_MM, photo=EMPTY)  # confirmed by the second photo
+    box.advance(2)
+    box.report(EMPTY_MM, photo=EMPTY)
+    for _ in range(2):
+        box.advance(2)
+        box.report(CAR_MM, photo=EMPTY)  # the sonar changes, the camera does not
+    kept = [path.name for path in sorted(config.data_dir.glob("photos/*/*.jpg"))]
+    assert kept == ["080000-1.jpg", "080002-1.jpg", "080008-1.jpg"]  # the first ever, and two
+    assert len(list(config.data_dir.glob("recent/*/*.jpg"))) == 2
 
 
 def test_the_reply_asks_for_photos_until_the_camera_has_a_state(box):

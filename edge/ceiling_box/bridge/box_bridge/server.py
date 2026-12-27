@@ -1,4 +1,5 @@
-"""The box's side: one POST per report, over the LAN.
+"""The boxes' side: one POST per report, over the LAN. A box's token is its name: it
+opens the door for that box alone.
 
 The declared length is judged before the body is read, so nobody can make the PC
 take a large upload. A body within the cap is then read here, under a time limit,
@@ -12,6 +13,7 @@ import json
 import logging
 import re
 import time
+from collections.abc import Mapping
 
 from fastapi import FastAPI, Request
 from starlette.concurrency import run_in_threadpool
@@ -19,12 +21,13 @@ from starlette.datastructures import FormData, UploadFile
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
-from .config import BridgeConfig
 from .pipeline import Occasionally, Pipeline, Report
 
 log = logging.getLogger(__name__)
 
 PATH = "/box/v1/report"
+#: Where the doorman leaves the box's id for the app.
+BOX = "box_id"
 MAX_PHOTO_BYTES = 300_000
 #: The photo, and room for the fields and the multipart boundaries.
 MAX_BODY_BYTES = MAX_PHOTO_BYTES + 20_000
@@ -53,8 +56,13 @@ class _Log:
         if self._limits.setdefault(kind, Occasionally(time.monotonic)).due():
             log.warning(message, *args)
 
-    def rejection(self, status: int, detail: str, headers: dict | None = None) -> JSONResponse:
-        self.warning(status, "rejected a report with %d: %s", status, detail)
+    def rejection(
+        self, status: int, detail: str, sender: str, headers: dict | None = None
+    ) -> JSONResponse:
+        """`sender` is the box whose token it was, or the address it came from."""
+        self.warning(
+            (status, sender), "rejected a report of %s with %d: %s", sender, status, detail
+        )
         return JSONResponse({"detail": detail}, status, headers=headers)
 
 
@@ -77,12 +85,21 @@ async def _read(receive, keep: bool) -> bytes:
 
 class _Doorman:
     """ASGI middleware: refuses what the headers give away, and hands the app a
-    body that has already arrived."""
+    body that has already arrived, with the box it is from in scope[BOX]."""
 
-    def __init__(self, app, token: str, rejections: _Log) -> None:
+    def __init__(self, app, tokens: Mapping[str, str], rejections: _Log) -> None:
         self._app = app
-        self._token = token.encode()
+        self._tokens = [(box_id, token.encode()) for box_id, token in tokens.items()]
         self._log = rejections
+
+    def _owner(self, token: bytes) -> str | None:
+        """The box this token belongs to. Every token is compared, so that the time it
+        takes says nothing."""
+        owner = None
+        for box_id, known in self._tokens:
+            if hmac.compare_digest(token, known):
+                owner = box_id
+        return owner
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http" or scope["path"] != PATH:
@@ -98,7 +115,8 @@ class _Doorman:
             detail = f"a Content-Length of at most {MAX_BODY_BYTES} is required"
             await self._refuse(413, detail, scope, receive, send)
             return
-        known = hmac.compare_digest(headers.get(b"x-box-token", b""), self._token)
+        box_id = self._owner(headers.get(b"x-box-token", b""))
+        known = box_id is not None
         try:
             body = await asyncio.wait_for(_read(receive, keep=known), BODY_TIMEOUT_S)
         except _Dropped:
@@ -110,13 +128,16 @@ class _Doorman:
             await self._refuse(401, "wrong or missing X-Box-Token", scope, receive, send)
         elif body is None:
             detail = f"the body did not arrive within {BODY_TIMEOUT_S:g} s"
-            await self._refuse(408, detail, scope, receive, send)
+            await self._refuse(408, detail, scope, receive, send, sender=box_id)
         else:
-            await self._app(scope, _replay(body, receive), send)
+            await self._app(scope | {BOX: box_id}, _replay(body, receive), send)
 
-    async def _refuse(self, status: int, detail: str, scope, receive, send) -> None:
+    async def _refuse(
+        self, status: int, detail: str, scope, receive, send, sender: str | None = None
+    ) -> None:
+        sender = sender or (scope.get("client") or ("an unknown address",))[0]
         # Some of the body may be unread, so the connection cannot be used again.
-        response = self._log.rejection(status, detail, headers={"connection": "close"})
+        response = self._log.rejection(status, detail, sender, headers={"connection": "close"})
         await response(scope, receive, send)
 
 
@@ -188,29 +209,31 @@ async def _report(form: FormData, box_id: str) -> Report:
     )
 
 
-def create_app(pipeline: Pipeline, config: BridgeConfig, token: str) -> FastAPI:
+def create_app(pipeline: Pipeline, tokens: Mapping[str, str]) -> FastAPI:
+    """`tokens` has every box's, by its id."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     rejections = _Log()
-    app.add_middleware(_Doorman, token=token, rejections=rejections)
+    app.add_middleware(_Doorman, tokens=tokens, rejections=rejections)
 
     # The form is taken apart by hand: FastAPI's own validation errors repeat
     # what was sent.
     @app.post(PATH)
     async def report(request: Request):
+        box_id = request.scope[BOX]
         try:
             async with request.form() as form:
-                box_id = _text(form, "box_id")
-                if box_id != config.box_id:
-                    return rejections.rejection(404, "unknown box_id")
+                if _text(form, "box_id") != box_id:
+                    return rejections.rejection(404, "its box_id is not this token's", box_id)
                 received = await _report(form, box_id)
         except _BadField as bad:
-            return rejections.rejection(422, f"bad or missing field: {bad}")
+            return rejections.rejection(422, f"bad or missing field: {bad}", box_id)
         except HTTPException:  # the parser's message is not passed on
-            return rejections.rejection(400, "malformed multipart body")
+            return rejections.rejection(400, "malformed multipart body", box_id)
         if received.photo is not None and len(received.photo) > MAX_PHOTO_BYTES:
-            return rejections.rejection(413, f"a photo has at most {MAX_PHOTO_BYTES} bytes")
+            detail = f"a photo has at most {MAX_PHOTO_BYTES} bytes"
+            return rejections.rejection(413, detail, box_id)
         try:
-            # It runs the detector and writes files under a lock.
+            # It runs the detector and writes files.
             return await run_in_threadpool(pipeline.handle, received)
         except Exception:
             log.exception("could not handle a report")

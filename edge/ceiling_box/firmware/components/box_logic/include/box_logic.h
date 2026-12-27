@@ -74,10 +74,17 @@ void box_params_apply(box_params_t *p, box_mode_t mode, double measure_s, double
  * 343 m/s. */
 int32_t box_echo_mm(int64_t echo_us);
 
-/* When the next measurement starts: a period after the last start, whatever the work
- * in between took. When that has passed it is now, once: the lost ones are not made
- * up for. */
-int64_t box_next_start_ms(int64_t start_ms, int period_ms, int64_t now_ms);
+/* Neighbouring boxes hear each other's pings, so they take turns, which the bridge
+ * gives out: a reply says in how many ms this box's comes. This is when, on the box's
+ * clock, for a reply that came at `replied_ms`; -1 for a number that is missing (NAN)
+ * or more than two periods off. */
+int64_t box_turn_ms(double measure_in_ms, int64_t replied_ms, int period_ms);
+
+/* When the next measurement starts: at `turn_ms`, or without one (-1) a period after
+ * the last start, whatever the work in between took. When that has passed it is as many
+ * whole periods later as it takes: the box keeps to its turn, and lost measurements are
+ * not made up for. */
+int64_t box_next_start_ms(int64_t start_ms, int period_ms, int64_t turn_ms, int64_t now_ms);
 
 /* The lower median of the samples within 50-4000 mm, or -1 (no echo) when there
  * are fewer than three. `valid` gets how many there are. */
@@ -86,7 +93,9 @@ int box_median(const int32_t *mm, int n, int *valid);
 /* Below the threshold is occupied; fewer than three valid samples is no echo. */
 box_raw_t box_classify(int median_mm, int valid, int threshold_mm);
 
-/* After a measurement: whether to send a report now, and with a photo. */
+/* After a measurement: whether to send a report now, and with a photo. A report is due
+ * at the measurement nearest to its time: turns move the measurements by some ms, and
+ * one that came 9.998 s after the last report must not leave it to the next. */
 box_action_t box_step(box_state_t *s, const box_params_t *p, int64_t now_ms, box_raw_t raw);
 
 /* After the send box_step asked for. `ok` is false for anything but a 200 with a

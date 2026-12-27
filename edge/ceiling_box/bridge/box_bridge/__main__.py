@@ -1,4 +1,5 @@
-"""python -m box_bridge --config config.yaml, run where .env is."""
+"""python -m box_bridge --config config.yaml, run where .env is. The boxes' tokens are
+in box-tokens.yaml, beside the config."""
 
 import argparse
 import logging
@@ -7,16 +8,24 @@ import socket
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
 import uvicorn
 import yaml
 from pydantic import ValidationError
 
 from .camera import MIN_TEXTURE_SHARE, ChangeDetector, load_references
-from .config import BridgeConfig, Secrets, load_config
+from .config import (
+    TOKENS_FILE,
+    BoxConfig,
+    BridgeConfig,
+    Secrets,
+    load_config,
+    load_tokens,
+)
 from .mqtt import MqttPublisher
 from .pipeline import Occasionally, Pipeline
 from .server import PATH, create_app
@@ -66,30 +75,61 @@ def _config(path: Path) -> BridgeConfig:
         raise StartupError(f"cannot read {path}: {' '.join(str(error).split())}") from None
 
 
-def _secrets() -> Secrets:
+def _passwords(logins: Iterable[str]) -> dict[str, str]:
     where = Path.cwd() / ".env"
     try:
-        return Secrets()
+        secrets = Secrets()
     except ValidationError as error:
         raise StartupError(f"wrong secrets (environment or {where}): {_fields(error)}") from None
     except (OSError, ValueError) as error:  # e.g. a .env that is not UTF-8
         raise StartupError(f"cannot read {where}: {type(error).__name__}") from None
+    try:
+        return secrets.passwords(logins)
+    except ValueError as error:
+        raise StartupError(f"{error} (environment or {where})") from None
 
 
-def detector_for(config: BridgeConfig) -> ChangeDetector | None:
-    """The camera branch, or None when the sonar has to work alone."""
-    folder = config.data_dir / "references"
-    references = load_references(folder)
-    if not references:
-        log.warning("no reference photos in %s: running with the sonar only", folder)
-        return None
-    detector = ChangeDetector(references, config)
+def _tokens(path: Path, boxes: Iterable[BoxConfig]) -> dict[str, str]:
+    try:
+        return load_tokens(path, [box.box_id for box in boxes])
+    except OSError as error:
+        hint = "make it with python -m tools.tokens"
+        raise StartupError(f"cannot read {path}: {error.strerror}; {hint}") from None
+    except ValueError as error:
+        raise StartupError(str(error)) from None
+
+
+def detectors_for(config: BridgeConfig) -> dict[str, ChangeDetector]:
+    """The camera branch of each box that can have one. The sonar works alone where the
+    zone's own computer sends the camera's states, and where it has to."""
+    found: dict[str, ChangeDetector] = {}
+    without = []
+    for box in config.boxes:
+        if box.camera_from != "bridge":
+            continue
+        references = load_references(box.data_dir / "references")
+        if not references:
+            without.append(box.box_id)
+        elif detector := _detector(box, references):
+            found[box.box_id] = detector
+    if without:
+        log.warning(
+            "no reference photos in %s: running with the sonar only for %s",
+            config.data_dir / "<box>" / "references",
+            ", ".join(without),
+        )
+    return found
+
+
+def _detector(box: BoxConfig, references: list[np.ndarray]) -> ChangeDetector | None:
+    detector = ChangeDetector(references, box)
     if detector.texture_share < MIN_TEXTURE_SHARE:
         log.error(
-            "the floor in the reference photos is too smooth (texture in %.0f%% of the bay, "
-            "%.0f%% needed): an empty bay would read unknown and a car could read free. "
+            "%s: the floor in the reference photos is too smooth (texture in %.0f%% of the "
+            "bay, %.0f%% needed): an empty bay would read unknown and a car could read free. "
             "Paint or tape markings on the floor, then take new reference photos. Running "
             "with the sonar only",
+            box.box_id,
             100 * detector.texture_share,
             100 * MIN_TEXTURE_SHARE,
         )
@@ -99,7 +139,7 @@ def detector_for(config: BridgeConfig) -> ChangeDetector | None:
 
 def run_ticks(
     pipeline: Pipeline,
-    store: Store,
+    stores: Iterable[Store],
     stop: threading.Event,
     clock: Callable[[], float] = time.monotonic,
     every_s: float = TICK_S,
@@ -111,13 +151,14 @@ def run_ticks(
     purge_at = clock()
     while not stop.is_set():
         if clock() >= purge_at:
-            try:
-                store.purge(_utc_now())
-                purge_at = clock() + PURGE_EVERY_S
-            except Exception:
-                purge_at = clock() + PURGE_RETRY_S
-                if purge_failures.due():
-                    log.exception("could not purge old data; trying again in an hour")
+            purge_at = clock() + PURGE_EVERY_S
+            for store in stores:
+                try:
+                    store.purge(_utc_now())
+                except Exception:
+                    purge_at = clock() + PURGE_RETRY_S
+                    if purge_failures.due():
+                        log.exception("could not purge old data; trying again in an hour")
         try:
             pipeline.tick()
         except Exception:
@@ -155,20 +196,23 @@ def server_for(app) -> uvicorn.Server:
     )
 
 
-def _serve(config: BridgeConfig) -> None:
+def _serve(config: BridgeConfig, tokens_path: Path) -> None:
     """Run until Ctrl+C."""
-    secrets = _secrets()
+    passwords = _passwords(config.logins)
+    tokens = _tokens(tokens_path, config.boxes)
     try:
-        detector = detector_for(config)
-        store = Store(config.data_dir)
+        detectors = detectors_for(config)
+        stores = {
+            box.box_id: Store(box.data_dir, keep_all=box.keep_all_photos) for box in config.boxes
+        }
     except (OSError, ValueError) as error:
         raise StartupError(f"cannot use the data in {config.data_dir}: {error}") from None
     sock = _listen(config.http_port)
-    publisher = MqttPublisher(config, secrets, lambda node_id: pipeline.reconnected(node_id))
-    pipeline = Pipeline(config, publisher, detector, store, time.monotonic, _utc_now)
-    server = server_for(create_app(pipeline, config, secrets.box_token))
+    publisher = MqttPublisher(config, passwords, lambda node_id: pipeline.reconnected(node_id))
+    pipeline = Pipeline(config, publisher, detectors, stores, time.monotonic, _utc_now)
+    server = server_for(create_app(pipeline, tokens))
     stop = threading.Event()
-    ticker = threading.Thread(target=run_ticks, args=(pipeline, store, stop), daemon=True)
+    ticker = threading.Thread(target=run_ticks, args=(pipeline, stores.values(), stop), daemon=True)
     # uvicorn raises the signal again once it has shut down. These two would then
     # end the process on the spot, with nothing said to the broker.
     for name in ("SIGTERM", "SIGBREAK"):
@@ -178,7 +222,8 @@ def _serve(config: BridgeConfig) -> None:
         publisher.start()
         ticker.start()
         log.info(
-            "listening on 0.0.0.0:%d: the box posts to http://<this PC>:%d%s",
+            "%d box(es); listening on 0.0.0.0:%d: they post to http://<this PC>:%d%s",
+            len(config.boxes),
             config.http_port,
             config.http_port,
             PATH,
@@ -203,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     # It warns about a malformed body with bytes from it.
     logging.getLogger("python_multipart").setLevel(logging.ERROR)
     try:
-        _serve(_config(args.config))
+        _serve(_config(args.config), args.config.parent / TOKENS_FILE)
     except KeyboardInterrupt:  # while starting, or a second one while stopping
         pass
     except StartupError as error:

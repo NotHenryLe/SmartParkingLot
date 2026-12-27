@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 from sp_schemas.enums import SlotState
 
-from .config import BridgeConfig
+from .config import BoxConfig
 
 #: Photos are compared at this size, in square tiles.
 WIDTH, HEIGHT = 320, 240
@@ -107,7 +107,7 @@ def _changed(photo: np.ndarray, reference: np.ndarray) -> np.ndarray:
 class Bay:
     """Where the polygon lies on a photo shrunk to WIDTH x HEIGHT."""
 
-    def __init__(self, config: BridgeConfig) -> None:
+    def __init__(self, config: BoxConfig) -> None:
         polygon = np.rint(np.array(config.polygon) * (WIDTH, HEIGHT)).astype(np.int32)
         mask = np.zeros((HEIGHT, WIDTH), np.uint8)
         cv2.fillPoly(mask, [polygon], 1)
@@ -119,7 +119,7 @@ class Bay:
             raise ValueError("the polygon is too small: it covers half of no tile")
 
 
-def inspect(jpeg: bytes, bay: Bay, config: BridgeConfig) -> Inspection:
+def inspect(jpeg: bytes, bay: Bay, config: BoxConfig) -> Inspection:
     """Whether the photo is good enough to be judged, or to be a reference."""
     image = _decode(jpeg)
     if image is None:
@@ -141,7 +141,7 @@ class ChangeDetector:
     """One bay, judged against photos of it empty in different light. The
     reference that explains the photo best wins."""
 
-    def __init__(self, references: Sequence[np.ndarray], config: BridgeConfig) -> None:
+    def __init__(self, references: Sequence[np.ndarray], config: BoxConfig) -> None:
         if not references:
             raise ValueError("at least one reference photo of the empty bay is needed")
         self._config = config

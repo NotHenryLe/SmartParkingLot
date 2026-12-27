@@ -10,6 +10,7 @@
 typedef struct {
     box_mode_t mode;
     double measure_s, report_s; /* NAN when missing */
+    double measure_in_ms;       /* from the reply to this box's turn; NAN when missing */
     int threshold_mm;
     bool want_photo;
 } box_reply_t;

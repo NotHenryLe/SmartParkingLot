@@ -1,5 +1,6 @@
 """What the bridge keeps on disk."""
 
+import csv
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -208,6 +209,52 @@ def test_an_emptied_file_gets_its_header_again(tmp_path):
     path.touch()
     append_row(path, ("at", "note"), ("1", "Vios"))
     assert path.read_text(encoding="utf-8").splitlines() == ["at,note", "1,Vios"]
+
+
+def test_the_days_report_file_is_opened_once(tmp_path, monkeypatch):
+    """Windows' virus scanner reads the file at every close: 20 ms a row and rising, and
+    sixty boxes send 30 rows a second."""
+    store, opened, original = Store(tmp_path), [], Path.open
+
+    def counting(self, *args, **kwargs):
+        opened.append(self.name)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", counting)
+    for second in range(50):
+        report(store, after(seconds=second), seq=second)
+        # Each row is there for the tools at once.
+        assert (tmp_path / "reports-2026-12-22.csv").read_bytes().count(b"\n") == second + 2
+    assert opened.count("reports-2026-12-22.csv") <= 50 + 2  # read_bytes opens it too
+
+
+def test_a_row_that_could_not_be_written_does_not_spoil_the_next(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    report(store, NOW, seq=1)
+    file = store._reports
+
+    class Full:
+        def __getattr__(self, name):
+            return getattr(file, name)
+
+        def flush(self):
+            raise OSError(28, "No space left on device")
+
+    store._reports = Full()
+    with pytest.raises(OSError):
+        report(store, NOW, seq=2)
+    report(store, NOW, seq=3)
+    with (tmp_path / "reports-2026-12-22.csv").open(newline="", encoding="utf-8") as rows:
+        numbers = [row["seq"] for row in csv.DictReader(rows)]
+    assert numbers[0] == "1" and numbers[-1] == "3"
+
+
+def test_the_report_file_of_a_box_silent_for_a_month_can_be_deleted(tmp_path):
+    store = Store(tmp_path)
+    report(store, NOW)
+    assert store.purge(after(days=31)) == 1
+    report(store, after(days=31))
+    assert files(tmp_path) == ["reports-2027-01-22.csv"]
 
 
 def test_purge_drops_old_photos_and_reports_and_nothing_else(tmp_path):

@@ -5,13 +5,14 @@
     python -m tools.calibrate sonar --true-mm 1500 --air-c 28
                                             the error over the last 20 reports
 
-Run it in the bridge's folder. The bridge reads the references and the config only when
-it starts: start it again after a change."""
+Add --box ID when the config has more than one: each has its own references. Run it in
+the bridge's folder. The bridge reads the references and the config only when it starts:
+start it again after a change."""
 
 import argparse
-import re
 import sys
 from collections import Counter
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from itertools import islice
 from pathlib import Path
@@ -33,8 +34,8 @@ from box_bridge.camera import (
     inspect,
     load_references,
 )
-from box_bridge.config import BridgeConfig, load_config
-from box_bridge.store import newest_reports
+from box_bridge.config import BoxConfig, load_config
+from box_bridge.store import newest_photos, newest_reports
 
 #: Fewer photos than this do not show the bay in enough light.
 MIN_PHOTOS = 10
@@ -49,8 +50,6 @@ BOX_SOUND_M_S = 343
 #: Air outside this is a slip, or degrees Fahrenheit.
 AIR_C = (-20, 50)
 
-_PHOTO = re.compile(r"(\d{6})-(\d+)\.jpg")
-
 #: OpenCV's colours are blue, green, red.
 RED, GREEN, WHITE, BLACK = (0, 0, 255), (0, 255, 0), (255, 255, 255), (0, 0, 0)
 
@@ -61,13 +60,14 @@ class Photo(NamedTuple):
     seen: Inspection
 
 
-def _newest_first(data_dir: Path) -> list[Path]:
-    """The bridge's photos: photos/<day>/<time>-<number>.jpg, all in UTC."""
-    found = []
-    for path in data_dir.glob("photos/*/*.jpg"):
-        if match := _PHOTO.fullmatch(path.name):
-            found.append(((path.parent.name, match[1], int(match[2])), path))
-    return [path for _, path in sorted(found, reverse=True)]
+def _newest_first(data_dir: Path) -> Iterator[tuple[Path, bytes]]:
+    """The box's photos, one by one. The bridge may delete an old one meanwhile."""
+    for path in newest_photos(data_dir):
+        try:
+            jpeg = path.read_bytes()
+        except FileNotFoundError:
+            continue
+        yield path, jpeg
 
 
 def _taken(path: Path) -> str:
@@ -94,7 +94,7 @@ def _smooth_floor(detector: ChangeDetector) -> str | None:
 # --- references -------------------------------------------------------------------
 
 
-def references(config: BridgeConfig, count: int, last: int | None, replace: bool) -> None:
+def references(config: BoxConfig, count: int, last: int | None, replace: bool) -> None:
     """The newest `count` usable photos, or as many spread evenly over the newest `last`."""
     if last is None:
         last = count
@@ -110,10 +110,9 @@ def references(config: BridgeConfig, count: int, last: int | None, replace: bool
     bay = Bay(config)
     chosen: list[Photo] = []
     skipped: Counter[str] = Counter()
-    for path in _newest_first(config.data_dir):
+    for path, jpeg in _newest_first(config.data_dir):
         if len(chosen) == last:
             break
-        jpeg = path.read_bytes()
         seen = inspect(jpeg, bay, config)
         if seen.fault:
             skipped[seen.fault] += 1
@@ -124,7 +123,7 @@ def references(config: BridgeConfig, count: int, last: int | None, replace: bool
         skips += ": " + ", ".join(f"{number} {fault}" for fault, number in skipped.most_common())
     if len(chosen) < MIN_PHOTOS:
         raise ValueError(
-            f"only {len(chosen)} usable photos in {config.data_dir / 'photos'} ({skips}); "
+            f"only {len(chosen)} usable photos in {config.data_dir} ({skips}); "
             f"at least {MIN_PHOTOS} are needed. Leave the bridge running over the empty bay"
         )
     if occupied:
@@ -155,7 +154,7 @@ def references(config: BridgeConfig, count: int, last: int | None, replace: bool
 # --- preview ----------------------------------------------------------------------
 
 
-def _draw(photo: np.ndarray, config: BridgeConfig, bay: Bay, changed: np.ndarray) -> np.ndarray:
+def _draw(photo: np.ndarray, config: BoxConfig, bay: Bay, changed: np.ndarray) -> np.ndarray:
     """The photo with the bay's tiles, the changed ones in red, the polygon in green and
     a scale of tenths along the top and the left side, to read the corners from."""
     height, width = photo.shape
@@ -187,11 +186,11 @@ def _draw(photo: np.ndarray, config: BridgeConfig, bay: Bay, changed: np.ndarray
     return drawn
 
 
-def preview(config: BridgeConfig) -> None:
-    path = next(iter(_newest_first(config.data_dir)), None)
-    if path is None:
-        raise ValueError(f"no photo in {config.data_dir / 'photos'} yet")
-    jpeg = path.read_bytes()
+def preview(config: BoxConfig) -> None:
+    newest = next(_newest_first(config.data_dir), None)
+    if newest is None:
+        raise ValueError(f"no photo in {config.data_dir} yet")
+    path, jpeg = newest
     bay = Bay(config)
     seen = inspect(jpeg, bay, config)
     if seen.image is None:
@@ -226,7 +225,7 @@ def _sound_m_s(air_c: float) -> float:
     return 331.3 + 0.606 * air_c
 
 
-def sonar(config: BridgeConfig, true_mm: int, air_c: float | None) -> None:
+def sonar(config: BoxConfig, true_mm: int, air_c: float | None) -> None:
     """The goal is for the sensor, so it is judged without what the air's temperature
     does to the distance: at 28 C a perfect sensor reads 2561 mm for 2600."""
     rows = list(islice(newest_reports(config.data_dir), SONAR_REPORTS))
@@ -283,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     tasks = parser.add_subparsers(dest="task", required=True)
     task = tasks.add_parser(
-        "references", help="copy the newest usable photos of the empty bay to data_dir/references"
+        "references", help="copy the newest usable photos of the empty bay to the references"
     )
     task.add_argument("--count", type=photos, default=15, help="how many (default: 15)")
     task.add_argument(
@@ -295,7 +294,7 @@ def main(argv: list[str] | None = None) -> int:
     task.add_argument(
         "--replace", action="store_true", help="move the references that are there aside first"
     )
-    tasks.add_parser("preview", help="draw on the newest photo; writes data_dir/preview.jpg")
+    tasks.add_parser("preview", help="draw on the newest photo; writes preview.jpg")
     task = tasks.add_parser("sonar", help=f"the error over the last {SONAR_REPORTS} reports")
     task.add_argument(
         "--true-mm", type=int, required=True, help="the measured distance from the sensor"
@@ -305,9 +304,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     for task in tasks.choices.values():
         task.add_argument("--config", type=Path, default=Path("config.yaml"))
+        task.add_argument("--box", metavar="ID", help="which one, if there are more than one")
     args = parser.parse_args(argv)
     try:
-        config = load_config(args.config)
+        config = load_config(args.config).box(args.box)
         # So that the paths are shown in full.
         config = config.model_copy(update={"data_dir": config.data_dir.resolve()})
         if args.task == "references":

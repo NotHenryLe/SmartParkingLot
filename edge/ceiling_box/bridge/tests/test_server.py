@@ -15,11 +15,11 @@ from fastapi.testclient import TestClient
 
 from box_bridge import server
 from box_bridge.__main__ import SHUTDOWN_GRACE_S, server_for
-from box_bridge.config import BridgeConfig
 from box_bridge.pipeline import Reply
 from box_bridge.server import MAX_BODY_BYTES, MAX_PHOTO_BYTES, create_app
 
 TOKEN = "a-token-of-thirty-two-characters"
+OTHER_TOKEN = "another-boxs-token-of-32-letters"
 URL = "/box/v1/report"
 FIELDS = {
     "box_id": "box-1",
@@ -38,6 +38,7 @@ REPLY = {
     "report_s": 10.0,
     "threshold_mm": 2100,
     "want_photo": True,
+    "measure_in_ms": 1333,
 }
 
 
@@ -61,10 +62,8 @@ def pipeline():
 
 
 @pytest.fixture
-def app(pipeline, tmp_path):
-    polygon = [(0.1, 0.1), (0.9, 0.1), (0.9, 0.9)]
-    config = BridgeConfig(height_mm=2600, polygon=polygon, data_dir=tmp_path)
-    return create_app(pipeline, config, TOKEN)
+def app(pipeline):
+    return create_app(pipeline, {"box-1": TOKEN, "box-2": OTHER_TOKEN})
 
 
 @pytest.fixture
@@ -113,8 +112,16 @@ def test_a_wrong_or_missing_token_is_401(client, pipeline, token):
     assert pipeline.reports == []
 
 
-def test_another_box_is_404(client, pipeline):
-    assert post(client, fields=FIELDS | {"box_id": "box-9"}).status_code == 404
+def test_each_token_lets_its_own_box_in(client, pipeline):
+    assert post(client, fields=FIELDS | {"box_id": "box-2"}, token=OTHER_TOKEN).status_code == 200
+    assert post(client).status_code == 200
+    assert [report.box_id for report in pipeline.reports] == ["box-2", "box-1"]
+
+
+@pytest.mark.parametrize("box_id", ["box-9", "box-2", "BOX-1", ""])
+def test_a_token_opens_only_its_own_box(client, pipeline, box_id):
+    """A box that was given another's id would vote for the other's bay."""
+    assert post(client, fields=FIELDS | {"box_id": box_id}).status_code == 404
     assert pipeline.reports == []
 
 
@@ -233,6 +240,19 @@ def test_rejections_are_logged_now_and_then_without_the_token(client, caplog):
         post(client, token="wrong-token-of-thirty-two-charac")
     (record,) = caplog.records
     assert "401" in record.message and "wrong-token" not in caplog.text
+
+
+def test_a_refusal_says_whose_it_was(client, caplog):
+    """Among sixty boxes, a status alone does not lead to the wrong one."""
+    post(client, token="wrong-token-of-thirty-two-charac")
+    post(client, fields=FIELDS | {"box_id": "secret-id"})
+    post(client, fields=FIELDS | {"box_id": "box-2", "seq": "x"}, token=OTHER_TOKEN)
+    post(client, fields=FIELDS | {"seq": "x"})
+    lines = [r.getMessage() for r in caplog.records]
+    assert len(lines) == 4
+    for line, sender in zip(lines, ("testclient", "box-1", "box-2", "box-1"), strict=True):
+        assert sender in line
+    assert "secret-id" not in caplog.text
 
 
 @pytest.mark.parametrize("path", ["/docs", "/openapi.json", "/redoc"])

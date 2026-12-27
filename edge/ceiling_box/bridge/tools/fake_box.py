@@ -4,33 +4,35 @@ synthetic photos (tools/scenes.py) and made-up echoes.
     python -m tools.fake_box --scenario park      run in the bridge's folder
     python -m tools.fake_box --save-references    three photos of the empty bay
 
-It measures every measure_s and reports when the firmware would: in the demo mode
-every time with a photo; in the saver mode every report_s, with photos only for
-three measurements after a start, a raw change, a failed send or a `want_photo`,
-and one every ten minutes. The mode, both periods and the threshold come from the
-bridge's replies. Ctrl+C ends it."""
+Add --box ID when the config has more than one; tools.fake_lot plays them all.
+
+It measures every measure_s, in the turn that the bridge gives it, and reports when the
+firmware would: in the demo mode every time with a photo; in the saver mode every
+report_s, with photos only for three measurements after a start, a raw change, a failed
+send or a `want_photo`, and one every ten minutes. The mode, both periods and the
+threshold come from the bridge's replies. Ctrl+C ends it."""
 
 import argparse
+import math
 import sys
 import time
 from collections.abc import Callable
 from datetime import datetime
+from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
 import httpx
 import numpy as np
 import yaml
-from pydantic import Field, ValidationError
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from box_bridge.config import VEHICLE_CLEARANCE_MM, load_config
+from box_bridge.config import TOKENS_FILE, VEHICLE_CLEARANCE_MM, load_config, load_tokens
 from box_bridge.server import PATH
 from box_bridge.sonar import sonar_vote
 
 from . import scenes
 
-#: The sensor's height without a config, and the roof of a parked car under it.
+#: The sensor's height unless told, and the roof of a parked car under it.
 FLOOR_MM = 2600
 CAR_MM = 1150
 SAMPLES = 5
@@ -41,7 +43,9 @@ PHOTO_EVERY_S = 600
 BACKOFF_MAX_S = 30
 #: How many reports `silent` sends before it stops.
 SILENT_REPORTS = 3
-FW_VERSION = "fake-box-0.1"
+FW_VERSION = "fake-box-0.2"
+#: Photos of a scene differ in their noise; this many are drawn, once each.
+DRAWS = 8
 
 
 class Scene(NamedTuple):
@@ -63,6 +67,20 @@ SCENES = {
     # A parked car, then a box that says no more.
     "silent": Scene(CAR_MM, _parked_car),
 }
+
+
+@cache
+def _jpeg(scene: str, draw: int) -> bytes:
+    return scenes.jpeg(SCENES[scene].photo(seed=draw))
+
+
+def next_start(start: float, period_s: float, turn: float | None, now: float) -> float:
+    """When to measure next, as box_next_start_ms in the firmware: in its turn, or a period
+    after the last start, and whole periods later when that has passed."""
+    due = start + period_s if turn is None else turn
+    if due < now:
+        due += math.ceil((now - due) / period_s) * period_s
+    return due
 
 
 class Policy:
@@ -96,7 +114,9 @@ class Policy:
             or self._photo_at is None
             or now - self._photo_at >= PHOTO_EVERY_S
         )
-        send = photo or self._reported_at is None or now - self._reported_at >= self.report_s
+        # Half a period early is in time: turns move the measurements by some ms.
+        due_s = self.report_s - self.measure_s / 2
+        send = photo or self._reported_at is None or now - self._reported_at >= due_s
         if send:
             self._reported_at = now
         if photo:
@@ -133,6 +153,7 @@ class FakeBox:
         box_id: str = "box-1",
         out: Callable[[str], None] = print,
         floor_mm: int = FLOOR_MM,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._client = client
         self._url = url.rstrip("/") + PATH
@@ -142,34 +163,48 @@ class FakeBox:
         self.policy = policy
         self.scene = scene
         self.floor_mm = floor_mm
+        self._clock = clock
         # From the PC's clocks, so that a second run is the same box still running
         # and its reports are not taken for repeats.
         self._seq = int(time.time())
-        self._reports = 0
+        self.reports = 0
+        self.failed = 0
 
-    def step(self, now: float) -> None:
-        """Measure once, and report if it is time to."""
-        if self.scene == "silent" and self._reports >= SILENT_REPORTS:
-            return
+    def step(self, start: float) -> float:
+        """Measure once, and report if it is time to. When to do it again, on the same
+        clock."""
+        reply = self._measure(start)
+        turn = None
+        if reply is not None and "measure_in_ms" in reply:
+            turn = self._clock() + reply["measure_in_ms"] / 1000
+        return next_start(start, self.policy.measure_s, turn, self._clock())
+
+    def _measure(self, now: float) -> dict | None:
+        """The bridge's reply, if there was a report and it got one."""
+        if self.scene == "silent" and self.reports >= SILENT_REPORTS:
+            return None
         scene = SCENES[self.scene]
         distance = self.floor_mm if scene.distance_mm is None else scene.distance_mm
         samples = [distance] * SAMPLES
         send, photo = self.policy.step(now, sonar_vote(samples, self.policy.threshold_mm).vote)
         if not send:
-            return
+            return None
         self._seq += 1
-        self._reports += 1
-        status, reply = self._post(samples, scene.photo(seed=self._seq) if photo else None)
+        self.reports += 1
+        jpeg = _jpeg(self.scene, self._seq % DRAWS) if photo else None
+        status, reply = self._post(samples, jpeg)
+        self.failed += reply is None
         self.policy.sent(reply, now)
         self._out(
             f"{datetime.now():%H:%M:%S.%f}"[:-3]
             + f" seq={self._seq} distance={distance}"
             + f" photo={'yes' if photo else 'no'} status={status}"
         )
-        if self.scene == "silent" and self._reports == SILENT_REPORTS:
+        if self.scene == "silent" and self.reports == SILENT_REPORTS:
             self._out("silent from now on: no more reports")
+        return reply
 
-    def _post(self, samples: list[int], image: np.ndarray | None) -> tuple[str, dict | None]:
+    def _post(self, samples: list[int], jpeg: bytes | None) -> tuple[str, dict | None]:
         fields = {
             "box_id": self._box_id,
             "seq": str(self._seq),
@@ -181,8 +216,8 @@ class FakeBox:
         }
         # As files without a name, so that it is multipart with or without a photo.
         parts = [(name, (None, value)) for name, value in fields.items()]
-        if image is not None:
-            parts.append(("photo", ("box.jpg", scenes.jpeg(image), "image/jpeg")))
+        if jpeg is not None:
+            parts.append(("photo", ("box.jpg", jpeg, "image/jpeg")))
         try:
             response = self._client.post(
                 self._url, files=parts, headers={"X-Box-Token": self._token}
@@ -195,12 +230,11 @@ class FakeBox:
 
 
 def run(box: FakeBox, seconds: float | None) -> None:
-    start = tick = time.monotonic()
-    end = None if seconds is None else start + seconds
-    while end is None or time.monotonic() < end:
-        box.step(tick)
-        tick = max(tick + box.policy.measure_s, time.monotonic())
-        time.sleep(max(0.0, (tick if end is None else min(tick, end)) - time.monotonic()))
+    start = time.monotonic()
+    end = math.inf if seconds is None else start + seconds
+    while time.monotonic() < end:
+        start = box.step(start)
+        time.sleep(max(0.0, min(start, end) - time.monotonic()))
 
 
 def save_references(folder: Path) -> list[Path]:
@@ -215,12 +249,6 @@ def save_references(folder: Path) -> list[Path]:
         paths.append(folder / f"fake-empty-{number}.jpg")
         paths[-1].write_bytes(scenes.jpeg(image))
     return paths
-
-
-class _Token(BaseSettings):
-    model_config = SettingsConfigDict(extra="ignore", hide_input_in_errors=True)
-
-    box_token: str = Field(min_length=1, repr=False)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -239,41 +267,27 @@ def main(argv: list[str] | None = None) -> int:
     task.add_argument(
         "--save-references",
         action="store_true",
-        help="write three photos of the empty bay to the config's data_dir/references",
+        help="write three photos of the empty bay to the box's references",
     )
-    parser.add_argument("--url", default="http://127.0.0.1:8090", help="the bridge")
+    parser.add_argument("--config", type=Path, default=Path("config.yaml"))
+    parser.add_argument("--box", metavar="ID", help="which one, if the config has more than one")
+    parser.add_argument("--url", help="the bridge (default: this PC, at the config's http_port)")
     parser.add_argument(
         "--mode",
         choices=("demo", "saver"),
         help="stay in this mode; without it the bridge's replies decide, from demo",
     )
     parser.add_argument("--seconds", type=float, help="stop after this long")
-    parser.add_argument(
-        "--env-file",
-        default=".env",
-        help="where BOX_TOKEN is, unless it is in the environment (default: .env)",
-    )
-    parser.add_argument(
-        "--config",
-        type=Path,
-        help="the bridge's config, for the sensor's height and --save-references "
-        f"(default: config.yaml; without one the floor is at {FLOOR_MM} mm)",
-    )
     args = parser.parse_args(argv)
 
-    path = args.config or Path("config.yaml")
     try:
+        config = load_config(args.config)
+        place = config.box(args.box)
         if args.save_references:
-            for written in save_references(load_config(path).data_dir / "references"):
+            for written in save_references(place.data_dir / "references"):
                 print(f"wrote {written}")
             return 0
-        wanted = args.config is not None or path.exists()
-        floor_mm = load_config(path).height_mm if wanted else FLOOR_MM
-        token = _Token(_env_file=args.env_file).box_token
-    except ValidationError as error:
-        fields = ", ".join(str(item["loc"][0]) for item in error.errors() if item["loc"])
-        print(f"fake_box: wrong or missing: {fields or 'the file'}", file=sys.stderr)
-        return 2
+        token = load_tokens(args.config.parent / TOKENS_FILE, [place.box_id])[place.box_id]
     except (OSError, ValueError, yaml.YAMLError) as error:
         print(f"fake_box: {error}", file=sys.stderr)
         return 2
@@ -281,10 +295,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         # trust_env off: a proxy set for the internet must not take LAN requests.
         with httpx.Client(timeout=3.0, trust_env=False) as client:
-            out = lambda line: print(line, flush=True)  # noqa: E731
-            policy = Policy(args.mode)
             box = FakeBox(
-                client, args.url, token, policy, args.scenario, out=out, floor_mm=floor_mm
+                client,
+                args.url or f"http://127.0.0.1:{config.http_port}",
+                token,
+                Policy(args.mode),
+                args.scenario,
+                box_id=place.box_id,
+                out=lambda line: print(line, flush=True),
+                floor_mm=place.height_mm,
             )
             run(box, args.seconds)
     except KeyboardInterrupt:

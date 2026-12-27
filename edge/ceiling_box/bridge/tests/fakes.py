@@ -2,11 +2,45 @@
 
 from datetime import UTC, datetime, timedelta
 
+from box_bridge.config import BridgeConfig
 from box_bridge.pipeline import Pipeline, Report
 
 #: The five sonar samples of a report: a car roof, and the bare floor.
 CAR_MM = [1150] * 5
 EMPTY_MM = [2600] * 5
+
+#: Where the bay lies in tools.scenes' photos.
+POLYGON = [(0.1, 0.15), (0.9, 0.15), (0.9, 0.95), (0.1, 0.95)]
+
+
+def one_box(data_dir, zone=None, box=None, **settings) -> BridgeConfig:
+    """The prototype: box-1 over bay C1-1. `zone`, `box` and the rest replace its settings."""
+    boxes = [{"id": "box-1", "bay": "C1-1", "sensor_index": 0} | (box or {})]
+    c1 = {
+        "id": 6,
+        "class": "car",
+        "height_mm": 2600,
+        "sonar_node": "sonar-c1",
+        "zone_node": "zone-c-1",
+        "boxes": boxes,
+    } | (zone or {})
+    return BridgeConfig(
+        **{"zones": [c1], "polygons": {"car": POLYGON}, "data_dir": data_dir} | settings
+    )
+
+
+def config_text(data_dir="data", height_mm=2600, boxes=("box-1",)) -> str:
+    """A config.yaml with these boxes on bays C1-1, C1-2 ..."""
+    listed = "".join(
+        f"      - {{id: {name}, bay: C1-{n + 1}, sensor_index: {n}}}\n"
+        for n, name in enumerate(boxes)
+    )
+    return (
+        "polygons: {car: [[0.10, 0.15], [0.90, 0.15], [0.90, 0.95], [0.10, 0.95]]}\n"
+        f"data_dir: {data_dir}\nzones:\n  - id: 6\n    class: car\n"
+        f"    height_mm: {height_mm}\n    sonar_node: sonar-c1\n    zone_node: zone-c-1\n"
+        f"    boxes:\n{listed}"
+    )
 
 
 class FakeClock:
@@ -27,6 +61,8 @@ class FakePublisher:
 
     def __init__(self) -> None:
         self.log: list[tuple] = []
+        #: The zone of each slots message.
+        self.zones: list[int] = []
 
     def health(self, node_id, message) -> None:
         self.log.append(("health", node_id, message))
@@ -34,8 +70,9 @@ class FakePublisher:
     def readings(self, message) -> None:
         self.log.append(("readings", message.node_id, message))
 
-    def slots(self, message) -> None:
+    def slots(self, zone_id, message) -> None:
         self.log.append(("slots", message.node_id, message))
+        self.zones.append(zone_id)
 
     def clear(self) -> None:
         self.log.clear()
@@ -56,24 +93,41 @@ class Box:
     #: keep_reporting sends a report this often.
     EVERY_S = 2
 
-    def __init__(self, pipeline: Pipeline, published: FakePublisher, clock: FakeClock) -> None:
+    def __init__(
+        self,
+        pipeline: Pipeline,
+        published: FakePublisher,
+        clock: FakeClock,
+        box_id: str = "box-1",
+    ) -> None:
         self.pipeline, self.published, self.clock = pipeline, published, clock
+        self.box_id = box_id
         self._seq = 0
         self._last: dict = {}
 
-    def report(self, samples, photo=None, seq=None, uptime_s=None, mode="demo", battery_mv=3900):
+    def report(
+        self,
+        samples,
+        photo=None,
+        seq=None,
+        uptime_s=None,
+        mode="demo",
+        battery_mv=3900,
+        rssi=-60,
+        fw_version="box-0.1",
+    ):
         self._seq = self._seq + 1 if seq is None else seq
         self._last = {"samples": samples, "photo": photo, "mode": mode, "battery_mv": battery_mv}
         return self.pipeline.handle(
             Report(
-                box_id="box-1",
+                box_id=self.box_id,
                 seq=self._seq,
                 mode=mode,
                 samples_mm=tuple(samples),
                 battery_mv=battery_mv,
-                rssi=-60,
+                rssi=rssi,
                 uptime_s=100 + int(self.clock()) if uptime_s is None else uptime_s,
-                fw_version="box-0.1",
+                fw_version=fw_version,
                 photo=photo,
             )
         )

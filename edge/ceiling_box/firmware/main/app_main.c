@@ -19,15 +19,15 @@
 #include "secrets.h"
 #include "sonar.h"
 
-#define FW_VERSION "box-0.1.0"
+#define FW_VERSION "box-0.2.0"
 
 #define SAMPLES 5
 
 /* Longer than a slow loop that is still in order: the pings 0.3 s, the search for a
  * camera whose bus hangs 18 s, two exchanges with the bridge 39 s, the battery 1 s, the
- * wait 10 s. The camera's 18 s are not its worst case: a bus that hangs only after the
- * camera was found costs up to a second for each access while it is set up. A loop that
- * takes longer than this, for whatever reason, ends in a reboot. */
+ * wait for its turn 20 s. The camera's 18 s are not its worst case: a bus that hangs
+ * only after the camera was found costs up to a second for each access while it is set
+ * up. A loop that takes longer than this, for whatever reason, ends in a reboot. */
 #define HANG_MS 90000
 
 static const char *TAG = "box";
@@ -157,12 +157,12 @@ static void box_task(void *unused)
     int64_t battery_ms = now_ms();
     net_start(params.mode);
 
-    /* When this measurement was due, to the ms: with the real time, a report every
-     * fifth measurement would now and then miss its 10 s by a tick and wait for the
-     * sixth. */
+    /* When this measurement was due, to the ms: the box's turn is kept from one to the
+     * next, and would drift with the real time. */
     int64_t start_ms = now_ms();
     for (;;) {
         watch_feed();
+        int64_t turn_ms = -1;
 
         int32_t samples[SAMPLES];
         int valid;
@@ -178,6 +178,7 @@ static void box_task(void *unused)
             box_reply_t reply = {.mode = params.mode,
                                  .measure_s = NAN,
                                  .report_s = NAN,
+                                 .measure_in_ms = NAN,
                                  .threshold_mm = params.threshold_mm};
             /* Without a network it is a failed send, but costs no photo. */
             if (net_ready()) {
@@ -197,11 +198,13 @@ static void box_task(void *unused)
                 };
                 ok = net_post(&report, jpeg, jpeg_len, &reply);
             }
+            int64_t replied_ms = now_ms();
             box_sent(&state, ok, reply.want_photo, start_ms);
             if (ok) {
                 box_mode_t before = params.mode;
                 box_params_apply(&params, reply.mode, reply.measure_s, reply.report_s,
                                  reply.threshold_mm);
+                turn_ms = box_turn_ms(reply.measure_in_ms, replied_ms, params.measure_ms);
                 if (params.mode != before) {
                     ESP_LOGI(TAG, "mode %s", mode_name(params.mode));
                     net_set_mode(params.mode);
@@ -229,7 +232,7 @@ static void box_task(void *unused)
             net_start(params.mode);
         }
 
-        start_ms = box_next_start_ms(start_ms, params.measure_ms, now_ms());
+        start_ms = box_next_start_ms(start_ms, params.measure_ms, turn_ms, now_ms());
         wait_until(start_ms);
     }
 }

@@ -7,17 +7,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
+from fakes import config_text
 
 from box_bridge.camera import load_references
 from box_bridge.store import Store
 from tools import calibrate, scenes
 
 NIGHT = datetime(2026, 12, 27, 23, 59, 50, tzinfo=UTC)
-CONFIG = """\
-height_mm: 2600
-polygon: [[0.10, 0.15], [0.90, 0.15], [0.90, 0.95], [0.10, 0.95]]
-data_dir: data
-"""
 
 
 @pytest.fixture
@@ -26,7 +22,7 @@ def box(tmp_path):
 
     class Box:
         path = tmp_path / "config.yaml"
-        data = tmp_path / "data"
+        data = tmp_path / "data" / "box-1"
         references = data / "references"
         store = Store(data)
 
@@ -54,7 +50,7 @@ def box(tmp_path):
         def kept(self):
             return sorted(p.name for p in self.references.glob("*"))
 
-    Box.path.write_text(CONFIG, encoding="utf-8")
+    Box.path.write_text(config_text(), encoding="utf-8")
     return Box()
 
 
@@ -105,6 +101,37 @@ def test_more_photos_than_there_are_to_choose_from_are_refused(box, capsys):
     box.photos(empties(12))
     assert box.run("references", "--count", "12", "--last", "11") == 2
     assert "--last" in capsys.readouterr().err and not box.references.exists()
+
+
+def test_the_photos_of_the_last_ten_minutes_count_too(box):
+    """All but a few of them are in recent/, where they will not be for long."""
+    photos = box.photos(empties(12))
+    assert sum("recent" in photo.parts for photo in photos) == 11
+    assert box.run("references", "--count", "12") == 0
+    assert len(box.kept()) == 12
+
+
+def test_a_photo_the_bridge_deletes_meanwhile_is_passed_over(box, monkeypatch):
+    photos = box.photos(empties(12))
+    newest = calibrate.newest_photos
+    monkeypatch.setattr(
+        calibrate, "newest_photos", lambda root: [root / "recent/2026-12-28/000100-1.jpg",
+                                                  *newest(root)]
+    )  # fmt: skip
+    assert box.run("references", "--count", "12") == 0
+    assert len(box.kept()) == len(photos)
+    assert box.run("preview") == 0
+
+
+def test_with_many_boxes_one_must_be_named(box, capsys, tmp_path):
+    box.path.write_text(config_text(boxes=("box-1", "box-2")), encoding="utf-8")
+    assert box.run("preview") == 2
+    assert "--box" in capsys.readouterr().err
+    Store(tmp_path / "data" / "box-2").photo(scenes.jpeg(scenes.empty()), NIGHT)
+    assert box.run("preview", "--box", "box-2") == 0
+    assert str(tmp_path / "data" / "box-2" / "preview.jpg") in capsys.readouterr().out
+    assert box.run("preview", "--box", "box-3") == 2
+    assert "box-3" in capsys.readouterr().err
 
 
 def test_photos_of_one_second_are_in_the_order_they_came(box):

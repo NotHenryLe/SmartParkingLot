@@ -58,10 +58,22 @@ int32_t box_echo_mm(int64_t echo_us)
     return (int32_t)((echo_us * 343 + 1000) / 2000);
 }
 
-int64_t box_next_start_ms(int64_t start_ms, int period_ms, int64_t now_ms)
+int64_t box_turn_ms(double measure_in_ms, int64_t replied_ms, int period_ms)
 {
-    int64_t next_ms = start_ms + period_ms;
-    return next_ms > now_ms ? next_ms : now_ms;
+    /* Written so that NAN fails it too. */
+    if (!(measure_in_ms >= 0 && measure_in_ms <= 2.0 * period_ms)) {
+        return -1;
+    }
+    return replied_ms + (int64_t)(measure_in_ms + 0.5);
+}
+
+int64_t box_next_start_ms(int64_t start_ms, int period_ms, int64_t turn_ms, int64_t now_ms)
+{
+    int64_t next_ms = turn_ms >= 0 ? turn_ms : start_ms + period_ms;
+    if (next_ms < now_ms) {
+        next_ms += (now_ms - next_ms + period_ms - 1) / period_ms * period_ms;
+    }
+    return next_ms;
 }
 
 static bool is_echo(int32_t mm)
@@ -120,7 +132,7 @@ box_action_t box_step(box_state_t *s, const box_params_t *p, int64_t now_ms, box
     /* The first step is always a photo, so both times are set before they are read. */
     bool photo = p->mode == BOX_DEMO || s->confirm_left > 0 ||
                  now_ms - s->last_photo_ms >= PHOTO_EVERY_MS;
-    bool send = photo || now_ms - s->last_report_ms >= p->report_ms;
+    bool send = photo || now_ms - s->last_report_ms >= p->report_ms - p->measure_ms / 2;
     if (send) {
         s->last_report_ms = now_ms;
     }

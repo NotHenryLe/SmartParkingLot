@@ -3,15 +3,15 @@
 from contextlib import nullcontext
 
 import pytest
+from fakes import config_text, one_box
 from fastapi.testclient import TestClient
 from sp_schemas.enums import SlotState
 
 from box_bridge.camera import ChangeDetector, load_references
-from box_bridge.config import BridgeConfig
 from box_bridge.pipeline import Reply
 from box_bridge.server import create_app
 from tools import fake_box, scenes
-from tools.fake_box import FakeBox, Policy
+from tools.fake_box import FakeBox, Policy, next_start
 
 SEND_PHOTO, SEND, NOTHING = (True, True), (True, False), (False, False)
 REPLY = {
@@ -20,6 +20,7 @@ REPLY = {
     "report_s": 10.0,
     "threshold_mm": 2100,
     "want_photo": False,
+    "measure_in_ms": 1700,
 }
 
 
@@ -101,6 +102,26 @@ def test_the_reply_sets_the_mode_and_the_intervals():
     assert (policy.mode, policy.measure_s, policy.report_s) == ("saver", 3.0, 7.0)
 
 
+@pytest.mark.parametrize(
+    "start, turn, now, expected",
+    [
+        (10.0, None, 10.3, 12.0),
+        (10.0, None, 12.001, 14.0),
+        (10.0, None, 17.5, 18.0),
+        (10.0, 10.9, 10.4, 10.9),
+        (10.0, 11.333, 15.4, 17.333),
+    ],
+)
+def test_the_next_start_is_the_firmwares(start, turn, now, expected):
+    """The same cases as in firmware/host_test."""
+    assert next_start(start, 2.0, turn, now) == pytest.approx(expected)
+
+
+def test_a_report_is_not_put_off_by_a_turn_a_few_ms_early():
+    policy = settled()
+    assert steps(policy, "free", [6, 8, 10, 12, 13.996]) == [NOTHING] * 4 + [SEND]
+
+
 def test_a_mode_given_on_the_command_line_stays():
     policy = Policy("saver")
     policy.sent(REPLY, 0)
@@ -117,9 +138,13 @@ class FakeResponse:
 class FakeClient:
     def __init__(self):
         self.posts = []
+        self.tokens = []
+        self.urls = []
 
     def post(self, url, files, headers):
         self.posts.append(dict(files))
+        self.tokens.append(headers["X-Box-Token"])
+        self.urls.append(url)
         return FakeResponse()
 
 
@@ -136,6 +161,29 @@ def test_a_scene_decides_the_samples(scene, distance):
     assert f"distance={distance}" in lines[0]
     assert "photo=yes" in lines[0] and "status=200" in lines[0]
     assert "t" * 32 not in lines[0]
+
+
+def test_the_box_measures_next_in_its_turn_counted_from_the_reply():
+    seconds = [100.0]
+
+    class SlowClient(FakeClient):
+        def post(self, *args, **kwargs):
+            seconds[0] += 0.4
+            return super().post(*args, **kwargs)
+
+    sender = FakeBox(SlowClient(), "http://bridge", "t" * 32, Policy(), "park",
+                     out=lambda line: None, clock=lambda: seconds[0])  # fmt: skip
+    assert sender.step(100.0) == pytest.approx(100.4 + 1.7)
+
+
+def test_a_box_without_an_answer_keeps_its_times():
+    class NoBridge(FakeClient):
+        def post(self, *args, **kwargs):
+            raise fake_box.httpx.ConnectError("no")
+
+    sender = FakeBox(NoBridge(), "http://bridge", "t" * 32, Policy(), "park",
+                     out=lambda line: None, clock=lambda: 100.3)  # fmt: skip
+    assert sender.step(100.0) == pytest.approx(102.0)
 
 
 def test_silent_reports_three_times_and_then_nothing():
@@ -155,7 +203,7 @@ def test_every_report_has_a_higher_seq():
     assert second > first
 
 
-def test_the_bridge_accepts_what_the_fake_box_sends(tmp_path):
+def test_the_bridge_accepts_what_the_fake_box_sends():
     """Its own reports, with and without a photo, through the bridge's HTTP side."""
     received = []
 
@@ -164,9 +212,8 @@ def test_the_bridge_accepts_what_the_fake_box_sends(tmp_path):
             received.append(report)
             return Reply(**{**REPLY, "mode": "saver"})
 
-    config = BridgeConfig(height_mm=2600, polygon=[(0, 0), (1, 0), (1, 1)], data_dir=tmp_path)
     token, lines = "t" * 32, []
-    with TestClient(create_app(Pipeline(), config, token)) as client:
+    with TestClient(create_app(Pipeline(), {"box-1": token})) as client:
         sender = FakeBox(client, "", token, Policy("saver"), "park", out=lines.append)
         for now in range(0, 16, 2):
             sender.step(now)
@@ -175,11 +222,7 @@ def test_the_bridge_accepts_what_the_fake_box_sends(tmp_path):
 
 
 def test_the_saved_references_tell_the_scenes_apart(tmp_path):
-    config = BridgeConfig(
-        height_mm=2600,
-        polygon=[(0.1, 0.15), (0.9, 0.15), (0.9, 0.95), (0.1, 0.95)],
-        data_dir=tmp_path,
-    )
+    config = one_box(tmp_path).box(None)
     assert len(fake_box.save_references(tmp_path / "references")) == 3
     detector = ChangeDetector(load_references(tmp_path / "references"), config)
     for scene, expected in (
@@ -199,71 +242,80 @@ def test_references_already_there_are_left_alone(tmp_path):
     assert [path.name for path in tmp_path.iterdir()] == ["real.jpg"]
 
 
-def config_file(folder, height_mm, name="config.yaml"):
-    path = folder / name
-    path.write_text(
-        f"height_mm: {height_mm}\npolygon: [[0, 0], [1, 0], [1, 1]]\ndata_dir: .\n",
-        encoding="utf-8",
+TOKENS = {"box-1": "1" * 32, "box-2": "2" * 32}
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    """The bridge's folder, with two boxes in its config."""
+    (tmp_path / "config.yaml").write_text(
+        config_text(height_mm=3200, boxes=tuple(TOKENS)) + "http_port: 8123\n", encoding="utf-8"
     )
-    return path
-
-
-def first_distances(monkeypatch, tmp_path, *arguments):
-    """What `main` run in tmp_path reports first, for the empty bay and a car."""
-    client, found = FakeClient(), []
-
-    def once(box, seconds):
-        for scene in ("leave", "park"):
-            box.scene = scene
-            box.step(len(client.posts) * 2)
-        found.extend(int(post["samples_mm"][1][1:5]) for post in client.posts)
-
+    write_tokens(tmp_path, TOKENS)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("BOX_TOKEN", "t" * 32)
-    monkeypatch.setattr(fake_box, "run", once)
+    return tmp_path
+
+
+def write_tokens(folder, tokens):
+    lines = "".join(f"{box_id}: '{token}'\n" for box_id, token in tokens.items())
+    (folder / "box-tokens.yaml").write_text(lines, encoding="utf-8")
+
+
+def played(monkeypatch, *arguments):
+    """The client after `main` has sent one report."""
+    client = FakeClient()
+    monkeypatch.setattr(fake_box, "run", lambda box, seconds: box.step(0))
     monkeypatch.setattr(fake_box.httpx, "Client", lambda **kwargs: nullcontext(client))
-    assert fake_box.main(["--scenario", "leave", *arguments]) == 0
-    return found
+    assert fake_box.main([*arguments]) == 0
+    return client
 
 
-def test_the_floor_is_the_height_of_the_named_config(monkeypatch, tmp_path):
-    config_file(tmp_path, 3200)
-    named = config_file(tmp_path, 3100, "other.yaml")
-    assert first_distances(monkeypatch, tmp_path, "--config", str(named)) == [3100, 1150]
+def test_the_named_box_is_played_with_its_own_token_and_height(folder, monkeypatch):
+    client = played(monkeypatch, "--scenario", "leave", "--box", "box-2")
+    (sent,) = client.posts
+    assert sent["box_id"] == (None, "box-2") and sent["samples_mm"][1].startswith("[3200,")
+    assert client.tokens == [TOKENS["box-2"]]
+    assert client.urls == ["http://127.0.0.1:8123/box/v1/report"]
 
 
-def test_the_floor_is_the_height_of_config_yaml_if_there_is_one(monkeypatch, tmp_path):
-    config_file(tmp_path, 3200)
-    assert first_distances(monkeypatch, tmp_path) == [3200, 1150]
+def test_another_address_can_be_given(folder, monkeypatch):
+    client = played(monkeypatch, "--scenario", "leave", "--box", "box-1", "--url", "http://pc:9/")
+    assert client.urls == ["http://pc:9/box/v1/report"]
 
 
-def test_without_a_config_the_floor_is_at_2600(monkeypatch, tmp_path):
-    assert first_distances(monkeypatch, tmp_path) == [2600, 1150]
+def test_references_go_into_the_boxs_own_folder(folder, capsys):
+    assert fake_box.main(["--save-references", "--box", "box-2"]) == 0
+    assert len(list(folder.glob("data/box-2/references/*.jpg"))) == 3
+    assert not (folder / "data" / "box-1").exists()
 
 
-@pytest.mark.parametrize("text", [None, "height_mm: [", "height_mm: 9"])
-def test_a_named_config_that_cannot_be_used_is_refused(monkeypatch, capsys, tmp_path, text):
-    path = tmp_path / "wrong.yaml"
-    if text is not None:
-        path.write_text(text, encoding="utf-8")
-    monkeypatch.setenv("BOX_TOKEN", "t" * 32)
+@pytest.mark.parametrize(
+    "spoil, named",
+    [
+        (lambda folder: (folder / "config.yaml").unlink(), "config.yaml"),
+        (lambda folder: (folder / "config.yaml").write_text("zones: ["), "line 1"),
+        (lambda folder: (folder / "config.yaml").write_text("zones: []"), "zones"),
+        (lambda folder: (folder / "box-tokens.yaml").unlink(), "box-tokens.yaml"),
+        (lambda folder: write_tokens(folder, {"box-2": "2" * 32}), "box-1"),
+    ],
+)
+def test_a_setup_that_cannot_be_used_is_refused_shortly(folder, monkeypatch, capsys, spoil, named):
+    spoil(folder)
     monkeypatch.setattr(fake_box, "run", lambda box, seconds: pytest.fail("it started"))
-    assert fake_box.main(["--scenario", "leave", "--config", str(path)]) == 2
-    assert capsys.readouterr().err.startswith("fake_box: ")
+    assert fake_box.main(["--scenario", "leave", "--box", "box-1"]) == 2
+    error = capsys.readouterr().err
+    assert error.startswith("fake_box: ") and named in error and "2" * 32 not in error
 
 
-def test_ctrl_c_ends_it_cleanly(monkeypatch, capsys, tmp_path):
-    monkeypatch.chdir(tmp_path)
+def test_with_many_boxes_one_must_be_named(folder, capsys):
+    assert fake_box.main(["--scenario", "leave"]) == 2
+    assert "--box" in capsys.readouterr().err
+
+
+def test_ctrl_c_ends_it_cleanly(folder, monkeypatch, capsys):
     def interrupted(box, seconds):
         raise KeyboardInterrupt
 
-    monkeypatch.setenv("BOX_TOKEN", "t" * 32)
     monkeypatch.setattr(fake_box, "run", interrupted)
-    assert fake_box.main(["--scenario", "park"]) == 0
+    assert fake_box.main(["--scenario", "park", "--box", "box-1"]) == 0
     assert capsys.readouterr().out == "stopped\n"
-
-
-def test_without_a_token_it_says_what_is_missing(monkeypatch, capsys, tmp_path):
-    monkeypatch.delenv("BOX_TOKEN", raising=False)
-    assert fake_box.main(["--scenario", "park", "--env-file", str(tmp_path / "none")]) == 2
-    assert capsys.readouterr().err == "fake_box: wrong or missing: box_token\n"

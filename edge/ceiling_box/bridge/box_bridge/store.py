@@ -15,6 +15,7 @@ from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from os import SEEK_END
 from pathlib import Path
+from typing import TextIO
 
 from sp_schemas.enums import SlotState, Source
 
@@ -51,17 +52,26 @@ def _last_byte(path: Path) -> bytes:
         return file.read()
 
 
-def append_row(path: Path, columns: tuple[str, ...], row: tuple) -> None:
-    """Add a row, under a header if the file is new. None is an empty cell. The row gets
-    a line of its own even where a hand edit took the last line break: joined to the
-    line before, it would be lost without an error."""
-    with path.open("a", newline="", encoding="utf-8") as file:
-        writer = csv.writer(file)
+def _open_for_rows(path: Path, columns: tuple[str, ...]) -> TextIO:
+    """A CSV file to add rows to, with a header if it is new. The first row gets a line
+    of its own even where a hand edit took the last line break: joined to the line
+    before, it would be lost without an error."""
+    file = path.open("a", newline="", encoding="utf-8")
+    try:
         if file.tell() == 0:
-            writer.writerow(columns)
+            csv.writer(file).writerow(columns)
         elif _last_byte(path) not in b"\r\n":
             file.write("\r\n")
-        writer.writerow(row)
+    except OSError:
+        file.close()
+        raise
+    return file
+
+
+def append_row(path: Path, columns: tuple[str, ...], row: tuple) -> None:
+    """Add a row. None is an empty cell."""
+    with _open_for_rows(path, columns) as file:
+        csv.writer(file).writerow(row)
 
 
 def newest_reports(root: Path) -> Iterator[dict[str, str]]:
@@ -121,6 +131,10 @@ class Store:
         self._lock = threading.Lock()
         self._kept_at: datetime | None = None
         self._thinned_at: datetime | None = None
+        #: The day's report file. It stays open: Windows' virus scanner reads a file at
+        #: every close, some 20 ms a row, and sixty boxes send 30 rows a second.
+        self._reports: TextIO | None = None
+        self._reports_path: Path | None = None
         root.mkdir(parents=True, exist_ok=True)
 
     def photo(self, jpeg: bytes, at: datetime, keep: bool = False) -> Path:
@@ -129,12 +143,7 @@ class Store:
         is not told the answer."""
         at = at.astimezone(UTC)
         with self._lock:
-            keep = (
-                keep
-                or self._keep_all
-                or self._kept_at is None
-                or at - self._kept_at >= RECENT
-            )
+            keep = keep or self._keep_all or self._kept_at is None or at - self._kept_at >= RECENT
             path = self._write(jpeg, at, "photos" if keep else "recent")
             if keep:
                 self._kept_at = at
@@ -212,8 +221,23 @@ class Store:
             fill_ratio,
             camera_reason,
         )
+        path = self._root / f"reports-{at:%Y-%m-%d}.csv"
         with self._lock:
-            append_row(self._root / f"reports-{at:%Y-%m-%d}.csv", REPORT_COLUMNS, row)
+            if self._reports is None or self._reports_path != path:
+                self._close_reports()
+                self._reports, self._reports_path = _open_for_rows(path, REPORT_COLUMNS), path
+            try:
+                csv.writer(self._reports).writerow(row)
+                self._reports.flush()  # the tools read it meanwhile
+            except OSError:
+                self._close_reports()
+                raise
+
+    def _close_reports(self) -> None:
+        file, self._reports = self._reports, None
+        if file is not None:
+            with suppress(OSError):  # what it still holds could not be written
+                file.close()
 
     def purge(self, at: datetime) -> int:
         """Delete the photos and report files of the days more than KEEP ago, and what is
@@ -223,6 +247,7 @@ class Store:
         oldest = (at - KEEP).date()
         with self._lock:  # a photo is written into a folder that is there
             deleted = self._thin(at)
+            self._close_reports()  # it may be a box that fell silent a month ago
         for folder in self._root.glob("photos/*"):
             day = _day(folder.name)
             if day is None or day >= oldest:

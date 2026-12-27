@@ -422,14 +422,66 @@ static void test_echo_distance(void)
 
 static void test_next_start(void)
 {
-    /* In time: one period after the last start, however long the work took. */
-    assert(box_next_start_ms(10000, 2000, 10300) == 12000);
-    assert(box_next_start_ms(10000, 2000, 11999) == 12000);
-    /* Late: at once, and counted from there. */
-    assert(box_next_start_ms(10000, 2000, 12000) == 12000);
-    assert(box_next_start_ms(10000, 2000, 17500) == 17500);
-    assert(box_next_start_ms(17500, 2000, 17800) == 19500);
-    assert(box_next_start_ms(INT64_C(1) << 40, 500, 0) == (INT64_C(1) << 40) + 500);
+    /* Without a turn: one period after the last start, however long the work took. */
+    assert(box_next_start_ms(10000, 2000, -1, 10300) == 12000);
+    assert(box_next_start_ms(10000, 2000, -1, 11999) == 12000);
+    assert(box_next_start_ms(10000, 2000, -1, 12000) == 12000);
+    /* Late: the next of its own times. At once would be into a neighbour's turn. */
+    assert(box_next_start_ms(10000, 2000, -1, 12001) == 14000);
+    assert(box_next_start_ms(10000, 2000, -1, 17500) == 18000);
+    assert(box_next_start_ms(10000, 2000, -1, 18000) == 18000);
+    assert(box_next_start_ms(INT64_C(1) << 40, 500, -1, 0) == (INT64_C(1) << 40) + 500);
+}
+
+static void test_next_start_in_turn(void)
+{
+    /* Its turn, whenever it measured last. */
+    assert(box_next_start_ms(10000, 2000, 10900, 10400) == 10900);
+    assert(box_next_start_ms(10000, 2000, 12333, 10400) == 12333);
+    /* It passed while the battery was read: the same turn, a period or two on. */
+    assert(box_next_start_ms(10000, 2000, 11333, 11334) == 13333);
+    assert(box_next_start_ms(10000, 2000, 11333, 15400) == 17333);
+    /* And without a further reply it stays there. */
+    assert(box_next_start_ms(13333, 2000, -1, 13700) == 15333);
+}
+
+static void test_turn(void)
+{
+    assert(box_turn_ms(667, 10400, 2000) == 11067);
+    assert(box_turn_ms(0, 10400, 2000) == 10400);
+    assert(box_turn_ms(2049.6, 10400, 2000) == 12450);
+    assert(box_turn_ms(4000, 10400, 2000) == 14400);
+    /* A bridge that gives none, or nonsense: the box goes on by itself. */
+    assert(box_turn_ms(NAN, 10400, 2000) == -1);
+    assert(box_turn_ms(INFINITY, 10400, 2000) == -1);
+    assert(box_turn_ms(-1, 10400, 2000) == -1);
+    assert(box_turn_ms(4001, 10400, 2000) == -1);
+    assert(box_turn_ms(1e300, 10400, 2000) == -1);
+}
+
+/* The turn is counted from the reply, so the starts are never 2000 ms apart to the ms.
+ * A report that missed its 10 s by one of them would come 2 s late. */
+static void test_turns_do_not_put_off_a_report(void)
+{
+    static const int early[] = {0, 3, -4, 7, -2, 5};
+    box_params_t p = params(BOX_SAVER);
+    box_state_t s = {0};
+    int64_t start = 1000, last = 0;
+    int reports = 0;
+    for (int i = 0; i < 300; i++) {
+        box_action_t action = box_step(&s, &p, start, BOX_RAW_FREE);
+        if (action.send) {
+            box_sent(&s, true, false, start);
+            if (reports >= 3) {
+                assert(start - last > 9950 && start - last < 10050);
+            }
+            reports++;
+            last = start;
+        }
+        int64_t turn = action.send ? start + 2000 - early[i % 6] : -1;
+        start = box_next_start_ms(start, p.measure_ms, turn, start + 300);
+    }
+    assert(reports == 3 + 59); /* three at the start, then every fifth */
 }
 
 static void test_battery_due(void)
@@ -515,6 +567,9 @@ int main(int argc, char **argv)
 {
     test_echo_distance();
     test_next_start();
+    test_next_start_in_turn();
+    test_turn();
+    test_turns_do_not_put_off_a_report();
     test_battery_due();
     test_camera_retry();
     test_one_bad_photo_does_not_expire_the_camera();
