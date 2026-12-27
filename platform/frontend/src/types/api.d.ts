@@ -3343,7 +3343,7 @@ export interface components {
                 number,
                 number
             ][] | null;
-            /** @default camera */
+            /** @default ultrasonic */
             primary_source: components["schemas"]["PrimarySource"];
             /** Sonar Index */
             sonar_index?: number | null;

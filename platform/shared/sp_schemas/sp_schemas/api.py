@@ -393,7 +393,7 @@ class SlotCreate(APIModel):
     polygon: list[tuple[float, float]] | None = Field(default=None, min_length=3)
     sonar_node_id: str | None = None
     sonar_index: int | None = Field(default=None, ge=0)
-    primary_source: PrimarySource = PrimarySource.CAMERA
+    primary_source: PrimarySource = PrimarySource.ULTRASONIC
     is_active: bool = True
     #: Where the bay is drawn on the lot plan. The route refuses a corner outside
     #: the lot's features.

@@ -258,3 +258,11 @@ async def test_a_rerun_keeps_a_leftover_node_an_active_slot_uses(
     assert "nodes: kept sonar-x9 (not in nodes.yaml), used by 1 active slot (X9-01)" in printed
     with Session(database) as db:
         assert db.get(Node, "sonar-x9").retired_at is None
+
+
+async def test_the_lot_shows_every_bay_by_its_box_first(fresh_db, no_history, database):
+    """The box is the base system, the zone camera an optional upgrade behind it."""
+    assert seed.main([]) == 0
+    with Session(database) as db:
+        shown = db.execute(select(Slot.primary_source, func.count()).group_by(Slot.primary_source))
+        assert {source: bays for source, bays in shown} == {PrimarySource.ULTRASONIC: 60}
