@@ -12,6 +12,7 @@ scene.
 | [`platform/`](platform/README.md) | The running system: the Docker Compose stack with the backend, frontend, MQTT broker, database, recognizer and mock nodes, and its tests |
 | [`ml/`](ml/README.md) | Training the recognition models |
 | [`sim/unity/`](sim/unity/README.md) | The Unity simulation of the lot |
+| [`edge/ceiling_box/`](edge/ceiling_box/README.md) | The ceiling box: a battery-powered camera and sonar over one real bay, with its PC bridge. The build guide is in Vietnamese |
 
 ---
 

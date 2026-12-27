@@ -1,0 +1,12 @@
+# The ceiling box's own stack (project spl-box): laid over platform/docker-compose.yml.
+#
+#   docker compose -p spl-box -f <platform>/docker-compose.yml -f <edge/ceiling_box>/compose.box.yml \
+#       up -d --build mosquitto db redis backend frontend
+#
+# POSTGRES_PORT in .env moves the database's port on the PC (5442, beside the live 5432),
+# but the backend reads the whole .env too and would use it inside the network, where the
+# database still listens on 5432.
+services:
+  backend:
+    environment:
+      POSTGRES_PORT: 5432

@@ -1,0 +1,64 @@
+[project]
+name = "spl-ceiling-box-bridge"
+version = "0.1.0"
+description = "Smart Parking Lot - the PC bridge between the ceiling box and the platform"
+requires-python = ">=3.12"
+# Every pin stops below the next minor (below the next patch for 0.0.x), at versions
+# every gate passed with, and matches the backend's and the recognizer's where they
+# share a package. Raise a pin on purpose and run every gate.
+dependencies = [
+    # Photos and reference images are arrays.
+    "numpy>=2.5,<2.6",
+    # Decodes the box's JPEGs and compares them with the empty bay.
+    "opencv-python-headless>=5.1,<5.2",
+    # Validates the config and builds the messages (sp_schemas models).
+    "pydantic>=2.14,<2.15",
+    # Reads the secrets from .env.
+    "pydantic-settings>=2.16,<2.17",
+    # Reads config.yaml.
+    "pyyaml>=6.0,<6.1",
+    # 0.x: the endpoint the box posts to; a minor can change routing and validation.
+    "fastapi>=0.165,<0.166",
+    # FastAPI asks only >=1.6; the backend and the recognizer run 1.10.
+    "starlette>=1.10,<1.11",
+    # 0.x: the server the bridge runs.
+    "uvicorn[standard]>=0.54,<0.55",
+    # 0.0.x: parses the box's multipart reports.
+    "python-multipart>=0.0.34,<0.0.35",
+    # 0.x: the client the fake box posts with.
+    "httpx>=0.29,<0.30",
+    # The MQTT client; 2.x changed the callback signatures of 1.x.
+    "paho-mqtt>=2.2,<2.3",
+    "sp-schemas",
+]
+
+[project.optional-dependencies]
+dev = [
+    # The transport under the tests' TestClient, as in the recognizer.
+    "httpx2>=2.16,<2.17",
+    # The gates' test runner.
+    "pytest>=9.2,<9.3",
+    # A new ruff can change what the lint gate reports.
+    "ruff>=0.16,<0.17",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["box_bridge*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# tools/ is not installed: the tests import it from this directory.
+pythonpath = ["."]
+# The host venv has the backend's pytest-asyncio, which warns when unconfigured.
+addopts = "-p no:asyncio"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
