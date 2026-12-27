@@ -33,6 +33,7 @@ edge/ceiling_box/data/
 edge/ceiling_box/data-*/
 edge/ceiling_box/bridge/.env
 edge/ceiling_box/bridge/config.yaml
+edge/ceiling_box/bridge/box-tokens.yaml
 edge/ceiling_box/bridge/build/
 edge/ceiling_box/firmware/build/
 edge/ceiling_box/firmware/managed_components/

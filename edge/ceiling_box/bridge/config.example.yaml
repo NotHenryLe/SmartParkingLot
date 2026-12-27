@@ -1,23 +1,33 @@
-# The bridge's configuration. Copy to config.yaml (git-ignored) and measure your own
-# height_mm and polygon. An unknown key is an error.
+# One box over one car bay: the prototype. Copy to config.yaml (git-ignored) and measure
+# your own height_mm and polygon. config.lot.yaml is the whole lot. An unknown key is an
+# error.
 
-box_id: box-1
-slot_code: C1-1
-zone_id: 6
-sonar_node_id: sonar-c1
-sonar_index: 0
-zone_node_id: zone-c-1
+# Where the bay lies in the photo, by the bay's class: at least three [x, y] corners, as
+# fractions (0-1) of the photo's width and height. A box may have its own `polygon`.
+polygons:
+  car:
+    - [0.10, 0.15]
+    - [0.90, 0.15]
+    - [0.90, 0.95]
+    - [0.10, 0.95]
 
-# From the sensor to the floor, 2000-4000 mm. An echo nearer than height_mm - 500
-# is a vehicle.
-height_mm: 2600
-# The bay in the photo: at least three [x, y] corners, as fractions (0-1) of the
-# photo's width and height.
-polygon:
-  - [0.10, 0.15]
-  - [0.90, 0.15]
-  - [0.90, 0.95]
-  - [0.10, 0.95]
+zones:
+  - id: 6
+    class: car
+    # From the sensor to the floor, 2000-4000 mm. An echo nearer than height_mm - 500 is a
+    # vehicle. A box may have its own height_mm.
+    height_mm: 2600
+    # The platform's nodes that the bridge speaks for. Up to ten boxes share a sonar_node.
+    sonar_node: sonar-c1
+    zone_node: zone-c-1
+    # Who sends this zone's camera states: bridge, or zone_node once a zone camera and its
+    # computer do. Never both. Zones with the same zone_node need the same answer.
+    camera_from: bridge
+    boxes:
+      # sensor_index: 0-4 in one row, 5-9 in the row that faces it, bay opposite bay.
+      # keep_all_photos: true keeps every photo for 30 days, about 20 GB; for a box that
+      # is being tried with real cars.
+      - {id: box-1, bay: C1-1, sensor_index: 0}
 
 # Camera: up to t_free is empty, from t_occupied a vehicle, between them no vote.
 t_free: 0.25
@@ -29,9 +39,10 @@ max_brightness: 235
 # and is far less sharp than the empty bay (README, 8.5). 0 turns the check off.
 min_sharpness: 1.5
 
-# demo or saver; the box takes the mode and both intervals from the bridge's reply.
-# The bridge calls the box lost after 10 s of silence in demo, 25 s in saver, and one
+# demo or saver; the boxes take the mode and both intervals from the bridge's reply.
+# The bridge calls a box lost after 10 s of silence in demo, 25 s in saver, and one
 # missed report must fit: demo 2 * measure_s < 10, saver 2 * (report_s + measure_s) < 25.
+# With more than one box measure_s is at least 1.8: neighbours take turns.
 mode: demo
 measure_s: 2
 report_s: 10
@@ -39,6 +50,6 @@ report_s: 10
 mqtt_host: 127.0.0.1
 mqtt_port: 1893
 http_port: 8090
-# Photos, references and the CSV files (git-ignored). A relative path starts at this
-# file's folder.
+# A folder per box, with its photos, references and CSV files (git-ignored). A relative
+# path starts at this file's folder.
 data_dir: ../data

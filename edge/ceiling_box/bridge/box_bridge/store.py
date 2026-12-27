@@ -1,10 +1,14 @@
-"""What the bridge keeps under data_dir: the box's photos and two kinds of CSV.
+"""What the bridge keeps of one box, in the box's own folder: photos and two kinds of CSV.
+
+Sixty boxes take some 39 GB of photos a day. So every photo stays for ten minutes, in
+recent/, and only those worth another look for 30 days, in photos/.
 
 labelled/ and references/ are the user's: nothing here writes or deletes them."""
 
 import csv
 import logging
 import re
+import threading
 from collections.abc import Iterator
 from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
@@ -16,8 +20,12 @@ from sp_schemas.enums import SlotState, Source
 
 log = logging.getLogger(__name__)
 
-#: How long photos and report files are kept.
+#: How long photos/ and the report files are kept.
 KEEP = timedelta(days=30)
+#: How long recent/ is, and the longest that photos/ goes without a new one.
+RECENT = timedelta(minutes=10)
+#: recent/ is thinned this often, so it can be this much longer.
+THIN_EVERY = timedelta(minutes=1)
 
 EVENT_COLUMNS = ("ts", "source", "state", "value")
 REPORT_COLUMNS = (
@@ -33,6 +41,7 @@ REPORT_COLUMNS = (
     "camera_reason",
 )
 
+_PHOTO_FILE = re.compile(r"(\d{6})-(\d+)\.jpg")
 _REPORT_FILE = re.compile(r"reports-(\d{4}-\d{2}-\d{2})\.csv")
 
 
@@ -64,6 +73,27 @@ def newest_reports(root: Path) -> Iterator[dict[str, str]]:
         yield from reversed(rows)
 
 
+def _taken(path: Path) -> tuple[datetime, int] | None:
+    """When a photo came and its number in that second, from <day>/<time>-<number>.jpg;
+    None for a file the bridge did not write."""
+    match = _PHOTO_FILE.fullmatch(path.name)
+    try:
+        at = datetime.strptime(f"{path.parent.name} {match[1]}", "%Y-%m-%d %H%M%S")
+    except (TypeError, ValueError):
+        return None
+    return at.replace(tzinfo=UTC), int(match[2])
+
+
+def newest_photos(root: Path) -> list[Path]:
+    """All the photos there are, the newest first."""
+    found = []
+    for folder in ("photos", "recent"):
+        for path in root.glob(f"{folder}/*/*.jpg"):
+            if taken := _taken(path):
+                found.append((taken, path))
+    return [path for _, path in sorted(found, reverse=True)]
+
+
 def _day(text: str) -> date | None:
     try:
         return date.fromisoformat(text)
@@ -81,20 +111,47 @@ def _delete(path: Path) -> bool:
 
 
 class Store:
-    """Dates and times, in names and in rows, are UTC."""
+    """Dates and times, in names and in rows, are UTC. The box's reports and the bridge's
+    timer both write here, from two threads."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, keep_all: bool = False) -> None:
+        """`keep_all` puts every photo into photos/."""
         self._root = root
+        self._keep_all = keep_all
+        self._lock = threading.Lock()
+        self._kept_at: datetime | None = None
+        self._thinned_at: datetime | None = None
         root.mkdir(parents=True, exist_ok=True)
 
-    def photo(self, jpeg: bytes, at: datetime) -> Path:
-        """Keep a photo. Its name holds the time and a number and nothing the box
-        or the bridge measured, so whoever labels it is not told the answer."""
+    def photo(self, jpeg: bytes, at: datetime, keep: bool = False) -> Path:
+        """Store a photo; `keep` says that it is worth another look. Its name holds the
+        time and a number and nothing the box or the bridge measured, so whoever labels it
+        is not told the answer."""
         at = at.astimezone(UTC)
-        folder = self._root / "photos" / f"{at:%Y-%m-%d}"
+        with self._lock:
+            keep = (
+                keep
+                or self._keep_all
+                or self._kept_at is None
+                or at - self._kept_at >= RECENT
+            )
+            path = self._write(jpeg, at, "photos" if keep else "recent")
+            if keep:
+                self._kept_at = at
+            if self._thinned_at is None or at - self._thinned_at >= THIN_EVERY:
+                self._thinned_at = at
+                self._thin(at)
+        return path
+
+    def _write(self, jpeg: bytes, at: datetime, name: str) -> Path:
+        folder = self._root / name / f"{at:%Y-%m-%d}"
         folder.mkdir(parents=True, exist_ok=True)
+        other = self._root / ("recent" if name == "photos" else "photos") / folder.name
         for number in count(1):
-            path = folder / f"{at:%H%M%S}-{number}.jpg"
+            file_name = f"{at:%H%M%S}-{number}.jpg"
+            if (other / file_name).exists():
+                continue
+            path = folder / file_name
             try:
                 file = path.open("xb")
             except FileExistsError:
@@ -108,10 +165,24 @@ class Store:
                 raise
             return path
 
+    def _thin(self, at: datetime) -> int:
+        """Delete what is in recent/ for longer than that: also what an earlier run of the
+        bridge left there."""
+        deleted = 0
+        for folder in self._root.glob("recent/*"):
+            for path in folder.glob("*.jpg"):
+                taken = _taken(path)
+                if taken and at - taken[0] > RECENT:
+                    deleted += _delete(path)
+            with suppress(OSError):  # not empty, or in use
+                folder.rmdir()
+        return deleted
+
     def event(self, at: datetime, source: Source, state: SlotState, value: float | None) -> None:
         """A state change; value is the distance in mm or the fill ratio."""
         row = (at.astimezone(UTC).isoformat(), source.value, state.value, value)
-        append_row(self._root / "events.csv", EVENT_COLUMNS, row)
+        with self._lock:
+            append_row(self._root / "events.csv", EVENT_COLUMNS, row)
 
     def report(
         self,
@@ -141,13 +212,17 @@ class Store:
             fill_ratio,
             camera_reason,
         )
-        append_row(self._root / f"reports-{at:%Y-%m-%d}.csv", REPORT_COLUMNS, row)
+        with self._lock:
+            append_row(self._root / f"reports-{at:%Y-%m-%d}.csv", REPORT_COLUMNS, row)
 
     def purge(self, at: datetime) -> int:
-        """Delete the photos and report files of the days more than KEEP ago, and
-        return how many files went. A file that cannot be deleted is left."""
-        oldest = (at.astimezone(UTC) - KEEP).date()
-        deleted = 0
+        """Delete the photos and report files of the days more than KEEP ago, and what is
+        old in recent/, and return how many files went. A file that cannot be deleted is
+        left."""
+        at = at.astimezone(UTC)
+        oldest = (at - KEEP).date()
+        with self._lock:  # a photo is written into a folder that is there
+            deleted = self._thin(at)
         for folder in self._root.glob("photos/*"):
             day = _day(folder.name)
             if day is None or day >= oldest:
