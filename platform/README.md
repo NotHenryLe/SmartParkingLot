@@ -125,17 +125,18 @@ One command runs every check the project has (plan 2c-1). From `platform/`:
 .venv/Scripts/python.exe check.py        # .venv/bin/python on Linux and macOS
 ```
 
-It runs ten gates in order, each in its own subprocess, and ends with a table of their results.
+It runs eleven gates in order, each in its own subprocess, and ends with a table of their results.
 Every gate runs even after one fails, and the exit code is 0 only when every gate that ran passed.
 Nothing is written into the working tree except `next build`'s git-ignored output and the Unity
 editor's git-ignored `sim/unity/Library`, `Temp`, `Logs` and `UserSettings`.
 
 | Gate | What it runs |
 |---|---|
-| `lint` | `ruff check` on `backend/`, `shared/sp_schemas/`, `sim/`, `recognizer/` and the training workspace `../ml/`, each under its own config |
+| `lint` | `ruff check` on `backend/`, `shared/sp_schemas/`, `sim/`, `recognizer/`, `../edge/` and the training workspace `../ml/`, each under its own config |
 | `schemas-tests` | the contract package's tests |
 | `backend-tests` | the backend's tests; the `db` tests skip themselves here |
 | `recognizer-tests` | the recognizer package's tests (`recognizer/tests`): plate text, colour, the model manifest, the models' pre- and post-processing and the body-type heads |
+| `bridge-tests` | the ceiling boxes' PC bridge (`../edge/ceiling_box/bridge/tests`): its config, the sonar and camera votes, the messages to the platform, the boxes' HTTP reports, their turns and what is kept on disk, and its tools: calibration, the trials with a car, the fake box and the fake lot |
 | `contract` | the JSON Schemas and `frontend/src/types/api.d.ts`, regenerated into a temporary folder, and the Unity DTOs, the Unity lot data (`generate_lot_data.py --check`) and the broker ACL, rendered in memory by their own `--check`; each is compared with what is committed |
 | `frontend` | `tsc --noEmit`, then the node tests in `frontend/tests/` |
 | `build` | `next build` |
@@ -151,7 +152,7 @@ editor's git-ignored `sim/unity/Library`, `Temp`, `Logs` and `UserSettings`.
 
 Before the first run:
 - the host venv, with the backend's dev extras:
-  `python -m pip install -e shared/sp_schemas -e "backend[dev]" -e "recognizer[dev]"`
+  `python -m pip install -e shared/sp_schemas -e "backend[dev]" -e "recognizer[dev]" -e "../edge/ceiling_box/bridge[dev]"`
 - the frontend's packages: `npm ci` in `frontend/`
 - Docker, for the `db` gate only
 - `ml/.venv`, for the `ml` gate only: set it up as `ml/README.md` says

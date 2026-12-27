@@ -1,0 +1,29 @@
+--spl-box-fixture
+Content-Disposition: form-data; name="box_id"
+
+box-1
+--spl-box-fixture
+Content-Disposition: form-data; name="seq"
+
+7
+--spl-box-fixture
+Content-Disposition: form-data; name="mode"
+
+saver
+--spl-box-fixture
+Content-Disposition: form-data; name="samples_mm"
+
+[2600,null,2598,2601,2599]
+--spl-box-fixture
+Content-Disposition: form-data; name="rssi"
+
+-61
+--spl-box-fixture
+Content-Disposition: form-data; name="uptime_s"
+
+120
+--spl-box-fixture
+Content-Disposition: form-data; name="fw_version"
+
+box-0.1
+--spl-box-fixture--

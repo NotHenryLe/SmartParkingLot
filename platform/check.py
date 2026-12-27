@@ -2,18 +2,18 @@
 """Every check this project has, in one command - plan 2c-1, spec
 docs/superpowers/specs/2026-09-24-checks-and-tests-2c1-design.md.
 
-    platform/.venv/Scripts/python.exe platform/check.py                 all ten gates
+    platform/.venv/Scripts/python.exe platform/check.py                 all eleven gates
     platform/.venv/Scripts/python.exe platform/check.py --fast          no build, db or unity
     platform/.venv/Scripts/python.exe platform/check.py --only lint,db  just these gates
 
-The gates, in order: lint, schemas-tests, backend-tests, recognizer-tests, contract, frontend,
-build, db, unity, ml. Each gate runs as a subprocess whose working directory and
-environment are set here, so nothing depends on the caller's shell or current
-directory, and PYTHONPATH is built in Python, not in a shell. Every gate runs
-even after an earlier one fails, and a table at the end shows each gate's
-result. The exit code is 0 when every gate that ran passed, 1 when a gate
-failed, 2 for a usage error or a missing precondition, and 130 for an
-interrupt.
+The gates, in order: lint, schemas-tests, backend-tests, recognizer-tests,
+bridge-tests, contract, frontend, build, db, unity, ml. Each gate runs as a
+subprocess whose working directory and environment are set here, so nothing
+depends on the caller's shell or current directory, and PYTHONPATH is built in
+Python, not in a shell. Every gate runs even after an earlier one fails, and a
+table at the end shows each gate's result. The exit code is 0 when every gate
+that ran passed, 1 when a gate failed, 2 for a usage error or a missing
+precondition, and 130 for an interrupt.
 
 No gate writes into the working tree: the contract checks generate into a
 temporary folder or render in memory, then compare. The exceptions are next
@@ -49,6 +49,7 @@ SP_SCHEMAS = PLATFORM / "shared" / "sp_schemas"
 SCHEMAS = PLATFORM / "shared" / "schemas"
 SIM = PLATFORM / "sim"
 RECOGNIZER = PLATFORM / "recognizer"
+BRIDGE = REPO / "edge" / "ceiling_box" / "bridge"
 ML = REPO / "ml"
 FRONTEND = PLATFORM / "frontend"
 NODE_MODULES = FRONTEND / "node_modules"
@@ -63,16 +64,22 @@ UNITY_PROJECT = REPO / "sim" / "unity"
 UNITY_TIMEOUT_S = 1800
 
 GATES = (
-    "lint", "schemas-tests", "backend-tests", "recognizer-tests", "contract", "frontend",
-    "build", "db", "unity", "ml",
+    "lint", "schemas-tests", "backend-tests", "recognizer-tests", "bridge-tests", "contract",
+    "frontend", "build", "db", "unity", "ml",
 )
 #: What --fast leaves out.
 SLOW_GATES = ("build", "db", "unity")
 #: The gates that need the host venv's packages, and those that need Node.
-PYTHON_GATES = {"lint", "schemas-tests", "backend-tests", "recognizer-tests", "contract", "db"}
+PYTHON_GATES = {
+    "lint", "schemas-tests", "backend-tests", "recognizer-tests", "bridge-tests", "contract", "db",
+}
 PYTHON_MODULES = ("ruff", "pytest", "pytest_asyncio", "psycopg", "yaml")
 #: What the recognizer-tests gate needs on top of PYTHON_MODULES.
 RECOGNIZER_MODULES = ("numpy", "cv2", "PIL", "onnxruntime", "fastapi", "python_multipart", "httpx2")
+#: And the bridge-tests gate.
+BRIDGE_MODULES = (
+    "numpy", "cv2", "fastapi", "python_multipart", "httpx2", "paho", "pydantic_settings",
+)
 NODE_GATES = {"contract", "frontend", "build"}
 MIN_NODE_MAJOR = 24
 
@@ -140,7 +147,7 @@ def gate_lint(scratch: Path) -> bool:
     return run(
         [
             sys.executable, "-m", "ruff", "check", "--no-cache",
-            BACKEND, SP_SCHEMAS, SIM, RECOGNIZER, ML,
+            BACKEND, SP_SCHEMAS, SIM, RECOGNIZER, ML, REPO / "edge",
         ],
         REPO,
         python_env(BACKEND, SP_SCHEMAS, RECOGNIZER),
@@ -153,6 +160,10 @@ def gate_schemas_tests(scratch: Path) -> bool:
 
 def gate_recognizer_tests(scratch: Path) -> bool:
     return run(pytest_command("tests"), RECOGNIZER, python_env(RECOGNIZER, SP_SCHEMAS))
+
+
+def gate_bridge_tests(scratch: Path) -> bool:
+    return run(pytest_command("tests"), BRIDGE, python_env(BRIDGE, SP_SCHEMAS))
 
 
 def gate_backend_tests(scratch: Path) -> bool:
@@ -466,6 +477,7 @@ GATE_FUNCTIONS: dict[str, Callable[[Path], bool | None]] = {
     "schemas-tests": gate_schemas_tests,
     "backend-tests": gate_backend_tests,
     "recognizer-tests": gate_recognizer_tests,
+    "bridge-tests": gate_bridge_tests,
     "contract": gate_contract,
     "frontend": gate_frontend,
     "build": gate_build,
@@ -483,13 +495,17 @@ def missing_preconditions(selected: Sequence[str]) -> list[str]:
         needed = PYTHON_MODULES
         if "recognizer-tests" in selected:
             needed += RECOGNIZER_MODULES
-        missing = [name for name in needed if importlib.util.find_spec(name) is None]
+        if "bridge-tests" in selected:
+            needed += BRIDGE_MODULES
+        missing = [name for name in dict.fromkeys(needed) if importlib.util.find_spec(name) is None]
         if missing:
             problems.append(
                 f"{sys.executable} lacks {', '.join(missing)}. Run check.py with the host venv "
-                "(platform/.venv), with the backend, the recognizer and their dev extras installed"
-                " there: python -m pip install -e platform/shared/sp_schemas"
+                "(platform/.venv), with the backend, the recognizer, the ceiling box bridge and"
+                " their dev extras installed there: python -m pip install"
+                " -e platform/shared/sp_schemas"
                 ' -e "platform/backend[dev]" -e "platform/recognizer[dev]"'
+                ' -e "edge/ceiling_box/bridge[dev]"'
             )
     if NODE_GATES.intersection(selected):
         node = shutil.which("node")
