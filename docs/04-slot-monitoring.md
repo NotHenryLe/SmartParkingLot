@@ -6,15 +6,17 @@ Covers FR-5.x (camera + deep learning) and FR-6.x (ultrasonic), and the framewor
 
 ## 1. The two solutions at a glance
 
-| | **Solution A — Zone camera + DL** | **Solution B — Ultrasonic per slot** |
+**Since 2026-12-27 the box is the base system** (Solution B: an ultrasonic sensor and an ESP32-CAM over every bay, §4.8). The zone cameras with deep learning (Solution A, §3) are an optional upgrade behind it. §6.5 says how much the upgrade adds.
+
+| | **Solution A — Zone camera + DL** | **Solution B — A box with an ultrasonic sensor per slot** |
 |---|---|---|
-| Unit of deployment | 1 camera per zone: a motorbike finger of 10 bays (nadir) or a car row of 5 (oblique) | 1 sensor per bay |
+| Unit of deployment | 1 camera per zone: a motorbike finger of 10 bays (nadir) or a car row of 5 (oblique) | 1 box per bay |
 | Output | `fill_ratio ∈ [0,1]` → state | distance in mm → state |
 | Sees | Whether a *vehicle-shaped object* covers the slot | Whether *anything* is above/in front of the sensor |
 | Fails when | Heavy occlusion, extreme glare, camera down | Curved surface scatters the echo, non-vehicle obstacle, no ceiling to mount on |
-| Marginal cost of slot N+1 | ~0 until the camera's coverage is exhausted | Fixed, ~2–4 USD + cabling + mounting labour |
-| Extra data it gives you free | Vehicle position, orientation, badly-parked detection, occupancy % per slot | Nothing beyond present/absent |
-| Role in this project | **Primary** | **Baseline / comparison** |
+| Marginal cost of slot N+1 | ~0 until the camera's coverage is exhausted | Fixed, one box of ~290 000 VND + power cable + mounting labour |
+| Extra data it gives you free | Vehicle position, orientation, badly-parked detection, occupancy % per slot | The distance, and a close photo of the bay for the operator |
+| Role in this project | **Optional upgrade**, second source | **Base system**, primary source |
 
 Both write to the same `slot_events` table with different `source` values. Neither is authoritative over the other in storage — only in *display*, via the per-slot `primary_source` setting.
 
@@ -33,7 +35,7 @@ So: **use instance segmentation, not detection**, and store the ratio, not just 
 
 ---
 
-## 3. Solution A — camera + deep learning
+## 3. Solution A — camera + deep learning (optional upgrade)
 
 ### 3.1 Method
 
@@ -68,22 +70,22 @@ A published benchmark of exactly this problem (pixel-wise ROI selection for park
 
 | Model | RTX 4060 Ti | Raspberry Pi 4 | Raspberry Pi 3 | Balanced accuracy |
 |---|---|---|---|---|
-| YOLOv8n | 16 ms | ~1 s | ~2 s | ~94–97 % |
-| YOLOv10n | 18 ms | ~1 s | ~2 s | ~94–97 % |
-| YOLOv11n | 17 ms | ~1 s | ~2 s | ~94–97 % |
+| YOLOv8n | 16 ms | ~1 s | ~2 s | 94.86 % |
+| YOLOv10n | 18 ms | ~1 s | ~2 s | 97.32 % |
+| YOLOv11n | 17 ms | ~1 s | ~2 s | 95.10 % |
 | YOLOv9e | 31 ms | ~16 s | ~92 s | **99.68 %** (best) |
 
 **What this means for the pilot finger's 10 bays.** Your latency ceiling is 10 s and your target is 5 s, with a 2 s tick, which leaves about 600 ms for the inference (doc `01` §6). A nano model takes ~1 s on a Raspberry Pi 4 CPU and roughly 2–3× less on a **Raspberry Pi 5**, 0.35–0.5 s, which fits the budget on paper. In simulation the camera's p95 was 4.5 s without any inference, so the node may still miss 5 s (doc `01` §6). This is an estimate until it is measured on the node. So:
 
 > **You do not need an AI accelerator for the pilot's 10 bays**, nor for any zone node of the lot, each of which runs one or two cameras. Buy one only if a node runs more than ~4 zone cameras or the tick drops below 1 s.
 
-That is a concrete, defensible finding, and it is the kind of engineering judgement that reads well in a report. Note the flip side honestly: the accuracy gap between nano (~95 %) and the heaviest model (~99.7 %) is real. Your FR-5.6 target of ≥ 95 % is reachable with a nano model **after fine-tuning on your own lot**; without fine-tuning, expect 88–94 %.
+That is a concrete, defensible finding, and it is the kind of engineering judgement that reads well in a report. Note the flip side honestly: the accuracy gap between nano (95.1 %) and the heaviest model (99.7 %) is real, and the heavy one takes 16 s a picture on a Raspberry Pi 4. These figures come from one lot of 16 bays and one camera, without any training on it, so FR-5.6's 95 % is not safe with a nano model as published. Hochuli et al. trained MobileNetV3 on PKLot and tested it on eleven cameras it had never seen: 95.5 % on average, but from 84.8 to 99.7 %, depending on the camera. **Fine-tune on your own lot and measure.**
 
 **Recommendation:** `YOLO11n-seg`, fine-tuned on ~500 frames from your own zone camera, exported to ONNX. Keep `YOLOv9e` or `YOLO11m-seg` as an offline "oracle" run on recorded video to generate semi-automatic ground truth — this saves you enormous manual labelling effort for FR-10.1.
 
 ### 3.3 The baseline you should also implement (cheap, and it strengthens the report)
 
-The classical approach is a **per-slot patch classifier**: crop each slot polygon, warp to 224 × 224, run a small CNN, get occupied/free. The mAlexNet / CarNet / MobileNetV3 lineage on PKLot and CNRPark-EXT reaches ~98 % accuracy (an improved MobileNetV3 reports 98.01 % average on PKLot and 93.5 % test on CNRPark-EXT).
+The classical approach is a **per-slot patch classifier**: crop each slot polygon, warp to 224 × 224, run a small CNN, get occupied/free. The mAlexNet / CarNet / MobileNetV3 lineage on PKLot and CNRPark-EXT reaches ~98 % accuracy. An improved MobileNetV3 reports 97.69 % on the test part of CNRPark-EXT, where the unchanged MobileNetV3 has 93.53 %, and 98.01 % on average when it is trained on one of the two sets and tested on the other.
 
 It costs you about 3 hours to implement on top of the polygons you already have, and it gives you a **third row in every comparison table** (patch-classifier vs segmentation vs ultrasonic). It is also the more robust method when slots are heavily occluded, because it never has to separate two overlapping cars.
 
@@ -231,7 +233,7 @@ Car margins: sedan roof 1.45 m → reads 0.95 m; SUV roof 1.75 m → reads 0.65 
 
 > **Answer to your question: 1 sensor per bay, mounted overhead, is sufficient.** On a car bay, place it over the middle of the bay, ~2.0–2.5 m back from the front line, above the bonnet/windscreen/roof region of a typical car regardless of how far forward it parks. On a motorbike bay, place it **1.0 m behind the front line**, over the saddle and handlebar; the car rule would land behind the bike on a 2.2 m bay.
 
-**Requirement:** you need something to mount on at ~2.4 m. A covered car park has this. An open lot does not — you need a gantry or a pole-and-cross-arm per row. **This mounting requirement is the single biggest practical disadvantage of the ultrasonic solution and belongs prominently in your comparison chapter**, because the camera needs one pole per zone (a motorbike finger of ten bays, a car row of five) while the ultrasonic needs a structure over every bay.
+**Requirement:** you need something to mount on at ~2.4 m. A covered car park has this. An open lot does not — you need a gantry or a pole-and-cross-arm per row. **This mounting requirement is the single biggest practical disadvantage of the ultrasonic solution and belongs prominently in your comparison chapter**. A box hangs in the same place and needs the same structure, because the camera needs one pole per zone (a motorbike finger of ten bays, a car row of five) while the ultrasonic needs a structure over every bay.
 
 #### Option 2: FRONT-FACING (cheap outdoor fallback)
 
@@ -299,6 +301,8 @@ The lot therefore has six sonar nodes of ten sensors, one per motorbike finger a
 
 Publish **both** the filtered state (to `slot_events`) and the raw median distance (to `sensor_readings`). The raw distance is what lets you plot "distance vs time" for a park/leave event in the report, which is a far more convincing figure than a binary trace.
 
+**Boxes take turns too.** The table above is for sensors that share one ESP32. A box has its own, so nothing orders sixty boxes that all measure every 2 s, and two of them can stay in step for minutes. §4.8 gives neighbours different turns.
+
 ### 4.6 Scale-model note (if you build a 1:10 sa bàn)
 
 The beam geometry scales linearly, so the **footprint-to-slot-width ratio is scale-invariant** — a 1:10 model behaves identically in that respect. What does *not* scale is the sensor's fixed limits:
@@ -325,16 +329,35 @@ Also: a JSN-SR04T is **unusable** in a scale model — its 25 cm blind zone exce
 - Common ground between the ESP32 and the 5 V rail.
 - Above ~3 m cable runs, use shielded cable or move to an ESP32 per row.
 
+### 4.8 The box
+
+One box hangs over every bay: an ESP32-CAM with its OV2640 camera, an HC-SR04 and a 24 V to 5 V converter. Its design is `docs/superpowers/specs/2026-12-22-ceiling-box-design.md` on the branch `feat/ceiling-box`, written for one battery-powered prototype over a car bay. `docs/superpowers/specs/2026-12-27-box-first-design.md` says what changes for the whole lot.
+
+```
+box: 5 echoes + a photo every 2 s ──Wi-Fi, HTTP──▶ bridge on the server
+bridge: median, H − 0.50 m, 2 of 3   ──MQTT──▶ sensor/sonar-…/readings   source = ultrasonic (primary)
+        photo against the empty bay  ──MQTT──▶ zone/…/slots              source = camera
+```
+
+- **The ultrasonic sensor decides**, with the geometry of §4.4 and the rule of §4.5. A car bay's box hangs 2.0–2.5 m behind the front line, a motorbike bay's 1.0 m behind it with its camera straight down.
+- **The photo is compared with photos of the empty bay**, tile by tile. This says that something stands there, not that it is a vehicle, so it cannot tell a car from a carton. No deep learning is involved, and no extra computer.
+- **Turns.** Five echoes take 0.3 s of the 2 s period, which leaves room for six turns. The bridge hands them out in its replies, so that the five boxes of a row never fire together and neither do the two that face each other across the aisle.
+- **Power** comes from a 24 V cable. A battery lasts 6–10 days by calculation, which suits the prototype and not sixty boxes.
+- **With the upgrade**, the zone node publishes `source = camera` for its bays and the bridge stops doing so there. Two senders of one source would overwrite each other.
+
+**Not built yet:** the bridge serves one box today; the turns and the switch between bridge and zone node are designed only; no box has run on hardware.
+
 ---
 
 ## 5. Which solution for which situation
 
 | Situation | Use |
 |---|---|
-| Covered / multi-storey car park | Either. Ultrasonic is simpler and per-slot lights are trivial to add. |
-| Open outdoor lot | **Camera.** The overhead structure the ultrasonic needs costs more than the camera solution entirely. |
+| Covered / multi-storey car park | **Boxes.** The ceiling replaces the frame, which is almost half of their price, and per-slot lights are trivial to add. |
+| Open outdoor lot | Boxes on a frame, 35.4 M VND for 60 bays at the prices of 2026-12-27. Zone cameras with their computers cost 40.6 M without poles, so the frame alone is no reason to prefer them; labour may be. |
 | Very large lot (100+ slots) | Camera, with more cameras. Ultrasonic's cost and cabling grow linearly and never stop. |
-| Slots with irregular geometry / no marked bays | Camera. |
+| Slots with irregular geometry / no marked bays | Zone camera. |
+| Bins, cartons or trolleys often left in bays | Boxes with the upgrade: only a trained network says that it is not a vehicle. |
 | Need per-slot indicator lights | Ultrasonic (the sensor and the light share a node). |
 | Cheapest possible 10-slot demo | Ultrasonic, *if* you have a ceiling. |
 
@@ -388,7 +411,25 @@ Write this down *before* running the study; it is good practice and examiners no
 | Install labour @ the pilot's 10 bays | ~3 h | ~12 h |
 | Extra features | Position, orientation, bad-parking detection, occupancy % | None |
 
+The table was written before the prices were looked up and before the box existed; its CapEx lines are replaced by §5 and by doc `07`.
+
 The interesting expected finding is that **ultrasonic wins on raw per-slot accuracy while camera wins on total cost of ownership, scalability, and information richness** — and that neither dominates. A comparison that concludes "the camera is better at everything" is almost certainly a badly-run comparison.
+
+### 6.5 What the upgrade adds, as far as it is known
+
+Experiment E14 (`Report/measurements/e14_upgrade.py`) replays the six recorded runs of the simulated lot, 116 bay-hours, under the platform's display rule. It asks for every bay and moment whether the board was right, so the difference between two setups is paired.
+
+| Setup | Board right | Against boxes alone, 95 % interval over six runs |
+|---|---|---|
+| Boxes alone | 98.0 % of the time | — |
+| Boxes first, zone camera when a box is silent | 98.9 % | **+0.9 points** (0.3 to 1.6) |
+| Zone camera first, a network without errors | 99.2 % | +1.2 points (0.4 to 2.0) |
+| Zone camera first, 97.7 % accurate (published, trained on the same lot) | 96.9 % | −1.1 points |
+| Zone camera first, 95.1 % accurate (YOLO11n as published) | 94.4 % | −3.6 points |
+
+**So the box stays first.** The camera earns the first place only when the pilot shows it to be right more often than the box on the same bays. If the real sensor is worse than the simulated one, that happens sooner: with boxes that are right 93.2 % of the time, a 97.7 % camera in front adds 3.7 points.
+
+The numbers are a simulation's. The virtual sensor hardly ever errs, the virtual camera's mask is perfect, and how often a node falls silent (2.9 % of the time) or a bin stands in a bay (0.4 %) is a setting. The camera errors in the last two rows are published accuracies put into the replay by calculation.
 
 ---
 
@@ -396,6 +437,7 @@ The interesting expected finding is that **ultrasonic wins on raw per-slot accur
 
 - [Smart Parking with Pixel-Wise ROI Selection for Vehicle Detection Using YOLOv8/v9/v10/v11 (arXiv 2412.01983)](https://arxiv.org/html/2412.01983v1) — accuracy and per-device inference times quoted in §3.2
 - [Parking Lot Occupancy Detection with Improved MobileNetV3 (Sensors 23(17):7642)](https://www.mdpi.com/1424-8220/23/17/7642) — PKLot / CNRPark-EXT accuracy for the patch-classifier baseline
+- [Deep Single Models vs. Ensembles: Insights for a Fast Deployment of Parking Monitoring Systems (arXiv 2309.16495)](https://arxiv.org/abs/2309.16495) — accuracy on eleven unseen cameras quoted in §3.2
 - [CNRPark-EXT dataset](http://cnrpark.it/)
 - [Ultralytics — parking management solution and ParkingPtsSelection](https://github.com/ultralytics/ultralytics/blob/main/docs/en/guides/parking-management.md)
 - [GaryDyr/HC-SR04-beam-tests — measured beam dispersion](https://github.com/GaryDyr/HC-SR04-beam-tests)
@@ -411,3 +453,4 @@ The interesting expected finding is that **ultrasonic wins on raw per-slot accur
 |---|---|---|---|
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §6) | §1, §3.1, §3.2, §3.5, §3.6, §4.3, §4.4, §4.5, §6.4 | The 60-bay lot (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §3): motorbike fingers watched from straight overhead, since an oblique camera in a 2.5 m aisle would need 130°; mask classes that follow the zone's class; the ultrasonic cone judged at the object's height, which keeps the HC-SR04 per bay on motorbikes and excludes the JSN-SR04T there; the sweep timing that puts ten sensors on a node; the 10-slot figures restated as the pilot finger's. §6.4's ultrasonic latency prediction rose from 2–3 s to 3–6 s, since a change needs two 3.0 s sweeps. |
 | 2026-12-26 | — (the restart, storage and delay fixes after the Phase 1 measurements) | §3.1, §3.2, §4.5, §6.4 | A 2 s tick for the camera and three readings a sensor instead of five, a 1.8 s sweep, so that a confirmed change meets NFR-1's p95 of 5 s. |
+| 2026-12-27 | Box first (`docs/superpowers/specs/2026-12-27-box-first-design.md`) | §1, §3, §3.2, §3.3, §4.4, §4.5, §4.8, §5, §6.4, §6.5 | The box over every bay is the base system, the zone camera an optional upgrade, with the measured gain. The accuracies in §3.2 and §3.3 are now the papers' own: the 99.68 % belongs to a network that a Raspberry Pi cannot run in time, and two figures of the improved MobileNetV3 had been mixed up. |

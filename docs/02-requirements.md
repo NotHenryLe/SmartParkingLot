@@ -108,7 +108,9 @@ Eleven classes. Rationale in `03` §5: white/silver/grey/black are ~75 % of Viet
 
 FR-4.5 reverses part of decision B4 of plan 2b (`docs/superpowers/specs/2026-09-17-sessions-rfid-2b-design.md`), under which a missing plate was "an unknown, never a mismatch" so that a dirty camera would not strand every driver. Since plan 4 an unreadable plate holds the barrier and a person checks the vehicle (the user's rule R4), with two safeguards: a complete outage, with no capture at all, still opens the barrier as FR-1.5 requires, and the `gate_unreadable_streak` alert tells staff to check a camera that keeps failing. The first safeguard has two exceptions. A vehicle whose plate is already inside, and which nobody has checked, is held also without a capture: what was seen at the entry holds it, not a failed model (FR-4.14). And while a vehicle is held at an exit and no operator has answered for it, a card without a capture does not open that barrier, because the held vehicle's driver could otherwise tap a second card and leave. The price of the second is paid when the camera has really failed: the vehicles behind the held one wait for the operator.
 
-## 6. FR-5 — Slot monitoring, camera solution
+## 6. FR-5 — Slot monitoring, camera solution (optional upgrade)
+
+Since 2026-12-27 the zone cameras are an optional upgrade behind the boxes of §7 (doc `01` AD-9). These requirements bind a lot that installs it, and the pilot, which measures what it adds.
 
 | ID | Requirement | Pri | Acceptance criterion |
 |---|---|---|---|
@@ -122,18 +124,20 @@ FR-4.5 reverses part of decision B4 of plan 2b (`docs/superpowers/specs/2026-09-
 | FR-5.8 | The node shall run within the latency budget on the chosen edge hardware without a dedicated accelerator | S | Documented benchmark on RPi 5 CPU |
 | FR-5.9 | Night operation shall be supported with IR illumination and measured separately | S | Separate accuracy figure |
 
-## 7. FR-6 — Slot monitoring, ultrasonic solution
+## 7. FR-6 — Slot monitoring, ultrasonic solution (the boxes, base system)
+
+Each sensor sits in a box with an ESP32-CAM, one box per bay. The bridge on the server filters and votes for all boxes and speaks to the platform as the sonar nodes.
 
 | ID | Requirement | Pri | Acceptance criterion |
 |---|---|---|---|
-| FR-6.1 | Every bay shall have ultrasonic coverage | M | 1 overhead sensor per bay (geometry justified in `04` §4.4): 60 for the lot, 10 for the pilot |
-| FR-6.2 | Sensors shall be triggered round-robin to prevent cross-talk | M | ≥ 60 ms between adjacent triggers; verified by logging simultaneous readings |
+| FR-6.1 | Every bay shall have ultrasonic coverage | M | 1 box per bay with an overhead sensor (geometry justified in `04` §4.4): 60 for the lot, 10 for the pilot |
+| FR-6.2 | Sensors that can hear each other shall not fire together | M | ≥ 60 ms between adjacent triggers of one node; the bridge gives neighbouring boxes different turns within the 2 s period (`04` §4.8); verified by logging simultaneous readings |
 | FR-6.3 | Raw distance readings shall be filtered before a state decision | M | Median-of-3 + hysteresis on distance thresholds |
 | FR-6.4 | The node shall publish per-slot state with `source = ultrasonic` and raw distance | M | Both `slot_events` and `sensor_readings` rows written |
 | FR-6.5 | The node shall publish a heartbeat and register an MQTT LWT | M | Unplugging the node marks its slots UNKNOWN within 30 s |
 | FR-6.6 | The solution shall not require the camera solution to function | M | Stop the zone node; ultrasonic states continue to update |
 | FR-6.7 | Known false-negative modes shall be characterised, not hidden | M | Report includes the curved-surface echo-scatter case and the empty-slot-with-obstacle case |
-| FR-6.8 | Each sonar node shall sweep its 10 sensors, 3 readings each, within 2.0 s | S | Measured; 10 × 3 × 60 ms = 1.8 s, and 2-of-3 confirmation completes within 30 s |
+| FR-6.8 | Every bay shall be measured within 2.0 s of its last measurement | S | Measured; a box takes 5 readings every 2 s, a node of 10 sensors 10 × 3 × 60 ms = 1.8 s; 2-of-3 confirmation completes within 30 s |
 
 ## 8. FR-7 — IoT platform
 
@@ -143,7 +147,7 @@ FR-4.5 reverses part of decision B4 of plan 2b (`docs/superpowers/specs/2026-09-
 | FR-7.2 | Device communication shall use MQTT with per-device credentials and topic ACLs | M | A gate node's credentials cannot publish to a slot topic |
 | FR-7.3 | All slot events shall be persisted to a time-series store with a `source` discriminator | M | `slot_events` hypertable with `source ∈ {camera, ultrasonic, manual}` |
 | FR-7.4 | The two monitoring sources shall never overwrite each other | M | Both sources present for the same slot and timestamp in the same table |
-| FR-7.5 | A per-slot `primary_source` shall decide the displayed state | M | Switchable at runtime from the dashboard |
+| FR-7.5 | A per-slot `primary_source` shall decide the displayed state | M | `ultrasonic`, the box, for a new slot; switchable at runtime from the dashboard |
 | FR-7.6 | Node health shall be tracked via heartbeat + LWT | M | `nodes.last_seen` and online/offline state visible; a heartbeat the broker replays from its retained copy never brings a node online; a node's LWT always takes it offline and never moves `last_seen`; a retired node stays retired whatever it publishes |
 | FR-7.7 | REST + WebSocket API shall serve the frontend; OpenAPI shall be published | M | `/docs` reachable; TS types generated from it |
 | FR-7.8 | Payload schemas shall be defined once and shared by backend, edge nodes and frontend types | M | `shared/sp_schemas` imported by backend and edge; TS generated in CI |
@@ -228,7 +232,7 @@ FR-4.5 reverses part of decision B4 of plan 2b (`docs/superpowers/specs/2026-09-
 | CON-4 | Ultrasonic solution restricted to a covered/overhead-mountable area (see `04` §5.4) |
 | CON-5 | Student budget; hardware BOM in `07` must stay within the chosen tier |
 | CON-6 | No vehicles in the BOM |
-| CON-7 | Both monitoring solutions must be installable on the same bays simultaneously — the pilot finger's ten — since the comparison depends on it |
+| CON-7 | Both monitoring solutions must be installable on the same bays simultaneously — the pilot finger's ten, boxes and zone camera — since the comparison depends on it |
 
 ---
 
@@ -257,3 +261,4 @@ FR-4.5 reverses part of decision B4 of plan 2b (`docs/superpowers/specs/2026-09-
 | 2026-12-24 | 5c (`docs/superpowers/specs/2026-12-23-gate-anti-spoofing-5-design.md`) | §1, FR-1.5, FR-1.7, FR-3.7, FR-3.13, FR-4.5, FR-4.11, FR-4.13, FR-4.14–4.18, NFR-9 | Plan 5 (plans 5a to 5c) guards the gates against wrong plates. A clearly different vehicle is now held: this replaces ruling P4 of plan 4, under which the appearance never held a barrier. A plate that is already inside holds both vehicles, a gate's camera can send its photo to the platform, a plate must be on a vehicle, and the operators' answers are counted. The outage rule (R9 of plan 4) now has two exceptions, as the note under §5 explains: a vehicle on a plate that is already inside, and, by the user's decision of 2026-12-24, a card without a capture while another vehicle is held there and unanswered. Five requirements are new; none is renumbered. |
 | 2026-12-24 | After 5c (`docs/superpowers/specs/2026-12-23-gate-anti-spoofing-5-design.md` §17) | FR-4.15 | A card tapped more than 120 s after the exit photo is judged on it instead of opening the barrier as an outage. The user chose the rule. |
 | 2026-12-26 | — (the restart, storage and delay fixes after the Phase 1 measurements) | FR-6.3, FR-6.8, NFR-5, NFR-7 | Three readings a sonar sensor instead of five, a sweep within 2 s. NFR-5 now covers a restart of the backend and of the database, and says that a card tap is not kept. NFR-7's 3.4 GB came from one day on which the simulated lot had run for a few hours only; the measured size replaces it. |
+| 2026-12-27 | Box first (`docs/superpowers/specs/2026-12-27-box-first-design.md`) | §6, §7, FR-6.1, FR-6.2, FR-6.8, FR-7.5, CON-7 | A box over every bay is the base system and the zone cameras are an optional upgrade. Neighbouring boxes need turns, because no common node keeps them apart any more. No requirement was added or removed. |

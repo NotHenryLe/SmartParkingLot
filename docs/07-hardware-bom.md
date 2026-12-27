@@ -1,18 +1,19 @@
 # 07 — Hardware & Sensor Bill of Materials
 
 Scope: two things are priced, the two scales of doc `02`.
-- **The lot**: the 60-bay deployment the platform, the simulation and the scaling argument assume. Four gate lanes, 50 motorbike and 10 car bays, 7 zone cameras, 60 ultrasonic sensors on 6 sonar nodes. It prices deployment only: no test equipment.
-- **The pilot**: what is bought and built for the comparison study. Finger M1's 10 motorbike bays with both monitoring solutions installed at once, the motorbike entry and exit lanes, and the test equipment.
+- **The lot**: the 60-bay deployment the platform, the simulation and the scaling argument assume. Four gate lanes, 50 motorbike and 10 car bays, a box over each. It prices deployment only: no test equipment.
+- **The optional upgrade** (§2.2): 7 zone cameras with 4 Raspberry Pi 5 computers for deep learning. It is priced apart and is in no total of the lot (doc `01` AD-9).
+- **The pilot**: what is bought and built for the comparison study. Finger M1's 10 motorbike bays under ten boxes, with one zone camera of the upgrade over the same bays, the motorbike entry and exit lanes, and the test equipment.
 
 **Vehicles are excluded, as requested.**
 
-> **Prices are indicative estimates for planning only** — check current Vietnamese retailers (Hshop, Nshop, Điện Tử Tương Lai, Thegioiic, Shopee) before ordering. USD figures assume typical VN retail; VND figures use a nominal rate of 26 000 VND/USD purely to give you a feel for scale.
+> **Prices are indicative estimates for planning only** — check current Vietnamese retailers (Hshop, Nshop, Điện Tử Tương Lai, Thegioiic, Shopee) before ordering. The Phase 1 report has real shop prices of 2026-12-27 for most articles. USD figures assume typical VN retail; VND figures use a nominal rate of 26 000 VND/USD purely to give you a feel for scale.
 
 ---
 
 ## 1. Edge compute — choose one tier
 
-You said this was undecided. Here is the comparison, then the recommendation.
+You said this was undecided. Here is the comparison, then the recommendation. **Zone nodes exist only in the optional upgrade**; the boxes need no computer of their own, their bridge runs on the platform server (P5).
 
 | | **Tier A — Raspberry Pi 5** | **Tier B — Pi 5 + Hailo-8L** | **Tier C — Jetson Orin Nano Super** | **Tier D — Mini-PC only** |
 |---|---|---|---|---|
@@ -46,10 +47,11 @@ Every count below comes from the lot's layout; the priced tables cite these rows
 |---|---|---|---|
 | Motorbike bays | 50 | 10 | `lot_geometry.py` |
 | Car bays | 10 | 0 | `lot_geometry.py` |
-| Ultrasonic sensors | 60 | 10 | one per bay |
-| Sonar nodes | 6 | 1 | `nodes.yaml` |
-| Zone cameras | 7 | 1 | one per zone (`lot_geometry.py`) |
-| Zone nodes | 4 | 1 | `nodes.yaml` |
+| Boxes | 60 | 10 | one per bay |
+| Ultrasonic sensors | 60 | 10 | one per box |
+| Sonar nodes | 6 | 1 | `nodes.yaml`; no hardware, the bridge speaks for ten boxes under each name |
+| Zone cameras | 7 | 1 | upgrade only, one per zone (`lot_geometry.py`) |
+| Zone nodes | 4 | 1 | upgrade only, `nodes.yaml` |
 | Gate lanes | 4 | 2 | `nodes.yaml` |
 
 Each priced table gives the lot's and the pilot's quantity and total side by side; the unit price is the same for both.
@@ -75,7 +77,9 @@ Each priced table gives the lot's and the pilot's quantity and total side by sid
 
 Per lane, G3, G4 and G6–G12 come to USD 70, doc `08` §5's common per-lane hardware. Doc `08` §8 decided the cameras: build the one G13 head first and run its measurement 3 (§9) before buying G1 and G2. If it holds, every lane takes a G13 head instead of G1 + G2, USD 16 instead of 60 a lane. The software is the same either way.
 
-### 2.2 Slot monitoring — Solution A (camera)
+### 2.2 Optional upgrade — zone cameras with deep learning
+
+Not part of the lot's total. The pilot takes one set to measure what it adds (doc `04` §6.5).
 
 | # | Item | Unit USD | Lot qty | Lot USD | Pilot qty | Pilot USD | Basis and notes |
 |---|---|---|---|---|---|---|---|
@@ -83,34 +87,39 @@ Per lane, G3, G4 and G6–G12 come to USD 70, doc `08` §5's common per-lane har
 | C2 | Mounting pole 5–6 m + base + cross-arm | 60 | 7 | 420 | 1 | 60 | 1 per zone camera. Over a finger, a 5 m pole's cross-arm holds the camera 4.5 m above the aisle centre; a car row's camera stands at 5.5 m, on a 6 m pole. USD 60 is the estimate for either |
 | C3 | PoE injector or 12 V PSU + cable run | 10 | 7 | 70 | 1 | 10 | 1 per zone camera |
 | C4 | Cat6 outdoor cable, 50 m | 15 | 7 | 105 | 1 | 15 | One run per zone camera |
-| | **Subtotal** | | | **840** | | **120** | |
+| C5 | Zone node — one set of P1 to P4 (Pi 5, cooler, supply, NVMe) | 130 | 4 | 520 | 1 | 130 | 1 per zone node. Buy the pilot's first and time the network on it before the other three |
+| C6 | Gigabit switch, 8-port | 18 | 2 | 36 | 0 | 0 | 7 cameras and 4 Pis need 11 more ports |
+| | **Subtotal** | | | **1 396** | | **250** | |
 
-### 2.3 Slot monitoring — Solution B (ultrasonic)
+### 2.3 Slot monitoring — the boxes (base system)
+
+One box per bay (doc `04` §4.8). Numbers keep the job a part had in the older list; U3 and the ten-sensor ESP32 node are gone.
 
 | # | Item | Unit USD | Lot qty | Lot USD | Pilot qty | Pilot USD | Basis and notes |
 |---|---|---|---|---|---|---|---|
-| U1 | HC-SR04 ultrasonic module | 2 | 66 | 132 | 12 | 24 | 1 per ultrasonic sensor + spares (lot 60 + 6, pilot 10 + 2). **1 per bay, overhead** (doc `04` §4.4) |
-| U2 | JSN-SR04T waterproof ultrasonic | 7 | 0 | 0 | 0 | 0 | **Car bays only** (doc `04` §4.3), in place of U1 where the install is exposed to rain. The pilot has no car bay, and the lot's car rows are priced with U1 |
-| U3 | VL53L1X ToF module | 6 | 0 | 0 | 2 | 12 | Pilot only: an optional third sensing modality — cheap, and it buys a whole extra row in every comparison table |
-| U4 | ESP32-WROOM-32 DevKit (sonar node) | 6 | 7 | 42 | 2 | 12 | 1 per sonar node + 1 spare. 10 sensors with a trigger and an echo pin each = 20 GPIO, fits one ESP32 |
-| U5 | Logic level shifter / resistor kit for ECHO lines | 5 | 6 sets | 30 | 1 set | 5 | 1 set per sonar node. **Mandatory** — HC-SR04 ECHO is 5 V, ESP32 is 3.3 V (doc `04` §4.7) |
-| U6 | 3D-printed sensor brackets (overhead mount) | 1 | 66 | 66 | 12 | 12 | 1 per U1. Print from the Blender model |
-| U7 | Overhead frame — aluminium extrusion 2020 or PVC pipe, ~20 m | 45 | 6 sets | 270 | 1 set | 45 | 1 set per sonar node, over its 10 bays at 2.4 m. **This is the hidden cost that makes ultrasonic expensive outdoors; at the lot's 60 bays it is the cost the comparison chapter turns on (FR-10.4, FR-10.5)** |
-| U8 | 4-core shielded cable, 30 m | 12 | 6 | 72 | 1 | 12 | 1 per sonar node. Sensor runs |
-| U9 | Screw terminal / prototyping shield for ESP32 | 4 | 7 | 28 | 2 | 8 | 1 per U4. Ten sensors on a breadboard will not survive a demo |
-| | **Subtotal** | | | **640** | | **130** | |
+| U1 | HC-SR04P ultrasonic module (runs on 3.3 V) | 2 | 66 | 132 | 12 | 24 | 1 per box + spares (lot 60 + 6, pilot 10 + 2). With a plain HC-SR04 at 5 V, ECHO needs a divider (doc `04` §4.7) |
+| U2 | JSN-SR04T waterproof ultrasonic | 7 | 0 | 0 | 0 | 0 | **Car bays only** (doc `04` §4.3), in place of U1 where the install is exposed to rain |
+| U4 | ESP32-CAM (AI-Thinker, OV2640) | 8 | 66 | 528 | 12 | 96 | 1 per box + spares. 205 000 to 395 000 VND in Vietnamese shops on 2026-12-27, and sold out in one of three: order early |
+| U5 | Step-down converter MP1584, 24 V to 5 V | 1 | 66 | 66 | 12 | 12 | 1 per box. Set to 5.0 V before connecting |
+| U6 | Sealed enclosure, about 115 × 90 × 55 mm | 1.5 | 66 | 99 | 12 | 18 | 1 per box, with a tilting mount for the camera |
+| U7 | Overhead frame — aluminium extrusion 2020 or PVC pipe, ~20 m | 45 | 6 sets | 270 | 1 set | 45 | 1 set per ten bays, at 2.4 m. **Almost half of the boxes' price at real shop prices, and not needed under a ceiling** |
+| U8 | Two-core cable for 24 V, 30 m | 8 | 6 | 48 | 1 | 8 | 1 per ten bays |
+| U9 | 470 µF capacitor, resistors, fuse, connectors | 1 | 66 | 66 | 12 | 12 | 1 set per box. The capacitor carries the Wi-Fi peaks |
+| U10 | Programming base for the ESP32-CAM | 1 | 2 | 2 | 1 | 1 | First flash only |
+| U11 | 24 V 2 A supply | 4 | 6 | 24 | 1 | 4 | 1 per ten boxes, about 30 W at the peak |
+| | **Subtotal** | | | **1 235** | | **220** | |
 
 ### 2.4 Compute & platform
 
 | # | Item | Unit USD | Lot qty | Lot USD | Pilot qty | Pilot USD | Basis and notes |
 |---|---|---|---|---|---|---|---|
-| P1 | Raspberry Pi 5 8 GB | 80 | 5 | 400 | 2 | 160 | The shared gate inference node + 1 per zone node (lot 4; pilot 1, `zone-m-1` for finger M1) |
-| P2 | Pi 5 active cooler | 6 | 5 | 30 | 2 | 12 | 1 per P1. Sustained inference makes the Pi 5 throttle without it |
-| P3 | Pi 5 official 27 W USB-C PSU | 14 | 5 | 70 | 2 | 28 | 1 per P1. Underpowering a Pi 5 causes camera dropouts that look like software bugs |
-| P4 | NVMe HAT + 256 GB NVMe SSD (or 128 GB A2 microSD) | 30 | 5 | 150 | 2 | 60 | 1 per P1. SD cards die under continuous logging. The SSD is worth it. |
-| P5 | Mini-PC (N100, 16 GB, 512 GB) as the platform server | 160 | 1 | 160 | 1 | 160 | Runs Docker Compose. **A lab desktop works instead — save this if you have one.** |
+| P1 | Raspberry Pi 5 8 GB | 80 | 1 | 80 | 1 | 80 | The shared gate inference node. The zone nodes' are in §2.2 |
+| P2 | Pi 5 active cooler | 6 | 1 | 6 | 1 | 6 | 1 per P1. Sustained inference makes the Pi 5 throttle without it |
+| P3 | Pi 5 official 27 W USB-C PSU | 14 | 1 | 14 | 1 | 14 | 1 per P1. Underpowering a Pi 5 causes camera dropouts that look like software bugs |
+| P4 | NVMe HAT + 256 GB NVMe SSD (or 128 GB A2 microSD) | 30 | 1 | 30 | 1 | 30 | 1 per P1. SD cards die under continuous logging. The SSD is worth it. |
+| P5 | Mini-PC (N100, 16 GB, 512 GB) as the platform server | 160 | 1 | 160 | 1 | 160 | Runs Docker Compose and the boxes' bridge. **A lab desktop works instead — save this if you have one.** |
 | P6 | Hailo-8L AI Kit for Pi 5 | 70 | 1 | 70 | 0–1 | 0 | On the gate inference node. The lot includes it: a Pi 5 CPU does not meet NFR-2 across four lanes (doc `08` §7). The pilot: **buy only if the gate node misses its 1.5 s budget** (doc `08` §9, measurement 1) |
-| | **Subtotal** | | | **880** | | **420** (490 with P6) | |
+| | **Subtotal** | | | **360** | | **290** (360 with P6) | |
 
 ### 2.5 Display / user view
 
@@ -126,17 +135,17 @@ Per lane, G3, G4 and G6–G12 come to USD 70, doc `08` §5's common per-lane har
 
 | # | Item | Unit USD | Lot qty | Lot USD | Pilot qty | Pilot USD | Basis and notes |
 |---|---|---|---|---|---|---|---|
-| N1 | Gigabit switch, 8-port | 18 | 2 | 36 | 1 | 18 | The lot's 7 zone cameras, 5 Pis and the server need about 14 ports |
-| N2 | Wi-Fi router / AP | 25 | 1 | 25 | 1 | 25 | Isolated LAN for the platform |
-| N3 | 5 V 5 A regulated PSU | 10 | 7 | 70 | 2 | 20 | Sensor rails: 1 per sonar node + 1 for the gate electronics. Keep them separate from logic |
+| N1 | Gigabit switch, 8-port | 18 | 1 | 18 | 1 | 18 | 4 gate cameras, the gate's Pi, the server and 2 access points |
+| N2 | Wi-Fi access point | 25 | 2 | 50 | 1 | 25 | Isolated LAN. The boxes use 2.4 GHz; 60 of them sending a 15 KB photo every 2 s make about 3.6 Mbit/s, shared by two access points |
+| N3 | 5 V 5 A regulated PSU | 10 | 1 | 10 | 1 | 10 | Gate electronics |
 | N4 | 12 V 5 A regulated PSU | 12 | 2 | 24 | 1 | 12 | Servos, LED, cameras: 1 per plaza in the lot; the pilot's two lanes share one |
 | N5 | Buck converters LM2596 / MP1584 | 1.5 | 10 | 15 | 5 | 8 | The pilot's 5 × 1.5 = 7.5 is shown to the whole dollar |
-| N6 | Capacitor kit (100 µF/1000 µF electrolytics) | 5 | 1 | 5 | 1 | 5 | Bulk caps near the sensor bank — doc `04` §4.7 |
+| N6 | Capacitor kit (100 µF/1000 µF electrolytics) | 5 | 1 | 5 | 1 | 5 | Gate electronics; the boxes' are in U9 |
 | N7 | UPS / power bank for graceful shutdown | 35 | 1 | 35 | 1 | 35 | For the server. Optional but prevents SD/SSD corruption during demos |
 | N8 | Dupont + JST wiring, terminal blocks, heat-shrink | 20 | 2 sets | 40 | 1 set | 20 | |
 | N9 | Cable management: trunking, ties, glands | 20 | 2 sets | 40 | 1 set | 20 | |
-| N10 | Junction/enclosure boxes | 6 | 10 | 60 | 4 | 24 | Lot: 1 per sonar node and per gate lane |
-| | **Subtotal** | | | **350** | | **187** | |
+| N10 | Junction/enclosure boxes | 6 | 10 | 60 | 4 | 24 | Lot: 1 per 24 V supply and per gate lane |
+| | **Subtotal** | | | **297** | | **177** | |
 
 ### 2.7 Test, calibration & measurement equipment (the pilot)
 
@@ -158,7 +167,7 @@ These exist specifically to make the FR-10 comparison credible. Skipping them me
 
 ### 2.8 Scale-model option (only if you build a 1:10 sa bàn instead of a full-scale rig)
 
-Replaces items C2, U7 and G11 of the pilot. Do not go below 1:10 — see doc `04` §4.6.
+Replaces items C2 (upgrade), U7 and G11 of the pilot. Do not go below 1:10 — see doc `04` §4.6.
 
 | # | Item | Qty | Est. unit USD | Est. total USD |
 |---|---|---|---|---|
@@ -176,19 +185,20 @@ Replaces items C2, U7 and G11 of the pilot. Do not go below 1:10 — see doc `04
 | Section | Lot USD | Lot VND (@26 000) | Pilot USD | Pilot VND (@26 000) |
 |---|---|---|---|---|
 | Gate stations | 564 | ~14.7 M | 284 | ~7.4 M |
-| Slot monitoring — camera | 840 | ~21.8 M | 120 | ~3.1 M |
-| Slot monitoring — ultrasonic | 640 | ~16.6 M | 130 | ~3.4 M |
-| Compute & platform | 880 | ~22.9 M | 420 | ~10.9 M |
+| Boxes for every bay | 1 235 | ~32.1 M | 220 | ~5.7 M |
+| Compute & platform | 360 | ~9.4 M | 290 | ~7.5 M |
 | Display / user view | 160 | ~4.2 M | 160 | ~4.2 M |
-| Network, power, workshop | 350 | ~9.1 M | 187 | ~4.9 M |
+| Network, power, workshop | 297 | ~7.7 M | 177 | ~4.6 M |
 | Test & calibration equipment | — | — | 180 | ~4.7 M |
-| **Total** | **≈ 3 434** | **≈ 89.3 M** | **≈ 1 481** | **≈ 38.5 M** |
+| **Total, base system** | **≈ 2 616** | **≈ 68.0 M** | **≈ 1 311** | **≈ 34.1 M** |
+| Optional upgrade: zone cameras + Pi 5 | 1 396 | ~36.3 M | 250 | ~6.5 M |
+| **Total with the upgrade** | **≈ 4 012** | **≈ 104.3 M** | **≈ 1 561** | **≈ 40.6 M** |
 
-The lot is what the scaling argument prices (FR-10.4, FR-10.5). The pilot is what you buy.
+The lot is what the scaling argument prices (FR-10.4, FR-10.5). The pilot is what you buy; it takes one set of the upgrade, because the comparison needs both on the same bays.
 
-### Reduced-budget path for the pilot (≈ USD 1 080 / ≈ 28.1 M VND)
+### Reduced-budget path for the pilot (≈ USD 922 / ≈ 24.0 M VND)
 
-If the pilot is beyond budget, cut in this order — each cut is chosen so that no *graded* requirement is lost. The Hailo-8L (P6) is already out of the pilot's total.
+If the pilot is beyond budget, cut in this order — each cut is chosen so that no *graded* requirement is lost. The figure is without the upgrade; leaving that out loses the comparison of FR-10 on real devices. The Hailo-8L (P6) is already out of the pilot's total.
 
 | Cut | Saves | What you lose |
 |---|---|---|
@@ -196,8 +206,7 @@ If the pilot is beyond budget, cut in this order — each cut is chosen so that 
 | Option A heads on both lanes, **only if** doc `08` §9 measurement 3 holds (drop G1 and G2, add one head to G13) | 104 | Nothing, if the measurement holds — that is what it decides. Do not take this cut on a guess |
 | HUB75 LED matrix instead of a monitor (D3 instead of D1+D2) | 90 | The lot plan on the physical board; `/board` still draws it in any browser, and the class counts stay |
 | Skip the UPS (N7) | 35 | Risk of storage corruption on power loss |
-| Skip the third modality (U3) | 12 | One extra row in the comparison tables |
-| Build at 1:10 scale (S1–S5 instead of C2 + U7 + G11) | ~43 net | Realism; ANPR on model plates is not representative — **plan to test ANPR at full scale separately even if the lot is a scale model**. Not counted in the reduced total |
+| Build at 1:10 scale (S1–S5 instead of C2 + U7 + G11) | ~43 net, nothing without the upgrade | Realism; ANPR on model plates is not representative — **plan to test ANPR at full scale separately even if the lot is a scale model**. Not counted in the reduced total |
 
 **Do not cut:** the laser distance meter (T1) or the lux meter (T4). They are cheap and they are what separates a measured comparison from a claimed one.
 
@@ -212,10 +221,9 @@ For the pilot finger's motorbike bays:
 | How many ultrasonic sensors per bay? | **1**, mounted overhead at ~2.4 m, 1.0 m behind the bay's front line | doc `04` §4.4, Option 1 |
 | Why not 2? | What decides bleed is the cone at the object's height. At 30° a handlebar, a saddle and a low scooter all stay clear of the next bay (+0.30, +0.22 and +0.15 m), and every occupied reading (1.30–1.62 m) is at least 0.28 m clear of the 1.90 m threshold. A second sensor adds nothing | doc `04` §4.4 |
 | When would you need 2? | Only in the side-facing geometry, which is not recommended | doc `04` §4.4, Option 3 |
-| How do I stop sensors interfering? | Round-robin firing, 60 ms apart. With 3 readings a sensor, a node of 10 sweeps in 1.8 s and confirms a change within 5.4 s at worst | doc `04` §4.5 |
-| How many sensors per node? | 10, one finger. A node of 30 would need 16 s at worst to confirm, far past NFR-1's 10 s maximum | doc `04` §4.5 |
-| How many cameras for the pilot's 10 bays? | 1, nadir, 4.5 m over the aisle centre: 139 px on a bay's short side at 1280×720 | doc `04` §3.5 |
-| Total to buy for the pilot? | 12 HC-SR04 (10 + 2 spares), 2 VL53L1X as a comparison modality, 1 zone camera, 2 gate cameras, 2 context cameras and 1 self-built camera head | this document |
+| How do I stop sensors interfering? | The bridge gives neighbouring boxes different turns within the 2 s period: five echoes take 0.3 s, so there are six turns | doc `04` §4.8 |
+| How many zone cameras would the upgrade need for the pilot's 10 bays? | 1, nadir, 4.5 m over the aisle centre: 139 px on a bay's short side at 1280×720 | doc `04` §3.5 |
+| Total to buy for the pilot? | 12 sets of box parts (10 + 2 spares), 1 zone camera with its Pi 5 for the comparison, 2 gate cameras, 2 context cameras and 1 self-built camera head | this document |
 
 ---
 
@@ -223,12 +231,13 @@ For the pilot finger's motorbike bays:
 
 For the pilot:
 - [ ] Decide OD-1 (compute tier) and OD-2 (full scale vs 1:10) — they change C2, U7, G11 and S1–S5
-- [ ] Confirm you have somewhere to mount at 2.4 m over the pilot's 10 motorbike bays. **If not, the ultrasonic solution needs the U7 frame — price it before committing.** This constraint alone is a legitimate finding for the comparison chapter
-- [ ] Confirm a 4.5 m nadir mount over the aisle centre of finger M1 (C2's cross-arm), and that its footprint covers all 10 bays (check with T3 and a tripod before buying the pole)
+- [ ] Confirm you have somewhere to mount at 2.4 m over the pilot's 10 motorbike bays. **If not, the boxes need the U7 frame — price it before committing.** This constraint alone is a legitimate finding for the comparison chapter
+- [ ] Build one box and run it over a real bay before buying the other nine
+- [ ] For the upgrade: confirm a 4.5 m nadir mount over the aisle centre of finger M1 (C2's cross-arm), and that its footprint covers all 10 bays (check with T3 and a tripod before buying the pole)
 - [ ] Build the G13 head and run doc `08` §9 measurement 3 before buying G1 and G2
 - [ ] Check whether the lab already has: mini-PC, monitor, soldering equipment, multimeter, tripods — this is often USD 300+ of the list
 - [ ] Verify Pi 5 stock and the current price; Vietnamese retail fluctuates significantly
-- [ ] Buy spares of the cheap failure-prone items: HC-SR04, ESP32, microSD, USB-C cables. A dead ESP32 the night before a demo costs more than USD 6
+- [ ] Buy spares of the cheap failure-prone items: HC-SR04P, ESP32-CAM, microSD, USB-C cables. A dead ESP32 the night before a demo costs more than USD 6
 
 ---
 
@@ -238,3 +247,4 @@ For the pilot:
 |---|---|---|---|
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §8) | Whole document | Re-scoped from one entry and one exit gate over 10 car slots to two priced scales: the 60-bay lot and the motorbike pilot finger M1. Quantities come from the lot's layout and are tested. The gate cameras follow doc `08` §8's decision, with one shared gate inference node (doc `08` §7); the JSN-SR04T is limited to car bays; the overhead frame is priced for all 60 bays. |
 | 2026-12-26 | — (the restart, storage and delay fixes after the Phase 1 measurements) | §1, §4 | The 2 s tick and the 1.8 s sweep; the zone node's inference time must be measured on the pilot before the other nodes are bought. |
+| 2026-12-27 | Box first (`docs/superpowers/specs/2026-12-27-box-first-design.md`) | Scope, §1, Quantities, §2.2–2.4, §2.6, §2.8, §3–§5 | A box over every bay replaces the ten-sensor ESP32 nodes and is the base system. The zone cameras move with their four Pi 5 computers into an optional upgrade that is priced apart. Two access points instead of one, one 5 V supply instead of seven. The third modality (U3) is dropped, because it hung on the old node. |
