@@ -96,7 +96,12 @@ def at(steps: list[tuple[float, str]], t: float) -> str:
     return state
 
 
-def replay(meta: dict, events: list[dict], nodes: list[str], owner: dict, unknown_after: float) -> dict:
+def replay(meta: dict, events: list[dict], nodes: list[str], owner: dict, unknown_after: float,
+           bridge: bool = True) -> dict:
+    """How long each system showed what, in one run. Without the `bridge` nobody says "unknown" for a silent
+    box, and it is given up as late as a silent node."""
+    if not bridge:
+        events = [e for e in events if e["state"] != "unknown"]
     t0, t1 = (datetime.fromisoformat(meta["report"][k]).timestamp() for k in ("t0", "t1"))
     lines = e08.timelines(events)
     truth = [(e["epoch"], e["bay"], e["state"]) for e in events if e["source"] == "ground_truth" and t0 <= e["epoch"] <= t1]
@@ -115,7 +120,7 @@ def replay(meta: dict, events: list[dict], nodes: list[str], owner: dict, unknow
         steps, quiet = {}, {}
         for source in e08.SOURCES:
             down = silences[bay, source]
-            spoken_for = e08.boxed(meta) and source == "ultrasonic"
+            spoken_for = bridge and e08.boxed(meta) and source == "ultrasonic"
             steps[source] = said(lines[bay, source], [] if spoken_for else down, unknown_after)
             quiet[source] = [(a, next((t for t, s in lines[bay, source] if t >= b - 1 and s != "unknown"), stopped))
                              for a, b in down]
@@ -207,6 +212,10 @@ def main() -> int:
     out["silent_share"] = sum(of(r, "silent") for r in runs) / whole
     out["box_silent_share"] = sum(of(r, "box silent") for r in runs) / whole
     out["box_silences"] = sum(len(meta.get("box_silences", [])) for meta, _ in recorded)
+    if out["sonar"] == ["boxes"]:
+        late = [replay(meta, events, nodes, owner, unknown_after, bridge=False) for meta, events in recorded]
+        out["gain_if_given_up_like_a_node"] = paired(
+            [part(r, "behind", "all", "right") - part(r, "box", "all", "right") for r in late])
     out["by_silent_share"] = []
     for share in sorted((*BOX_SILENT, out["box_silent_share"])):
         right_at = {system: at_silent_share(runs, system, share) for system in SYSTEMS}

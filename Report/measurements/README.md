@@ -28,5 +28,6 @@ Photos and frames with plates stay in `.work/`, which Git ignores.
 
 `results/before/` keeps earlier rounds. E8 and E14 from before 2026-12-28 had six nodes of ten sensors over the
 bays instead of sixty single boxes: `before/e08_unity_nodes.json`, `before/e14_upgrade_nodes.json`, and their raw
-files in `before/raw_nodes/`. Both scripts still read them (`--raw before/raw_nodes`), and `e08_unity.py run
+files in `before/raw_nodes/`. `before/e14_upgrade_nodes_by_share.json` is the same replay by today's script, which
+also gives the silent time of a bay. Both scripts still read them (`--raw before/raw_nodes`), and `e08_unity.py run
 --sonar nodes` repeats such a run.

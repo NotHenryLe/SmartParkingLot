@@ -48,6 +48,8 @@ Với ống kính 54° × 42°, camera ở 2,4 m thấy khoảng 2,4 × 1,8 m m�
 
 Thí nghiệm E14 (`Report/measurements/e14_upgrade.py`) phát lại sáu lần chạy của bãi mô phỏng và hỏi: ở từng ô, từng lúc, bảng báo đúng hay sai. Các cách được so trên cùng ô, cùng lúc.
 
+**Đo lại ngày 2026-12-28, với 60 hộp đơn trong mô phỏng:** chỉ hộp 97,6 %, hộp trước và camera thế chỗ 98,8 %, tức **+1,2 điểm** (0,9 đến 1,5), khi mỗi hộp im 1,4 % thời gian. Hộp im 0,1 % thì chỉ còn +0,1 điểm. Quyết định "hộp trước" không đổi. Số mới và lý do ở `docs/04-slot-monitoring.md` §6.5; bảng dưới là số ngày 27.
+
 | Cách | Bảng đúng | Sai hoặc không rõ | Hơn hộp |
 |---|---|---|---|
 | Chỉ hộp | 98,0 % thời gian | 2,0 % | — |

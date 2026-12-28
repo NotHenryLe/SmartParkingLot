@@ -53,3 +53,19 @@ Không mô phỏng: thời gian truyền qua Wi-Fi, hộp nghe nhầm hộp bên
 ## 7. Đạt khi
 
 Test EditMode và mọi cổng của `platform/check.py` đều qua; E8 và E14 có kết quả mới; báo cáo nói rõ điều gì đổi so với +0,9 điểm.
+
+## Kết quả (2026-12-28)
+
+Sáu lần chạy, cùng seed như trước, 1.138 lần đổi trạng thái, 106 lần hộp im.
+
+| | Sáu node mười cảm biến | 60 hộp đơn |
+|---|---|---|
+| Một ô mất cảm biến | 1,4 % thời gian | 1,4 % thời gian |
+| Chỉ hộp: bảng đúng | 98,0 % | 97,6 % |
+| Thêm camera vùng phía sau | 98,9 % | 98,8 % |
+| **Phần thêm của camera** | **+0,9 điểm** (0,3 đến 1,6) | **+1,2 điểm** (0,9 đến 1,5) |
+
+- Mức thêm tăng vì cầu nối báo "không rõ" sau 10 s, còn nền tảng chờ 18 s mới bỏ một node im. Tính lại sáu lần chạy mới với luật 18 s thì được +1,0 điểm.
+- Khoảng tin cậy hẹp hơn vì các lần im rải đều trên 60 ô, thay cho mười lần mà mỗi lần mất mười ô.
+- Mức thêm gần như tỉ lệ với thời gian hộp im: 0,1 % thì +0,1 điểm, 0,5 % thì +0,4, 5 % thì +4,3. Pilot phải đếm con số này trên hộp thật.
+- Lần chạy đầu trượt mục 1 (tin nhắn hợp lệ). Nhiều khả năng do công cụ kiểm tra chấm nhầm tin của mock phát lại lúc cuối; đã sửa ở `verify_simbridge.py`.

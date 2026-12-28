@@ -35,6 +35,11 @@ def fill(load, put, rows, prop, count, pct) -> None:
             put(f"Un{name}BeforeMed", f"{d['latency_s'][source]['median']:.1f}")
             put(f"Un{name}BeforePct", pct(d["total"][source]["accuracy"]["value"]))
         put("UnBeforeChanges", count(d["changes"]))
+    if d := load("before/e08_unity_nodes"):
+        put("UnSonNodesPfn", f"{d['latency_s']['ultrasonic']['p95']:.1f}")
+        put("UnSonNodesPct", pct(d["total"]["ultrasonic"]["accuracy"]["value"]))
+        put("UnCamNodesPct", pct(d["total"]["camera"]["accuracy"]["value"]))
+        put("UnNodesSilences", str(sum(node.startswith("sonar") for r in d["runs"] for node, _, _ in r["silences"])))
     if d := load("e08_unity"):
         runs = d["runs"]
         put("UnRuns", {4: "four", 5: "five", 6: "six"}[len(runs)])
@@ -45,15 +50,23 @@ def fill(load, put, rows, prop, count, pct) -> None:
         put("UnVisits", count(sum(int(r["counts"]["sessions_by_status"]["closed"]) for r in runs)))
         put("UnRows", count(d["total_with_first_states"]["camera"]["n"]))
         stuck = d["wrong_for_longer_than_15_s"]
-        for cause, source, name in (("other", "camera", "Lean"), ("obstacle", "ultrasonic", "Bin")):
-            found = [e for e in stuck if e["cause"] == cause]
-            assert found and all(e["source"] == source and e["said"] == "occupied" for e in found), found
+        # Lean: the neighbour's car hides part of an empty bay. Short: a car covers too little of its own.
+        assert all(e["source"] == ("camera" if e["cause"] == "other" else "ultrasonic") for e in stuck
+                   if e["cause"] != "silent"), stuck
+        assert all(e["said"] == "occupied" for e in stuck if e["cause"] == "obstacle"), stuck
+        for cause, said, name in (("other", "occupied", "Lean"), ("other", "free", "Short"),
+                                  ("obstacle", "occupied", "Bin")):
+            found = [e for e in stuck if (e["cause"], e["said"]) == (cause, said)]
             put(f"Un{name}N", {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}.get(len(found), str(len(found))))
             put(f"Un{name}Min", f"{min(e['seconds'] for e in found):.0f}")
             put(f"Un{name}Max", f"{max(e['seconds'] for e in found):.0f}")
-        lean = {v for e in stuck if e["cause"] == "other" for v in e["values"]}
-        assert len(lean) == 1, lean
-        put("UnLeanPct", f"{100 * float(lean.pop()):.0f}")
+        for said, name in (("occupied", "Lean"), ("free", "Short")):
+            # The last value can already be the next car's.
+            covered = {e["values"][0] for e in stuck if (e["cause"], e["said"]) == ("other", said)}
+            assert len(covered) == 1, covered
+            put(f"Un{name}Pct", f"{100 * float(covered.pop()):.0f}")
+        # The text tells these two apart: a box that had just fallen silent, and an object (C2-3 in 20261230).
+        assert d["wrong_because"]["ultrasonic"] == {"silent": 1, "late": 1, "run_ended": 0, "other": 0}
         for source, name in SOURCES.items():
             t, s = d["total"][source], d["latency_s"][source]
             prop(f"Un{name}", t["accuracy"])
@@ -67,20 +80,20 @@ def fill(load, put, rows, prop, count, pct) -> None:
             put(f"Un{name}Never", count(d["changes_never_reported"][source]))
             put(f"Un{name}AllPct", pct(d["total_with_first_states"][source]["accuracy"]["value"]))
             put(f"Un{name}Wrong", count(t["fp"] + t["fn"]))
+            put(f"Un{name}Unknown", count(t["unknown"]))
+            put(f"Un{name}StrictPct", pct(t["accuracy"]["good"] / d["changes"]))
             for cause, short in (("silent", "Silent"), ("run_ended", "Ended")):
                 put(f"Un{name}{short}", count(d["wrong_because"][source][cause]))
             put(f"Un{name}Rest", count(d["wrong_because"][source]["late"] + d["wrong_because"][source]["other"]))
             put(f"Un{name}CalmMax", f"{d['latency_without_silence_s'][source]['max']:.1f}")
         # What the simulation leaves out: half a second until the truth is looked at, on average, and the
         # analysis of a picture on a Raspberry Pi 5, estimated at 0.35 to 1.2 s (docs/01, section 6).
-        # A box measures every 2 s, the simulated node every 1.8 s; the second reading confirms, and the
-        # simulator notices a change half a second late.
-        put("UnBoxReal", f"{d['latency_s']['ultrasonic']['p95'] + 1.95 * 0.2 + 0.5:.1f}")
+        put("UnBoxReal", f"{d['latency_s']['ultrasonic']['p95'] + 0.5:.1f}")
         for estimate, short in ((0.35, "Min"), (1.2, "Max")):
             put(f"UnCamReal{short}", f"{d['latency_s']['camera']['p95'] + 0.5 + estimate:.1f}")
         rows("UnityRows", [
             f"{r['seed']} & {r['changes']} & "
-            + " & ".join(str(sum(node.startswith(kind) for node, _, _ in r["silences"])) for kind in ("zone", "sonar"))
+            + f"{len(r['silences'])} & {len(r['box_silences'])}"
             + "".join(f" & {pct(r[s]['accuracy']['value'])}" for s in SOURCES)
             + f" & {sum(c['passed'] for c in r['checks'].values())} of {len(r['checks'])}" for r in runs])
     if d := load("e13_silent"):
@@ -120,7 +133,17 @@ def fill(load, put, rows, prop, count, pct) -> None:
         put("DbHours", str(d["tables"]["slot_events"]["hours_with_data"]))
         put("DbEventsDay", count(round(d["tables"]["slot_events"]["rows_per_hour"] * 24)))
         put("DbEventsYear", f"{d['tables']['slot_events']['bytes_after_a_year'] / 1e9:.1f}")
+    if d := load("before/e14_upgrade_nodes"):
+        put("UpNodesBoxRight", pct(d["all"]["box"]["right"]))
+        put("UpNodesBehindRight", pct(d["all"]["behind"]["right"]))
+        old = d["all"]["behind"]["gain"]
+        put("UpNodesGain", pct(old["mean"]))
+        put("UpNodesGainCI", f"{pct(old['low'])} to {pct(old['high'])}")
+    if d := load("before/e14_upgrade_nodes_by_share"):
+        put("UpNodesSilent", pct(d["box_silent_share"]))
     if d := load("e14_upgrade"):
+        assert d["sonar"] == ["boxes"], d["sonar"]
+
         def signed(value: float) -> str:
             return f"${100 * value:+.1f}$"
 
@@ -139,7 +162,16 @@ def fill(load, put, rows, prop, count, pct) -> None:
             if system != "box":
                 gain(name, whole[system]["gain"])
         gain("FirstRun", running["first"]["gain"])
-        put("UpSilent", pct(d["silent_share"]))
+        put("UpSilent", pct(d["box_silent_share"]))
+        put("UpSilences", count(d["box_silences"]))
+        put("UpLateGain", pct(d["gain_if_given_up_like_a_node"]["mean"]))
+        rows("SilentRows", [
+            f"{100 * line['silent']:.1f}\\,\\%{' (these runs)' if line['measured'] else ''} & {pct(line['box'])} & "
+            f"{pct(line['behind'])} & $+{pct(line['gain']['behind'])}$" for line in d["by_silent_share"]])
+        for line, name in zip(d["by_silent_share"], ("Tiny", "Low", None, "High"), strict=True):
+            assert line["measured"] == (name is None)
+            if name:
+                put(f"UpGain{name}", pct(line["gain"]["behind"]))
         put("UpObject", pct(d["object_share"]))
         put("UpChange", pct(d["wrong_because"]["box"]["change"]))
         put("UpNeeds", pct(d["camera_first_needs"]["all"]))
@@ -152,10 +184,9 @@ def fill(load, put, rows, prop, count, pct) -> None:
             put(f"Up{name}FirstRight", pct(whole["box"]["right"] + entry["gain"]["first"]["all"]))
         table = []
         for line in d["with_real_box"]:
-            behind = {signed(line["gain"][n]["behind"]) for n in nets}
-            assert len(behind) == 1, behind
+            behind = sorted({signed(line["gain"][n]["behind"]) for n in nets})
             needs = line["camera_first_beats_behind_from"]
-            table.append(f"{100 * line['also_wrong']:.0f}\\,\\% & {pct(line['box'])} & {behind.pop()} & "
+            table.append(f"{100 * line['also_wrong']:.0f}\\,\\% & {pct(line['box'])} & {' to '.join(behind)} & "
                          + " & ".join(signed(line["gain"][n]["first"]) for n in nets) + f" & {pct(needs)}")
         rows("UpgradeRows", table)
         put("UpOneInTwentyBox", pct(d["with_real_box"][2]["box"]))

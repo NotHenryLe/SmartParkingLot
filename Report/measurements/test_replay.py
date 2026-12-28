@@ -93,6 +93,13 @@ def test_a_change_before_the_box_is_given_up_shows_the_old_state():
     assert seconds(result, "box", "all", "wrong") - seconds(replay(), "box", "all", "wrong") == pytest.approx(509 - 503)
 
 
+def test_without_the_bridge_a_box_is_given_up_as_late_as_a_node():
+    meta, events = run()
+    result = e14.replay(meta, events, NODES, OWNER, 18.5, bridge=False)
+    assert seconds(result, "box", "all", "unknown") == pytest.approx(553 - 500 - 18.5)
+    assert seconds(result, "behind", "all", "unknown") == 0
+
+
 def test_half_the_silence_is_half_the_gain():
     runs = [replay()]
     share = seconds(runs[0], "box silent") / sum(seconds(runs[0], "box", "all", k) for k in e14.KINDS)

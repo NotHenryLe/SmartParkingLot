@@ -1,0 +1,389 @@
+{
+ "measured_at": "2026-12-28T09:04:54+00:00",
+ "command": "Report/measurements/e14_upgrade.py",
+ "code_commit": "849116b",
+ "product_changes": [
+  "platform/README.md",
+  "platform/backend/scripts/seed.py",
+  "platform/backend/tests/test_accept_run_boxes.py",
+  "platform/backend/tests/test_db_seed.py",
+  "platform/backend/tests/test_slot_create.py",
+  "platform/backend/tests/test_slot_timing.py",
+  "platform/check.py",
+  "platform/frontend/src/app/admin/zones/page.tsx",
+  "platform/frontend/src/types/api.d.ts",
+  "platform/shared/sp_schemas/sp_schemas/api.py",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Bridge/Heartbeats.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxSilences.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxSilences.cs.meta",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxTurns.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxTurns.cs.meta",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxVoter.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxVoter.cs.meta",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/CeilingBoxes.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/CeilingBoxes.cs.meta",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/ISonarSource.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/ISonarSource.cs.meta",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/SonarNode.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/SimRunner.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/BridgeTests.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CeilingBoxTests.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CeilingBoxTests.cs.meta",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/README.md",
+  "sim/unity/SCENE.md",
+  "sim/unity/tools/accept_run.py",
+  "sim/unity/tools/box_turns.py",
+  "sim/unity/tools/verify_simbridge.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "replay of E8's simulated runs under the platform's display rule",
+ "seeds": [
+  20261226,
+  20261227,
+  20261228,
+  20261229,
+  20261230,
+  20261231
+ ],
+ "sonar": [
+  "boxes"
+ ],
+ "unknown_after_s": 18.49158430006355,
+ "fresh_s": 150.0,
+ "running": {
+  "box": {
+   "bay_hours": 112.66922975613011,
+   "right": 0.9884621854376613,
+   "wrong": 0.011537814562338754,
+   "unknown": 0.0
+  },
+  "behind": {
+   "bay_hours": 112.66922975613011,
+   "right": 0.9884621854376613,
+   "wrong": 0.011537814562338754,
+   "unknown": 0.0,
+   "gain": {
+    "mean": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "runs": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "first": {
+   "bay_hours": 112.66922975613011,
+   "right": 0.9909324152646073,
+   "wrong": 0.009067584735392679,
+   "unknown": 0.0,
+   "gain": {
+    "mean": 0.0024811015135502803,
+    "low": -0.0006587032532206693,
+    "high": 0.00562090628032123,
+    "runs": [
+     0.002054871803573999,
+     -0.0025814385701747877,
+     0.004727083554443734,
+     0.0057996391629979716,
+     0.0012420467243304811,
+     0.003644406406130285
+    ]
+   }
+  }
+ },
+ "all": {
+  "box": {
+   "bay_hours": 116.10214999914169,
+   "right": 0.9763701595344056,
+   "wrong": 0.011337583168072608,
+   "unknown": 0.012292257297521801
+  },
+  "behind": {
+   "bay_hours": 116.10214999914169,
+   "right": 0.9883164337941825,
+   "wrong": 0.011426994374337848,
+   "unknown": 0.0002565718314796444,
+   "gain": {
+    "mean": 0.011933788238633317,
+    "low": 0.008933866111537958,
+    "high": 0.014933710365728676,
+    "runs": [
+     0.010029360264855569,
+     0.012970741761641813,
+     0.009296949026208257,
+     0.016916811390132458,
+     0.009914064503230846,
+     0.012474802485730963
+    ]
+   }
+  },
+  "first": {
+   "bay_hours": 116.10214999914169,
+   "right": 0.9905984370268548,
+   "wrong": 0.009144991141665549,
+   "unknown": 0.0002565718314796444,
+   "gain": {
+    "mean": 0.014213824228746194,
+    "low": 0.009453361967681623,
+    "high": 0.018974286489810765,
+    "runs": [
+     0.011314577731093567,
+     0.010429674794252719,
+     0.013805280320372315,
+     0.022449980683381443,
+     0.01124344403938582,
+     0.016039987803991296
+    ]
+   }
+  }
+ },
+ "wrong_because": {
+  "box": {
+   "object": 0.004469644373047749,
+   "change": 0.007068170189291006,
+   "other": 0.0
+  },
+  "behind": {
+   "object": 0.004469644373047749,
+   "change": 0.007068170189291006,
+   "other": 0.0
+  },
+  "first": {
+   "object": 0.0,
+   "change": 0.007747913080715659,
+   "other": 0.0013196716546770202
+  }
+ },
+ "object_share": 0.004469644373047749,
+ "silent_share": 0.029568102253377384,
+ "box_silent_share": 0.013758866693592461,
+ "box_silences": 106,
+ "gain_if_given_up_like_a_node": {
+  "mean": 0.009658621112058155,
+  "low": 0.007268951600326311,
+  "high": 0.012048290623789999,
+  "runs": [
+   0.007944954679065974,
+   0.010357494057152916,
+   0.008045843068276937,
+   0.01369182699401017,
+   0.007805855107263615,
+   0.010105752766579323
+  ]
+ },
+ "by_silent_share": [
+  {
+   "silent": 0.001,
+   "measured": false,
+   "box": 0.9876479797283362,
+   "behind": 0.988516239776625,
+   "first": 0.9908023145122737,
+   "gain": {
+    "behind": 0.0008682600482887715,
+    "first": 0.0031543347839375624
+   }
+  },
+  {
+   "silent": 0.005,
+   "measured": false,
+   "box": 0.9841122988674038,
+   "behind": 0.9884535991088476,
+   "first": 0.9907383973979044,
+   "gain": {
+    "behind": 0.004341300241443746,
+    "first": 0.006626098530500557
+   }
+  },
+  {
+   "silent": 0.013758866693592461,
+   "measured": true,
+   "box": 0.9763701595344054,
+   "behind": 0.9883164337941823,
+   "first": 0.9905984370268547,
+   "gain": {
+    "behind": 0.011946274259776901,
+    "first": 0.01422827749244926
+   }
+  },
+  {
+   "silent": 0.05,
+   "measured": false,
+   "box": 0.9443358891819145,
+   "behind": 0.9877488915963515,
+   "first": 0.9900193298612511,
+   "gain": {
+    "behind": 0.04341300241443702,
+    "first": 0.04568344067933661
+   }
+  }
+ ],
+ "with_real_network": {
+  "yolo11n_not_trained": {
+   "a": 0.951,
+   "own": false,
+   "source": "da Luz 2024, Table 3, YOLOv11n, 3,484 images of one lot, balanced accuracy",
+   "gain": {
+    "behind": {
+     "running": 0.0,
+     "all": 0.011365287970154792
+    },
+    "first": {
+     "running": -0.04564114686898557,
+     "all": -0.033361250959480726
+    }
+   }
+  },
+  "mobilenetv3_other_lots": {
+   "a": 0.955,
+   "own": false,
+   "source": "Hochuli 2023, Table IV, MobileNetV3 trained on PKLot, mean of eleven unseen cameras",
+   "gain": {
+    "behind": {
+     "running": 0.0,
+     "all": 0.011412715422368769
+    },
+    "first": {
+     "running": -0.04171368754686877,
+     "all": -0.02947639149401704
+    }
+   }
+  },
+  "mobilenetv3_same_lot": {
+   "a": 0.9769,
+   "own": true,
+   "source": "Yuldashev 2023, Table 6, modified MobileNetV3, CNRPark-EXT, test part",
+   "gain": {
+    "behind": {
+     "running": 0.0,
+     "all": 0.011672380723240727
+    },
+    "first": {
+     "running": -0.02021084775827886,
+     "all": -0.008206785920603532
+    }
+   }
+  },
+  "yolov9e_not_trained": {
+   "a": 0.9968,
+   "own": false,
+   "source": "da Luz 2024, Table 3, YOLOv9e, 16 s a photo on a Raspberry Pi 4",
+   "gain": {
+    "behind": {
+     "running": 0.0,
+     "all": 0.011908332298005697
+    },
+    "first": {
+     "running": -0.0006717376307473488,
+     "all": 0.011120389920078244
+    }
+   }
+  }
+ },
+ "camera_first_needs": {
+  "running": 0.9975,
+  "all": 0.9854
+ },
+ "with_real_box": [
+  {
+   "also_wrong": 0.0,
+   "box": 0.9763701595344056,
+   "camera_first_beats_behind_from": 0.9977,
+   "gain": {
+    "yolo11n_not_trained": {
+     "behind": 0.011365287970154792,
+     "first": -0.033361250959480726
+    },
+    "mobilenetv3_other_lots": {
+     "behind": 0.011412715422368769,
+     "first": -0.02947639149401704
+    },
+    "mobilenetv3_same_lot": {
+     "behind": 0.011672380723240727,
+     "first": -0.008206785920603532
+    },
+    "yolov9e_not_trained": {
+     "behind": 0.011908332298005697,
+     "first": 0.011120389920078244
+    }
+   }
+  },
+  {
+   "also_wrong": 0.02,
+   "box": 0.9570695080070788,
+   "camera_first_beats_behind_from": 0.9778,
+   "gain": {
+    "yolo11n_not_trained": {
+     "behind": 0.011365287970154903,
+     "first": -0.01426537102253933
+    },
+    "mobilenetv3_other_lots": {
+     "behind": 0.01141271542236888,
+     "first": -0.010380511557075534
+    },
+    "mobilenetv3_same_lot": {
+     "behind": 0.011672380723240838,
+     "first": 0.010889094016337975
+    },
+    "yolov9e_not_trained": {
+     "behind": 0.011908332298005808,
+     "first": 0.03021626985701964
+    }
+   }
+  },
+  {
+   "also_wrong": 0.05,
+   "box": 0.928118530716089,
+   "camera_first_beats_behind_from": 0.9479,
+   "gain": {
+    "yolo11n_not_trained": {
+     "behind": 0.011365287970154903,
+     "first": 0.014378448882872319
+    },
+    "mobilenetv3_other_lots": {
+     "behind": 0.01141271542236888,
+     "first": 0.018263308348336005
+    },
+    "mobilenetv3_same_lot": {
+     "behind": 0.011672380723240838,
+     "first": 0.03953291392174951
+    },
+    "yolov9e_not_trained": {
+     "behind": 0.011908332298005808,
+     "first": 0.05886008976243118
+    }
+   }
+  },
+  {
+   "also_wrong": 0.1,
+   "box": 0.8798669018977723,
+   "camera_first_beats_behind_from": 0.8981,
+   "gain": {
+    "yolo11n_not_trained": {
+     "behind": 0.011365287970154792,
+     "first": 0.06211814872522525
+    },
+    "mobilenetv3_other_lots": {
+     "behind": 0.011412715422368769,
+     "first": 0.06600300819068905
+    },
+    "mobilenetv3_same_lot": {
+     "behind": 0.011672380723240838,
+     "first": 0.08727261376410256
+    },
+    "yolov9e_not_trained": {
+     "behind": 0.011908332298005697,
+     "first": 0.10659978960478422
+    }
+   }
+  }
+ ]
+}
