@@ -4,6 +4,7 @@ Without sim/unity - the backend image ships none - it skips."""
 import importlib.util
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -98,3 +99,47 @@ def test_the_model_of_the_sonars_reaches_unity():
 def test_the_silences_are_read_from_unity_s_log():
     log = "[sim] silence of M1-03 from 2026-12-28T03:01:40.0000000Z for 55 s\n"
     assert tool.windows(log, "silence of") == [SILENCE]
+
+
+# --- check 1: whose readings verify_simbridge.py judges ---
+
+
+def heard(readings: list[tuple[float, int]], unity_until: float):
+    """The verifier after Unity's heartbeats until then, and these readings (second, sensor)."""
+    import verify_simbridge as verifier
+    from sp_schemas.mqtt import NodeHealth, SensorReadings
+
+    report = verifier.Report("boxes")
+    for second in range(0, int(unity_until) + 1, 5):
+        beat = NodeHealth(node_id="sonar-m1", ts=at(second), online=True, sim=True,
+                          fw_version=verifier.UNITY_FIRMWARE)
+        report.record("spl/v1/node/sonar-m1/health", beat.model_dump_json().encode(), False)
+    for second, index in readings:
+        reading = {"slot_id": M1[index], "sensor_index": index, "distance_mm": 2400,
+                   "raw_state": "free"}
+        body = SensorReadings.model_validate(
+            {"event_id": str(uuid4()), "node_id": "sonar-m1", "ts": at(second), "sim": True,
+             "readings": [reading]})
+        report.record("spl/v1/sensor/sonar-m1/readings", body.model_dump_json().encode(), False)
+    assert not report.invalid
+    return report
+
+
+def test_two_boxes_of_the_run_out_of_turn_are_a_violation():
+    assert heard([(20.0, 0), (20.1, 1)], unity_until=60).timestamp_violations()
+
+
+def test_the_mock_that_is_back_before_unity_is_gone_is_not_judged():
+    report = heard([(20.0, 0), (20.4, 1), (69.0, 0), (69.0, 1)], unity_until=60)
+    assert report.timestamp_violations() == []
+
+
+def test_without_a_word_from_unity_every_reading_is_judged():
+    assert heard([(20.0, 0), (20.1, 1)], unity_until=-1).timestamp_violations()
+
+
+def test_the_verifier_knows_unity_by_its_firmware():
+    import verify_simbridge as verifier
+
+    source = TOOL.parents[1] / "Assets/SmartParkingSim/Runtime/Bridge/Heartbeats.cs"
+    assert f'Firmware = "{verifier.UNITY_FIRMWARE}"' in source.read_text(encoding="utf-8")

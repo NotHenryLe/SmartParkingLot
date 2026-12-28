@@ -566,6 +566,8 @@ def main() -> int:
         verify_out.close()
         verify_text = (LOGS / "accept-verify.txt").read_text(encoding="utf-8", errors="replace")
         last_line = verify_text.strip().splitlines()[-1] if verify_text.strip() else "no output"
+        if verify.returncode:
+            print(verify_text)  # the next run overwrites the file
         extra["verify"] = (
             verifier_stopped and verify.returncode == 0,
             last_line if verifier_stopped else f"the verifier did not stop within 120 s and was killed; {last_line}",

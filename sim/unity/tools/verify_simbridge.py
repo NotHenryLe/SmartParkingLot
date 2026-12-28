@@ -32,7 +32,7 @@ import contextlib
 import os
 import pathlib
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
 for _path in (REPO / "platform" / "shared" / "sp_schemas", REPO / "platform" / "backend", pathlib.Path(__file__).parent):
@@ -70,6 +70,10 @@ ZONE_NODE = {str(zone.id): zone.node_id for zone in ZONES}
 BACKEND_LEAVES = {"cmd", "config", "state", "display"}
 #: 60 ms between pings, less a millisecond for the timestamps' rounding.
 MIN_GAP = timedelta(milliseconds=59)
+#: What Unity's heartbeats say (Heartbeats.cs). The mock speaks for the same nodes under another name.
+UNITY_FIRMWARE = "unity-sim-3"
+#: The mock takes over 8 s after Unity's last message at the earliest, and Unity's nodes speak every 5 s.
+UNITY_ENDS = timedelta(seconds=5)
 
 
 def model_for(topic: str):
@@ -103,6 +107,7 @@ class Report:
         self.sonar_model = sonar
         #: Of each login: when a sonar measured, and which one.
         self.sonar: dict[str, list] = collections.defaultdict(list)
+        self.unity_last: datetime | None = None
 
     def record(self, topic: str, payload: bytes, retained: bool) -> None:
         if retained:
@@ -127,14 +132,18 @@ class Report:
         offline_will = isinstance(parsed, NodeHealth) and not parsed.online
         if parsed.sim is not True and not offline_will:
             self.not_simulated.add(topic)
+        if isinstance(parsed, NodeHealth) and parsed.fw_version == UNITY_FIRMWARE:
+            self.unity_last = max(parsed.ts, self.unity_last or parsed.ts)
         if isinstance(parsed, SensorReadings):
             # Unknown is the bridge's word on a box that says nothing, not a measurement.
             self.sonar[parsed.node_id] += [
                 (parsed.ts, r.sensor_index) for r in parsed.readings if r.raw_state is not SlotState.UNKNOWN]
 
     def timestamp_violations(self) -> list[tuple[str, object, object]]:
+        """Of Unity's readings only: at the end of a run the mock can be back before Unity's process is gone."""
         bad = []
-        for node_id, readings in self.sonar.items():
+        for node_id, everything in self.sonar.items():
+            readings = [r for r in everything if self.unity_last is None or r[0] <= self.unity_last + UNITY_ENDS]
             if self.sonar_model == "nodes":
                 ordered = sorted(ts for ts, _ in readings)
                 bad += [(node_id, a, b) for a, b in zip(ordered, ordered[1:]) if b - a < MIN_GAP]
