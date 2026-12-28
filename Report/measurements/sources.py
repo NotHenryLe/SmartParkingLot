@@ -16,6 +16,8 @@ import common
 COMMIT = "c1c8819"
 #: The box over a bay came into main after the measurements, with one bridge for all boxes.
 BOX_COMMIT, BOX = "87a3f63", "edge/ceiling_box/"
+#: The simulator with single boxes, which E8 and E14 were measured with.
+SIM_COMMIT, SIM = "5dcd4f7", "sim/unity/"
 CONFIG = "platform/backend/app/config.py"
 RULES = "platform/backend/app/services/session_rules.py"
 RECOGNITION = "platform/shared/sp_schemas/sp_schemas/recognition.py"
@@ -75,7 +77,12 @@ ROWS = [
     ("Heartbeat every", "5 s", UNITY, r"heartbeatS = 5f"),
     ("Simulated sound cone", "30 degrees", UNITY, r"sonarBeamAngleDeg = 30f"),
     ("Time between pulses", "60 ms", UNITY, r"sonarPingIntervalS = 0\.06f"),
-    ("Pulses per sensor", "3", UNITY, r"sonarPingsPerSensor = 3"),
+    ("Simulated box: pulses of a measurement", "5", UNITY, r"boxPings = 5;"),
+    ("Simulated box: between two measurements", "2 s", UNITY, r"boxPeriodS = 2f"),
+    ("Simulated box: given up after", "10 s", UNITY, r"boxSilenceLimitS = 10f"),
+    ("Simulated box: silent for this share of the time", "1/70", UNITY, r"boxSilentShare = 1f / 70f"),
+    ("Simulated box: shortest silence", "40 s", UNITY, r"boxSilentForMinS = 40f"),
+    ("Simulated box: longest silence", "70 s", UNITY, r"boxSilentForMaxS = 70f"),
     ("Lost echoes", "2 %", UNITY, r"sonarDropoutProbability = 0\.02f"),
     ("Margin of the distance rule", "0.5 m", UNITY, r"sonarOccupiedMargin = 0\.5f"),
     ("Shortest silence of a node", "40 s", UNITY, r"dropoutForMinS = 40f"),
@@ -101,7 +108,7 @@ ROWS = [
 
 
 def show(path: str) -> list[str]:
-    commit = BOX_COMMIT if path.startswith(BOX) else COMMIT
+    commit = BOX_COMMIT if path.startswith(BOX) else SIM_COMMIT if path.startswith(SIM) else COMMIT
     return subprocess.run(["git", "show", f"{commit}:{path}"], cwd=common.REPO, text=True, capture_output=True,
                           encoding="utf-8", check=True).stdout.splitlines()
 
@@ -135,7 +142,7 @@ Written by `measurements/sources.py`; do not edit. Three kinds of number stand i
 
 - **Measured numbers** come from `measurements/results/*.json` through `numbers.tex`, whose comments name the file.
 - **Design numbers** are listed here with the line that sets them, at commit `{COMMIT}`;
-  those of the box (`{BOX}`) at `{BOX_COMMIT}`, which is later than the measurements.
+  those of the box (`{BOX}`) at `{BOX_COMMIT}` and those of the simulator (`{SIM}`) at `{SIM_COMMIT}`, both later.
 - **Numbers from the literature** stand beside their citation. Each source was opened again on 26 December 2026,
   those on the accuracy of occupancy networks on 27 December.
 

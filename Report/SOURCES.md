@@ -4,7 +4,7 @@ Written by `measurements/sources.py`; do not edit. Three kinds of number stand i
 
 - **Measured numbers** come from `measurements/results/*.json` through `numbers.tex`, whose comments name the file.
 - **Design numbers** are listed here with the line that sets them, at commit `c1c8819`;
-  those of the box (`edge/ceiling_box/`) at `87a3f63`, which is later than the measurements.
+  those of the box (`edge/ceiling_box/`) at `87a3f63` and those of the simulator (`sim/unity/`) at `5dcd4f7`, both later.
 - **Numbers from the literature** stand beside their citation. Each source was opened again on 26 December 2026,
   those on the accuracy of occupancy networks on 27 December.
 
@@ -46,20 +46,25 @@ Written by `measurements/sources.py`; do not edit. Three kinds of number stand i
 | Clusters of the colour step | 3 | `platform/recognizer/spl_recognizer/colour.py:108` |
 | Embedding length | 768 | `platform/recognizer/models/manifest.json:250` |
 | Body type is `other` below | 0.85 | `platform/recognizer/models/manifest.json:269` |
-| Bay occupied from | 0.45 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:70` |
-| Bay free up to | 0.25 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:71` |
-| Camera reading every | 2 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:72` |
-| Agreeing readings | 2 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:73` |
-| Out of | 3 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:74` |
-| Bay state repeated every | 60 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:80` |
-| Heartbeat every | 5 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:81` |
-| Simulated sound cone | 30 degrees | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:54` |
-| Time between pulses | 60 ms | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:55` |
-| Pulses per sensor | 3 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:56` |
-| Lost echoes | 2 % | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:60` |
-| Margin of the distance rule | 0.5 m | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:64` |
-| Shortest silence of a node | 40 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:50` |
-| Longest silence of a node | 70 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:51` |
+| Bay occupied from | 0.45 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:91` |
+| Bay free up to | 0.25 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:92` |
+| Camera reading every | 2 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:93` |
+| Agreeing readings | 2 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:94` |
+| Out of | 3 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:95` |
+| Bay state repeated every | 60 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:101` |
+| Heartbeat every | 5 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:102` |
+| Simulated sound cone | 30 degrees | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:74` |
+| Time between pulses | 60 ms | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:75` |
+| Simulated box: pulses of a measurement | 5 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:58` |
+| Simulated box: between two measurements | 2 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:59` |
+| Simulated box: given up after | 10 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:63` |
+| Simulated box: silent for this share of the time | 1/70 | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:69` |
+| Simulated box: shortest silence | 40 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:70` |
+| Simulated box: longest silence | 70 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:71` |
+| Lost echoes | 2 % | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:81` |
+| Margin of the distance rule | 0.5 m | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:85` |
+| Shortest silence of a node | 40 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:53` |
+| Longest silence of a node | 70 s | `sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs:54` |
 | Sensor height | 2.4 m | `platform/backend/scripts/sensor_geometry.py:38` |
 | Camera height over motorbikes | 4.5 m | `platform/backend/scripts/sensor_geometry.py:37` |
 | Camera height over cars | 5.5 m | `platform/backend/scripts/sensor_geometry.py:43` |

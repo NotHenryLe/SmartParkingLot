@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Plan 3's acceptance run against the throwaway stack - spec
-docs/superpowers/specs/2026-10-05-unity-lot-simulation-3-design.md section 9.2.
+docs/superpowers/specs/2026-10-05-unity-lot-simulation-3-design.md section 9.2; checks 2 and 6 for
+single boxes, docs/superpowers/specs/2026-12-28-single-boxes-in-unity-design.md section 6.
 
     python sim/unity/tools/accept_stack.py up
     python sim/unity/tools/accept_run.py            # about 35 minutes
@@ -22,6 +23,9 @@ In order:
 sim/unity/UserSettings/SplLocal.json for the throwaway stack, and asks you to
 press Play (and Stop) on Assets/SmartParkingSim/Scenes/Lot.unity in the editor;
 the same checks run against the editor's log.
+
+--sonar nodes models six nodes of ten sensors, as before 2026-12-28, instead of sixty boxes that
+fall silent one by one.
 
 It prints one row per check and exits 0 only when all pass. What it writes stays
 under sim/unity/Logs (git-ignored); it prints no secret.
@@ -51,6 +55,7 @@ for _path in (REPO / "platform", REPO / "platform" / "shared" / "sp_schemas", RE
     sys.path.insert(0, str(_path))
 
 import accept_stack  # noqa: E402
+import box_turns  # noqa: E402
 import check  # noqa: E402
 import push_calibration  # noqa: E402
 from scripts.lot_geometry import ZONES, slots_for  # noqa: E402
@@ -76,6 +81,10 @@ SETTLE_S = 10
 #: Check 8 fails a source below this accuracy: under the 2026-12-20 run's settled scores by enough to
 #: leave room for a run's misses, and far above anything a timing or labelling fault leaves.
 ACCURACY_FLOOR = 0.90
+#: The bridge gives a box up 10 s after its last report; the platform and the sampling come on top.
+BOX_LOST_S = 12
+#: From the first word of a box to its second vote, and the same margin.
+BOX_BACK_S = 8
 
 
 def now() -> datetime:
@@ -153,10 +162,13 @@ def slot_states(state: dict) -> dict[str, tuple[str, str]]:
 # --- Unity ----------------------------------------------------------------------------
 
 
-def unity_env(state: dict, seconds: int, seed: int | None = None) -> dict[str, str]:
+def unity_env(state: dict, seconds: int, seed: int | None = None, sonar: str = "boxes",
+              silent_share: float | None = None) -> dict[str, str]:
     return {
         **os.environ,
         **({} if seed is None else {"SPL_RANDOM_SEED": str(seed)}),
+        "SPL_SONAR": sonar,
+        **({} if silent_share is None else {"SPL_BOX_SILENT_SHARE": str(silent_share)}),
         "SPL_ACCEPTANCE": "1",
         "SPL_PROFILE": "acceptance",
         "SPL_RUN_SECONDS": str(seconds),
@@ -168,7 +180,8 @@ def unity_env(state: dict, seconds: int, seed: int | None = None) -> dict[str, s
     }
 
 
-def unity_test(state: dict, test: str, name: str, seconds: int, seed: int | None = None) -> subprocess.Popen:
+def unity_test(state: dict, test: str, name: str, seconds: int, seed: int | None = None, sonar: str = "boxes",
+               silent_share: float | None = None) -> subprocess.Popen:
     editor = check.find_unity_editor(check.unity_version())
     if editor is None:
         sys.exit("no Unity editor found: set UNITY_EDITOR to its Unity.exe")
@@ -179,16 +192,17 @@ def unity_test(state: dict, test: str, name: str, seconds: int, seed: int | None
         "-runTests", "-testPlatform", "PlayMode", "-testFilter", test,
         "-testResults", str(LOGS / f"{name}.xml"), "-logFile", str(LOGS / f"{name}.log"),
     ]
-    return subprocess.Popen(argv, env=unity_env(state, seconds, seed))
+    return subprocess.Popen(argv, env=unity_env(state, seconds, seed, sonar, silent_share))
 
 
-def write_local_settings(state: dict) -> None:
+def write_local_settings(state: dict, sonar: str) -> None:
     """--manual: the editor's Play reads SplLocal.json (git-ignored)."""
     if LOCAL_SETTINGS.exists() and LOCAL_MARKER not in LOCAL_SETTINGS.read_text(encoding="utf-8"):
         sys.exit(f"{LOCAL_SETTINGS} exists and was not written by this tool; move it aside first")
     LOCAL_SETTINGS.write_text(json.dumps({
         "written_by": LOCAL_MARKER,
         "profile": "acceptance",
+        "sonar": sonar,
         "mqtt_host": "localhost",
         "mqtt_port": state["mqtt_port"],
         "api_url": state["api"],
@@ -279,6 +293,34 @@ def windows(log: str, what: str) -> list[tuple[str, datetime, float]]:
     return [(name, parse_utc(start), float(seconds)) for name, start, seconds in re.findall(pattern, log)]
 
 
+def box_silence_check(silences: list[tuple[str, datetime, float]], samples: list) -> tuple[int, int]:
+    """How many of the silent boxes showed as they should, and how many the run was long enough to
+    show: the box's own bay unknown while it is silent and known again after it, and none of the
+    other nine of its login unknown with it, unless their boxes are silent too."""
+    def unknown(bay: str, states: dict) -> bool:
+        return states[bay][1] == "unknown"
+
+    login = {slot.code: slot.sonar_node_id for zone in ZONES for slot in slots_for(zone)}
+    # From its last word on, a box can look lost; until its second vote after it, too.
+    lost = [(bay, start, start + timedelta(seconds=seconds + BOX_BACK_S)) for bay, start, seconds in silences]
+    seen = scored = 0
+    for bay, start, seconds in silences:
+        stop = start + timedelta(seconds=seconds)
+        during = [(at, states) for at, states in samples
+                  if start + timedelta(seconds=BOX_LOST_S) <= at <= stop - timedelta(seconds=1)]
+        after = [states for at, states in samples
+                 if stop + timedelta(seconds=BOX_BACK_S) <= at <= stop + timedelta(seconds=30)]
+        if not during or not after:
+            continue
+        scored += 1
+        others = [b for b in during[0][1] if login[b] == login[bay] and b != bay]
+        alone = not any(unknown(b, states) and not any(b == o and a <= at <= z for o, a, z in lost)
+                        for at, states in during for b in others)
+        seen += alone and all(unknown(bay, states) for _, states in during) and any(
+            not unknown(bay, states) for states in after)
+    return seen, scored
+
+
 def metrics_path(t0: datetime, t1: datetime) -> str:
     """Check 8's request: the run's window, simulated rows included, scored SETTLE_S after each row."""
     query = urllib.parse.urlencode({"include_sim": "true", "settle_s": SETTLE_S,
@@ -314,7 +356,20 @@ def fr10_check(metrics: dict[str, dict], truth_sim: int, truth_real: int) -> tup
     )
 
 
-def score(state: dict, t0: datetime, t1: datetime, log: str, samples: list, extra: dict) -> dict:
+def sweep_check(state: dict, t0: datetime, t1: datetime) -> tuple[bool, str]:
+    """Check 6 for nodes of ten sensors: no two of a node ever fire together."""
+    stamps: dict[str, list[float]] = {}
+    for node_id, epoch in psql(state, f"select node_id, extract(epoch from ts) from sensor_readings "
+                                      f"where sim and ts between {ts(t0)} and {ts(t1)} order by node_id, ts"):
+        stamps.setdefault(node_id, []).append(float(epoch))
+    close = sum(1 for values in stamps.values() for a, b in zip(values, values[1:]) if b - a < 0.059)
+    return (
+        sorted(stamps) == SONAR_NODES and close == 0,
+        f"{sum(len(v) for v in stamps.values())} readings from {len(stamps)} nodes; {close} too close",
+    )
+
+
+def score(state: dict, t0: datetime, t1: datetime, log: str, samples: list, extra: dict, sonar: str) -> dict:
     checks: dict[str, tuple[bool, str]] = {}
     checks["1 payloads conform"] = extra["verify"]
 
@@ -331,10 +386,15 @@ def score(state: dict, t0: datetime, t1: datetime, log: str, samples: list, extr
         back = any(start + timedelta(seconds=seconds + 15) <= at <= start + timedelta(seconds=seconds + 90)
                    and all(states[bay][index] != "unknown" for bay in bays) for at, states in samples)
         drop_ok.append(went and back)
-    checks["2 nodes online; dropouts to UNKNOWN and back"] = (
-        not missing and bool(drops) and all(drop_ok),
-        f"missing {missing}; {sum(drop_ok)} of {len(drops)} dropouts went UNKNOWN and came back",
-    )
+    detail = f"missing {missing}; {sum(drop_ok)} of {len(drops)} dropouts went UNKNOWN and came back"
+    if sonar == "nodes":
+        checks["2 nodes online; dropouts to UNKNOWN and back"] = (
+            not missing and bool(drops) and all(drop_ok), detail)
+    else:
+        alone, scored = box_silence_check(windows(log, "silence of"), samples)
+        checks["2 nodes online; a silent box takes its own bay only"] = (
+            not missing and all(drop_ok) and scored > 0 and alone == scored,
+            f"{detail}; {alone} of {scored} silent boxes took their own bay only")
 
     used = {gate for row in psql(state, f"select entry_gate, exit_gate from sessions where status = 'closed' "
                                         f"and created_at between {ts(t0)} and {ts(t1)} "
@@ -372,15 +432,18 @@ def score(state: dict, t0: datetime, t1: datetime, log: str, samples: list, extr
     checks["5 an obstacle: sonar occupied, camera free"] = (
         bool(disagreed), f"{len(disagreed)} of {len(bins)} obstacles: {disagreed}")
 
-    stamps: dict[str, list[float]] = {}
-    for node_id, epoch in psql(state, f"select node_id, extract(epoch from ts) from sensor_readings "
-                                      f"where sim and ts between {ts(t0)} and {ts(t1)} order by node_id, ts"):
-        stamps.setdefault(node_id, []).append(float(epoch))
-    close = sum(1 for values in stamps.values() for a, b in zip(values, values[1:]) if b - a < 0.059)
-    checks["6 sonar timestamps distinct, 60 ms apart"] = (
-        sorted(stamps) == SONAR_NODES and close == 0,
-        f"{sum(len(v) for v in stamps.values())} readings from {len(stamps)} nodes; {close} too close",
-    )
+    if sonar == "nodes":
+        checks["6 sonar timestamps distinct, 60 ms apart"] = sweep_check(state, t0, t1)
+    else:
+        # Unknown is the bridge's word on a box that says nothing, not a measurement.
+        rows = [(node_id, int(index), datetime.fromtimestamp(float(epoch), UTC)) for node_id, index, epoch in psql(
+            state, f"select node_id, sensor_index, extract(epoch from ts) from sensor_readings "
+                   f"where sim and raw_state::text <> 'unknown' and ts between {ts(t0)} and {ts(t1)}")]
+        clashes = box_turns.turns_check(rows)
+        logins = {node_id for node_id, _, _ in rows}
+        checks["6 neighbouring boxes never measure at once"] = (
+            sorted(logins) == SONAR_NODES and not clashes,
+            f"{len(rows)} readings from {len(logins)} logins; {len(clashes)} out of turn")
 
     checks["7 each zone's frame comes from Unity"] = extra["frames"]
 
@@ -407,6 +470,10 @@ def main() -> int:
     parser.add_argument("--seconds", type=int, default=1200, help="How long Unity runs (spec: 20 minutes).")
     parser.add_argument("--manual", action="store_true", help="Press Play in the editor instead of batch mode.")
     parser.add_argument("--seed", type=int, help="Another random seed than SimConfig's, for a run with other traffic.")
+    parser.add_argument("--sonar", choices=["boxes", "nodes"], default="boxes",
+                        help="Sixty single boxes, or six nodes of ten sensors as before 2026-12-28.")
+    parser.add_argument("--box-silent-share", type=float,
+                        help="Another share of the time in which each box is silent than SimConfig's 1/70.")
     args = parser.parse_args()
     if not accept_stack.STATE.exists():
         sys.exit("no throwaway stack: run python sim/unity/tools/accept_stack.py up first")
@@ -416,7 +483,7 @@ def main() -> int:
 
     push_calibration.push(state["api"], login(state), push_calibration.DEFAULT_CAMERA_BASE)
     if args.manual:
-        write_local_settings(state)
+        write_local_settings(state, args.sonar)
 
     # Whatever happens from here on, the children are stopped and the mock is left stopped.
     refusal = run = verify = verify_out = None
@@ -449,7 +516,7 @@ def main() -> int:
         verify_out = (LOGS / "accept-verify.txt").open("w", encoding="utf-8")
         verify = subprocess.Popen(
             [sys.executable, str(TOOLS / "verify_simbridge.py"), "--port", str(state["mqtt_port"]),
-             "--seconds", str(args.seconds + 3600), "--stop-file", str(stop_file)],
+             "--seconds", str(args.seconds + 3600), "--stop-file", str(stop_file), "--sonar", args.sonar],
             env={**os.environ, "MQTT_PASSWORD": state["mqtt_password_backend"]},
             stdout=verify_out, stderr=subprocess.STDOUT,
         )
@@ -461,7 +528,8 @@ def main() -> int:
             if not wait_for(lambda: "up" if set(SIMULATED) <= online_nodes(state) else "", "up", 600):
                 sys.exit("Unity's 14 nodes did not come online within 10 minutes")
         else:
-            run = unity_test(state, RUN_TEST, "accept-run", args.seconds, args.seed)
+            run = unity_test(state, RUN_TEST, "accept-run", args.seconds, args.seed,
+                             args.sonar, args.box_silent_share)
         t0 = now()
         samples: list = []
         seen_alerts: set[str] = set()
@@ -498,6 +566,8 @@ def main() -> int:
         verify_out.close()
         verify_text = (LOGS / "accept-verify.txt").read_text(encoding="utf-8", errors="replace")
         last_line = verify_text.strip().splitlines()[-1] if verify_text.strip() else "no output"
+        if verify.returncode:
+            print(verify_text)  # the next run overwrites the file
         extra["verify"] = (
             verifier_stopped and verify.returncode == 0,
             last_line if verifier_stopped else f"the verifier did not stop within 120 s and was killed; {last_line}",
@@ -517,11 +587,11 @@ def main() -> int:
             log = EDITOR_LOG.read_text(encoding="utf-8", errors="replace")[mark:]
             extra["unity_passed"] = True
 
-        checks = score(state, t0, t1, log, samples, extra)
+        checks = score(state, t0, t1, log, samples, extra, args.sonar)
         print("\ncheck                                                    result  detail")
         for name, (passed, detail) in checks.items():
             print(f"{name:<56} {'pass' if passed else 'FAIL':<7} {detail}")
-        report = {"t0": t0.isoformat(), "t1": t1.isoformat(),
+        report = {"t0": t0.isoformat(), "t1": t1.isoformat(), "sonar": args.sonar,
                   "checks": {name: {"passed": passed, "detail": detail} for name, (passed, detail) in checks.items()}}
         (LOGS / "accept-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         return 0 if all(passed for passed, _ in checks.values()) else 1

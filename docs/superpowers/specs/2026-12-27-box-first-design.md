@@ -48,6 +48,8 @@ Với ống kính 54° × 42°, camera ở 2,4 m thấy khoảng 2,4 × 1,8 m m�
 
 Thí nghiệm E14 (`Report/measurements/e14_upgrade.py`) phát lại sáu lần chạy của bãi mô phỏng và hỏi: ở từng ô, từng lúc, bảng báo đúng hay sai. Các cách được so trên cùng ô, cùng lúc.
 
+**Đo lại ngày 2026-12-28, với 60 hộp đơn trong mô phỏng:** chỉ hộp 97,6 %, hộp trước và camera thế chỗ 98,8 %, tức **+1,2 điểm** (0,9 đến 1,5), khi mỗi hộp im 1,4 % thời gian. Hộp im 0,1 % thì chỉ còn +0,1 điểm. Quyết định "hộp trước" không đổi. Số mới và lý do ở `docs/04-slot-monitoring.md` §6.5; bảng dưới là số ngày 27.
+
 | Cách | Bảng đúng | Sai hoặc không rõ | Hơn hộp |
 |---|---|---|---|
 | Chỉ hộp | 98,0 % thời gian | 2,0 % | — |
@@ -74,6 +76,6 @@ Nếu cảm biến thật kém hơn cảm biến mô phỏng thì camera có gi�
 
 Chưa làm, theo thứ tự:
 1. Lắp một hộp thật và đo (các bước 1–7 của thiết kế ngày 2026-12-22).
-2. Unity mô phỏng hộp thay cho node mười cảm biến, rồi chạy lại E8 và E14.
+2. ~~Unity mô phỏng hộp thay cho node mười cảm biến, rồi chạy lại E8 và E14.~~ Làm ngày 2026-12-28, thiết kế ở `2026-12-28-single-boxes-in-unity-design.md`.
 
 Đã làm sau khi bản này được viết (vào `main` ngày 2026-12-28, thiết kế ở `2026-12-27-many-boxes-design.md`): một cầu nối cho 60 hộp, lượt đo cho từng hộp, và mỗi khu chọn ai gửi nguồn `camera`. Mới thử với hộp giả.

@@ -264,7 +264,7 @@ The bridge compares each photo with photos of the empty bay, square by square, a
 
 \subsection{State of This Part}
 
-The rules, the filters and the storage work, and Chapter~\ref{ch:integration} measures them in the simulated lot. The simulator still models an earlier design, in which ten plain sensors share one microcontroller. They fire in turn, with three pulses each, and a round takes $10 \times 3 \times 60\,\mathrm{ms} = 1.8$\,s. The distance rule and the vote are the same as in the box. What differs is the interval, 1.8 instead of 2\,s, and the effect of a failure, ten bays instead of one.
+The rules, the filters and the storage work, and Chapter~\ref{ch:integration} measures them in the simulated lot. The simulator models sixty single boxes by the rules of the bridge and the firmware: five pulses every 2\,s in the box's own turn, the median, the distance rule, the vote, and the 10\,s after which a silent box is given up. A test fails if one of these values differs between the simulator and the real code. The simulated boxes have no Wi-Fi and take no photos.
 
 The firmware and the bridge exist and pass their automated tests. One bridge serves all sixty boxes and hands out the turns. This was tried with sixty boxes played by a program. When one of them fell silent, only its own bay became unknown. What is missing is the hardware. No box has been built, and nobody knows yet how evenly sixty boxes share one Wi-Fi network or whether two real sensors still hear each other.
 
@@ -408,7 +408,7 @@ A platform without devices cannot be tested, and devices without a tested platfo
   \label{fig:unity-lot}
 \end{figure}
 
-The model contains 60 ultrasonic sensors on six nodes, which stand for the boxes, and the seven zone cameras of the upgrade on four nodes. An ultrasonic sensor is a bundle of 13 rays in a 30\textdegree{} cone, with random noise and 2\,\% lost echoes. A camera draws a mask of the vehicles in its view, and the node computes the fill ratio from it as in Section~\ref{sec:slot-camera}. Vehicles arrive at random, are photographed and tap a card at the gate, wait for the barrier, park, and leave. Some journeys go wrong on purpose: a card is tapped twice, the lot is full, or a node falls silent. A recording of the simulator from 16 October 2026 shows it at work: \SimVideoURL. The results in this report come from the later runs of Section~\ref{sec:unity-results}.
+The model contains the sixty boxes and the seven zone cameras of the upgrade on four nodes. The sensor of a box is a bundle of 13 rays in a 30\textdegree{} cone, with random noise and 2\,\% lost echoes. A camera draws a mask of the vehicles in its view, and the node computes the fill ratio from it as in Section~\ref{sec:slot-camera}. Vehicles arrive at random, are photographed and tap a card at the gate, wait for the barrier, park, and leave. Some journeys go wrong on purpose: a card is tapped twice, the lot is full, or a box or a camera node falls silent. A recording of the simulator from 16 October 2026 shows it at work: \SimVideoURL. The results in this report come from the later runs of Section~\ref{sec:unity-results}.
 
 The simulator also knows the truth. It writes the real state of every bay to the database, and Section~\ref{sec:unity-results} compares both sensing methods with it. What this can show is limited. Rays do not behave like sound, and a drawn mask has no detection errors. The simulator tests the filters, the messages and the platform. It says nothing about the accuracy of real sensors.
 

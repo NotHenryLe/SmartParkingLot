@@ -16,6 +16,7 @@ of the main checkout, where the photos and the model files live.
 | Screenshots | platform | `shots.py` |
 | E8 | platform | `e08_unity.py run` (about 40 minutes a seed), then `e08_unity.py summarise` |
 | E14 | any | `e14_upgrade.py` (replays the result of E8 in a second) |
+| Check of E8 and E14 | platform | `-m pytest -p no:cacheprovider Report/measurements/test_replay.py` |
 | E11 | platform | `e11_storage.py` (reads the live database, writes nothing) |
 | Prices | any | `prices.py` |
 | Lot picture | platform | `lot_picture.py` (needs the Unity editor) |
@@ -24,3 +25,9 @@ of the main checkout, where the photos and the model files live.
 | PDF | - | `bash Report/build.sh` |
 
 Photos and frames with plates stay in `.work/`, which Git ignores.
+
+`results/before/` keeps earlier rounds. E8 and E14 from before 2026-12-28 had six nodes of ten sensors over the
+bays instead of sixty single boxes: `before/e08_unity_nodes.json`, `before/e14_upgrade_nodes.json`, and their raw
+files in `before/raw_nodes/`. `before/e14_upgrade_nodes_by_share.json` is the same replay by today's script, which
+also gives the silent time of a bay. Both scripts still read them (`--raw before/raw_nodes`), and `e08_unity.py run
+--sonar nodes` repeats such a run.

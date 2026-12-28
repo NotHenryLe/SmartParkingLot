@@ -54,7 +54,8 @@ Table~\ref{tab:settings} lists the settings that decide how the system behaves. 
   Bay occupied, bay free & 0.45, 0.25 & Share of the bay covered by a vehicle \\
   Confirmation & 2 of 3 & Readings that must agree before a bay changes \\
   Zone camera reading & every 2\,s & For all bays of a zone \\
-  Ultrasonic reading & every 1.8\,s & Three pulses for each of ten sensors in the simulator; a box sends five pulses every 2\,s \\
+  Ultrasonic reading & every 2\,s & Five pulses of each box, in its own turn \\
+  Box given up after & 10\,s & Its bay becomes unknown, and no other \\
   Heartbeat, bay repeat & 5\,s, 60\,s & Sent even when nothing changes \\
   \addlinespace
   Appearance: hold, warn & 0.70, 0.90 & A similarity below the first holds a car, below the second it warns \\

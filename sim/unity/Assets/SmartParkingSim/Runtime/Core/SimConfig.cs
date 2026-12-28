@@ -4,6 +4,9 @@ using UnityEngine;
 
 namespace SmartParkingSim.Core
 {
+    /// <summary>What hangs over the bays: a box each, or six nodes of ten sensors as before 2026-12-28.</summary>
+    public enum SonarModel { Boxes, TenSensorNodes }
+
     /// <summary>
     /// Every tunable, with the rule each implements. The traffic defaults are the
     /// generated mix (journeys.py); the obstacle and dropout timings are the
@@ -50,9 +53,27 @@ namespace SmartParkingSim.Core
         public float dropoutForMinS = 40f;
         public float dropoutForMaxS = 70f;
 
+        [Header("Ceiling boxes (edge/ceiling_box/bridge)")]
+        public SonarModel sonarModel = SonarModel.Boxes;
+        public int boxPings = 5;
+        public float boxPeriodS = 2f;
+        /// <summary>Fewer echoes than this in one measurement is a vote for unknown.</summary>
+        public int boxMinEchoes = 3;
+        /// <summary>A box that is not heard for this long is lost, and its bay unknown.</summary>
+        public float boxSilenceLimitS = 10f;
+        /// <summary>
+        /// ASSUMED, not measured: the share of the time in which a box is silent, 1.43 %. It is
+        /// what a bay had to bear with the ten-sensor nodes, 55 s of silence every 385 s on one
+        /// of ten nodes, so that only the size of a failure differs from the earlier runs.
+        /// </summary>
+        public float boxSilentShare = 1f / 70f;
+        public float boxSilentForMinS = 40f;
+        public float boxSilentForMaxS = 70f;
+
         [Header("Sonar (doc 04 sections 4.4-4.5)")]
         public float sonarBeamAngleDeg = 30f;
         public float sonarPingIntervalS = 0.06f;
+        /// <summary>Of a node of ten sensors; a box sends boxPings.</summary>
         public int sonarPingsPerSensor = 3;
         public float sonarMinRange = 0.05f;
         public float sonarMaxRange = 4.0f;

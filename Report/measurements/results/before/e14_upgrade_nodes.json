@@ -1,0 +1,300 @@
+{
+ "measured_at": "2026-12-27T14:10:17+00:00",
+ "command": "Report/measurements/e14_upgrade.py",
+ "code_commit": "849116b",
+ "product_changes": [
+  "platform/backend/scripts/seed.py",
+  "platform/backend/tests/test_db_seed.py",
+  "platform/backend/tests/test_slot_create.py",
+  "platform/frontend/src/app/admin/zones/page.tsx",
+  "platform/frontend/src/types/api.d.ts",
+  "platform/shared/sp_schemas/sp_schemas/api.py",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "replay of E8's simulated runs under the platform's display rule",
+ "seeds": [
+  20261226,
+  20261227,
+  20261228,
+  20261229,
+  20261230,
+  20261231
+ ],
+ "unknown_after_s": 18.49158430006355,
+ "fresh_s": 150.0,
+ "running": {
+  "box": {
+   "bay_hours": 112.7695443718301,
+   "right": 0.9893431213442329,
+   "wrong": 0.01065687865576713,
+   "unknown": 0.0
+  },
+  "behind": {
+   "bay_hours": 112.7695443718301,
+   "right": 0.9893431213442329,
+   "wrong": 0.01065687865576713,
+   "unknown": 0.0,
+   "gain": {
+    "mean": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "runs": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "first": {
+   "bay_hours": 112.7695443718301,
+   "right": 0.9919670427083996,
+   "wrong": 0.008032957291600324,
+   "unknown": 0.0,
+   "gain": {
+    "mean": 0.0026199317274666067,
+    "low": 0.0013598756371686633,
+    "high": 0.00387998781776455,
+    "runs": [
+     0.0012324909571522769,
+     0.0026298719319851616,
+     0.003836303708159794,
+     0.00407116290797771,
+     0.0013170886245924551,
+     0.002632672234932243
+    ]
+   }
+  }
+ },
+ "all": {
+  "box": {
+   "bay_hours": 116.15640000104904,
+   "right": 0.979967063313011,
+   "wrong": 0.010734491572635443,
+   "unknown": 0.009298445114353612
+  },
+  "behind": {
+   "bay_hours": 116.15640000104904,
+   "right": 0.9891846578756703,
+   "wrong": 0.0108153421243297,
+   "unknown": 0.0,
+   "gain": {
+    "mean": 0.009186687988640493,
+    "low": 0.0025127926586445805,
+    "high": 0.015860583318636406,
+    "runs": [
+     0.0,
+     0.01840888471026847,
+     0.010313852790092448,
+     0.012698148936234888,
+     0.004819209689373882,
+     0.008880031805873267
+    ]
+   }
+  },
+  "first": {
+   "bay_hours": 116.15640000104904,
+   "right": 0.9917565544121517,
+   "wrong": 0.008243445587848293,
+   "unknown": 0.0,
+   "gain": {
+    "mean": 0.011752294308949862,
+    "low": 0.003798496486641661,
+    "high": 0.01970609213125806,
+    "runs": [
+     0.00037509348640785145,
+     0.02155256779575143,
+     0.014120815438771861,
+     0.016691445406307293,
+     0.006121121987827549,
+     0.011652721738633187
+    ]
+   }
+  }
+ },
+ "wrong_because": {
+  "box": {
+   "object": 0.0044661684190406715,
+   "change": 0.006190710236726459,
+   "other": 0.0
+  },
+  "behind": {
+   "object": 0.0044661684190406715,
+   "change": 0.006190710236726459,
+   "other": 0.0
+  },
+  "first": {
+   "object": 0.0,
+   "change": 0.007805893916106473,
+   "other": 0.0002270633754938502
+  }
+ },
+ "object_share": 0.0044661684190406715,
+ "silent_share": 0.02915771863787412,
+ "with_real_network": {
+  "yolo11n_not_trained": {
+   "a": 0.951,
+   "own": false,
+   "source": "da Luz 2024, Table 3, YOLOv11n, 3,484 images of one lot, balanced accuracy",
+   "gain": {
+    "behind": {
+     "running": 0.0,
+     "all": 0.008769894106122056
+    },
+    "first": {
+     "running": -0.045588848821256356,
+     "all": -0.03589312108720155
+    }
+   }
+  },
+  "mobilenetv3_other_lots": {
+   "a": 0.955,
+   "own": false,
+   "source": "Hochuli 2023, Table IV, MobileNetV3 trained on PKLot, mean of eleven unseen cameras",
+   "gain": {
+    "behind": {
+     "running": 0.0,
+     "all": 0.008806441082165883
+    },
+    "first": {
+     "running": -0.04165311247958914,
+     "all": -0.03200066294954107
+    }
+   }
+  },
+  "mobilenetv3_same_lot": {
+   "a": 0.9769,
+   "own": true,
+   "source": "Yuldashev 2023, Table 6, modified MobileNetV3, CNRPark-EXT, test part",
+   "gain": {
+    "behind": {
+     "running": 0.0,
+     "all": 0.009006535776006075
+    },
+    "first": {
+     "running": -0.02010495600896134,
+     "all": -0.010689454645849139
+    }
+   }
+  },
+  "yolov9e_not_trained": {
+   "a": 0.9968,
+   "own": false,
+   "source": "da Luz 2024, Table 3, YOLOv9e, 16 s a photo on a Raspberry Pi 4",
+   "gain": {
+    "behind": {
+     "running": 0.0,
+     "all": 0.009188356981824186
+    },
+    "first": {
+     "running": -0.000524667709166815,
+     "all": 0.008675524589012218
+    }
+   }
+  }
+ },
+ "camera_first_needs": {
+  "running": 0.9974,
+  "all": 0.9879
+ },
+ "with_real_box": [
+  {
+   "also_wrong": 0.0,
+   "box": 0.979967063313011,
+   "camera_first_beats_behind_from": 0.9974,
+   "gain": {
+    "yolo11n_not_trained": {
+     "behind": 0.008769894106122056,
+     "first": -0.03589312108720155
+    },
+    "mobilenetv3_other_lots": {
+     "behind": 0.008806441082165883,
+     "first": -0.03200066294954107
+    },
+    "mobilenetv3_same_lot": {
+     "behind": 0.009006535776006075,
+     "first": -0.010689454645849139
+    },
+    "yolov9e_not_trained": {
+     "behind": 0.009188356981824186,
+     "first": 0.008675524589012218
+    }
+   }
+  },
+  {
+   "also_wrong": 0.02,
+   "box": 0.9605824118782034,
+   "camera_first_beats_behind_from": 0.9775,
+   "gain": {
+    "yolo11n_not_trained": {
+     "behind": 0.008769894106122167,
+     "first": -0.01671644114057702
+    },
+    "mobilenetv3_other_lots": {
+     "behind": 0.008806441082165883,
+     "first": -0.01282398300291654
+    },
+    "mobilenetv3_same_lot": {
+     "behind": 0.009006535776006186,
+     "first": 0.00848722530077528
+    },
+    "yolov9e_not_trained": {
+     "behind": 0.009188356981824297,
+     "first": 0.027852204535636638
+    }
+   }
+  },
+  {
+   "also_wrong": 0.05,
+   "box": 0.9315054347259921,
+   "camera_first_beats_behind_from": 0.9476,
+   "gain": {
+    "yolo11n_not_trained": {
+     "behind": 0.008769894106122167,
+     "first": 0.012048578779359609
+    },
+    "mobilenetv3_other_lots": {
+     "behind": 0.008806441082165883,
+     "first": 0.0159410369170202
+    },
+    "mobilenetv3_same_lot": {
+     "behind": 0.009006535776006186,
+     "first": 0.03725224522071202
+    },
+    "yolov9e_not_trained": {
+     "behind": 0.009188356981824297,
+     "first": 0.05661722445557338
+    }
+   }
+  },
+  {
+   "also_wrong": 0.1,
+   "box": 0.8830438061389735,
+   "camera_first_beats_behind_from": 0.8979,
+   "gain": {
+    "yolo11n_not_trained": {
+     "behind": 0.008769894106122167,
+     "first": 0.05999027864592055
+    },
+    "mobilenetv3_other_lots": {
+     "behind": 0.008806441082165883,
+     "first": 0.06388273678358114
+    },
+    "mobilenetv3_same_lot": {
+     "behind": 0.009006535776006075,
+     "first": 0.08519394508727296
+    },
+    "yolov9e_not_trained": {
+     "behind": 0.009188356981824297,
+     "first": 0.10455892432213432
+    }
+   }
+  }
+ ]
+}

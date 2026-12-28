@@ -418,19 +418,30 @@ The interesting expected finding is that **ultrasonic wins on raw per-slot accur
 
 ### 6.5 What the upgrade adds, as far as it is known
 
-Experiment E14 (`Report/measurements/e14_upgrade.py`) replays the six recorded runs of the simulated lot, 116 bay-hours, under the platform's display rule. It asks for every bay and moment whether the board was right, so the difference between two setups is paired.
+Experiment E14 (`Report/measurements/e14_upgrade.py`) replays the six recorded runs of the simulated lot, 116 bay-hours, under the platform's display rule. The lot has sixty single boxes over the bays, and each is silent on its own for 1/70 of the time, 40 to 70 s at once. That share is an assumption: no box has run yet. It asks for every bay and moment whether the board was right, so the difference between two setups is paired.
 
 | Setup | Board right | Against boxes alone, 95 % interval over six runs |
 |---|---|---|
-| Boxes alone | 98.0 % of the time | — |
-| Boxes first, zone camera when a box is silent | 98.9 % | **+0.9 points** (0.3 to 1.6) |
-| Zone camera first, a network without errors | 99.2 % | +1.2 points (0.4 to 2.0) |
-| Zone camera first, 97.7 % accurate (published, trained on the same lot) | 96.9 % | −1.1 points |
-| Zone camera first, 95.1 % accurate (YOLO11n as published) | 94.4 % | −3.6 points |
+| Boxes alone | 97.6 % of the time | — |
+| Boxes first, zone camera when a box is silent | 98.8 % | **+1.2 points** (0.9 to 1.5) |
+| Zone camera first, a network without errors | 99.1 % | +1.4 points (0.9 to 1.9) |
+| Zone camera first, 97.7 % accurate (published, trained on the same lot) | 96.8 % | −0.8 points |
+| Zone camera first, 95.1 % accurate (YOLO11n as published) | 94.3 % | −3.3 points |
 
-**So the box stays first.** The camera earns the first place only when the pilot shows it to be right more often than the box on the same bays. If the real sensor is worse than the simulated one, that happens sooner: with boxes that are right 93.2 % of the time, a 97.7 % camera in front adds 3.7 points.
+The gain follows the time in which a box is silent almost in proportion:
 
-The numbers are a simulation's. The virtual sensor hardly ever errs, the virtual camera's mask is perfect, and how often a node falls silent (2.9 % of the time) or a bin stands in a bay (0.4 %) is a setting. The camera errors in the last two rows are published accuracies put into the replay by calculation.
+| Box silent for | Boxes alone | With the zone camera behind | Gain |
+|---|---|---|---|
+| 0.1 % of the time | 98.8 % | 98.9 % | +0.1 points |
+| 0.5 % | 98.4 % | 98.8 % | +0.4 points |
+| 1.4 % (the runs) | 97.6 % | 98.8 % | +1.2 points |
+| 5 % | 94.4 % | 98.8 % | +4.3 points |
+
+**What changed.** Until 2026-12-28 the simulator had six nodes of ten sensors in place of the boxes, and the gain was +0.9 points (0.3 to 1.6). A bay was without its sensor just as long then, 1.4 % of the time, so it does not matter for the average whether one bay fails or ten together. The gain is larger because the bridge gives up a silent box after 10 s and the platform a silent node only after 18 s: the board says earlier that it does not know, and the camera has more to add. With the platform's 18 s for the boxes too, the same new runs would give +1.0 points. The interval is narrower because 106 single silences spread over sixty bays instead of ten that took ten bays each.
+
+**So the box stays first.** The camera earns the first place only when the pilot shows it to be right more often than the box on the same bays. If the real sensor is worse than the simulated one, that happens sooner: with boxes that are right 92.8 % of the time, a 97.7 % camera in front adds 4.0 points.
+
+The numbers are a simulation's. The virtual sensor hardly ever errs, the virtual camera's mask is perfect, and how often a box falls silent or a bin stands in a bay (0.4 % of the time) is a setting. The boxes fail one by one: a failure of the bridge or of the Wi-Fi, which would silence all sixty, is not in the runs. **The pilot has to count how often and how long a real box is silent.** The camera errors in the last two rows are published accuracies put into the replay by calculation.
 
 ---
 
@@ -456,3 +467,4 @@ The numbers are a simulation's. The virtual sensor hardly ever errs, the virtual
 | 2026-12-26 | — (the restart, storage and delay fixes after the Phase 1 measurements) | §3.1, §3.2, §4.5, §6.4 | A 2 s tick for the camera and three readings a sensor instead of five, a 1.8 s sweep, so that a confirmed change meets NFR-1's p95 of 5 s. |
 | 2026-12-27 | Box first (`docs/superpowers/specs/2026-12-27-box-first-design.md`) | §1, §3, §3.2, §3.3, §4.4, §4.5, §4.8, §5, §6.4, §6.5 | The box over every bay is the base system, the zone camera an optional upgrade, with the measured gain. The accuracies in §3.2 and §3.3 are now the papers' own: the 99.68 % belongs to a network that a Raspberry Pi cannot run in time, and two figures of the improved MobileNetV3 had been mixed up. |
 | 2026-12-28 | One bridge for many boxes (`docs/superpowers/specs/2026-12-27-many-boxes-design.md`, merged as 87a3f63) | §4.8 | The bridge serves all sixty boxes, hands out the turns and leaves the `camera` source to a zone node where one is installed. What was listed as not built is now only the hardware. |
+| 2026-12-28 | Single boxes in the simulator (`docs/superpowers/specs/2026-12-28-single-boxes-in-unity-design.md`) | §6.5 | The gain of the upgrade measured again with sixty single boxes: +1.2 points instead of +0.9, and how it depends on the time in which a box is silent. |

@@ -44,7 +44,8 @@ to doc `04` §3.5: every bay wholly in frame, a bay's short side at least 138 px
 
 One per bay, 2.4 m up over the bay's middle along the row, 1.0 m (motorbike) or 2.25 m (car) behind
 its front line, the edge on the aisle. Nodes `sonar-m1` to `sonar-m5` take one finger each, index 0–9
-in bay order; `sonar-c1` takes C1 (0–4) and C2 (5–9).
+in bay order; `sonar-c1` takes C1 (0–4) and C2 (5–9). Each is a box of its own (doc `05` §4); the ten of a
+node share its login, as they do behind the real bridge.
 
 ## Vehicles
 

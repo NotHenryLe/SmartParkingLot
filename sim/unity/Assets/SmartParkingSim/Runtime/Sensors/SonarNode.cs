@@ -14,8 +14,10 @@ namespace SmartParkingSim.Sensors
     /// state; batching ten under one timestamp would claim they were simultaneous.
     /// A bay goes out when its state changes or its keep-alive is due (doc 06
     /// section 4.3), or every sweep with sonarPublishEverySweep.
+    /// This was the only model until 2026-12-28. The base system is a box over every bay
+    /// (CeilingBoxes); this one stays selectable to repeat earlier runs.
     /// </summary>
-    public sealed class SonarNode
+    public sealed class SonarNode : ISonarSource
     {
         public readonly string NodeId;
 

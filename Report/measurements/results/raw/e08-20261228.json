@@ -1,31 +1,63 @@
 {
- "measured_at": "2026-12-26T15:19:07+00:00",
+ "measured_at": "2026-12-28T07:48:30+00:00",
  "command": "Report/measurements/e08_unity.py run",
- "code_commit": "c1c8819",
+ "code_commit": "849116b",
  "product_changes": [
-  "platform/backend/tests/test_accept_run_fr10.py",
+  "platform/README.md",
+  "platform/backend/scripts/seed.py",
+  "platform/backend/tests/test_accept_run_boxes.py",
+  "platform/backend/tests/test_db_seed.py",
+  "platform/backend/tests/test_slot_create.py",
+  "platform/backend/tests/test_slot_timing.py",
+  "platform/check.py",
+  "platform/frontend/src/app/admin/zones/page.tsx",
+  "platform/frontend/src/types/api.d.ts",
+  "platform/shared/sp_schemas/sp_schemas/api.py",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Bridge/Heartbeats.cs",
   "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/SimConfig.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxSilences.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxSilences.cs.meta",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxTurns.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxTurns.cs.meta",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxVoter.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/BoxVoter.cs.meta",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/CeilingBoxes.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/CeilingBoxes.cs.meta",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/ISonarSource.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/ISonarSource.cs.meta",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Sensors/SonarNode.cs",
+  "sim/unity/Assets/SmartParkingSim/Runtime/SimRunner.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/BridgeTests.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CeilingBoxTests.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CeilingBoxTests.cs.meta",
   "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
-  "sim/unity/tools/accept_run.py"
+  "sim/unity/README.md",
+  "sim/unity/SCENE.md",
+  "sim/unity/tools/accept_run.py",
+  "sim/unity/tools/box_turns.py",
+  "sim/unity/tools/verify_simbridge.py"
  ],
  "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
  "python": "3.14.0",
  "seed": 20261228,
+ "sonar": "boxes",
  "report": {
-  "t0": "2026-12-26T14:57:53.688547+00:00",
-  "t1": "2026-12-26T15:18:29.622322+00:00",
+  "t0": "2026-12-28T07:27:55.365847+00:00",
+  "t1": "2026-12-28T07:48:21.461946+00:00",
+  "sonar": "boxes",
   "checks": {
    "1 payloads conform": {
     "passed": true,
     "detail": "  RESULT: conformant"
    },
-   "2 nodes online; dropouts to UNKNOWN and back": {
+   "2 nodes online; a silent box takes its own bay only": {
     "passed": true,
-    "detail": "missing []; 3 of 3 dropouts went UNKNOWN and came back"
+    "detail": "missing []; 1 of 1 dropouts went UNKNOWN and came back; 13 of 13 silent boxes took their own bay only"
    },
    "3 four lanes, LOT_FULL, tag mismatch, a released hold": {
     "passed": true,
-    "detail": "lanes ['gate-car-in', 'gate-car-out', 'gate-moto-in', 'gate-moto-out']; 38 LOT_FULL; 11 tag mismatches; 9 releases"
+    "detail": "lanes ['gate-car-in', 'gate-car-out', 'gate-moto-in', 'gate-moto-out']; 35 LOT_FULL; 12 tag mismatches; 7 releases"
    },
    "4 every bay from both sources; 40 seen occupied by both": {
     "passed": true,
@@ -33,11 +65,11 @@
    },
    "5 an obstacle: sonar occupied, camera free": {
     "passed": true,
-    "detail": "2 of 2 obstacles: ['M2-05', 'M1-08']"
+    "detail": "2 of 2 obstacles: ['M2-05', 'M1-04']"
    },
-   "6 sonar timestamps distinct, 60 ms apart": {
+   "6 neighbouring boxes never measure at once": {
     "passed": true,
-    "detail": "1279 readings from 6 nodes; 0 too close"
+    "detail": "1303 readings from 6 logins; 0 out of turn"
    },
    "7 each zone's frame comes from Unity": {
     "passed": true,
@@ -45,7 +77,7 @@
    },
    "8 confusion matrices on Unity's ground truth": {
     "passed": true,
-    "detail": "244 simulated ground-truth rows, 0 not simulated; accuracy camera 98.4 % of 244, ultrasonic 98.8 % of 244 (floor 90 %, scored 10 s after each row)"
+    "detail": "248 simulated ground-truth rows, 0 not simulated; accuracy camera 99.2 % of 248, ultrasonic 100.0 % of 247 (floor 90 %, scored 10 s after each row)"
    },
    "9 the guards: Unity refuses, the mock waits and resumes": {
     "passed": true,
@@ -53,59 +85,115 @@
    },
    "10 at least 30 frames a second": {
     "passed": true,
-    "detail": "worst 335 fps"
+    "detail": "worst 608 fps"
    }
   }
  },
  "unity": [
-  "[accept] done: worst fps 334.9, 14 nodes, 6317 messages"
+  "[accept] done: worst fps 608.5, 14 nodes, 6401 messages"
  ],
  "counts": {
   "alerts": {
-   "session_abandoned": "1",
+   "plate_mismatch": "7",
    "plate_unreadable": "2",
-   "tag_vehicle_mismatch": "11",
-   "node_offline": "17",
-   "plate_mismatch": "9",
-   "rejected_full": "38",
-   "link_ambiguous": "109"
+   "tag_vehicle_mismatch": "12",
+   "node_offline": "15",
+   "rejected_full": "35",
+   "link_ambiguous": "113"
   },
   "sessions_by_status": {
-   "closed": "74",
-   "force_closed": "49"
+   "force_closed": "55",
+   "closed": "71"
   },
   "slot_events": {
-   "camera": "1299",
-   "ultrasonic": "1279",
-   "ground_truth": "244"
+   "camera": "1302",
+   "ultrasonic": "1317",
+   "ground_truth": "248"
   },
-  "sensor_readings": "1279"
+  "sensor_readings": "1317"
  },
  "dropouts": [
   [
-   "sonar-m4",
-   "2026-12-26T15:04:35.372162+00:00",
-   49.0
-  ],
-  [
-   "sonar-c1",
-   "2026-12-26T15:10:55.844009+00:00",
-   59.0
-  ],
-  [
    "zone-m-1",
-   "2026-12-26T15:16:04.546773+00:00",
+   "2026-12-28T07:45:53.704881+00:00",
    66.0
   ]
  ],
+ "box_silences": [
+  [
+   "M4-10",
+   "2026-12-28T07:28:15.507258+00:00",
+   54.0
+  ],
+  [
+   "M1-09",
+   "2026-12-28T07:28:32.457473+00:00",
+   69.0
+  ],
+  [
+   "C1-3",
+   "2026-12-28T07:30:14.244460+00:00",
+   63.0
+  ],
+  [
+   "M2-01",
+   "2026-12-28T07:33:54.400708+00:00",
+   54.0
+  ],
+  [
+   "M3-01",
+   "2026-12-28T07:36:00.872070+00:00",
+   63.0
+  ],
+  [
+   "M5-08",
+   "2026-12-28T07:40:50.886289+00:00",
+   67.0
+  ],
+  [
+   "M4-10",
+   "2026-12-28T07:41:00.426130+00:00",
+   68.0
+  ],
+  [
+   "M4-01",
+   "2026-12-28T07:42:27.244402+00:00",
+   50.0
+  ],
+  [
+   "M5-10",
+   "2026-12-28T07:44:12.730979+00:00",
+   65.0
+  ],
+  [
+   "M1-09",
+   "2026-12-28T07:44:27.201238+00:00",
+   54.0
+  ],
+  [
+   "M4-04",
+   "2026-12-28T07:45:42.771707+00:00",
+   58.0
+  ],
+  [
+   "M2-05",
+   "2026-12-28T07:46:38.012131+00:00",
+   47.0
+  ],
+  [
+   "C1-1",
+   "2026-12-28T07:46:54.487383+00:00",
+   67.0
+  ]
+ ],
  "api_settle_0": {
-  "from_ts": "2026-12-26T14:57:53.688547Z",
-  "to_ts": "2026-12-26T15:18:29.622322Z",
+  "from_ts": "2026-12-28T07:27:55.365847Z",
+  "to_ts": "2026-12-28T07:48:21.461946Z",
   "metrics": [
    {
     "source": "camera",
-    "n": 244,
-    "accuracy": 0.2418,
+    "n": 248,
+    "accuracy": 0.2419,
     "precision": 0.0,
     "recall": 0.0,
     "f1": null,
@@ -113,15 +201,15 @@
      "source": "camera",
      "true_positive": 0,
      "false_positive": 74,
-     "true_negative": 59,
-     "false_negative": 111
+     "true_negative": 60,
+     "false_negative": 114
     },
     "period": "all"
    },
    {
     "source": "camera",
-    "n": 244,
-    "accuracy": 0.2418,
+    "n": 248,
+    "accuracy": 0.2419,
     "precision": 0.0,
     "recall": 0.0,
     "f1": null,
@@ -129,236 +217,406 @@
      "source": "camera",
      "true_positive": 0,
      "false_positive": 74,
-     "true_negative": 59,
-     "false_negative": 111
+     "true_negative": 60,
+     "false_negative": 114
     },
-    "period": "night"
+    "period": "day"
    },
    {
     "source": "ultrasonic",
-    "n": 244,
-    "accuracy": 0.2336,
+    "n": 247,
+    "accuracy": 0.2186,
     "precision": 0.0,
     "recall": 0.0,
     "f1": null,
     "confusion": {
      "source": "ultrasonic",
      "true_positive": 0,
-     "false_positive": 76,
-     "true_negative": 57,
-     "false_negative": 111
+     "false_positive": 80,
+     "true_negative": 54,
+     "false_negative": 113
     },
     "period": "all"
    },
    {
     "source": "ultrasonic",
-    "n": 244,
-    "accuracy": 0.2336,
+    "n": 247,
+    "accuracy": 0.2186,
     "precision": 0.0,
     "recall": 0.0,
     "f1": null,
     "confusion": {
      "source": "ultrasonic",
      "true_positive": 0,
-     "false_positive": 76,
-     "true_negative": 57,
-     "false_negative": 111
+     "false_positive": 80,
+     "true_negative": 54,
+     "false_negative": 113
     },
-    "period": "night"
+    "period": "day"
    }
   ],
   "latency": [
    {
     "source": "camera",
-    "n": 244,
-    "median_ms": 2749.0,
-    "p95_ms": 4279.0,
-    "min_ms": 271.0,
-    "max_ms": 55068.0
+    "n": 248,
+    "median_ms": 2626.0,
+    "p95_ms": 4148.0,
+    "min_ms": 1181.0,
+    "max_ms": 54859.0
    },
    {
     "source": "ultrasonic",
-    "n": 244,
-    "median_ms": 2262.0,
-    "p95_ms": 3207.0,
-    "min_ms": 854.0,
-    "max_ms": 45074.0
+    "n": 248,
+    "median_ms": 2601.0,
+    "p95_ms": 3578.0,
+    "min_ms": 999.0,
+    "max_ms": 52814.0
    }
   ]
  },
  "api_settle_10": {
-  "from_ts": "2026-12-26T14:57:53.688547Z",
-  "to_ts": "2026-12-26T15:18:29.622322Z",
+  "from_ts": "2026-12-28T07:27:55.365847Z",
+  "to_ts": "2026-12-28T07:48:21.461946Z",
   "metrics": [
    {
     "source": "camera",
-    "n": 244,
-    "accuracy": 0.9836,
-    "precision": 0.9735,
-    "recall": 0.991,
-    "f1": 0.9821,
+    "n": 248,
+    "accuracy": 0.9919,
+    "precision": 0.9912,
+    "recall": 0.9912,
+    "f1": 0.9912,
     "confusion": {
      "source": "camera",
-     "true_positive": 110,
-     "false_positive": 3,
-     "true_negative": 130,
+     "true_positive": 113,
+     "false_positive": 1,
+     "true_negative": 133,
      "false_negative": 1
     },
     "period": "all"
    },
    {
     "source": "camera",
-    "n": 244,
-    "accuracy": 0.9836,
-    "precision": 0.9735,
-    "recall": 0.991,
-    "f1": 0.9821,
+    "n": 248,
+    "accuracy": 0.9919,
+    "precision": 0.9912,
+    "recall": 0.9912,
+    "f1": 0.9912,
     "confusion": {
      "source": "camera",
-     "true_positive": 110,
-     "false_positive": 3,
-     "true_negative": 130,
+     "true_positive": 113,
+     "false_positive": 1,
+     "true_negative": 133,
      "false_negative": 1
     },
-    "period": "night"
+    "period": "day"
    },
    {
     "source": "ultrasonic",
-    "n": 244,
-    "accuracy": 0.9877,
-    "precision": 0.9909,
-    "recall": 0.982,
-    "f1": 0.9864,
+    "n": 247,
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
     "confusion": {
      "source": "ultrasonic",
-     "true_positive": 109,
-     "false_positive": 1,
-     "true_negative": 132,
-     "false_negative": 2
+     "true_positive": 113,
+     "false_positive": 0,
+     "true_negative": 134,
+     "false_negative": 0
     },
     "period": "all"
    },
    {
     "source": "ultrasonic",
-    "n": 244,
-    "accuracy": 0.9877,
-    "precision": 0.9909,
-    "recall": 0.982,
-    "f1": 0.9864,
+    "n": 247,
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
     "confusion": {
      "source": "ultrasonic",
-     "true_positive": 109,
-     "false_positive": 1,
-     "true_negative": 132,
-     "false_negative": 2
+     "true_positive": 113,
+     "false_positive": 0,
+     "true_negative": 134,
+     "false_negative": 0
     },
-    "period": "night"
+    "period": "day"
    }
   ],
   "latency": [
    {
     "source": "camera",
-    "n": 244,
-    "median_ms": 2749.0,
-    "p95_ms": 4279.0,
-    "min_ms": 271.0,
-    "max_ms": 55068.0
+    "n": 248,
+    "median_ms": 2626.0,
+    "p95_ms": 4148.0,
+    "min_ms": 1181.0,
+    "max_ms": 54859.0
    },
    {
     "source": "ultrasonic",
-    "n": 244,
-    "median_ms": 2262.0,
-    "p95_ms": 3207.0,
-    "min_ms": 854.0,
-    "max_ms": 45074.0
+    "n": 248,
+    "median_ms": 2601.0,
+    "p95_ms": 3578.0,
+    "min_ms": 999.0,
+    "max_ms": 52814.0
    }
   ]
  },
  "disagreements": [
   {
-   "ts": "2026-12-26T15:18:12.372000Z",
-   "slot_id": 8,
-   "slot_code": "M1-08",
+   "ts": "2026-12-28T07:48:01.525000Z",
+   "slot_id": 17,
+   "slot_code": "M2-07",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
    "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1304,
+   "ultrasonic_distance_mm": 1622,
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:18:09.014000Z",
-   "slot_id": 29,
-   "slot_code": "M3-09",
+   "ts": "2026-12-28T07:48:01.201000Z",
+   "slot_id": 4,
+   "slot_code": "M1-04",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1294,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:47:58.311000Z",
+   "slot_id": 48,
+   "slot_code": "M5-08",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1623,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:47:37.521000Z",
+   "slot_id": 14,
+   "slot_code": "M2-04",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1625,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:47:31.200000Z",
+   "slot_id": 2,
+   "slot_code": "M1-02",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
    "camera_fill_ratio": 0.566,
-   "ultrasonic_distance_mm": 2397,
+   "ultrasonic_distance_mm": 2401,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:17:40.367000Z",
-   "slot_id": 1,
-   "slot_code": "M1-01",
+   "ts": "2026-12-28T07:47:20.862000Z",
+   "slot_id": 57,
+   "slot_code": "C2-2",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.028,
-   "ultrasonic_distance_mm": 1615,
+   "camera_fill_ratio": 0.137,
+   "ultrasonic_distance_mm": 950,
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:17:22.674000Z",
-   "slot_id": 12,
-   "slot_code": "M2-02",
+   "ts": "2026-12-28T07:47:14.305000Z",
+   "slot_id": 43,
+   "slot_code": "M5-03",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.623,
-   "ultrasonic_distance_mm": 2405,
+   "camera_fill_ratio": 0.549,
+   "ultrasonic_distance_mm": 2399,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:17:12.364000Z",
-   "slot_id": 8,
-   "slot_code": "M1-08",
+   "ts": "2026-12-28T07:47:01.184000Z",
+   "slot_id": 4,
+   "slot_code": "M1-04",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
    "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1306,
+   "ultrasonic_distance_mm": 1296,
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:17:11.183000Z",
+   "ts": "2026-12-28T07:46:51.771000Z",
+   "slot_id": 26,
+   "slot_code": "M3-06",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.579,
+   "ultrasonic_distance_mm": 2400,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:46:48.855000Z",
+   "slot_id": 58,
+   "slot_code": "C2-3",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 523,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:45:59.764000Z",
+   "slot_id": 27,
+   "slot_code": "M3-07",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1618,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:45:31.504000Z",
+   "slot_id": 17,
+   "slot_code": "M2-07",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.59,
+   "ultrasonic_distance_mm": 2401,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:45:24.290000Z",
+   "slot_id": 43,
+   "slot_code": "M5-03",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1621,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:45:24.290000Z",
    "slot_id": 48,
    "slot_code": "M5-08",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
    "camera_fill_ratio": 0.549,
-   "ultrasonic_distance_mm": 2404,
+   "ultrasonic_distance_mm": 2401,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:17:05.763000Z",
-   "slot_id": 59,
-   "slot_code": "C2-4",
+   "ts": "2026-12-28T07:45:05.493000Z",
+   "slot_id": 12,
+   "slot_code": "M2-02",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.59,
+   "ultrasonic_distance_mm": 2403,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:45:01.754000Z",
+   "slot_id": 29,
+   "slot_code": "M3-09",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
    "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 950,
+   "ultrasonic_distance_mm": 1630,
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:16:59.442000Z",
-   "slot_id": 55,
-   "slot_code": "C1-5",
+   "ts": "2026-12-28T07:45:00.281000Z",
+   "slot_id": 45,
+   "slot_code": "M5-05",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.747,
+   "camera_fill_ratio": 0.569,
+   "ultrasonic_distance_mm": 2401,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:44:39.752000Z",
+   "slot_id": 25,
+   "slot_code": "M3-05",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.622,
+   "ultrasonic_distance_mm": 2405,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:44:29.970000Z",
+   "slot_id": 35,
+   "slot_code": "M4-05",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.556,
+   "ultrasonic_distance_mm": 2399,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:44:02.272000Z",
+   "slot_id": 50,
+   "slot_code": "M5-10",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.535,
+   "ultrasonic_distance_mm": 2387,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:43:52.271000Z",
+   "slot_id": 49,
+   "slot_code": "M5-09",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1615,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:43:47.961000Z",
+   "slot_id": 36,
+   "slot_code": "M4-06",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.535,
    "ultrasonic_distance_mm": 2400,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:16:55.003000Z",
-   "slot_id": 27,
-   "slot_code": "M3-07",
+   "ts": "2026-12-28T07:43:37.151000Z",
+   "slot_id": 9,
+   "slot_code": "M1-09",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.623,
+   "ultrasonic_distance_mm": 2400,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:43:32.274000Z",
+   "slot_id": 45,
+   "slot_code": "M5-05",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.034,
+   "ultrasonic_distance_mm": 1617,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:43:07.470000Z",
+   "slot_id": 20,
+   "slot_code": "M2-10",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.028,
+   "ultrasonic_distance_mm": 1626,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:42:57.468000Z",
+   "slot_id": 13,
+   "slot_code": "M2-03",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
    "camera_fill_ratio": 0.0,
@@ -366,27 +624,17 @@
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:16:49.761000Z",
-   "slot_id": 56,
-   "slot_code": "C2-1",
+   "ts": "2026-12-28T07:42:57.139000Z",
+   "slot_id": 10,
+   "slot_code": "M1-10",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.703,
-   "ultrasonic_distance_mm": 2397,
+   "camera_fill_ratio": 0.535,
+   "ultrasonic_distance_mm": 2383,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:15:38.991000Z",
-   "slot_id": 25,
-   "slot_code": "M3-05",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1624,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:15:12.986000Z",
+   "ts": "2026-12-28T07:42:49.733000Z",
    "slot_id": 24,
    "slot_code": "M3-04",
    "camera_state": "free",
@@ -396,259 +644,9 @@
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:14:49.418000Z",
-   "slot_id": 54,
-   "slot_code": "C1-4",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 944,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:14:47.104000Z",
-   "slot_id": 37,
-   "slot_code": "M4-07",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.56,
-   "ultrasonic_distance_mm": 2398,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:14:42.650000Z",
-   "slot_id": 13,
-   "slot_code": "M2-03",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1623,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:14:25.101000Z",
-   "slot_id": 33,
-   "slot_code": "M4-03",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1623,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:14:24.647000Z",
-   "slot_id": 11,
-   "slot_code": "M2-01",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.028,
-   "ultrasonic_distance_mm": 1616,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:14:18.338000Z",
-   "slot_id": 7,
-   "slot_code": "M1-07",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1620,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:14:13.411000Z",
-   "slot_id": 52,
-   "slot_code": "C1-2",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 606,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:13:50.643000Z",
-   "slot_id": 12,
-   "slot_code": "M2-02",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.566,
-   "ultrasonic_distance_mm": 2399,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:13:43.152000Z",
-   "slot_id": 45,
-   "slot_code": "M5-05",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.028,
-   "ultrasonic_distance_mm": 1620,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:13:31.727000Z",
-   "slot_id": 60,
-   "slot_code": "C2-5",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.74,
-   "ultrasonic_distance_mm": 2398,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:12:32.321000Z",
-   "slot_id": 6,
-   "slot_code": "M1-06",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.047,
-   "ultrasonic_distance_mm": 1627,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:12:07.079000Z",
-   "slot_id": 37,
-   "slot_code": "M4-07",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1620,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:11:46.311000Z",
-   "slot_id": 2,
-   "slot_code": "M1-02",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.566,
-   "ultrasonic_distance_mm": 2401,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:11:34.948000Z",
-   "slot_id": 28,
-   "slot_code": "M3-08",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1620,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:11:25.705000Z",
-   "slot_id": 58,
-   "slot_code": "C2-3",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.64,
-   "ultrasonic_distance_mm": 2396,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:11:24.617000Z",
-   "slot_id": 15,
-   "slot_code": "M2-05",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.028,
-   "ultrasonic_distance_mm": 1299,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:11:17.379000Z",
-   "slot_id": 53,
-   "slot_code": "C1-3",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.689,
-   "ultrasonic_distance_mm": 2398,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:10:24.606000Z",
-   "slot_id": 15,
-   "slot_code": "M2-05",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.028,
-   "ultrasonic_distance_mm": 1295,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:10:10.603000Z",
-   "slot_id": 11,
-   "slot_code": "M2-01",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.078,
-   "ultrasonic_distance_mm": 1627,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:10:05.368000Z",
-   "slot_id": 51,
-   "slot_code": "C1-1",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.613,
-   "ultrasonic_distance_mm": 2400,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:09:54.295000Z",
-   "slot_id": 1,
-   "slot_code": "M1-01",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.611,
-   "ultrasonic_distance_mm": 2398,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:09:33.360000Z",
-   "slot_id": 52,
-   "slot_code": "C1-2",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.738,
-   "ultrasonic_distance_mm": 2409,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:09:24.597000Z",
-   "slot_id": 15,
-   "slot_code": "M2-05",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.028,
-   "ultrasonic_distance_mm": 1314,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:09:23.359000Z",
-   "slot_id": 51,
-   "slot_code": "C1-1",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.011,
-   "ultrasonic_distance_mm": 955,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:09:17.105000Z",
-   "slot_id": 46,
-   "slot_code": "M5-06",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.535,
-   "ultrasonic_distance_mm": 2398,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:08:59.102000Z",
-   "slot_id": 43,
-   "slot_code": "M5-03",
+   "ts": "2026-12-28T07:42:45.135000Z",
+   "slot_id": 9,
+   "slot_code": "M1-09",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
    "camera_fill_ratio": 0.0,
@@ -656,17 +654,197 @@
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:08:34.922000Z",
-   "slot_id": 27,
-   "slot_code": "M3-07",
+   "ts": "2026-12-28T07:42:43.467000Z",
+   "slot_id": 17,
+   "slot_code": "M2-07",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
    "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1626,
+   "ultrasonic_distance_mm": 1621,
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:08:24.587000Z",
+   "ts": "2026-12-28T07:42:41.950000Z",
+   "slot_id": 38,
+   "slot_code": "M4-08",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1616,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:42:38.254000Z",
+   "slot_id": 48,
+   "slot_code": "M5-08",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1612,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:42:31.664000Z",
+   "slot_id": 21,
+   "slot_code": "M3-01",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.551,
+   "ultrasonic_distance_mm": 2402,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:42:21.661000Z",
+   "slot_id": 25,
+   "slot_code": "M3-05",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.028,
+   "ultrasonic_distance_mm": 1618,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:42:21.139000Z",
+   "slot_id": 6,
+   "slot_code": "M1-06",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.028,
+   "ultrasonic_distance_mm": 1624,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:42:18.251000Z",
+   "slot_id": 42,
+   "slot_code": "M5-02",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.562,
+   "ultrasonic_distance_mm": 2395,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:42:04.246000Z",
+   "slot_id": 50,
+   "slot_code": "M5-10",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.034,
+   "ultrasonic_distance_mm": 1620,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:41:31.938000Z",
+   "slot_id": 34,
+   "slot_code": "M4-04",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.566,
+   "ultrasonic_distance_mm": 2397,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:41:13.450000Z",
+   "slot_id": 15,
+   "slot_code": "M2-05",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1295,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:41:07.935000Z",
+   "slot_id": 39,
+   "slot_code": "M4-09",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.566,
+   "ultrasonic_distance_mm": 2396,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:40:44.501000Z",
+   "slot_id": 51,
+   "slot_code": "C1-1",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.768,
+   "ultrasonic_distance_mm": 2395,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:40:37.110000Z",
+   "slot_id": 2,
+   "slot_code": "M1-02",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1621,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:40:36.236000Z",
+   "slot_id": 47,
+   "slot_code": "M5-07",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.56,
+   "ultrasonic_distance_mm": 2409,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:40:22.498000Z",
+   "slot_id": 53,
+   "slot_code": "C1-3",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1572,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:40:17.107000Z",
+   "slot_id": 3,
+   "slot_code": "M1-03",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.522,
+   "ultrasonic_distance_mm": 2403,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:40:13.439000Z",
+   "slot_id": 15,
+   "slot_code": "M2-05",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1300,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:39:42.767000Z",
+   "slot_id": 58,
+   "slot_code": "C2-3",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.949,
+   "ultrasonic_distance_mm": 2402,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:39:21.429000Z",
+   "slot_id": 19,
+   "slot_code": "M2-09",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.566,
+   "ultrasonic_distance_mm": 2401,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:39:13.428000Z",
    "slot_id": 15,
    "slot_code": "M2-05",
    "camera_state": "free",
@@ -676,9 +854,149 @@
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:07:58.916000Z",
-   "slot_id": 21,
-   "slot_code": "M3-01",
+   "ts": "2026-12-28T07:39:12.482000Z",
+   "slot_id": 51,
+   "slot_code": "C1-1",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.001,
+   "ultrasonic_distance_mm": 956,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:39:02.761000Z",
+   "slot_id": 59,
+   "slot_code": "C2-4",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 955,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:39:02.199000Z",
+   "slot_id": 41,
+   "slot_code": "M5-01",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.535,
+   "ultrasonic_distance_mm": 2394,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:38:54.197000Z",
+   "slot_id": 48,
+   "slot_code": "M5-08",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.521,
+   "ultrasonic_distance_mm": 2388,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:38:23.625000Z",
+   "slot_id": 27,
+   "slot_code": "M3-07",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1626,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:38:13.419000Z",
+   "slot_id": 15,
+   "slot_code": "M2-05",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1300,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:37:43.079000Z",
+   "slot_id": 1,
+   "slot_code": "M1-01",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.028,
+   "ultrasonic_distance_mm": 1622,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:37:23.892000Z",
+   "slot_id": 31,
+   "slot_code": "M4-01",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1621,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:37:13.410000Z",
+   "slot_id": 15,
+   "slot_code": "M2-05",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1303,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:37:03.408000Z",
+   "slot_id": 11,
+   "slot_code": "M2-01",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.609,
+   "ultrasonic_distance_mm": 2404,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:36:45.610000Z",
+   "slot_id": 26,
+   "slot_code": "M3-06",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.676,
+   "ultrasonic_distance_mm": 2404,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:36:14.173000Z",
+   "slot_id": 47,
+   "slot_code": "M5-07",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1619,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:35:44.166000Z",
+   "slot_id": 42,
+   "slot_code": "M5-02",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1621,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:35:36.165000Z",
+   "slot_id": 49,
+   "slot_code": "M5-09",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1623,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:35:22.164000Z",
+   "slot_id": 41,
+   "slot_code": "M5-01",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
    "camera_fill_ratio": 0.028,
@@ -686,263 +1004,233 @@
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:07:53.043000Z",
-   "slot_id": 39,
-   "slot_code": "M4-09",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1630,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:07:37.040000Z",
-   "slot_id": 38,
-   "slot_code": "M4-08",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.515,
-   "ultrasonic_distance_mm": 2393,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:07:26.267000Z",
-   "slot_id": 7,
-   "slot_code": "M1-07",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1614,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:07:26.267000Z",
-   "slot_id": 8,
-   "slot_code": "M1-08",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.689,
-   "ultrasonic_distance_mm": 2392,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:07:24.576000Z",
-   "slot_id": 15,
-   "slot_code": "M2-05",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1301,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:07:14.575000Z",
-   "slot_id": 11,
-   "slot_code": "M2-01",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.609,
-   "ultrasonic_distance_mm": 2408,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:06:56.267000Z",
-   "slot_id": 2,
-   "slot_code": "M1-02",
-   "camera_state": "occupied",
-   "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.559,
-   "ultrasonic_distance_mm": 2405,
-   "ground_truth": "occupied"
-  },
-  {
-   "ts": "2026-12-26T15:06:40.261000Z",
-   "slot_id": 4,
-   "slot_code": "M1-04",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1622,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:06:27.079000Z",
-   "slot_id": 47,
-   "slot_code": "M5-07",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1616,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:05:57.074000Z",
-   "slot_id": 42,
-   "slot_code": "M5-02",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1613,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:05:33.071000Z",
-   "slot_id": 41,
-   "slot_code": "M5-01",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.028,
-   "ultrasonic_distance_mm": 1315,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:05:23.017000Z",
+   "ts": "2026-12-28T07:35:11.868000Z",
    "slot_id": 37,
    "slot_code": "M4-07",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
    "camera_fill_ratio": 0.56,
-   "ultrasonic_distance_mm": 2401,
+   "ultrasonic_distance_mm": 2400,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:05:18.241000Z",
-   "slot_id": 7,
-   "slot_code": "M1-07",
+   "ts": "2026-12-28T07:35:11.595000Z",
+   "slot_id": 23,
+   "slot_code": "M3-03",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1624,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:34:45.052000Z",
+   "slot_id": 9,
+   "slot_code": "M1-09",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.559,
-   "ultrasonic_distance_mm": 2412,
+   "camera_fill_ratio": 0.566,
+   "ultrasonic_distance_mm": 2407,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:04:51.063000Z",
+   "ts": "2026-12-28T07:34:40.155000Z",
    "slot_id": 45,
    "slot_code": "M5-05",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
    "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1603,
+   "ultrasonic_distance_mm": 1627,
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:04:43.012000Z",
+   "ts": "2026-12-28T07:34:31.865000Z",
    "slot_id": 34,
    "slot_code": "M4-04",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
    "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1615,
+   "ultrasonic_distance_mm": 1666,
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:04:40.886000Z",
+   "ts": "2026-12-28T07:34:29.588000Z",
    "slot_id": 28,
    "slot_code": "M3-08",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
    "camera_fill_ratio": 0.549,
-   "ultrasonic_distance_mm": 2406,
+   "ultrasonic_distance_mm": 2402,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:04:11.634000Z",
+   "ts": "2026-12-28T07:34:08.719000Z",
+   "slot_id": 59,
+   "slot_code": "C2-4",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.637,
+   "ultrasonic_distance_mm": 2395,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:34:01.376000Z",
+   "slot_id": 12,
+   "slot_code": "M2-02",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.689,
+   "ultrasonic_distance_mm": 2410,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:34:00.724000Z",
    "slot_id": 58,
    "slot_code": "C2-3",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
    "camera_fill_ratio": 0.482,
-   "ultrasonic_distance_mm": 2399,
+   "ultrasonic_distance_mm": 2398,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:04:03.632000Z",
-   "slot_id": 57,
-   "slot_code": "C2-2",
+   "ts": "2026-12-28T07:33:45.858000Z",
+   "slot_id": 31,
+   "slot_code": "M4-01",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.481,
-   "ultrasonic_distance_mm": 2401,
+   "camera_fill_ratio": 0.557,
+   "ultrasonic_distance_mm": 2402,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:03:37.630000Z",
+   "ts": "2026-12-28T07:33:38.716000Z",
+   "slot_id": 60,
+   "slot_code": "C2-5",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.46,
+   "ultrasonic_distance_mm": 2395,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:33:26.715000Z",
    "slot_id": 59,
    "slot_code": "C2-4",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
    "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 2401,
+   "ultrasonic_distance_mm": 953,
    "ground_truth": "free"
   },
   {
-   "ts": "2026-12-26T15:03:10.871000Z",
-   "slot_id": 29,
-   "slot_code": "M3-09",
+   "ts": "2026-12-28T07:32:33.564000Z",
+   "slot_id": 25,
+   "slot_code": "M3-05",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.566,
-   "ultrasonic_distance_mm": 2391,
+   "camera_fill_ratio": 0.528,
+   "ultrasonic_distance_mm": 2398,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:02:17.041000Z",
-   "slot_id": 50,
-   "slot_code": "M5-10",
-   "camera_state": "free",
-   "ultrasonic_state": "occupied",
-   "camera_fill_ratio": 0.028,
-   "ultrasonic_distance_mm": 1623,
-   "ground_truth": "free"
-  },
-  {
-   "ts": "2026-12-26T15:01:51.038000Z",
-   "slot_id": 43,
-   "slot_code": "M5-03",
+   "ts": "2026-12-28T07:31:17.554000Z",
+   "slot_id": 23,
+   "slot_code": "M3-03",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.521,
-   "ultrasonic_distance_mm": 2400,
+   "camera_fill_ratio": 0.549,
+   "ultrasonic_distance_mm": 2396,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T15:01:16.856000Z",
+   "ts": "2026-12-28T07:31:05.553000Z",
    "slot_id": 27,
    "slot_code": "M3-07",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
    "camera_fill_ratio": 0.59,
-   "ultrasonic_distance_mm": 2398,
+   "ultrasonic_distance_mm": 2397,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T14:59:21.018000Z",
-   "slot_id": 50,
-   "slot_code": "M5-10",
+   "ts": "2026-12-28T07:30:14.405000Z",
+   "slot_id": 52,
+   "slot_code": "C1-2",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
-   "camera_fill_ratio": 0.535,
+   "camera_fill_ratio": 0.855,
    "ultrasonic_distance_mm": 2399,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T14:59:13.022000Z",
+   "ts": "2026-12-28T07:29:52.115000Z",
+   "slot_id": 47,
+   "slot_code": "M5-07",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.583,
+   "ultrasonic_distance_mm": 2398,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:29:43.010000Z",
+   "slot_id": 1,
+   "slot_code": "M1-01",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.552,
+   "ultrasonic_distance_mm": 2403,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:29:25.828000Z",
+   "slot_id": 34,
+   "slot_code": "M4-04",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.566,
+   "ultrasonic_distance_mm": 2395,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:29:20.682000Z",
+   "slot_id": 59,
+   "slot_code": "C2-4",
+   "camera_state": "occupied",
+   "ultrasonic_state": "free",
+   "camera_fill_ratio": 0.637,
+   "ultrasonic_distance_mm": 2402,
+   "ground_truth": "occupied"
+  },
+  {
+   "ts": "2026-12-28T07:29:02.109000Z",
    "slot_id": 45,
    "slot_code": "M5-05",
    "camera_state": "occupied",
    "ultrasonic_state": "free",
    "camera_fill_ratio": 0.588,
-   "ultrasonic_distance_mm": 2392,
+   "ultrasonic_distance_mm": 2400,
    "ground_truth": "occupied"
   },
   {
-   "ts": "2026-12-26T14:58:24.162000Z",
-   "slot_id": 7,
-   "slot_code": "M1-07",
+   "ts": "2026-12-28T07:28:13.817000Z",
+   "slot_id": 35,
+   "slot_code": "M4-05",
    "camera_state": "free",
    "ultrasonic_state": "occupied",
    "camera_fill_ratio": 0.0,
-   "ultrasonic_distance_mm": 1360,
+   "ultrasonic_distance_mm": 758,
+   "ground_truth": "free"
+  },
+  {
+   "ts": "2026-12-28T07:28:13.332000Z",
+   "slot_id": 20,
+   "slot_code": "M2-10",
+   "camera_state": "free",
+   "ultrasonic_state": "occupied",
+   "camera_fill_ratio": 0.0,
+   "ultrasonic_distance_mm": 1130,
    "ground_truth": "free"
   }
  ]
