@@ -28,7 +28,7 @@ Giá linh kiện cho 60 ô, đọc từ trang cửa hàng ngày 2026-12-27; hai 
 
 ## 3. Hộp
 
-Hộp lấy theo thiết kế ngày 2026-12-22 (nhánh `feat/ceiling-box`), với các thay đổi sau để dùng cho cả bãi.
+Hộp lấy theo thiết kế ngày 2026-12-22 , với các thay đổi sau để dùng cho cả bãi.
 
 | Phần | Bản mẫu một ô | Cả bãi |
 |---|---|---|
@@ -74,7 +74,6 @@ Nếu cảm biến thật kém hơn cảm biến mô phỏng thì camera có gi�
 
 Chưa làm, theo thứ tự:
 1. Lắp một hộp thật và đo (các bước 1–7 của thiết kế ngày 2026-12-22).
-2. Cầu nối nhận nhiều hộp; bản hiện tại chỉ nhận một.
-3. Lượt đo cho từng hộp, ở cầu nối và firmware.
-4. Mỗi khu chọn ai gửi nguồn `camera`: cầu nối hay Pi 5. Hai bên không được cùng gửi cho một ô.
-5. Unity mô phỏng hộp thay cho node mười cảm biến, rồi chạy lại E8 và E14.
+2. Unity mô phỏng hộp thay cho node mười cảm biến, rồi chạy lại E8 và E14.
+
+Đã làm sau khi bản này được viết (vào `main` ngày 2026-12-28, thiết kế ở `2026-12-27-many-boxes-design.md`): một cầu nối cho 60 hộp, lượt đo cho từng hộp, và mỗi khu chọn ai gửi nguồn `camera`. Mới thử với hộp giả.

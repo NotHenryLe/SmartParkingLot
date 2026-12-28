@@ -331,7 +331,7 @@ Also: a JSN-SR04T is **unusable** in a scale model — its 25 cm blind zone exce
 
 ### 4.8 The box
 
-One box hangs over every bay: an ESP32-CAM with its OV2640 camera, an HC-SR04 and a 24 V to 5 V converter. Its design is `docs/superpowers/specs/2026-12-22-ceiling-box-design.md` on the branch `feat/ceiling-box`, written for one battery-powered prototype over a car bay. `docs/superpowers/specs/2026-12-27-box-first-design.md` says what changes for the whole lot.
+One box hangs over every bay: an ESP32-CAM with its OV2640 camera, an HC-SR04 and a 24 V to 5 V converter. Its design is `docs/superpowers/specs/2026-12-22-ceiling-box-design.md`, written for one battery-powered prototype over a car bay. `docs/superpowers/specs/2026-12-27-box-first-design.md` says what changes for the whole lot, and `docs/superpowers/specs/2026-12-27-many-boxes-design.md` how one bridge serves every box. The code and its guide are in `edge/ceiling_box/`.
 
 ```
 box: 5 echoes + a photo every 2 s ──Wi-Fi, HTTP──▶ bridge on the server
@@ -341,11 +341,12 @@ bridge: median, H − 0.50 m, 2 of 3   ──MQTT──▶ sensor/sonar-…/read
 
 - **The ultrasonic sensor decides**, with the geometry of §4.4 and the rule of §4.5. A car bay's box hangs 2.0–2.5 m behind the front line, a motorbike bay's 1.0 m behind it with its camera straight down.
 - **The photo is compared with photos of the empty bay**, tile by tile. This says that something stands there, not that it is a vehicle, so it cannot tell a car from a carton. No deep learning is involved, and no extra computer.
-- **Turns.** Five echoes take 0.3 s of the 2 s period, which leaves room for six turns. The bridge hands them out in its replies, so that the five boxes of a row never fire together and neither do the two that face each other across the aisle.
+- **Turns.** Five echoes take 0.3 s of the 2 s period, which leaves room for six turns. The bridge hands them out in its replies, as the milliseconds to wait, so that the boxes need no common clock. The five boxes of a row get five different turns and the second row of a finger is three turns ahead, so boxes that share a turn are three bays apart. A box without a reply keeps its turn.
 - **Power** comes from a 24 V cable. A battery lasts 6–10 days by calculation, which suits the prototype and not sixty boxes.
-- **With the upgrade**, the zone node publishes `source = camera` for its bays and the bridge stops doing so there. Two senders of one source would overwrite each other.
+- **With the upgrade**, the zone node publishes `source = camera` for its bays and the bridge stops doing so there (`camera_from: zone_node` in its config). Two senders of one source would overwrite each other. Zones that share a camera login must choose alike: M1 with M2, M3 with M4, C1 with C2.
+- **A silent box** makes only its own bay `UNKNOWN`. The login goes offline when all its boxes are silent.
 
-**Not built yet:** the bridge serves one box today; the turns and the switch between bridge and zone node are designed only; no box has run on hardware.
+**Not done yet:** no box has run on hardware. The bridge was tried with sixty boxes played by a program (`tools.fake_lot`). How sixty boxes share one Wi-Fi network, and whether real sensors hear each other, is not measured.
 
 ---
 
@@ -454,3 +455,4 @@ The numbers are a simulation's. The virtual sensor hardly ever errs, the virtual
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §6) | §1, §3.1, §3.2, §3.5, §3.6, §4.3, §4.4, §4.5, §6.4 | The 60-bay lot (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §3): motorbike fingers watched from straight overhead, since an oblique camera in a 2.5 m aisle would need 130°; mask classes that follow the zone's class; the ultrasonic cone judged at the object's height, which keeps the HC-SR04 per bay on motorbikes and excludes the JSN-SR04T there; the sweep timing that puts ten sensors on a node; the 10-slot figures restated as the pilot finger's. §6.4's ultrasonic latency prediction rose from 2–3 s to 3–6 s, since a change needs two 3.0 s sweeps. |
 | 2026-12-26 | — (the restart, storage and delay fixes after the Phase 1 measurements) | §3.1, §3.2, §4.5, §6.4 | A 2 s tick for the camera and three readings a sensor instead of five, a 1.8 s sweep, so that a confirmed change meets NFR-1's p95 of 5 s. |
 | 2026-12-27 | Box first (`docs/superpowers/specs/2026-12-27-box-first-design.md`) | §1, §3, §3.2, §3.3, §4.4, §4.5, §4.8, §5, §6.4, §6.5 | The box over every bay is the base system, the zone camera an optional upgrade, with the measured gain. The accuracies in §3.2 and §3.3 are now the papers' own: the 99.68 % belongs to a network that a Raspberry Pi cannot run in time, and two figures of the improved MobileNetV3 had been mixed up. |
+| 2026-12-28 | One bridge for many boxes (`docs/superpowers/specs/2026-12-27-many-boxes-design.md`, merged as 87a3f63) | §4.8 | The bridge serves all sixty boxes, hands out the turns and leaves the `camera` source to a zone node where one is installed. What was listed as not built is now only the hardware. |

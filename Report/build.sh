@@ -5,6 +5,8 @@ set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 
+# Before the old PDF is deleted: without Docker or the image there would be no new one.
+docker image inspect spk-tex:local >/dev/null 2>&1 || { echo "Docker or the image spk-tex:local is missing; build/ is left as it was"; exit 1; }
 rm -rf build && mkdir build
 cp main.tex numbers.tex references.bib build/
 cp -r chapters figures build/

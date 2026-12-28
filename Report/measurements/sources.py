@@ -14,8 +14,8 @@ import sys
 import common
 
 COMMIT = "c1c8819"
-#: The box over a bay is on the branch feat/ceiling-box, which is not merged.
-BOX_COMMIT, BOX = "8ea168f", "edge/ceiling_box/"
+#: The box over a bay came into main after the measurements, with one bridge for all boxes.
+BOX_COMMIT, BOX = "87a3f63", "edge/ceiling_box/"
 CONFIG = "platform/backend/app/config.py"
 RULES = "platform/backend/app/services/session_rules.py"
 RECOGNITION = "platform/shared/sp_schemas/sp_schemas/recognition.py"
@@ -94,6 +94,8 @@ ROWS = [
     ("Box: nearer than the floor by", "0.5 m", BOX + "bridge/box_bridge/config.py", r"^VEHICLE_CLEARANCE_MM = 500$"),
     ("Box: votes that must agree", "2", BOX + "bridge/box_bridge/voting.py", r"^NEEDED = 2$"),
     ("Box: votes looked at", "3", BOX + "bridge/box_bridge/voting.py", r"^WINDOW = 3$"),
+    ("Box: turns in a period", "6", BOX + "bridge/box_bridge/turns.py", r"^TURNS = 6$"),
+    ("Box: turns between the rows of a finger", "3", BOX + "bridge/box_bridge/turns.py", r"return \(place \+ 3 \* row\) % TURNS$"),
     ("Requirements: functional, non-functional, constraints", "104, 12, 7", "docs/02-requirements.md", None),
 ]
 
@@ -133,7 +135,7 @@ Written by `measurements/sources.py`; do not edit. Three kinds of number stand i
 
 - **Measured numbers** come from `measurements/results/*.json` through `numbers.tex`, whose comments name the file.
 - **Design numbers** are listed here with the line that sets them, at commit `{COMMIT}`;
-  those of the box (`{BOX}`) at `{BOX_COMMIT}` of the branch `feat/ceiling-box`.
+  those of the box (`{BOX}`) at `{BOX_COMMIT}`, which is later than the measurements.
 - **Numbers from the literature** stand beside their citation. Each source was opened again on 26 December 2026,
   those on the accuracy of occupancy networks on 27 December.
 

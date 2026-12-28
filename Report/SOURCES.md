@@ -4,7 +4,7 @@ Written by `measurements/sources.py`; do not edit. Three kinds of number stand i
 
 - **Measured numbers** come from `measurements/results/*.json` through `numbers.tex`, whose comments name the file.
 - **Design numbers** are listed here with the line that sets them, at commit `c1c8819`;
-  those of the box (`edge/ceiling_box/`) at `8ea168f` of the branch `feat/ceiling-box`.
+  those of the box (`edge/ceiling_box/`) at `87a3f63`, which is later than the measurements.
 - **Numbers from the literature** stand beside their citation. Each source was opened again on 26 December 2026,
   those on the accuracy of occupancy networks on 27 December.
 
@@ -68,9 +68,11 @@ Written by `measurements/sources.py`; do not edit. Three kinds of number stand i
 | Messages the broker keeps for a client | 1,000 | `platform/mosquitto/mosquitto.conf:23` |
 | Box: pulses of a measurement | 5 | `edge/ceiling_box/firmware/main/app_main.c:24` |
 | Box: between two pulses | 60 ms | `edge/ceiling_box/firmware/main/sonar.c:12` |
-| Box: between two measurements | 2 s | `edge/ceiling_box/bridge/box_bridge/config.py:57` |
-| Box: nearer than the floor by | 0.5 m | `edge/ceiling_box/bridge/box_bridge/config.py:11` |
+| Box: between two measurements | 2 s | `edge/ceiling_box/bridge/box_bridge/config.py:142` |
+| Box: nearer than the floor by | 0.5 m | `edge/ceiling_box/bridge/box_bridge/config.py:17` |
 | Box: votes that must agree | 2 | `edge/ceiling_box/bridge/box_bridge/voting.py:9` |
 | Box: votes looked at | 3 | `edge/ceiling_box/bridge/box_bridge/voting.py:8` |
+| Box: turns in a period | 6 | `edge/ceiling_box/bridge/box_bridge/turns.py:9` |
+| Box: turns between the rows of a finger | 3 | `edge/ceiling_box/bridge/box_bridge/turns.py:24` |
 | Requirements: functional, non-functional, constraints | 104, 12, 7 | `docs/02-requirements.md:30` |
 | Database migrations | 10 | `platform/backend/alembic/versions/` |
