@@ -4,6 +4,11 @@
     python Report/measurements/e08_unity.py run            # about 40 minutes per seed
     python Report/measurements/e08_unity.py summarise      # results/e08_unity.json from the raw files
 
+The third round, since 2026-12-28, has sixty single boxes over the bays (sim/unity, SonarModel.Boxes). The
+second one had six nodes of ten sensors. Its files are under results/before, and this script still reads them:
+
+    python Report/measurements/e08_unity.py summarise --raw before/raw_nodes --name before/e08_unity_nodes
+
 For each seed: a fresh throwaway stack (sim/unity/tools/accept_stack.py), the repository's own
 acceptance run with that seed (accept_run.py --seed), then, before the stack goes, what the report needs:
 
@@ -23,6 +28,9 @@ sixty readings were counted as Unity's. accept_run.py now ends the run where the
 Every wrong state gets a cause. The simulator silences one node at a time for 40 to 70 s; the schedule
 follows from the seed (Dropouts in Heartbeats.cs), so `dropouts` computes it again and `summarise`
 asserts that the node really was silent then, and that a schedule saved from the log says the same.
+Single boxes fall silent one by one, each for 1/70 of the time (BoxSilences.cs, an assumption). Their
+silences are read from Unity's log; the drawn sonar nodes are then passed over, so that the zone nodes fall
+silent at the same seconds in both rounds.
 """
 
 import argparse
@@ -46,6 +54,9 @@ import common
 
 SEEDS = [20261226, 20261227, 20261228, 20261229, 20261230, 20261231]
 SETTLE_S = 10
+#: The bridge calls a bay unknown this long after the last report of its box, and a box reports every 2 s.
+BOX_LOST_S = 10
+BOX_EVERY_S = 2
 WINDOW = timedelta(minutes=10)
 SOURCES = ("camera", "ultrasonic")
 
@@ -81,9 +92,11 @@ def collect(seed: int) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     (RAW / f"e08-{seed}.json").write_text(json.dumps({
         **common.stamp("Report/measurements/e08_unity.py run"),
-        "seed": seed, "report": report, "unity": done[:1], "counts": counts,
+        "seed": seed, "sonar": report["sonar"], "report": report, "unity": done[:1], "counts": counts,
         "dropouts": [[node, start.isoformat(), seconds]
                      for node, start, seconds in accept_run.windows(log, "dropout of")],
+        "box_silences": [[bay, start.isoformat(), seconds]
+                         for bay, start, seconds in accept_run.windows(log, "silence of")],
         "api_settle_0": api("metrics", settle_s=0), "api_settle_10": api("metrics", settle_s=SETTLE_S),
         "disagreements": api("disagreements", limit=5000),
     }, indent=1), encoding="utf-8")
@@ -99,7 +112,7 @@ def collect(seed: int) -> None:
         writer.writerows(rows)
 
 
-def run(seeds: list[int], seconds: int) -> int:
+def run(seeds: list[int], seconds: int, sonar: str) -> int:
     failed = []
     for seed in seeds:
         print(f"== seed {seed}: {datetime.now(UTC).isoformat(timespec='seconds')}", flush=True)
@@ -107,7 +120,7 @@ def run(seeds: list[int], seconds: int) -> int:
         try:
             subprocess.run([py, str(TOOLS / "accept_stack.py"), "up"], check=True)
             code = subprocess.run([py, str(TOOLS / "accept_run.py"), "--seed", str(seed),
-                                   "--seconds", str(seconds)], check=False).returncode
+                                   "--seconds", str(seconds), "--sonar", sonar], check=False).returncode
             print(f"== seed {seed}: accept_run exit {code}", flush=True)
             if code:
                 failed.append(seed)
@@ -121,9 +134,9 @@ def run(seeds: list[int], seconds: int) -> int:
 # --- summarise --------------------------------------------------------------------------------
 
 
-def load(seed: int) -> tuple[dict, list[dict]]:
-    meta = json.loads((RAW / f"e08-{seed}.json").read_text(encoding="utf-8"))
-    with gzip.open(RAW / f"e08-{seed}.csv.gz", "rt", encoding="utf-8", newline="") as file:
+def load(seed: int, raw: Path = RAW) -> tuple[dict, list[dict]]:
+    meta = json.loads((raw / f"e08-{seed}.json").read_text(encoding="utf-8"))
+    with gzip.open(raw / f"e08-{seed}.csv.gz", "rt", encoding="utf-8", newline="") as file:
         events = [{**row, "epoch": float(row["epoch"])} for row in csv.DictReader(file)]
     return meta, events
 
@@ -197,13 +210,40 @@ def dropouts(seed: int, begin: float, end: float, nodes: list[str]) -> list[tupl
     return found
 
 
-def check_dropouts(meta: dict, found: list, events: list[dict], owner: dict) -> None:
-    for node, start, stop in found:
-        # The clock of the schedule starts up to 3 s before the first ground truth is written.
-        said = [e for e in events if owner.get((e["bay"], e["source"])) == node and start + 3 < e["epoch"] < stop - 3]
-        assert not said, (meta["seed"], node, start, stop, said[:3])
-    for (node, start, stop), (name, at, seconds) in zip(found, meta.get("dropouts", []), strict=False):
-        assert node == name and abs(datetime.fromisoformat(at).timestamp() - start) < 3, (node, name)
+def boxed(meta: dict) -> bool:
+    """Whether single boxes hung over the bays; a file without a word on it is from before them."""
+    return meta.get("sonar", "nodes") == "boxes"
+
+
+def silences(meta: dict, begin: float, end: float, nodes: list[str], owner: dict) -> dict[tuple[str, str], list]:
+    """When each (bay, source) had nobody to speak for it, as (from, to)."""
+    fallen = [(node, a, b) for node, a, b in dropouts(meta["seed"], begin, end, nodes)
+              if not (boxed(meta) and node.startswith("sonar"))]
+    quiet = {key: [(a, b) for node, a, b in fallen if node == owner[key]] for key in owner}
+    for bay, start, seconds in meta.get("box_silences", []):
+        a = datetime.fromisoformat(start).timestamp()
+        if a < end:
+            quiet[bay, "ultrasonic"].append((a, a + seconds))
+    return quiet
+
+
+def check_silences(meta: dict, quiet: dict, events: list[dict], begin: float, end: float, nodes: list[str]) -> None:
+    for (bay, source), spans in quiet.items():
+        own = [e for e in events if (e["bay"], e["source"]) == (bay, source)]
+        for start, stop in spans:
+            # The clock of the schedule starts up to 3 s before the first ground truth is written.
+            said = [e for e in own if start + 3 < e["epoch"] < stop - 3]
+            if boxed(meta) and source == "ultrasonic":
+                # The bridge speaks for the silent box, once: unknown.
+                lost = [e["epoch"] - start for e in said if e["state"] == "unknown"]
+                assert len(lost) == len(said) and (lost or stop > end), (meta["seed"], bay, start, stop, said[:3])
+                assert all(BOX_LOST_S - BOX_EVERY_S - 1 < t < BOX_LOST_S + 1 for t in lost), (bay, lost)
+            else:
+                assert not said, (meta["seed"], bay, source, start, stop, said[:3])
+    logged = [(node, datetime.fromisoformat(at).timestamp(), seconds) for node, at, seconds in meta.get("dropouts", [])]
+    fallen = [d for d in dropouts(meta["seed"], begin, end, nodes) if not (boxed(meta) and d[0].startswith("sonar"))]
+    for (node, start, stop), (name, at, seconds) in zip(fallen, logged, strict=False):
+        assert node == name and abs(at - start) < 3, (node, name)
         assert abs(stop - start - seconds) < 1
 
 
@@ -216,7 +256,8 @@ def scores(cells: dict[str, int]) -> dict:
 
 
 def long_errors(truth: list, lines: dict, source: str, stopped: float, longer_than: float) -> list[tuple]:
-    """Every stretch in which a source's last word on a bay is wrong for longer: bay, state said, from, to."""
+    """Every stretch in which a source's last word on a bay is wrong for longer: bay, state said, from, to.
+    "Unknown" is not wrong: it claims nothing."""
     real: dict[str, list[tuple[float, str]]] = {}
     for epoch, bay, state in truth:
         real.setdefault(bay, []).append((epoch, state))
@@ -228,7 +269,7 @@ def long_errors(truth: list, lines: dict, source: str, stopped: float, longer_th
         steps = [(t, "real", s) for t, s in changes] + [(t, "said", s) for t, s in said]
         for epoch, who, state in [*sorted(steps), (stopped, "end", "")]:
             now[who] = state
-            wrong = now["said"] is not None and now["said"] != now["real"]
+            wrong = now["said"] not in (None, "unknown") and now["said"] != now["real"]
             if since and (not wrong or who == "end" or now["said"] != since[1]):
                 if epoch - since[0] > longer_than:
                     found.append((bay, since[1], since[0], epoch))
@@ -238,7 +279,7 @@ def long_errors(truth: list, lines: dict, source: str, stopped: float, longer_th
     return found
 
 
-def summarise(seeds: list[int]) -> int:
+def summarise(seeds: list[int], raw: Path = RAW, name: str = "e08_unity") -> int:
     runs, total, everything = [], {s: {} for s in SOURCES}, {s: {} for s in SOURCES}
     latencies, undisturbed = {s: [] for s in SOURCES}, {s: [] for s in SOURCES}
     curve = {s: {d: [0, 0] for d in range(31)} for s in SOURCES}
@@ -247,14 +288,14 @@ def summarise(seeds: list[int]) -> int:
     stuck: list[dict] = []
     nodes, owner = lot()
     for seed in seeds:
-        meta, events = load(seed)
+        meta, events = load(seed, raw)
         t0, t1 = (datetime.fromisoformat(meta["report"][k]).timestamp() for k in ("t0", "t1"))
         lines = timelines(events)
         truth = [(e["epoch"], e["bay"], e["state"]) for e in events
                  if e["source"] == "ground_truth" and t0 <= e["epoch"] <= t1]
         stopped = max(e["epoch"] for e in events if e["source"] in SOURCES)
-        silences = dropouts(seed, truth[0][0], stopped, nodes)
-        check_dropouts(meta, silences, events, owner)
+        quiet = silences(meta, truth[0][0], stopped, nodes, owner)
+        check_silences(meta, quiet, events, truth[0][0], stopped, nodes)
         first_seen: set[str] = set()
         changes = []
         for row in truth:
@@ -264,11 +305,16 @@ def summarise(seeds: list[int]) -> int:
         assert len(first_seen) == 60 and all(state == "free" for _, _, state in truth[:60])
         entry = {"seed": seed, "checks": meta["report"]["checks"], "truth_rows": len(truth), "changes": len(changes),
                  "counts": meta["counts"], "unity": meta["unity"], "disagreements": len(meta["disagreements"]),
-                 "silences": [[node, round(a - truth[0][0]), round(b - a)] for node, a, b in silences]}
+                 "sonar": "boxes" if boxed(meta) else "nodes",
+                 "silences": [[node, round(a - truth[0][0]), round(b - a)]
+                              for node, a, b in dropouts(seed, truth[0][0], stopped, nodes)
+                              if not (boxed(meta) and node.startswith("sonar"))],
+                 "box_silences": [[bay, round(a - truth[0][0]), round(b - a)] for (bay, source), spans in quiet.items()
+                                  if boxed(meta) and source == "ultrasonic" for a, b in spans]}
         obstacles = re.findall(r"'([\w-]+)'", next(v for k, v in entry["checks"].items() if k.startswith("5 "))["detail"])
         for source in SOURCES:
             for bay, said, a, b in long_errors(truth, lines, source, stopped, 15):
-                silent = any(node == owner[bay, source] and start <= b and a <= stop for node, start, stop in silences)
+                silent = any(start <= b and a <= stop for start, stop in quiet[bay, source])
                 values = [e["fill_ratio"] or e["distance_mm"] for e in events
                           if e["bay"] == bay and e["source"] == source and a <= e["epoch"] < b]
                 # Without a reading of its own the stretch is only an old state, not the object.
@@ -295,7 +341,7 @@ def summarise(seeds: list[int]) -> int:
                 until = min(following[0] if following else t1, epoch + WINDOW.total_seconds())
                 seen = [t for t, s in lines.get((bay, source), []) if epoch <= t <= until and s == state]
                 one = matrix([(epoch, bay, state)], lines, source, SETTLE_S)
-                silent = any(node == owner[bay, source] and a <= epoch + SETTLE_S and epoch <= b for node, a, b in silences)
+                silent = any(a <= epoch + SETTLE_S and epoch <= b for a, b in quiet[bay, source])
                 ended = epoch + SETTLE_S > stopped
                 if one["fp"] or one["fn"]:
                     cause = "silent" if silent else "run_ended" if ended else "late" if seen else "other"
@@ -306,11 +352,12 @@ def summarise(seeds: list[int]) -> int:
                 latencies[source].append(seen[0] - epoch)
                 if not silent:
                     undisturbed[source].append(seen[0] - epoch)
-        assert sum(e["seed"] == seed and e["cause"] == "obstacle" for e in stuck) == len(obstacles), (seed, obstacles)
+        # A silence of its box in the middle of it can cut an object's stretch in two.
+        assert {e["bay"] for e in stuck if e["seed"] == seed and e["cause"] == "obstacle"} == set(obstacles), (seed, obstacles)
         runs.append(entry)
     out = {
         **common.stamp("Report/measurements/e08_unity.py summarise"),
-        "evidence": "simulation", "seeds": seeds, "settle_s": SETTLE_S, "runs": runs,
+        "sonar": sorted({r["sonar"] for r in runs}), "evidence": "simulation", "seeds": seeds, "settle_s": SETTLE_S, "runs": runs,
         "changes": sum(r["changes"] for r in runs), "changes_never_reported": never_by,
         "total": {s: scores(total[s]) for s in SOURCES}, "wrong_because": causes, "wrong_for_longer_than_15_s": stuck,
         "total_with_first_states": {s: scores(everything[s]) for s in SOURCES},
@@ -318,7 +365,7 @@ def summarise(seeds: list[int]) -> int:
         "latency_without_silence_s": {s: common.spread(undisturbed[s]) for s in SOURCES},
         "accuracy_by_delay": {s: {str(d): c / n for d, (c, n) in curve[s].items()} for s in SOURCES},
     }
-    common.save("e08_unity", out)
+    common.save(name, out)
     shown = ("changes", "changes_never_reported", "total", "wrong_because", "total_with_first_states", "latency_s",
              "latency_without_silence_s")
     print(json.dumps({k: out[k] for k in shown}, indent=1))
@@ -333,8 +380,13 @@ def main() -> int:
     parser.add_argument("action", choices=["run", "summarise"])
     parser.add_argument("--seeds", type=int, nargs="+", default=SEEDS)
     parser.add_argument("--seconds", type=int, default=1200)
+    parser.add_argument("--sonar", choices=["boxes", "nodes"], default="boxes", help="run: what hangs over the bays")
+    parser.add_argument("--raw", default="raw", help="summarise: the folder of the raw files, under results/")
+    parser.add_argument("--name", default="e08_unity", help="summarise: the result file, under results/")
     args = parser.parse_args()
-    return run(args.seeds, args.seconds) if args.action == "run" else summarise(args.seeds)
+    if args.action == "run":
+        return run(args.seeds, args.seconds, args.sonar)
+    return summarise(args.seeds, common.RESULTS / args.raw, args.name)
 
 
 if __name__ == "__main__":
