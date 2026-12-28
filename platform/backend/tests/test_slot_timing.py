@@ -1,6 +1,6 @@
 """How often a bay is read is written in several places: the two schemas, both simulators, the
-boxes and doc 04. NFR-1's five seconds rest on it, so they have to say the
-same. A zone node takes the schema's value, which the platform sends it with its polygons, over the one it was built with."""
+boxes and doc 04. NFR-1's five seconds rest on it, so they have to say the same. A zone node takes
+the schema's value, which the platform sends it with its polygons, over the one built into it."""
 
 import re
 from datetime import UTC, datetime
