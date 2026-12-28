@@ -11,10 +11,13 @@ on, which is right in production and useless for finding out that the simulator
 has published something subtly wrong for an hour; here it is a loud failure with
 the payload attached. Beyond the schema it checks that every simulated topic is
 one the ingestor subscribes to, that every payload but an offline will carries
-sim=true, that no two readings from one sonar node share a timestamp and
-consecutive ones are at least 60 ms apart (doc 04 section 4.5), and that a
-simulated node publishes nothing the backend has no route for: a message on a
-mistyped topic would otherwise be ignored here exactly as the ingestor ignores it.
+sim=true, that a simulated node publishes nothing the backend has no route for
+(a message on a mistyped topic would otherwise be ignored here exactly as the
+ingestor ignores it), and that no two sonars that could hear each other measure
+together: of the ten boxes behind one login only those that share a turn, three
+bays apart, may (box_turns.py). With --sonar nodes, the ten-sensor nodes of the
+runs before 2026-12-28, no two readings of a node share a timestamp and
+consecutive ones are at least 60 ms apart (doc 04 section 4.5).
 
 Retained messages are a replay of whatever ran before, and the backend's own
 topics (their last segment is cmd, config, state or display) are not the
@@ -32,14 +35,16 @@ import sys
 from datetime import timedelta
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-for _path in (REPO / "platform" / "shared" / "sp_schemas", REPO / "platform" / "backend"):
+for _path in (REPO / "platform" / "shared" / "sp_schemas", REPO / "platform" / "backend", pathlib.Path(__file__).parent):
     sys.path.insert(0, str(_path))
 
 import aiomqtt  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
 from scripts.gen_nodes import load_nodes  # noqa: E402
 from scripts.lot_geometry import ZONES  # noqa: E402
+from box_turns import turns_check  # noqa: E402
 from sp_schemas import topics  # noqa: E402
+from sp_schemas.enums import SlotState  # noqa: E402
 from sp_schemas.mqtt import (  # noqa: E402
     CardEvent,
     GateEvent,
@@ -89,12 +94,14 @@ def topic_is_ingested(topic: str) -> bool:
 
 
 class Report:
-    def __init__(self) -> None:
+    def __init__(self, sonar: str = "boxes") -> None:
         self.valid: collections.Counter[str] = collections.Counter()
         self.invalid: list[tuple[str, str, str]] = []
         self.not_ingested: set[str] = set()
         self.not_simulated: set[str] = set()
         self.unroutable: set[str] = set()
+        self.sonar_model = sonar
+        #: Of each login: when a sonar measured, and which one.
         self.sonar: dict[str, list] = collections.defaultdict(list)
 
     def record(self, topic: str, payload: bytes, retained: bool) -> None:
@@ -121,13 +128,18 @@ class Report:
         if parsed.sim is not True and not offline_will:
             self.not_simulated.add(topic)
         if isinstance(parsed, SensorReadings):
-            self.sonar[parsed.node_id].append(parsed.ts)
+            # Unknown is the bridge's word on a box that says nothing, not a measurement.
+            self.sonar[parsed.node_id] += [
+                (parsed.ts, r.sensor_index) for r in parsed.readings if r.raw_state is not SlotState.UNKNOWN]
 
     def timestamp_violations(self) -> list[tuple[str, object, object]]:
         bad = []
-        for node_id, stamps in self.sonar.items():
-            ordered = sorted(stamps)
-            bad += [(node_id, a, b) for a, b in zip(ordered, ordered[1:]) if b - a < MIN_GAP]
+        for node_id, readings in self.sonar.items():
+            if self.sonar_model == "nodes":
+                ordered = sorted(ts for ts, _ in readings)
+                bad += [(node_id, a, b) for a, b in zip(ordered, ordered[1:]) if b - a < MIN_GAP]
+            else:
+                bad += turns_check([(node_id, index, ts) for ts, index in readings])
         return bad
 
     def print_unroutable(self) -> None:
@@ -162,14 +174,14 @@ class Report:
             self.print_unroutable()
         violations = self.timestamp_violations()
         readings = sum(len(stamps) for stamps in self.sonar.values())
+        rule = "all distinct and at least 60 ms apart" if self.sonar_model == "nodes" else "each in its turn"
         if violations:
             ok = False
-            print(f"\n  SONAR TIMESTAMPS: {len(violations)} pairs closer than 60 ms")
+            print(f"\n  SONAR TIMESTAMPS: {len(violations)} pairs that are not {rule}")
             for node_id, a, b in violations[:5]:
-                print(f"    {node_id}: {a.isoformat()} then {b.isoformat()}")
+                print(f"    {node_id}: {a} and {b}")
         else:
-            print(f"\n  sonar timestamps: {readings} readings from {len(self.sonar)} nodes, "
-                  "all distinct and at least 60 ms apart")
+            print(f"\n  sonar timestamps: {readings} readings from {len(self.sonar)} logins, {rule}")
         print("\n  RESULT: " + ("conformant" if ok else "PROBLEMS FOUND"))
         return 0 if ok else 1
 
@@ -205,8 +217,9 @@ def main() -> int:
     parser.add_argument("--username", default="backend")
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--stop-file", type=pathlib.Path, default=None)
+    parser.add_argument("--sonar", choices=["boxes", "nodes"], default="boxes")
     args = parser.parse_args()
-    report = Report()
+    report = Report(args.sonar)
     try:
         # aiomqtt registers its socket with add_reader/add_writer, which Windows' default
         # Proactor loop does not implement; the selector loop does, on every platform.
