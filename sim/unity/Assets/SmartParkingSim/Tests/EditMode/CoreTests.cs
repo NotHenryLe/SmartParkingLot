@@ -120,6 +120,33 @@ namespace SmartParkingSim.Tests
         }
 
         [Test]
+        public void The_sonar_model_is_boxes_unless_a_setting_asks_for_the_ten_sensor_nodes()
+        {
+            Assert.AreEqual(SonarModel.Boxes, new SimConfig().sonarModel);
+            Assert.AreEqual(SonarModel.Boxes, SimConfig.Acceptance().sonarModel);
+            var environment = new Dictionary<string, string> { ["SPL_SONAR"] = "nodes", ["SPL_BOX_SILENT_SHARE"] = "0.005" };
+            LocalSettings settings = LocalSettings.Parse("{\"sonar\": \"boxes\", \"box_silent_share\": 0.5}",
+                name => environment.TryGetValue(name, out string value) ? value : null);
+            var config = new SimConfig();
+            settings.ApplyTo(config);
+            Assert.IsNull(settings.Problem);
+            Assert.AreEqual(SonarModel.TenSensorNodes, config.sonarModel);
+            Assert.AreEqual(0.005f, config.boxSilentShare, 1e-7f);
+            LocalSettings.Parse("{\"sonar\": \"boxes\"}", _ => null).ApplyTo(config);
+            Assert.AreEqual(SonarModel.Boxes, config.sonarModel);
+        }
+
+        [TestCase("SPL_SONAR", "node")]
+        [TestCase("SPL_SONAR", "")]
+        [TestCase("SPL_BOX_SILENT_SHARE", "1")]
+        [TestCase("SPL_BOX_SILENT_SHARE", "-0.1")]
+        [TestCase("SPL_BOX_SILENT_SHARE", "1,4 %")]
+        public void A_sonar_setting_that_means_nothing_is_a_problem_and_not_the_default(string name, string value)
+        {
+            StringAssert.Contains(name, LocalSettings.Parse("{}", asked => asked == name ? value : null).Problem);
+        }
+
+        [Test]
         public void Topics_fill_their_templates_and_filters_match()
         {
             Assert.AreEqual("spl/v1/gate/gate-moto-in/event", MqttTopics.GateEvent("gate-moto-in"));

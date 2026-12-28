@@ -107,6 +107,29 @@ namespace SmartParkingSim.Tests
         }
 
         [Test]
+        public void A_spared_node_stays_up_and_the_others_fall_silent_at_the_same_seconds()
+        {
+            string[] nodes = LotData.Nodes.Where(n => n.Kind == "zone" || n.Kind == "sonar").Select(n => n.Id).ToArray();
+            List<(double at, string node)> Falls(Func<string, bool> spares)
+            {
+                var bridge = new RecordingBridge();
+                var falls = new List<(double, string)>();
+                double now = 0.0;
+                var dropouts = new Dropouts(nodes, bridge, (node, down) => { if (down) falls.Add((now, node)); },
+                                            new SimConfig(), new SimRandom(20261227 + 5), spares);
+                dropouts.Start(0.0);
+                for (; now < 20000.0; now += 1.0) dropouts.Update(now);
+                Assert.AreEqual(falls.Count, bridge.Published.Count, "a spared node publishes no will");
+                return falls;
+            }
+            List<(double at, string node)> all = Falls(null);
+            List<(double at, string node)> zones = Falls(node => node.StartsWith("sonar"));
+            Assert.Greater(zones.Count, 5);
+            Assert.Less(zones.Count, all.Count);
+            CollectionAssert.AreEqual(all.Where(f => f.node.StartsWith("zone")), zones);
+        }
+
+        [Test]
         public void Ground_truth_is_a_vehicle_centre_inside_the_bay_and_only_changes_are_posted()
         {
             var posted = new List<(string code, string state)>();

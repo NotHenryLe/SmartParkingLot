@@ -50,7 +50,9 @@ namespace SmartParkingSim
         private PlatformApi _api;
         private TrafficDirector _director;
         private Obstacles _obstacles;
-        private readonly List<SonarNode> _sonarNodes = new List<SonarNode>();
+        private readonly List<ISonarSource> _sonars = new List<ISonarSource>();
+        /// <summary>Null with nodes of ten sensors, which fall silent as a whole (Dropouts).</summary>
+        private BoxSilences _boxSilences;
         private readonly Dictionary<string, ZoneNode> _zoneNodes = new Dictionary<string, ZoneNode>();
         private readonly List<VirtualCamera> _cameras = new List<VirtualCamera>();
         private ZoneCameras _zoneCameras;
@@ -124,6 +126,11 @@ namespace SmartParkingSim
             if (_localSettingsError != null)
             {
                 Refuse($"sim/unity/UserSettings/SplLocal.json is not valid JSON ({_localSettingsError}); fix or remove it");
+                return;
+            }
+            if (_local.Problem != null)
+            {
+                Refuse(_local.Problem);
                 return;
             }
             if (string.IsNullOrEmpty(_local.MqttPassword))
@@ -210,26 +217,35 @@ namespace SmartParkingSim
         {
             double now = Time.timeAsDouble;
             int seed = config.randomSeed + 1000;
+            bool boxes = config.sonarModel == SonarModel.Boxes;
+            if (boxes) _boxSilences = new BoxSilences(LotData.Bays.Select(b => b.Code), config, new SimRandom(config.randomSeed + 6));
             foreach (IGrouping<string, SonarMount> mounts in LotData.SonarMounts.GroupBy(m => m.NodeId))
             {
                 List<VirtualSonar> sonars = mounts.OrderBy(m => m.Index)
                     .Select(m => new VirtualSonar(m, config, new SimRandom(seed++))).ToList();
-                _sonarNodes.Add(new SonarNode(mounts.Key, mounts, index => sonars[index].Ping(), config, _bridge, now));
+                Func<int, float?> ping = index => sonars[index].Ping();
+                _sonars.Add(boxes
+                    ? new CeilingBoxes(mounts.Key, mounts, ping, _boxSilences.IsSilent, config, _bridge, now)
+                    : (ISonarSource)new SonarNode(mounts.Key, mounts, ping, config, _bridge, now));
             }
             _heartbeats = new Heartbeats(SimulatedNodes, _bridge, config, new SimRandom(config.randomSeed + 4), now);
             _dropouts = new Dropouts(
                 SimulatedNodes.Where(id => LotData.Nodes.First(n => n.Id == id).Kind != "gate"),
-                _bridge, _bridge.SetDown, config, new SimRandom(config.randomSeed + 5));
+                _bridge, _bridge.SetDown, config, new SimRandom(config.randomSeed + 5),
+                id => boxes && LotData.Nodes.First(n => n.Id == id).Kind == "sonar");
             _director.Barriers.ReportAllClosed("simulator connected");
             _director.Start(now);
             _obstacles.Start(now);
             _zoneCameras.Start(now);
             _dropouts.Start(now);
+            _boxSilences?.Start(now);
             _startedAt = now;
             _windowStart = Time.realtimeSinceStartupAsDouble;
             _nextFpsLog = now + 60.0;
             State = RunState.Running;
-            Debug.Log("[sim] running: traffic starts on an empty lot");
+            Debug.Log("[sim] running: traffic starts on an empty lot; over the bays: " + (boxes
+                ? $"60 boxes, each silent {100f * config.boxSilentShare:0.00} % of the time (assumed)"
+                : "6 nodes of ten sensors"));
         }
 
         private void Update()
@@ -240,7 +256,8 @@ namespace SmartParkingSim
             _director.Update(now, Time.deltaTime);
             _obstacles.Update(now);
             Physics.SyncTransforms();
-            foreach (SonarNode node in _sonarNodes) node.Tick(now, UtcAt);
+            _boxSilences?.Update(now);
+            foreach (ISonarSource sonar in _sonars) sonar.Tick(now, UtcAt);
             _zoneCameras.Update(now, _director.Vehicles, UtcAt);
             _heartbeats.Update(now, SimServices.Now);
             _dropouts.Update(now);

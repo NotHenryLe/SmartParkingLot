@@ -59,6 +59,9 @@ namespace SmartParkingSim.Bridge
     /// retained, then falls silent: no heartbeats, no readings. Closing the
     /// connection instead could send a clean DISCONNECT, which suppresses the
     /// broker's will; the real will stays registered for a crash.
+    /// A drawn node that `spares` names stays up while the schedule runs on. With single
+    /// boxes no sonar login fails as a whole (BoxSilences), and this keeps the zone nodes'
+    /// silences at the same seconds as in the runs with ten-sensor nodes.
     /// </summary>
     public sealed class Dropouts
     {
@@ -67,12 +70,16 @@ namespace SmartParkingSim.Bridge
         private readonly Action<string, bool> _setDown;
         private readonly SimConfig _config;
         private readonly SimRandom _rng;
+        private readonly Func<string, bool> _spares;
         private double _next = double.MaxValue;
         private double _until;
+        /// <summary>The node whose turn it is, also one that is spared.</summary>
+        private string _drawn;
 
         public Dropouts(IEnumerable<string> candidates, ISimBridge bridge, Action<string, bool> setDown,
-                        SimConfig config, SimRandom rng)
+                        SimConfig config, SimRandom rng, Func<string, bool> spares = null)
         {
+            _spares = spares ?? (_ => false);
             _candidates = candidates.ToList();
             _bridge = bridge;
             _setDown = setDown;
@@ -87,17 +94,23 @@ namespace SmartParkingSim.Bridge
 
         public void Update(double now)
         {
-            if (Down != null && now >= _until)
+            if (_drawn != null && now >= _until)
             {
-                _setDown(Down, false);
-                Debug.Log($"[sim] {Down} back online at {SimServices.Now:o}");
+                if (Down != null)
+                {
+                    _setDown(Down, false);
+                    Debug.Log($"[sim] {Down} back online at {SimServices.Now:o}");
+                }
                 Down = null;
+                _drawn = null;
                 _next = now + _rng.Range(_config.dropoutEveryMinS, _config.dropoutEveryMaxS);
             }
-            if (Down != null || !_config.enableDropouts || now < _next) return;
-            Down = _rng.Pick(_candidates);
+            if (_drawn != null || !_config.enableDropouts || now < _next) return;
+            _drawn = _rng.Pick(_candidates);
             float duration = _rng.Range(_config.dropoutForMinS, _config.dropoutForMaxS);
             _until = now + duration;
+            if (_spares(_drawn)) return;
+            Down = _drawn;
             _bridge.Publish(Down, MqttTopics.NodeHealth(Down), new NodeHealth { online = false }, qos: 1, retain: true);
             _setDown(Down, true);
             Debug.LogWarning($"[sim] dropout of {Down} from {SimServices.Now:o} for {duration:0} s");
