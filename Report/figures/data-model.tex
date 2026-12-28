@@ -1,0 +1,25 @@
+\begin{tikzpicture}[font=\scriptsize\sffamily, >=Stealth,
+  tab/.style={draw=black!65, align=left, rounded corners=1pt, fill=white, text width=30mm, inner sep=3pt},
+  ts/.style={tab, fill=orange!12}, rel/.style={-, line width=0.6pt}]
+  \node[tab] (card) at (0,0) {\textbf{cards}\\\tiny uid, kind, status};
+  \node[tab] (veh) at (0,-1.9) {\textbf{vehicles}\\\tiny registered plate, class};
+  \node[tab, text width=36mm, fill=hcmutcyan!10] (ses) at (4.4,-0.6) {\textbf{sessions}\\\tiny card, plate at entry and exit, status, hold reason, entry and exit time, fee, bay and link confidence};
+  \node[tab] (det) at (9.3,0.6) {\textbf{recognitions}\\\tiny photo, plates, vehicles, embedding};
+  \node[ts] (dts) at (9.3,-1.1) {\textbf{detections}\\\tiny one per vehicle at a gate};
+  \node[tab] (dup) at (4.4,-3.1) {\textbf{duplicate plate cases}\\\tiny two sessions, outcome};
+  \node[tab] (zone) at (0,-4.6) {\textbf{zones}\\\tiny class, node, thresholds};
+  \node[tab] (slot) at (4.4,-4.9) {\textbf{slots}\\\tiny code, polygon, primary source};
+  \node[tab, fill=hcmutcyan!10] (sta) at (9.3,-3.9) {\textbf{slot state}\\\tiny state per source and the shown state};
+  \node[ts] (sev) at (9.3,-5.6) {\textbf{slot events}\\\tiny every change, with its source};
+  \node[ts] (rea) at (4.4,-6.6) {\textbf{sensor readings}\\\tiny raw distances};
+  \node[tab] (node) at (0,-6.4) {\textbf{nodes}\\\tiny kind, last seen, settings};
+  \node[ts] (hea) at (9.3,-7.2) {\textbf{node health}\\\tiny one row per heartbeat};
+  \draw[rel] (card.east) -- node[above, pos=0.2] {\tiny 1} node[above, pos=0.8] {\tiny n} (card.east -| ses.west);
+  \draw[rel] (card) -- (veh);
+  \draw[rel] (ses.east |- dts.west) -- (dts.west); \draw[rel] (det) -- (dts);
+  \draw[rel] (ses) -- (dup);
+  \draw[rel] (ses.south west) ++(0.35,0) -- ++(0,-3.05) node[pos=0.55, left, align=right] {\tiny probable\\[-2pt]\tiny bay} -- ++(0,-0.13);
+  \draw[rel] (zone.east) -- (slot.west); \draw[rel] (slot.east) -- (sta.west);
+  \draw[rel] (slot.east) -- (sev.west); \draw[rel] (slot) -- (rea);
+  \draw[rel] (zone) -- (node); \draw[rel] (node.south) |- (hea.west);
+\end{tikzpicture}

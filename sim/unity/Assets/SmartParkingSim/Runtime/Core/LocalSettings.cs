@@ -19,6 +19,8 @@ namespace SmartParkingSim.Core
         public string SimControlToken;
         /// <summary>"acceptance" picks SimConfig.Acceptance(); anything else, the scene's config.</summary>
         public string Profile;
+        /// <summary>Another random seed than the config's, so that two runs do not have the same traffic.</summary>
+        public int? RandomSeed;
 
         private sealed class FileShape
         {
@@ -28,6 +30,7 @@ namespace SmartParkingSim.Core
             [JsonProperty("mqtt_password")] public string MqttPassword = null;
             [JsonProperty("sim_control_token")] public string SimControlToken = null;
             [JsonProperty("profile")] public string Profile = null;
+            [JsonProperty("random_seed")] public int? RandomSeed = null;
         }
 
         public static LocalSettings Load(string projectRoot)
@@ -48,6 +51,7 @@ namespace SmartParkingSim.Core
                 MqttPassword = environment("SPL_MQTT_PASSWORD") ?? file.MqttPassword,
                 SimControlToken = environment("SPL_SIM_CONTROL_TOKEN") ?? file.SimControlToken,
                 Profile = environment("SPL_PROFILE") ?? file.Profile,
+                RandomSeed = int.TryParse(environment("SPL_RANDOM_SEED"), out int seed) ? seed : file.RandomSeed,
             };
             return settings;
         }
@@ -57,12 +61,13 @@ namespace SmartParkingSim.Core
             if (!string.IsNullOrEmpty(MqttHost)) config.mqttHost = MqttHost;
             if (MqttPort.HasValue) config.mqttPort = MqttPort.Value;
             if (!string.IsNullOrEmpty(ApiUrl)) config.apiUrl = ApiUrl;
+            if (RandomSeed.HasValue) config.randomSeed = RandomSeed.Value;
         }
 
         public override string ToString() =>
             $"broker {MqttHost ?? "(config)"}:{MqttPort?.ToString() ?? "(config)"}, api {ApiUrl ?? "(config)"}, " +
             $"mqtt password {(string.IsNullOrEmpty(MqttPassword) ? "missing" : "set")}, " +
             $"sim token {(string.IsNullOrEmpty(SimControlToken) ? "missing" : "set")}, " +
-            $"profile {Profile ?? "(scene)"}";
+            $"profile {Profile ?? "(scene)"}, seed {RandomSeed?.ToString() ?? "(config)"}";
     }
 }

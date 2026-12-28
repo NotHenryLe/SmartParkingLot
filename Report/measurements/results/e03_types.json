@@ -1,0 +1,294 @@
+{
+ "measured_at": "2026-12-26T05:28:21+00:00",
+ "command": "e02_e05_recogniser.py types",
+ "code_commit": "1a7fdb6",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.12.16",
+ "evidence": "public test split",
+ "data": "VTID2 and Stanford Cars, test split by image",
+ "classes": [
+  "sedan",
+  "suv_crossover",
+  "hatchback",
+  "pickup",
+  "van_minibus"
+ ],
+ "models": {
+  "vehicle_detector": "vehicle_detector-20261125",
+  "image_encoder": "image_encoder-20261125",
+  "body_type_head": "body_type_head-20261125"
+ },
+ "head": {
+  "top1": {
+   "good": 2394,
+   "n": 2438,
+   "value": 0.9819524200164069,
+   "low": 0.9758599392300897,
+   "high": 0.9865285039068485
+  },
+  "macro_f1": 0.9785089157029706,
+  "per_class": {
+   "sedan": {
+    "n": 1255,
+    "precision": 0.996742671009772,
+    "recall": 0.9752988047808765,
+    "f1": 0.985904148207813
+   },
+   "suv_crossover": {
+    "n": 445,
+    "precision": 0.9887892376681614,
+    "recall": 0.9910112359550561,
+    "f1": 0.9898989898989898
+   },
+   "hatchback": {
+    "n": 267,
+    "precision": 0.8969072164948454,
+    "recall": 0.9775280898876404,
+    "f1": 0.935483870967742
+   },
+   "pickup": {
+    "n": 310,
+    "precision": 0.9967532467532467,
+    "recall": 0.9903225806451613,
+    "f1": 0.993527508090615
+   },
+   "van_minibus": {
+    "n": 161,
+    "precision": 0.9757575757575757,
+    "recall": 1.0,
+    "f1": 0.9877300613496933
+   }
+  },
+  "confusion": {
+   "sedan": {
+    "sedan": 1224,
+    "hatchback": 29,
+    "suv_crossover": 1,
+    "pickup": 1
+   },
+   "suv_crossover": {
+    "suv_crossover": 441,
+    "van_minibus": 3,
+    "hatchback": 1
+   },
+   "hatchback": {
+    "hatchback": 261,
+    "suv_crossover": 2,
+    "sedan": 4
+   },
+   "pickup": {
+    "pickup": 307,
+    "suv_crossover": 2,
+    "van_minibus": 1
+   },
+   "van_minibus": {
+    "van_minibus": 161
+   }
+  },
+  "by_source": {
+   "stanford_cars": {
+    "good": 2213,
+    "n": 2249,
+    "value": 0.9839928857269897,
+    "low": 0.9779198472341447,
+    "high": 0.9884153519951179
+   },
+   "vtid2": {
+    "good": 181,
+    "n": 189,
+    "value": 0.9576719576719577,
+    "low": 0.9187118129403729,
+    "high": 0.9783981809561707
+   }
+  }
+ },
+ "zero_shot": {
+  "top1": {
+   "good": 2198,
+   "n": 2438,
+   "value": 0.9015586546349467,
+   "low": 0.8890939289191455,
+   "high": 0.9127599313626097
+  },
+  "macro_f1": 0.8825347786147271,
+  "per_class": {
+   "sedan": {
+    "n": 1255,
+    "precision": 0.9642553191489361,
+    "recall": 0.902788844621514,
+    "f1": 0.9325102880658437
+   },
+   "suv_crossover": {
+    "n": 445,
+    "precision": 0.8571428571428571,
+    "recall": 0.9842696629213483,
+    "f1": 0.9163179916317991
+   },
+   "hatchback": {
+    "n": 267,
+    "precision": 0.6068965517241379,
+    "recall": 0.6591760299625468,
+    "f1": 0.6319569120287253
+   },
+   "pickup": {
+    "n": 310,
+    "precision": 0.98989898989899,
+    "recall": 0.9483870967741935,
+    "f1": 0.9686985172981878
+   },
+   "van_minibus": {
+    "n": 161,
+    "precision": 0.9515151515151515,
+    "recall": 0.9751552795031055,
+    "f1": 0.9631901840490796
+   }
+  },
+  "confusion": {
+   "sedan": {
+    "sedan": 1133,
+    "hatchback": 111,
+    "suv_crossover": 10,
+    "pickup": 1
+   },
+   "suv_crossover": {
+    "suv_crossover": 438,
+    "pickup": 1,
+    "van_minibus": 3,
+    "hatchback": 3
+   },
+   "hatchback": {
+    "hatchback": 176,
+    "suv_crossover": 51,
+    "sedan": 40
+   },
+   "pickup": {
+    "pickup": 294,
+    "suv_crossover": 11,
+    "van_minibus": 5
+   },
+   "van_minibus": {
+    "van_minibus": 157,
+    "suv_crossover": 1,
+    "sedan": 2,
+    "pickup": 1
+   }
+  },
+  "by_source": {
+   "stanford_cars": {
+    "good": 2023,
+    "n": 2249,
+    "value": 0.8995108937305469,
+    "low": 0.886396022378916,
+    "high": 0.911263303764853
+   },
+   "vtid2": {
+    "good": 175,
+    "n": 189,
+    "value": 0.9259259259259259,
+    "low": 0.8795169127790438,
+    "high": 0.9553657983038668
+   }
+  }
+ },
+ "service": {
+  "top1": {
+   "good": 1980,
+   "n": 2438,
+   "value": 0.8121410992616899,
+   "low": 0.7961497825848928,
+   "high": 0.8271503069701794
+  },
+  "macro_f1": 0.8974027718248774,
+  "per_class": {
+   "sedan": {
+    "n": 1255,
+    "precision": 0.9990485252140818,
+    "recall": 0.8366533864541833,
+    "f1": 0.9106678230702515
+   },
+   "suv_crossover": {
+    "n": 445,
+    "precision": 0.9849056603773585,
+    "recall": 0.5865168539325842,
+    "f1": 0.7352112676056338
+   },
+   "hatchback": {
+    "n": 267,
+    "precision": 0.9819004524886877,
+    "recall": 0.8127340823970037,
+    "f1": 0.8893442622950819
+   },
+   "pickup": {
+    "n": 310,
+    "precision": 0.9966216216216216,
+    "recall": 0.9516129032258065,
+    "f1": 0.9735973597359737
+   },
+   "van_minibus": {
+    "n": 161,
+    "precision": 0.98125,
+    "recall": 0.9751552795031055,
+    "f1": 0.9781931464174455
+   }
+  },
+  "confusion": {
+   "sedan": {
+    "sedan": 1050,
+    "other": 130,
+    "truck": 67,
+    "hatchback": 4,
+    "suv_crossover": 1,
+    "None": 2,
+    "pickup": 1
+   },
+   "suv_crossover": {
+    "truck": 168,
+    "suv_crossover": 261,
+    "other": 8,
+    "None": 5,
+    "van_minibus": 3
+   },
+   "hatchback": {
+    "hatchback": 217,
+    "other": 26,
+    "truck": 20,
+    "suv_crossover": 1,
+    "None": 2,
+    "sedan": 1
+   },
+   "pickup": {
+    "pickup": 295,
+    "truck": 6,
+    "other": 3,
+    "None": 4,
+    "suv_crossover": 2
+   },
+   "van_minibus": {
+    "van_minibus": 157,
+    "truck": 2,
+    "other": 2
+   }
+  },
+  "by_source": {
+   "stanford_cars": {
+    "good": 1839,
+    "n": 2249,
+    "value": 0.8176967541129391,
+    "low": 0.8012026061274301,
+    "high": 0.8331074534493343
+   },
+   "vtid2": {
+    "good": 141,
+    "n": 189,
+    "value": 0.746031746031746,
+    "low": 0.6795004832039443,
+    "high": 0.802760958601712
+   }
+  }
+ }
+}

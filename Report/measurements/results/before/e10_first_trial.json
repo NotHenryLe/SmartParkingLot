@@ -1,0 +1,60 @@
+{
+ "measured_at": "2026-12-26T05:57:30+00:00",
+ "command": "Report/measurements/e10_restarts.py",
+ "code_commit": "1a7fdb6",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "failure injection on a throwaway stack",
+ "every_s": 0.5,
+ "restarts": [
+  {
+   "part": "backend",
+   "sent": 100,
+   "stored": 92,
+   "lost": 8,
+   "restart_at_s": 10.018549800151959,
+   "first_lost_at_s": 10.540348500013351,
+   "last_lost_at_s": 14.045607300009578,
+   "gap_s": 4.005258799996227,
+   "health_after": 200
+  },
+  {
+   "part": "mosquitto",
+   "sent": 100,
+   "stored": 78,
+   "lost": 22,
+   "restart_at_s": 10.020386699819937,
+   "first_lost_at_s": 10.530832999851555,
+   "last_lost_at_s": 21.051127899903804,
+   "gap_s": 11.02029490005225,
+   "health_after": 200
+  },
+  {
+   "part": "redis",
+   "sent": 100,
+   "stored": 100,
+   "lost": 0,
+   "restart_at_s": 10.023789400001988,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "db",
+   "sent": 100,
+   "stored": 100,
+   "lost": 0,
+   "restart_at_s": 10.019825299968943,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  }
+ ]
+}

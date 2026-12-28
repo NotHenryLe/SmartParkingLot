@@ -1,0 +1,86 @@
+{
+ "measured_at": "2026-12-26T05:13:09+00:00",
+ "command": "e02_e05_recogniser.py pairs",
+ "code_commit": "1a7fdb6",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.12.16",
+ "evidence": "public roadside photos of cars",
+ "data": "VTID2, every pair of two different vehicles of the list",
+ "settings": {
+  "appearance_low": 0.7,
+  "appearance_high": 0.9,
+  "color_read": 0.35,
+  "type_read": 0.85,
+  "motorbike_similarity_hold": false
+ },
+ "photos": 260,
+ "outcomes": {
+  "different": {
+   "n": 16770,
+   "held": {
+    "good": 5940,
+    "n": 16770,
+    "value": 0.3542039355992844,
+    "low": 0.3469994540894263,
+    "high": 0.3614751960384442
+   },
+   "warned": {
+    "good": 7547,
+    "n": 16770,
+    "value": 0.4500298151460942,
+    "low": 0.44251251478583664,
+    "high": 0.4575700033356992
+   },
+   "passed": {
+    "good": 3025,
+    "n": 16770,
+    "value": 0.18038163387000597,
+    "low": 0.17463556554110876,
+    "high": 0.18627409690690191
+   },
+   "not_compared": {
+    "good": 258,
+    "n": 16770,
+    "value": 0.015384615384615385,
+    "low": 0.013629743604679539,
+    "high": 0.017361455409309827
+   }
+  },
+  "same": {
+   "n": 130,
+   "held": {
+    "good": 0,
+    "n": 130,
+    "value": 0.0,
+    "low": 0.0,
+    "high": 0.028701561634224194
+   },
+   "warned": {
+    "good": 7,
+    "n": 130,
+    "value": 0.05384615384615385,
+    "low": 0.026324958844282903,
+    "high": 0.10697797307548639
+   },
+   "passed": {
+    "good": 122,
+    "n": 130,
+    "value": 0.9384615384615385,
+    "low": 0.8832633001775037,
+    "high": 0.9684907150047921
+   },
+   "not_compared": {
+    "good": 1,
+    "n": 130,
+    "value": 0.007692307692307693,
+    "low": 0.0013591742205629046,
+    "high": 0.042285440311596305
+   }
+  }
+ }
+}

@@ -1,0 +1,56 @@
+{
+ "measured_at": "2026-12-26T16:45:56+00:00",
+ "command": "Report/measurements/e09_websocket.py",
+ "code_commit": "c1c8819",
+ "product_changes": [
+  "platform/backend/tests/test_accept_run_fr10.py",
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "timing on the development PC",
+ "every_s": 0.2,
+ "runs": [
+  {
+   "clients": 1,
+   "changes": 100,
+   "expected": 100,
+   "received": 100,
+   "ms": {
+    "n": 100,
+    "min": 42.87510016001761,
+    "median": 77.17679999768734,
+    "p95": 107.22749485867098,
+    "max": 166.74860008060932
+   }
+  },
+  {
+   "clients": 10,
+   "changes": 100,
+   "expected": 1000,
+   "received": 1000,
+   "ms": {
+    "n": 1000,
+    "min": 39.69780006445944,
+    "median": 75.91769995633513,
+    "p95": 135.43234020471573,
+    "max": 179.28380006924272
+   }
+  },
+  {
+   "clients": 50,
+   "changes": 100,
+   "expected": 5000,
+   "received": 5000,
+   "ms": {
+    "n": 5000,
+    "min": 42.117200093343854,
+    "median": 62.48275004327297,
+    "p95": 108.52242000401021,
+    "max": 226.34050017222762
+   }
+  }
+ ]
+}

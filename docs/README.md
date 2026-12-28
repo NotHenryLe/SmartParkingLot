@@ -17,7 +17,7 @@
 | Exit gates | 1 (can share the same physical lane in Phase 1) |
 | Gate → lot distance | ~10 m |
 | Parking slots | 10 (recommended layout: 2 rows × 5) |
-| Slot monitoring | Solution A = zone camera + DL (primary), Solution B = ultrasonic per slot (baseline) |
+| Slot monitoring | A box with an ultrasonic sensor and a camera over every bay (base system); zone cameras + DL on Raspberry Pi 5 (optional upgrade) |
 | Vehicle class | Cars (4-wheel) |
 | Platform | Self-hosted, Docker Compose, single host |
 | Slot state latency target | p95 < 5 s, hard ceiling 10 s |

@@ -1,0 +1,75 @@
+{
+ "measured_at": "2026-12-26T13:42:41+00:00",
+ "command": "Report/measurements/e01_checks.py",
+ "code_commit": "c1c8819",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "automated tests",
+ "exit_codes": {
+  "unity": 0,
+  "server": 0,
+  "db": 0,
+  "ml": 0
+ },
+ "gates": {
+  "lint": {
+   "result": "pass",
+   "seconds": 1.6
+  },
+  "schemas-tests": {
+   "result": "pass",
+   "seconds": 3.4,
+   "passed": 152,
+   "skipped": 0
+  },
+  "backend-tests": {
+   "result": "pass",
+   "seconds": 32.4,
+   "passed": 1057,
+   "skipped": 574
+  },
+  "recognizer-tests": {
+   "result": "pass",
+   "seconds": 6.6,
+   "passed": 100,
+   "skipped": 5
+  },
+  "contract": {
+   "result": "pass",
+   "seconds": 17.1
+  },
+  "frontend": {
+   "result": "pass",
+   "seconds": 21.6,
+   "passed": 141
+  },
+  "build": {
+   "result": "pass",
+   "seconds": 88.9
+  },
+  "db": {
+   "result": "pass",
+   "seconds": 870.4,
+   "passed": 574,
+   "skipped": 0
+  },
+  "unity": {
+   "result": "pass",
+   "seconds": 41.1,
+   "passed": 114,
+   "failed": 0
+  },
+  "ml": {
+   "result": "pass",
+   "seconds": 153.6,
+   "passed": 198,
+   "skipped": 0
+  }
+ },
+ "wall_s": 871.4759513000026
+}

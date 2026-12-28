@@ -1,0 +1,1448 @@
+{
+ "measured_at": "2026-12-26T08:44:16+00:00",
+ "command": "Report/measurements/e08_unity.py summarise",
+ "code_commit": "1a7fdb6",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "simulation",
+ "seeds": [
+  20261226,
+  20261227,
+  20261228,
+  20261229,
+  20261230,
+  20261231
+ ],
+ "settle_s": 10,
+ "runs": [
+  {
+   "seed": 20261226,
+   "checks": {
+    "1 payloads conform": {
+     "passed": true,
+     "detail": "  RESULT: conformant"
+    },
+    "2 nodes online; dropouts to UNKNOWN and back": {
+     "passed": true,
+     "detail": "missing []; 3 of 3 dropouts went UNKNOWN and came back"
+    },
+    "3 four lanes, LOT_FULL, tag mismatch, a released hold": {
+     "passed": true,
+     "detail": "lanes ['gate-car-in', 'gate-car-out', 'gate-moto-in', 'gate-moto-out']; 42 LOT_FULL; 8 tag mismatches; 7 releases"
+    },
+    "4 every bay from both sources; 40 seen occupied by both": {
+     "passed": true,
+     "detail": "camera 60, ultrasonic 60, both occupied 60"
+    },
+    "5 an obstacle: sonar occupied, camera free": {
+     "passed": true,
+     "detail": "1 of 1 obstacles: ['M4-04']"
+    },
+    "6 sonar timestamps distinct, 60 ms apart": {
+     "passed": true,
+     "detail": "1268 readings from 6 nodes; 0 too close"
+    },
+    "7 each zone's frame comes from Unity": {
+     "passed": true,
+     "detail": "all 7 zones"
+    },
+    "8 confusion matrices on Unity's ground truth": {
+     "passed": true,
+     "detail": "254 simulated ground-truth rows, 0 not simulated; accuracy camera 93.7 % of 254, ultrasonic 99.6 % of 254 (floor 90 %, scored 10 s after each row)"
+    },
+    "9 the guards: Unity refuses, the mock waits and resumes": {
+     "passed": true,
+     "detail": "unity refused True; mock waited True; resumed True"
+    },
+    "10 at least 30 frames a second": {
+     "passed": true,
+     "detail": "worst 279 fps"
+    }
+   },
+   "truth_rows": 254,
+   "changes": 194,
+   "counts": {
+    "alerts": {
+     "session_abandoned": "1",
+     "plate_unreadable": "4",
+     "tag_vehicle_mismatch": "8",
+     "node_offline": "17",
+     "plate_mismatch": "7",
+     "rejected_full": "42",
+     "link_ambiguous": "112"
+    },
+    "sessions_by_status": {
+     "closed": "81",
+     "force_closed": "56"
+    },
+    "slot_events": {
+     "camera": "1279",
+     "ultrasonic": "1268",
+     "ground_truth": "254"
+    },
+    "sensor_readings": "1268"
+   },
+   "unity": [
+    "[accept] done: worst fps 279.4, 14 nodes, 6242 messages"
+   ],
+   "disagreements": 89,
+   "silences": [
+    [
+     "zone-m-3",
+     366,
+     67
+    ],
+    [
+     "zone-m-1",
+     687,
+     67
+    ],
+    [
+     "zone-m-1",
+     1022,
+     59
+    ]
+   ],
+   "camera": {
+    "tp": 111,
+    "fp": 9,
+    "tn": 67,
+    "fn": 7,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 194,
+    "accuracy": {
+     "good": 178,
+     "n": 194,
+     "value": 0.9175257731958762,
+     "low": 0.8702391400212665,
+     "high": 0.9485983317403993
+    },
+    "precision": 0.925,
+    "recall": 0.940677966101695,
+    "f1": 0.9327731092436976
+   },
+   "ultrasonic": {
+    "tp": 118,
+    "fp": 1,
+    "tn": 75,
+    "fn": 0,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 194,
+    "accuracy": {
+     "good": 193,
+     "n": 194,
+     "value": 0.9948453608247423,
+     "low": 0.971384541237874,
+     "high": 0.9990894993685447
+    },
+    "precision": 0.9915966386554622,
+    "recall": 1.0,
+    "f1": 0.9957805907172996
+   }
+  },
+  {
+   "seed": 20261227,
+   "checks": {
+    "1 payloads conform": {
+     "passed": true,
+     "detail": "  RESULT: conformant"
+    },
+    "2 nodes online; dropouts to UNKNOWN and back": {
+     "passed": true,
+     "detail": "missing []; 3 of 3 dropouts went UNKNOWN and came back"
+    },
+    "3 four lanes, LOT_FULL, tag mismatch, a released hold": {
+     "passed": true,
+     "detail": "lanes ['gate-car-in', 'gate-car-out', 'gate-moto-in', 'gate-moto-out']; 45 LOT_FULL; 7 tag mismatches; 3 releases"
+    },
+    "4 every bay from both sources; 40 seen occupied by both": {
+     "passed": true,
+     "detail": "camera 60, ultrasonic 60, both occupied 50"
+    },
+    "5 an obstacle: sonar occupied, camera free": {
+     "passed": true,
+     "detail": "2 of 2 obstacles: ['M5-04', 'M4-02']"
+    },
+    "6 sonar timestamps distinct, 60 ms apart": {
+     "passed": true,
+     "detail": "1213 readings from 6 nodes; 0 too close"
+    },
+    "7 each zone's frame comes from Unity": {
+     "passed": true,
+     "detail": "all 7 zones"
+    },
+    "8 confusion matrices on Unity's ground truth": {
+     "passed": true,
+     "detail": "217 simulated ground-truth rows, 0 not simulated; accuracy camera 98.6 % of 217, ultrasonic 96.3 % of 217 (floor 90 %, scored 10 s after each row)"
+    },
+    "9 the guards: Unity refuses, the mock waits and resumes": {
+     "passed": true,
+     "detail": "unity refused True; mock waited True; resumed True"
+    },
+    "10 at least 30 frames a second": {
+     "passed": true,
+     "detail": "worst 209 fps"
+    }
+   },
+   "truth_rows": 217,
+   "changes": 157,
+   "counts": {
+    "alerts": {
+     "session_abandoned": "1",
+     "gate_unreadable_streak": "1",
+     "plate_unreadable": "8",
+     "tag_vehicle_mismatch": "7",
+     "node_offline": "17",
+     "plate_mismatch": "3",
+     "rejected_full": "45",
+     "link_ambiguous": "91"
+    },
+    "sessions_by_status": {
+     "closed": "68",
+     "force_closed": "43"
+    },
+    "slot_events": {
+     "camera": "1295",
+     "ultrasonic": "1213",
+     "ground_truth": "217"
+    },
+    "sensor_readings": "1213"
+   },
+   "unity": [
+    "[accept] done: worst fps 209.5, 14 nodes, 6063 messages"
+   ],
+   "disagreements": 73,
+   "silences": [
+    [
+     "sonar-m2",
+     280,
+     58
+    ],
+    [
+     "sonar-m2",
+     631,
+     63
+    ],
+    [
+     "sonar-m2",
+     1042,
+     62
+    ]
+   ],
+   "camera": {
+    "tp": 92,
+    "fp": 1,
+    "tn": 62,
+    "fn": 2,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 157,
+    "accuracy": {
+     "good": 154,
+     "n": 157,
+     "value": 0.9808917197452229,
+     "low": 0.9453321521469297,
+     "high": 0.993480521216353
+    },
+    "precision": 0.989247311827957,
+    "recall": 0.9787234042553191,
+    "f1": 0.983957219251337
+   },
+   "ultrasonic": {
+    "tp": 91,
+    "fp": 5,
+    "tn": 58,
+    "fn": 3,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 157,
+    "accuracy": {
+     "good": 149,
+     "n": 157,
+     "value": 0.9490445859872612,
+     "low": 0.9026827326890517,
+     "high": 0.9739569159481856
+    },
+    "precision": 0.9479166666666666,
+    "recall": 0.9680851063829787,
+    "f1": 0.9578947368421052
+   }
+  },
+  {
+   "seed": 20261228,
+   "checks": {
+    "1 payloads conform": {
+     "passed": true,
+     "detail": "  RESULT: conformant"
+    },
+    "2 nodes online; dropouts to UNKNOWN and back": {
+     "passed": true,
+     "detail": "missing []; 3 of 3 dropouts went UNKNOWN and came back"
+    },
+    "3 four lanes, LOT_FULL, tag mismatch, a released hold": {
+     "passed": true,
+     "detail": "lanes ['gate-car-in', 'gate-car-out', 'gate-moto-in', 'gate-moto-out']; 37 LOT_FULL; 13 tag mismatches; 7 releases"
+    },
+    "4 every bay from both sources; 40 seen occupied by both": {
+     "passed": true,
+     "detail": "camera 60, ultrasonic 60, both occupied 59"
+    },
+    "5 an obstacle: sonar occupied, camera free": {
+     "passed": true,
+     "detail": "2 of 2 obstacles: ['M2-05', 'M1-06']"
+    },
+    "6 sonar timestamps distinct, 60 ms apart": {
+     "passed": true,
+     "detail": "1254 readings from 6 nodes; 0 too close"
+    },
+    "7 each zone's frame comes from Unity": {
+     "passed": true,
+     "detail": "all 7 zones"
+    },
+    "8 confusion matrices on Unity's ground truth": {
+     "passed": true,
+     "detail": "257 simulated ground-truth rows, 0 not simulated; accuracy camera 97.3 % of 257, ultrasonic 97.7 % of 257 (floor 90 %, scored 10 s after each row)"
+    },
+    "9 the guards: Unity refuses, the mock waits and resumes": {
+     "passed": true,
+     "detail": "unity refused True; mock waited True; resumed True"
+    },
+    "10 at least 30 frames a second": {
+     "passed": true,
+     "detail": "worst 1085 fps"
+    }
+   },
+   "truth_rows": 257,
+   "changes": 197,
+   "counts": {
+    "alerts": {
+     "session_abandoned": "1",
+     "plate_unreadable": "1",
+     "tag_vehicle_mismatch": "13",
+     "node_offline": "17",
+     "plate_mismatch": "7",
+     "rejected_full": "37",
+     "link_ambiguous": "117"
+    },
+    "sessions_by_status": {
+     "force_closed": "63",
+     "closed": "73"
+    },
+    "slot_events": {
+     "camera": "1309",
+     "ultrasonic": "1254",
+     "ground_truth": "257"
+    },
+    "sensor_readings": "1254"
+   },
+   "unity": [
+    "[accept] done: worst fps 1084.6, 14 nodes, 6304 messages"
+   ],
+   "disagreements": 85,
+   "silences": [
+    [
+     "sonar-m4",
+     374,
+     49
+    ],
+    [
+     "sonar-c1",
+     754,
+     59
+    ],
+    [
+     "zone-m-1",
+     1063,
+     66
+    ]
+   ],
+   "camera": {
+    "tp": 118,
+    "fp": 3,
+    "tn": 72,
+    "fn": 4,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 197,
+    "accuracy": {
+     "good": 190,
+     "n": 197,
+     "value": 0.9644670050761421,
+     "low": 0.9284833124713259,
+     "high": 0.9826831420013987
+    },
+    "precision": 0.9752066115702479,
+    "recall": 0.9672131147540983,
+    "f1": 0.9711934156378601
+   },
+   "ultrasonic": {
+    "tp": 119,
+    "fp": 3,
+    "tn": 72,
+    "fn": 3,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 197,
+    "accuracy": {
+     "good": 191,
+     "n": 197,
+     "value": 0.9695431472081218,
+     "low": 0.9351564452364529,
+     "high": 0.9859681125638426
+    },
+    "precision": 0.9754098360655737,
+    "recall": 0.9754098360655737,
+    "f1": 0.9754098360655737
+   }
+  },
+  {
+   "seed": 20261229,
+   "checks": {
+    "1 payloads conform": {
+     "passed": true,
+     "detail": "  RESULT: conformant"
+    },
+    "2 nodes online; dropouts to UNKNOWN and back": {
+     "passed": true,
+     "detail": "missing []; 3 of 3 dropouts went UNKNOWN and came back"
+    },
+    "3 four lanes, LOT_FULL, tag mismatch, a released hold": {
+     "passed": true,
+     "detail": "lanes ['gate-car-in', 'gate-car-out', 'gate-moto-in', 'gate-moto-out']; 26 LOT_FULL; 6 tag mismatches; 6 releases"
+    },
+    "4 every bay from both sources; 40 seen occupied by both": {
+     "passed": true,
+     "detail": "camera 60, ultrasonic 60, both occupied 60"
+    },
+    "5 an obstacle: sonar occupied, camera free": {
+     "passed": true,
+     "detail": "2 of 2 obstacles: ['M3-09', 'M2-10']"
+    },
+    "6 sonar timestamps distinct, 60 ms apart": {
+     "passed": true,
+     "detail": "1252 readings from 6 nodes; 0 too close"
+    },
+    "7 each zone's frame comes from Unity": {
+     "passed": true,
+     "detail": "all 7 zones"
+    },
+    "8 confusion matrices on Unity's ground truth": {
+     "passed": true,
+     "detail": "264 simulated ground-truth rows, 0 not simulated; accuracy camera 99.6 % of 264, ultrasonic 99.2 % of 264 (floor 90 %, scored 10 s after each row)"
+    },
+    "9 the guards: Unity refuses, the mock waits and resumes": {
+     "passed": true,
+     "detail": "unity refused True; mock waited True; resumed True"
+    },
+    "10 at least 30 frames a second": {
+     "passed": true,
+     "detail": "worst 1304 fps"
+    }
+   },
+   "truth_rows": 264,
+   "changes": 204,
+   "counts": {
+    "alerts": {
+     "plate_unreadable": "2",
+     "appearance_mismatch": "1",
+     "tag_vehicle_mismatch": "6",
+     "duplicate_plate": "1",
+     "node_offline": "17",
+     "plate_mismatch": "6",
+     "rejected_full": "26",
+     "link_ambiguous": "117"
+    },
+    "sessions_by_status": {
+     "force_closed": "47",
+     "closed": "96"
+    },
+    "slot_events": {
+     "camera": "1315",
+     "ultrasonic": "1252",
+     "ground_truth": "264"
+    },
+    "sensor_readings": "1252"
+   },
+   "unity": [
+    "[accept] done: worst fps 1304.5, 14 nodes, 6457 messages"
+   ],
+   "disagreements": 96,
+   "silences": [
+    [
+     "zone-m-1",
+     288,
+     40
+    ],
+    [
+     "sonar-m1",
+     697,
+     55
+    ],
+    [
+     "sonar-m2",
+     1083,
+     70
+    ]
+   ],
+   "camera": {
+    "tp": 118,
+    "fp": 0,
+    "tn": 85,
+    "fn": 1,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 204,
+    "accuracy": {
+     "good": 203,
+     "n": 204,
+     "value": 0.9950980392156863,
+     "low": 0.9727604818550016,
+     "high": 0.999134158835371
+    },
+    "precision": 1.0,
+    "recall": 0.9915966386554622,
+    "f1": 0.9957805907172996
+   },
+   "ultrasonic": {
+    "tp": 117,
+    "fp": 0,
+    "tn": 85,
+    "fn": 2,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 204,
+    "accuracy": {
+     "good": 202,
+     "n": 204,
+     "value": 0.9901960784313726,
+     "low": 0.964964640667167,
+     "high": 0.9973072808084493
+    },
+    "precision": 1.0,
+    "recall": 0.9831932773109243,
+    "f1": 0.9915254237288135
+   }
+  },
+  {
+   "seed": 20261230,
+   "checks": {
+    "1 payloads conform": {
+     "passed": true,
+     "detail": "  RESULT: conformant"
+    },
+    "2 nodes online; dropouts to UNKNOWN and back": {
+     "passed": true,
+     "detail": "missing []; 2 of 2 dropouts went UNKNOWN and came back"
+    },
+    "3 four lanes, LOT_FULL, tag mismatch, a released hold": {
+     "passed": true,
+     "detail": "lanes ['gate-car-in', 'gate-car-out', 'gate-moto-in', 'gate-moto-out']; 54 LOT_FULL; 8 tag mismatches; 8 releases"
+    },
+    "4 every bay from both sources; 40 seen occupied by both": {
+     "passed": true,
+     "detail": "camera 60, ultrasonic 60, both occupied 60"
+    },
+    "5 an obstacle: sonar occupied, camera free": {
+     "passed": true,
+     "detail": "2 of 2 obstacles: ['M5-07', 'M5-10']"
+    },
+    "6 sonar timestamps distinct, 60 ms apart": {
+     "passed": true,
+     "detail": "1250 readings from 6 nodes; 0 too close"
+    },
+    "7 each zone's frame comes from Unity": {
+     "passed": true,
+     "detail": "all 7 zones"
+    },
+    "8 confusion matrices on Unity's ground truth": {
+     "passed": true,
+     "detail": "235 simulated ground-truth rows, 0 not simulated; accuracy camera 98.7 % of 235, ultrasonic 99.6 % of 235 (floor 90 %, scored 10 s after each row)"
+    },
+    "9 the guards: Unity refuses, the mock waits and resumes": {
+     "passed": true,
+     "detail": "unity refused True; mock waited True; resumed True"
+    },
+    "10 at least 30 frames a second": {
+     "passed": true,
+     "detail": "worst 1122 fps"
+    }
+   },
+   "truth_rows": 235,
+   "changes": 175,
+   "counts": {
+    "alerts": {
+     "appearance_mismatch": "1",
+     "plate_unreadable": "4",
+     "tag_vehicle_mismatch": "8",
+     "node_offline": "16",
+     "plate_mismatch": "8",
+     "rejected_full": "54",
+     "link_ambiguous": "108"
+    },
+    "sessions_by_status": {
+     "closed": "64",
+     "force_closed": "62"
+    },
+    "slot_events": {
+     "camera": "1301",
+     "ultrasonic": "1250",
+     "ground_truth": "235"
+    },
+    "sensor_readings": "1250"
+   },
+   "unity": [
+    "[accept] done: worst fps 1121.5, 14 nodes, 6207 messages"
+   ],
+   "disagreements": 78,
+   "silences": [
+    [
+     "zone-c-1",
+     382,
+     61
+    ],
+    [
+     "sonar-m5",
+     851,
+     52
+    ]
+   ],
+   "camera": {
+    "tp": 109,
+    "fp": 3,
+    "tn": 63,
+    "fn": 0,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 175,
+    "accuracy": {
+     "good": 172,
+     "n": 175,
+     "value": 0.9828571428571429,
+     "low": 0.9508180030590249,
+     "high": 0.9941530403284699
+    },
+    "precision": 0.9732142857142857,
+    "recall": 1.0,
+    "f1": 0.9864253393665159
+   },
+   "ultrasonic": {
+    "tp": 109,
+    "fp": 1,
+    "tn": 65,
+    "fn": 0,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 175,
+    "accuracy": {
+     "good": 174,
+     "n": 175,
+     "value": 0.9942857142857143,
+     "low": 0.9683466468544009,
+     "high": 0.9989905750748096
+    },
+    "precision": 0.990909090909091,
+    "recall": 1.0,
+    "f1": 0.995433789954338
+   }
+  },
+  {
+   "seed": 20261231,
+   "checks": {
+    "1 payloads conform": {
+     "passed": true,
+     "detail": "  RESULT: conformant"
+    },
+    "2 nodes online; dropouts to UNKNOWN and back": {
+     "passed": true,
+     "detail": "missing []; 3 of 3 dropouts went UNKNOWN and came back"
+    },
+    "3 four lanes, LOT_FULL, tag mismatch, a released hold": {
+     "passed": true,
+     "detail": "lanes ['gate-car-in', 'gate-car-out', 'gate-moto-in', 'gate-moto-out']; 38 LOT_FULL; 7 tag mismatches; 14 releases"
+    },
+    "4 every bay from both sources; 40 seen occupied by both": {
+     "passed": true,
+     "detail": "camera 60, ultrasonic 60, both occupied 58"
+    },
+    "5 an obstacle: sonar occupied, camera free": {
+     "passed": true,
+     "detail": "2 of 2 obstacles: ['M1-03', 'M3-01']"
+    },
+    "6 sonar timestamps distinct, 60 ms apart": {
+     "passed": true,
+     "detail": "1248 readings from 6 nodes; 0 too close"
+    },
+    "7 each zone's frame comes from Unity": {
+     "passed": true,
+     "detail": "all 7 zones"
+    },
+    "8 confusion matrices on Unity's ground truth": {
+     "passed": true,
+     "detail": "239 simulated ground-truth rows, 0 not simulated; accuracy camera 98.3 % of 239, ultrasonic 98.7 % of 239 (floor 90 %, scored 10 s after each row)"
+    },
+    "9 the guards: Unity refuses, the mock waits and resumes": {
+     "passed": true,
+     "detail": "unity refused True; mock waited True; resumed True"
+    },
+    "10 at least 30 frames a second": {
+     "passed": true,
+     "detail": "worst 1133 fps"
+    }
+   },
+   "truth_rows": 239,
+   "changes": 179,
+   "counts": {
+    "alerts": {
+     "plate_mismatch": "14",
+     "plate_unreadable": "8",
+     "tag_vehicle_mismatch": "7",
+     "node_offline": "17",
+     "rejected_full": "38",
+     "link_ambiguous": "105"
+    },
+    "sessions_by_status": {
+     "force_closed": "69",
+     "closed": "63"
+    },
+    "slot_events": {
+     "camera": "1310",
+     "ultrasonic": "1248",
+     "ground_truth": "239"
+    },
+    "sensor_readings": "1248"
+   },
+   "unity": [
+    "[accept] done: worst fps 1133.3, 14 nodes, 6265 messages"
+   ],
+   "disagreements": 78,
+   "silences": [
+    [
+     "sonar-m3",
+     296,
+     52
+    ],
+    [
+     "zone-c-1",
+     614,
+     48
+    ],
+    [
+     "sonar-m2",
+     974,
+     47
+    ]
+   ],
+   "camera": {
+    "tp": 104,
+    "fp": 1,
+    "tn": 71,
+    "fn": 3,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 179,
+    "accuracy": {
+     "good": 175,
+     "n": 179,
+     "value": 0.9776536312849162,
+     "low": 0.9439600412056081,
+     "high": 0.9912764256561901
+    },
+    "precision": 0.9904761904761905,
+    "recall": 0.9719626168224299,
+    "f1": 0.9811320754716981
+   },
+   "ultrasonic": {
+    "tp": 107,
+    "fp": 3,
+    "tn": 69,
+    "fn": 0,
+    "unknown": 0,
+    "no_opinion": 0,
+    "n": 179,
+    "accuracy": {
+     "good": 176,
+     "n": 179,
+     "value": 0.9832402234636871,
+     "low": 0.9518908362728362,
+     "high": 0.9942840687978717
+    },
+    "precision": 0.9727272727272728,
+    "recall": 1.0,
+    "f1": 0.9861751152073733
+   }
+  }
+ ],
+ "changes": 1106,
+ "changes_never_reported": {
+  "camera": 14,
+  "ultrasonic": 11
+ },
+ "total": {
+  "camera": {
+   "tp": 652,
+   "fp": 17,
+   "tn": 420,
+   "fn": 17,
+   "unknown": 0,
+   "no_opinion": 0,
+   "n": 1106,
+   "accuracy": {
+    "good": 1072,
+    "n": 1106,
+    "value": 0.969258589511754,
+    "low": 0.957349838815606,
+    "high": 0.9779188805979657
+   },
+   "precision": 0.9745889387144993,
+   "recall": 0.9745889387144993,
+   "f1": 0.9745889387144993
+  },
+  "ultrasonic": {
+   "tp": 661,
+   "fp": 13,
+   "tn": 424,
+   "fn": 8,
+   "unknown": 0,
+   "no_opinion": 0,
+   "n": 1106,
+   "accuracy": {
+    "good": 1085,
+    "n": 1106,
+    "value": 0.9810126582278481,
+    "low": 0.9711474782479151,
+    "high": 0.9875480106307365
+   },
+   "precision": 0.9807121661721068,
+   "recall": 0.9880418535127056,
+   "f1": 0.9843633655994043
+  }
+ },
+ "wrong_because": {
+  "camera": {
+   "silent": 21,
+   "late": 0,
+   "run_ended": 8,
+   "other": 5
+  },
+  "ultrasonic": {
+   "silent": 11,
+   "late": 0,
+   "run_ended": 9,
+   "other": 1
+  }
+ },
+ "wrong_for_longer_than_15_s": [
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "M2-02",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 38.6,
+   "values": []
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "M1-02",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 19.5,
+   "values": []
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "M1-08",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 32.5,
+   "values": []
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "M2-04",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 32.9,
+   "values": []
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "M2-06",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 37.6,
+   "values": []
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "M1-03",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 15.3,
+   "values": []
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "M1-05",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 67.6,
+   "values": []
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "M1-07",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 33.3,
+   "values": []
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "M2-01",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 36.9,
+   "values": []
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "M2-03",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 35.9,
+   "values": []
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "M5-07",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 63.2,
+   "values": []
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "C1-1",
+   "said": "occupied",
+   "cause": "other",
+   "seconds": 242.2,
+   "values": [
+    "0.293",
+    "0.293",
+    "0.293",
+    "0.293"
+   ]
+  },
+  {
+   "seed": 20261226,
+   "source": "camera",
+   "bay": "C1-5",
+   "said": "occupied",
+   "cause": "other",
+   "seconds": 33.0,
+   "values": [
+    "0.293"
+   ]
+  },
+  {
+   "seed": 20261226,
+   "source": "ultrasonic",
+   "bay": "M4-04",
+   "said": "occupied",
+   "cause": "obstacle",
+   "seconds": 213.0,
+   "values": [
+    "1308",
+    "1304",
+    "1302",
+    "1299"
+   ]
+  },
+  {
+   "seed": 20261227,
+   "source": "ultrasonic",
+   "bay": "M2-01",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 53.3,
+   "values": []
+  },
+  {
+   "seed": 20261227,
+   "source": "ultrasonic",
+   "bay": "M2-02",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 18.6,
+   "values": []
+  },
+  {
+   "seed": 20261227,
+   "source": "ultrasonic",
+   "bay": "M2-03",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 39.1,
+   "values": []
+  },
+  {
+   "seed": 20261227,
+   "source": "ultrasonic",
+   "bay": "M2-04",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 40.2,
+   "values": []
+  },
+  {
+   "seed": 20261227,
+   "source": "ultrasonic",
+   "bay": "M2-09",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 24.2,
+   "values": []
+  },
+  {
+   "seed": 20261227,
+   "source": "ultrasonic",
+   "bay": "M4-02",
+   "said": "occupied",
+   "cause": "obstacle",
+   "seconds": 123.0,
+   "values": [
+    "1300",
+    "1304"
+   ]
+  },
+  {
+   "seed": 20261227,
+   "source": "ultrasonic",
+   "bay": "M5-04",
+   "said": "occupied",
+   "cause": "obstacle",
+   "seconds": 156.0,
+   "values": [
+    "1305",
+    "1302",
+    "1302"
+   ]
+  },
+  {
+   "seed": 20261228,
+   "source": "camera",
+   "bay": "C1-5",
+   "said": "occupied",
+   "cause": "other",
+   "seconds": 95.0,
+   "values": [
+    "0.293",
+    "0.293"
+   ]
+  },
+  {
+   "seed": 20261228,
+   "source": "camera",
+   "bay": "M1-04",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 38.7,
+   "values": []
+  },
+  {
+   "seed": 20261228,
+   "source": "camera",
+   "bay": "M1-06",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 16.7,
+   "values": []
+  },
+  {
+   "seed": 20261228,
+   "source": "camera",
+   "bay": "M1-08",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 50.7,
+   "values": []
+  },
+  {
+   "seed": 20261228,
+   "source": "camera",
+   "bay": "M2-06",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 56.2,
+   "values": []
+  },
+  {
+   "seed": 20261228,
+   "source": "camera",
+   "bay": "M2-07",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 43.2,
+   "values": []
+  },
+  {
+   "seed": 20261228,
+   "source": "ultrasonic",
+   "bay": "M1-06",
+   "said": "occupied",
+   "cause": "obstacle",
+   "seconds": 85.3,
+   "values": [
+    "1298",
+    "1304"
+   ]
+  },
+  {
+   "seed": 20261228,
+   "source": "ultrasonic",
+   "bay": "M2-05",
+   "said": "occupied",
+   "cause": "obstacle",
+   "seconds": 282.0,
+   "values": [
+    "1301",
+    "1297",
+    "1295",
+    "1295",
+    "1303"
+   ]
+  },
+  {
+   "seed": 20261228,
+   "source": "ultrasonic",
+   "bay": "M4-04",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 46.0,
+   "values": []
+  },
+  {
+   "seed": 20261228,
+   "source": "ultrasonic",
+   "bay": "C1-3",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 28.5,
+   "values": []
+  },
+  {
+   "seed": 20261229,
+   "source": "camera",
+   "bay": "M1-09",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 35.9,
+   "values": []
+  },
+  {
+   "seed": 20261229,
+   "source": "ultrasonic",
+   "bay": "M2-05",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 53.1,
+   "values": []
+  },
+  {
+   "seed": 20261229,
+   "source": "ultrasonic",
+   "bay": "M2-10",
+   "said": "occupied",
+   "cause": "obstacle",
+   "seconds": 213.0,
+   "values": [
+    "1305",
+    "1297",
+    "1301"
+   ]
+  },
+  {
+   "seed": 20261229,
+   "source": "ultrasonic",
+   "bay": "M3-09",
+   "said": "occupied",
+   "cause": "obstacle",
+   "seconds": 228.0,
+   "values": [
+    "1297",
+    "1294",
+    "1302",
+    "1306"
+   ]
+  },
+  {
+   "seed": 20261230,
+   "source": "camera",
+   "bay": "C1-1",
+   "said": "occupied",
+   "cause": "other",
+   "seconds": 91.0,
+   "values": [
+    "0.293",
+    "0.293"
+   ]
+  },
+  {
+   "seed": 20261230,
+   "source": "camera",
+   "bay": "C2-5",
+   "said": "occupied",
+   "cause": "other",
+   "seconds": 62.8,
+   "values": [
+    "0.293"
+   ]
+  },
+  {
+   "seed": 20261230,
+   "source": "ultrasonic",
+   "bay": "M5-07",
+   "said": "occupied",
+   "cause": "obstacle",
+   "seconds": 177.0,
+   "values": [
+    "1297",
+    "1298",
+    "1305"
+   ]
+  },
+  {
+   "seed": 20261230,
+   "source": "ultrasonic",
+   "bay": "M5-10",
+   "said": "occupied",
+   "cause": "obstacle",
+   "seconds": 45.3,
+   "values": [
+    "1293"
+   ]
+  },
+  {
+   "seed": 20261231,
+   "source": "camera",
+   "bay": "C1-2",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 49.0,
+   "values": [
+    "0.553"
+   ]
+  },
+  {
+   "seed": 20261231,
+   "source": "camera",
+   "bay": "C2-4",
+   "said": "free",
+   "cause": "silent",
+   "seconds": 16.4,
+   "values": []
+  },
+  {
+   "seed": 20261231,
+   "source": "ultrasonic",
+   "bay": "M3-01",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 39.1,
+   "values": []
+  },
+  {
+   "seed": 20261231,
+   "source": "ultrasonic",
+   "bay": "M3-01",
+   "said": "occupied",
+   "cause": "obstacle",
+   "seconds": 179.7,
+   "values": [
+    "1303",
+    "1299",
+    "1308"
+   ]
+  },
+  {
+   "seed": 20261231,
+   "source": "ultrasonic",
+   "bay": "M1-03",
+   "said": "occupied",
+   "cause": "obstacle",
+   "seconds": 120.0,
+   "values": [
+    "1301",
+    "1305"
+   ]
+  },
+  {
+   "seed": 20261231,
+   "source": "ultrasonic",
+   "bay": "M2-02",
+   "said": "occupied",
+   "cause": "silent",
+   "seconds": 46.2,
+   "values": []
+  }
+ ],
+ "total_with_first_states": {
+  "camera": {
+   "tp": 652,
+   "fp": 17,
+   "tn": 780,
+   "fn": 17,
+   "unknown": 0,
+   "no_opinion": 0,
+   "n": 1466,
+   "accuracy": {
+    "good": 1432,
+    "n": 1466,
+    "value": 0.9768076398362893,
+    "low": 0.9677665735089347,
+    "high": 0.9833564143159054
+   },
+   "precision": 0.9745889387144993,
+   "recall": 0.9745889387144993,
+   "f1": 0.9745889387144993
+  },
+  "ultrasonic": {
+   "tp": 661,
+   "fp": 13,
+   "tn": 784,
+   "fn": 8,
+   "unknown": 0,
+   "no_opinion": 0,
+   "n": 1466,
+   "accuracy": {
+    "good": 1445,
+    "n": 1466,
+    "value": 0.985675306957708,
+    "low": 0.9782001208759581,
+    "high": 0.9906118495550663
+   },
+   "precision": 0.9807121661721068,
+   "recall": 0.9880418535127056,
+   "f1": 0.9843633655994043
+  }
+ },
+ "latency_s": {
+  "camera": {
+   "n": 1092,
+   "min": 1.3819999694824219,
+   "median": 4.305000066757202,
+   "p95": 6.361999988555908,
+   "max": 67.55599999427795
+  },
+  "ultrasonic": {
+   "n": 1095,
+   "min": 1.937000036239624,
+   "median": 4.075000047683716,
+   "p95": 5.598600006103515,
+   "max": 53.33899998664856
+  }
+ },
+ "latency_without_silence_s": {
+  "camera": {
+   "n": 1068,
+   "min": 1.3819999694824219,
+   "median": 4.267000079154968,
+   "p95": 6.062249934673309,
+   "max": 50.96400022506714
+  },
+  "ultrasonic": {
+   "n": 1080,
+   "min": 1.9759998321533203,
+   "median": 4.05649995803833,
+   "p95": 5.52110013961792,
+   "max": 6.216000080108643
+  }
+ },
+ "accuracy_by_delay": {
+  "camera": {
+   "0": 0.003616636528028933,
+   "1": 0.003616636528028933,
+   "2": 0.011754068716094032,
+   "3": 0.11482820976491863,
+   "4": 0.4050632911392405,
+   "5": 0.7179023508137432,
+   "6": 0.9195298372513563,
+   "7": 0.961121157323689,
+   "8": 0.969258589511754,
+   "9": 0.969258589511754,
+   "10": 0.969258589511754,
+   "11": 0.969258589511754,
+   "12": 0.9701627486437613,
+   "13": 0.9701627486437613,
+   "14": 0.9710669077757685,
+   "15": 0.9710669077757685,
+   "16": 0.9719710669077758,
+   "17": 0.9737793851717902,
+   "18": 0.9737793851717902,
+   "19": 0.9737793851717902,
+   "20": 0.9746835443037974,
+   "21": 0.9746835443037974,
+   "22": 0.9746835443037974,
+   "23": 0.9746835443037974,
+   "24": 0.9746835443037974,
+   "25": 0.9746835443037974,
+   "26": 0.9746835443037974,
+   "27": 0.9746835443037974,
+   "28": 0.9746835443037974,
+   "29": 0.9746835443037974,
+   "30": 0.9746835443037974
+  },
+  "ultrasonic": {
+   "0": 0.0009041591320072332,
+   "1": 0.0009041591320072332,
+   "2": 0.0027124773960217,
+   "3": 0.15370705244122965,
+   "4": 0.4656419529837251,
+   "5": 0.8092224231464737,
+   "6": 0.9746835443037974,
+   "7": 0.9801084990958409,
+   "8": 0.9801084990958409,
+   "9": 0.9801084990958409,
+   "10": 0.9810126582278481,
+   "11": 0.9819168173598554,
+   "12": 0.9819168173598554,
+   "13": 0.9819168173598554,
+   "14": 0.9819168173598554,
+   "15": 0.9819168173598554,
+   "16": 0.9819168173598554,
+   "17": 0.9819168173598554,
+   "18": 0.9810126582278481,
+   "19": 0.9819168173598554,
+   "20": 0.9819168173598554,
+   "21": 0.9819168173598554,
+   "22": 0.9819168173598554,
+   "23": 0.9819168173598554,
+   "24": 0.9819168173598554,
+   "25": 0.9828209764918626,
+   "26": 0.9828209764918626,
+   "27": 0.9828209764918626,
+   "28": 0.9828209764918626,
+   "29": 0.9837251356238698,
+   "30": 0.9837251356238698
+  }
+ }
+}

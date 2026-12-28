@@ -1,0 +1,25 @@
+\begin{tikzpicture}[execute at begin node=\hyphenpenalty10000\exhyphenpenalty10000\relax, 
+  font=\scriptsize\sffamily, >=Stealth, node distance=5.5mm and 7mm,
+  act/.style={draw=black!65, rounded corners=1.5pt, align=center, minimum height=8.5mm, text width=30mm, fill=white},
+  dec/.style={draw=black!65, diamond, aspect=2.5, align=center, inner sep=0.5pt, fill=hcmutcyan!10, text width=20mm},
+  bad/.style={act, fill=red!10}, good/.style={act, fill=green!12}, note/.style={act, fill=orange!14}]
+  \node[act] (a) {Vehicle stands at the entry; the camera sends one photo};
+  \node[act, below=of a] (b) {Recogniser reads plate, type and colour};
+  \node[act, below=of b] (c) {Session created: \emph{pending}, class set by the lane};
+  \node[act, below=of c] (d) {Driver taps a card; the tap waits for the photo if needed};
+  \node[dec, right=of a, xshift=5mm] (e) {card blocked or lost?};
+  \node[dec, below=of e] (f) {card already inside?};
+  \node[dec, below=of f] (g) {free bay of this class?};
+  \node[bad, right=of e] (r1) {Refuse: \texttt{CARD\_BLOCKED}};
+  \node[bad, right=of f] (r2) {Refuse: \texttt{DUPLICATE\_CARD}};
+  \node[bad, right=of g] (r3) {Refuse: \texttt{LOT\_FULL}};
+  \node[act, below=of g] (h) {Card bound to the session: \emph{open}};
+  \node[note, right=of h] (n) {Flag, but do not stop: plate unreadable, tag of another vehicle, or plate already inside};
+  \node[good, below=of h] (z) {Barrier opens; closes after the vehicle or after 15\,s};
+  \draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+  \draw[->] (d.east) -- ++(0.32,0) |- (e.west);
+  \draw[->] (e) -- node[above, pos=0.35] {yes} (r1); \draw[->] (e) -- node[right] {no} (f);
+  \draw[->] (f) -- node[above, pos=0.35] {yes} (r2); \draw[->] (f) -- node[right] {no} (g);
+  \draw[->] (g) -- node[above, pos=0.35] {no} (r3); \draw[->] (g) -- node[right] {yes} (h);
+  \draw[->] (h) -- (n); \draw[->] (h) -- (z); \draw[->] (n) |- (z);
+\end{tikzpicture}

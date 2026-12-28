@@ -1,0 +1,394 @@
+\chapter{Integration, Comparison and Deployment}
+\label{ch:integration}
+
+The previous chapter tested the parts alone. This chapter runs them together. It begins with the automated checks, then tries to cheat the gate, then lets the simulated lot run for more than an hour, and compares the two ways of sensing bays. The last sections show the pages an operator works with and measure deployment, failures and storage.
+
+\section{Automated Checks}
+\label{sec:tests}
+
+The command \texttt{python platform/check.py} runs all checks of the repository. The same checks run on the server for every change that is pushed. Table~\ref{tab:checks} shows the result at the measured commit.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The ten groups of automated checks at the measured commit.}
+  \label{tab:checks}
+  \begin{tabularx}{\linewidth}{@{}l Y r l@{}}
+    \toprule
+    Group & What it checks & Tests & Result \\
+    \midrule
+    \CheckRows
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+All ten groups passed, with \CkTests{} tests. The three groups without a number do not consist of tests. One checks the style of the code, one compares files, and one builds the dashboard. The \CkDb{} database tests use a real PostgreSQL server that is created for the run and thrown away afterwards, because mistakes with locks and with simultaneous visits do not appear in a test without a database.
+
+Passing tests show that the software does what its authors expected. They do not show that the expectation was right. The next two sections therefore use situations that were designed to break it.
+
+\section{Attacks and Failures at the Gate}
+\label{sec:fraud}
+
+\paragraph{Method.} This experiment runs the complete chain as it ships: broker, backend, database and recogniser in their containers. A test program plays the part of the car entry and the car exit. It uploads the photo with the token of the gate, taps the card over MQTT 0.2\,s later, and waits for the command to the barrier or for the report of a hold.
+
+Real attacks on a real gate were not possible, so the photos are composed. Each one shows a car from VTID2 with an invented Vietnamese plate drawn on it, as in Figure~\ref{fig:swap-example}. Photos on which the recogniser could not read the drawn plate were left out beforehand. The experiment therefore says nothing about reading accuracy. It answers two other questions: does the system decide as designed, and how fast?
+
+\paragraph{Result.} Table~\ref{tab:gate} shows eleven scenarios. The column ``card only'' states what a lot does in which nobody compares the photos.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Scenarios at the exit, or at the entry for the double tap. ``Stopped'' means that the barrier stayed closed, ``warned'' that it opened and the case was marked for the operator, ``unnoticed'' that it opened without a mark. The time is the median from the start of the upload to the decision.}
+  \label{tab:gate}
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}lrllrrrr@{}}
+    \toprule
+    Scenario & Runs & Card only & Expected & Stopped & Warned & Unnoticed & Time, s \\
+    \midrule
+    \GateRows
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\paragraph{What it means.} A wrong plate, a covered plate, a loose plate, two plates and a copied plate were stopped in \GtPlateGood{} of \GtPlateN{} attempts (\GtPlatePct\,\%, interval \GtPlateCI). In each of these cases the card alone would have opened the barrier. This result is expected, since these rules are fixed logic and do not depend on a learned limit, but it shows that photo, card, database and barrier work together.
+
+The moved plate is harder. Of \GtSwapN{} cars that left with the plate of another car, \GtSwapHeld{} were stopped, \GtSwapWarned{} opened the barrier with a warning, and \GtSwapPassed{} passed unnoticed. A warning does not stop the thief at that moment. It gives the operator both photos and the time, but only afterwards. Whether a warning should also close the barrier is a decision about honest drivers. In this test \GtHonestWarned{} of \GtHonestN{} honest exits also got a warning, although the two photos of each car were very much alike. At a real gate, with other light and another angle, there will be more. The limit can be moved only when photos from a gate are available.
+
+\paragraph{A plate that returns within 30 seconds.} The first version of this test sent the second car with the same plate only seconds after the first. The system then took its photo for another photo of the first car, as Section~\ref{sec:gate-flow} describes, and did not notice the duplicate. We measured this case separately, \GtAtOnceN{} times. The second car entered without a plate and was held at the exit in \GtAtOnceSecondHeld{} cases, because a session without a plate cannot be checked. The first car left without a question in \GtAtOnceFirstOpen{} cases. The rule that protects against repeated photos therefore has a price: two cars with the same plate must be at least 30\,s apart to be recognised as a pair.
+
+\paragraph{Failures.} With a dead exit camera or a stopped recogniser the barrier opened and the session was marked for review, as FR-1.5 demands. The driver waits longer, because the system first gives the missing photo or the missing answer time to arrive: \GtDeadMed\,s without the camera and \GtOffMed\,s without the recogniser. Neither path depends on what the photo shows, so three runs of each were enough.
+
+\subsection{Time at the Barrier}
+
+In the visits of the first six scenarios the barrier opened \GtOpened{} times. At the entry this took \GtInMed\,s in the median and \GtInPfn\,s at the 95th percentile, at the exit \GtOutMed\,s and \GtOutPfn\,s. Most of the time is the recogniser with a median of \GtAnMed\,s. NFR-2 allows 1.5\,s at the 95th percentile. Both gates stay within it, and only \GtSlow{} of the \GtOpened{} openings took longer.
+
+Cars that followed each other into the same entry within 5\,s are not part of these figures. This happened only in the scenarios with a copied plate, where \GtCloseN{} cars waited \GtCloseMed\,s each. The system cannot be sure that such an early photo shows the new car, so it gives a second photo time to come. In a real lane the car in front has to pass the barrier first.
+
+A hold takes longer, about \GtHoldMed\,s. This is intended. If the plate in the photo does not match, the photo may still show the previous vehicle, so the system waits up to 5\,s for a newer one before it stops a driver. Nobody honest waits because of this rule unless the plate was misread.
+
+Two limits apply to these numbers. The recogniser ran on a desktop processor, and only one gate was busy at a time. Section~\ref{sec:res-time} shows what happens when four photos arrive together.
+
+\section{The Lot in Simulation}
+\label{sec:unity-results}
+
+\paragraph{Method.} The simulated lot of Section~\ref{sec:unity-design} drove a fresh copy of the platform for 20 minutes, \UnRuns{} times with different random traffic. Both sensing methods watched all 60 bays. The simulator recorded the true state of a bay whenever it changed, \UnChanges{} times in total. A method is scored on the state it reported 10\,s after the change, because both need several seconds to confirm a new state. The start of a run, when every bay is free, is not counted.
+
+Criterion A6 asks for at least 1{,}000 observations, which needs six runs. The number of runs and the six traffic patterns were fixed before the runs began. The first round had used the same six start values. The runs are still not identical, because the course of a run also depends on how fast the platform and the simulator respond. All figures in this section describe filters, messages and software. They do not describe the accuracy of real sensors.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The \UnRuns{} runs of the simulated lot. ``Silenced'' counts how often a camera node or an ultrasonic node was switched off for 40 to 70\,s on purpose. The accuracy is the share of changes for which the method had the right state 10\,s later.}
+  \label{tab:unity}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    & & \multicolumn{2}{c}{Silenced} & \multicolumn{2}{c}{Accuracy, \%} & \\
+    \cmidrule(lr){3-4}\cmidrule(lr){5-6}
+    Random seed & Changes & Camera & Ultrasonic & Camera & Ultrasonic & Checks passed \\
+    \midrule
+    \UnityRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Both sensing methods over all \UnChanges{} changes. The interval is the 95\,\% Wilson interval. The last three lines give the time from the true change to the first right message.}
+  \label{tab:unity-methods}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    & Camera & Ultrasonic \\
+    \midrule
+    Right state after 10\,s & \UnCamGood{} (\UnCamPct\,\%) & \UnSonGood{} (\UnSonPct\,\%) \\
+    Interval, \% & \UnCamCI & \UnSonCI \\
+    Wrong: said occupied, was free & \UnCamFp & \UnSonFp \\
+    Wrong: said free, was occupied & \UnCamFn & \UnSonFn \\
+    \addlinespace
+    Cause: the node was silenced & \UnCamSilent & \UnSonSilent \\
+    Cause: the run ended within these 10\,s & \UnCamEnded & \UnSonEnded \\
+    Cause: something else & \UnCamRest & \UnSonRest \\
+    \addlinespace
+    Delay, median & \UnCamMed\,s & \UnSonMed\,s \\
+    Delay, 95th percentile & \UnCamPfn\,s & \UnSonPfn\,s \\
+    Delay, 95th percentile without silenced nodes & \UnCamCalmPfn\,s & \UnSonCalmPfn\,s \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Result.} Table~\ref{tab:unity} lists the runs. In each of them the repository's own ten checks were made as well, for example that all four lanes were used, that every silenced node appeared as unknown and came back, and that the simulator refuses to start beside a second source of data. All \UnChecksPassed{} checks passed. We computed the scores from the raw events, and they equal those of the platform's own evaluation page. Table~\ref{tab:unity-methods} compares the two methods. Both are above 95\,\%, and this includes the switched-off nodes.
+
+\paragraph{Where the errors come from.} Most errors were caused on purpose. In \UnCamSilent{} of the \UnCamWrong{} wrong camera states and in \UnSonSilent{} of the \UnSonWrong{} wrong ultrasonic states the node was silent at that moment, so its last message was out of date. A driver does not see this error, because the platform shows the bays of a silent node as unknown. Some changes came in the last seconds of a run (camera \UnCamEnded, ultrasound \UnSonEnded), and the simulator stopped before the sensors could confirm them.
+
+The other errors would also happen in a real lot. In \UnLeanN{} cases the camera kept a bay at the end of a car row occupied after its car had left, for \UnLeanMin{} to \UnLeanMax\,s. The camera looks across the row, and in its picture the car in the next bay covers \UnLeanPct\,\% of the empty one. This is between the two limits of Section~\ref{sec:slot-camera}. It is too little to call a free bay occupied, but too much to release a bay that was occupied before. The lower limit must therefore be set for each bay, from pictures in which only the neighbour is present.
+
+The ultrasonic sensors have another weakness. The simulator put an object that is not a vehicle into a free bay \UnBinN{} times. The sensor reported a vehicle every time, for \UnBinMin{} to \UnBinMax\,s, while the camera kept the bay free. Table~\ref{tab:unity-methods} hides most of these cases, because it looks only at the moments when a vehicle comes or goes.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/settle.pdf}
+  \caption{Share of bays with the right state, counted from the moment the true state changed. Solid lines are the settings of this report, dashed lines the first round with slower readings. Both methods need two agreeing readings, so a shorter interval moves the whole curve to the left.}
+  \label{fig:settle}
+\end{figure}
+
+\paragraph{Delay.} Figure~\ref{fig:settle} shows how the right state arrives. NFR-1 asks for a 95th percentile below 5\,s. In the simulation the camera reaches \UnCamPfn\,s and ultrasound \UnSonPfn\,s. In the first round of \UnRuns{} runs both had missed the target, with \UnCamBeforePfn\,s and \UnSonBeforePfn\,s. The reason was our own setting, a reading every 3\,s. The second agreeing reading confirms a change, and it comes between one and two intervals after the change. Even a sensor without any error therefore has its 95th percentile at 1.95 intervals, which is 5.85\,s for an interval of 3\,s and 3.9\,s for 2\,s. The camera now reads every 2\,s, and the ultrasonic node sends three pulses per sensor instead of five, which shortens its round from 3.0 to 1.8\,s.
+
+Two things are missing in these delays. The simulator looks at the true state once a second, so it notices a change half a second late on average, and the delays shown are too short by that much. The simulated camera also analyses a picture in no time. Ultrasound has room for the first point and is not affected by the second. A box measures every 2\,s instead of 1.8\,s. With this and the half second, its 95th percentile would be about \UnBoxReal\,s, and what remains up to 5\,s is left for the Wi-Fi. The pilot must measure this as well. If it is not enough, the box can measure every 1.5\,s. For the camera the two use up the margin. Our estimates for a Raspberry~Pi~5 reach from 0.35 to 1.2\,s per picture, and none of them was measured. With them the 95th percentile would lie between about \UnCamRealMin{} and \UnCamRealMax\,s, slightly above the target. The simulation therefore does not settle NFR-1 for the camera. The pilot has to measure the analysis time on one camera node, before anybody buys the upgrade for the whole lot. A smaller picture, a shorter interval between two pictures or an accelerator for about 70 US dollars per node can win the missing time.
+
+NFR-1 also allows no delay above 10\,s. As long as its node was running, ultrasound needed \UnSonCalmMax\,s at most. The camera broke this limit in the \UnLeanN{} cases at the end of a car row described above.
+
+\paragraph{What it means.} The runs used the simulated nodes of ten sensors, which stand for the boxes (Section~\ref{sec:slot-sonar}). The filters, the messages and the comparison work for both methods at the same time, and a switched-off node does not disturb the others. The small difference between the two accuracies says nothing about how well a camera or a sound pulse detects a vehicle. It depends on which nodes were silent and how many vehicles moved there at that moment. In the first round the order was even the other way round, with \UnCamBeforePct\,\% for the camera and \UnSonBeforePct\,\% for ultrasound.
+
+\section{What the Upgrade Adds}
+\label{sec:upgrade-gain}
+
+The boxes are the main system, and zone cameras with deep learning can be added. This section asks how much better the lot becomes and what the network must be able to do.
+
+\paragraph{Method.} E14 replays the \UnRuns{} runs of E8, together \UpBayHours{} bay-hours. For every bay and every moment it applies the platform's rule for the display and asks whether the board was right. ``Unknown'' does not count as right. All variants are judged on the same bays at the same moments, so their difference does not depend on the traffic. The interval says how much this difference varies between the runs.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Share of time in which the board shows the right state of a bay, in simulation. The first three lines are replays. The last three combine the replay with the accuracy of a published network; they are calculations and not tests of that network.}
+  \label{tab:upgrade}
+  \begin{tabularx}{\linewidth}{@{}Y r r l@{}}
+    \toprule
+    Variant & Right, \% & Gain, points & 95\,\% interval \\
+    \midrule
+    Boxes alone & \UpBoxRight & & \\
+    Boxes first, zone camera when a box is silent & \UpBehindRight & $+\UpBehindGain$ & \UpBehindGainCI \\
+    Zone camera first, a network that never errs & \UpFirstRight & $+\UpFirstGain$ & \UpFirstGainCI \\
+    \addlinespace
+    Zone camera first, YOLO11n without training, \UpSmallAcc\,\%~\cite{daluz2024pixelwise} & \UpSmallFirstRight & \UpSmallFirst & \\
+    Zone camera first, MobileNetV3 trained on its lot, \UpOwnAcc\,\%~\cite{yuldashev2023mobilenet} & \UpOwnFirstRight & \UpOwnFirst & \\
+    Zone camera first, YOLOv9e, \UpHeavyAcc\,\%, too slow for the node~\cite{daluz2024pixelwise} & \UpHeavyFirstRight & \UpHeavyFirst & \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Result.} The table shows the gain. With boxes alone the board is right \UpBoxRight\,\% of the time. Zone cameras behind the boxes raise this to \UpBehindRight\,\%, a gain of \UpBehindGain{} percentage points. In other words, the time with a wrong or unknown state falls from \UpBoxBad{} to \UpBehindBad\,\%. This gain comes only from the moments in which a box is silent, \UpSilent\,\% of the time in these runs.
+
+A network without any error could be trusted first. It would add \UpFirstGain{} points, because it also knows that an object is not a vehicle. Such objects stood in the bays \UpObject\,\% of the time. No published network is free of errors, however. With the accuracy of a small network, a zone camera in front of the boxes makes the board worse by \UpOwnChange{} to \UpSmallChange{} points. It needs at least \UpNeeds\,\% to be better than the boxes alone.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The same calculation for boxes that are worse than the simulated ones. The first column is an assumption: the share of time in which a real sensor is wrong in addition to the errors of the simulation. The last column gives the accuracy from which the zone camera should come first.}
+  \label{tab:upgrade-box}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    & & & \multicolumn{3}{c}{Zone camera first, network of} & \\
+    \cmidrule(lr){4-6}
+    Box also wrong & Boxes alone, \% & Behind & \UpSmallAcc\,\% & \UpOwnAcc\,\% & \UpHeavyAcc\,\% & Camera first from, \% \\
+    \midrule
+    \UpgradeRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{If the real box is worse.} The simulated sensor hardly ever errs, and a real one may. Table~\ref{tab:upgrade-box} repeats the calculation with additional errors of the box. If the box is wrong in a further 5\,\% of the time, the board is right in only \UpOneInTwentyBox\,\%, and a zone camera with \UpOwnAcc\,\% in front of it adds \UpOneInTwentyOwn{} points. The upgrade is therefore worth more, the worse the boxes turn out to be.
+
+\paragraph{What it means.} The rule for the pilot is simple. The box comes first. A zone camera may stand behind it from the first day, because it can only help there. It moves to the first place only when both have been measured over the same bays and the camera is right more often.
+
+These numbers have limits. The time in which a node is silent and the number of foreign objects are settings of the simulator. A silent node hides ten bays there, while a silent box hides one. The network's errors are spread evenly over the time in the calculation, and in a real lot they gather in bad light and in single bays. A bay with a carton in it counts as free here, although nobody can park in it. The gain in a real lot can therefore be smaller or larger.
+
+\section{Boxes and Zone Cameras Compared}
+\label{sec:comparison}
+
+The fifth task of the project asks for a comparison by accuracy, cost, scalability and reliability. Table~\ref{tab:comparison} brings together what is known now and separates it from what the pilot must still show.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The main system and the upgrade side by side. The first two columns hold what is known at the end of Phase~1. Values marked ``sim.'' come from the simulator, prices from Table~\ref{tab:prices}.}
+  \label{tab:comparison}
+  \begin{tabularx}{\linewidth}{@{}l Y Y L{3.6cm}@{}}
+    \toprule
+    & Box over each bay & Zone cameras with Raspberry Pi 5 & Open until the pilot \\
+    \midrule
+    Accuracy & \UnSonPct\,\% (sim.) & \UnCamPct\,\% with a perfect mask (sim.); 95.10 to 97.69\,\% in publications & Real light, rain, motorbikes that hide each other \\ \addlinespace
+    Delay & \UnSonMed\,s median (sim.) & \UnCamMed\,s median (sim.) & Wi-Fi of sixty boxes; speed of the zone computer \\ \addlinespace
+    Parts per bay & \CostBoxBay\,VND with frame, \CostBoxBayNoFrame\,VND under a ceiling & \CostUpgradeBay\,VND & Work of mounting and wiring \\ \addlinespace
+    More bays & One more box for every bay & One more camera for a whole zone & Number of cameras that one computer can serve \\ \addlinespace
+    One device fails & One bay becomes unknown, or all if the bridge fails & One zone becomes unknown, or two if a shared computer fails & Failures in 72 hours \\ \addlinespace
+    Weak point & Needs something to hang from; reports any object below it & Needs light, a free view from above and a trained network & How often each one happens \\ \addlinespace
+    Extra use & A close photo of each bay & Knows vehicles from other objects & -- \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{What it means.} The box is simple, needs no trained network and fails one bay at a time. Its price is a device over every bay. The zone camera needs fewer devices, but one failure hides one or two whole zones, and its accuracy depends on a network that does not exist yet. This is why the box carries the system and the zone camera is an addition. In the simulation both work under ideal mounting, so the first two lines show that the filters work and not which device is better outdoors.
+
+\subsection{Cost}
+\label{sec:cost}
+
+Table~\ref{tab:prices} gives prices for the lot. They were taken from the web pages of Vietnamese shops on 27 December 2026. Appendix~\ref{app:setup} lists every article with its shop.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Cost of the parts for the lot with 60 bays, in Vietnamese dong, tax included. The last column names parts for which no shop price was found. They are missing in the totals, and so are labour and transport.}
+  \label{tab:prices}
+  \begin{tabularx}{\linewidth}{@{}l r r Y@{}}
+    \toprule
+    Group & Articles & Price, VND & Not included \\
+    \midrule
+    \PriceRows
+    \midrule
+    Main system & \PriceBaseItems & \PriceTotal & \\
+    \addlinespace
+    \PriceUpgradeRows
+    \midrule
+    With the upgrade & \PriceItems & \PriceBothTotal & \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The main system costs \PriceMillion{} million dong. The boxes with their supplies and the frame are \CostBox{} million of it, about \CostBoxBay{} dong per bay. One box costs \PriceOneBox{} dong, and \PriceCamModule{} dong of this is the ESP32-CAM. The frame alone costs \PriceFrame{} million dong. In a car park with a ceiling it is not needed, and the boxes cost \CostBoxNoFrame{} million dong.
+
+The upgrade adds \CostUpgrade{} million dong or \CostUpgradePct\,\%, about \CostUpgradeBay{} dong per bay. The four computers are the largest part, at \PricePi{} million dong each. The poles for the cameras are not included, because no shop lists a price for them. For this money the simulation shows a gain of \UpBehindGain{} percentage points. The same money would buy the boxes with frame for another lot of this size.
+
+The boxes are not the cheapest solution. An earlier design had plain ultrasonic sensors, ten on one microcontroller, for \CostPlain{} million dong with the frame and \CostPlainNoFrame{} million without it, at the prices of one day earlier. The boxes cost more because each has its own microcontroller, camera and enclosure. In return a failure hides one bay instead of ten, no sensor cable crosses the lot, and the operator can see the bay. The older design remains a way back if the ESP32-CAM is hard to buy. On the day of our search one of three shops had none left, and another asked 395{,}000 dong for it.
+
+\section{User Interfaces}
+\label{sec:ui}
+
+\subsection{Public Board}
+
+Figure~\ref{fig:ui-board} shows the page for drivers. It is meant for a monitor at the entry. It shows the number of free bays for motorbikes and for cars in large digits and the plan of the lot. A bay whose sensors are silent is shown as unknown and is not counted as free. The page contains no plate, card or session, and it works without a login.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/ui-board.png}
+  \caption{Public board with simulated traffic. The two numbers answer the only question a driver has at the entry: is there room for my vehicle?}
+  \label{fig:ui-board}
+\end{figure}
+
+\subsection{Operator Dashboard}
+
+The start page in Figure~\ref{fig:ui-live} shows the same plan with more detail. The plan can show the state from the camera, from ultrasound, or from both, and a bay on which the two disagree has an orange frame. A click on a bay opens its last events. The right column shows the barriers, the health of all devices and the last entries and exits. A held vehicle would stand at the top, because a driver is waiting.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ui-live.png}
+  \caption{Start page of the operator dashboard with simulated traffic. One zone node is offline (red), as the traffic generator does from time to time. All changes arrive over WebSocket, so the page never has to be reloaded.}
+  \label{fig:ui-live}
+\end{figure}
+
+Figure~\ref{fig:ui-review} shows a held vehicle in the review queue. The two photos stand side by side with the plates and the reason. The operator does not need to search for anything, only to answer whether this is the right vehicle.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ui-review.png}
+  \caption{Review queue with a held vehicle from the experiment of Section~\ref{sec:fraud}: two cars with the same plate. The recogniser took the red car for a black one, but the body types and the similarity gave the exchange away. The photos are from VTID2~\cite{boonsirisumpun2024vtid}, and the plates are invented.}
+  \label{fig:ui-review}
+\end{figure}
+
+The remaining pages show the history of all sessions with filters and export (Figure~\ref{fig:ui-sessions}), registered vehicles and cards, the outlines of the bays in the camera picture, the devices, statistics, the comparison of the two sensing methods, and a page where a photo can be uploaded and read. Three roles exist. A viewer can only look, an operator can also decide about vehicles and barriers, and an administrator can also change settings.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/ui-sessions.png}
+  \caption{History of entries and exits with simulated traffic. Each row links the card, the plate, the times, the fee and the probable bay. Rows marked \emph{sim} come from the traffic generator, the others from the experiment at the gate.}
+  \label{fig:ui-sessions}
+\end{figure}
+
+\section{Deployment}
+\label{sec:deployment}
+
+The platform runs on one computer with Docker. All parts start with one command, and the database updates its own structure at the start. In \StN{} attempts from stopped containers, the platform answered its first request after \StMin{} to \StMax\,s. Table~\ref{tab:memory} shows the memory it uses.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Memory of the server containers after the experiments E7 and E9, in MiB. The dashboard is not included.}
+  \label{tab:memory}
+  \begin{tabular}{@{}lr@{}}
+    \toprule
+    Container & Memory, MiB \\
+    \midrule
+    \MemoryRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Together the containers need \MemTotal\,GiB. Most of it belongs to the recogniser with its networks. A small computer with 8\,GB of memory has room for the whole platform, but its processor is much slower than the one used here, so the time for one photo must be measured again on it.
+
+\section{Restarts and Silent Devices}
+\label{sec:restarts}
+
+\paragraph{Method.} A test device stood in for the camera and the ultrasonic node of a car row. It sent \RsRate{} bay events per second for 30\,s, in turn from the two sources. After 5\,s one part of the server was restarted. In a further case the backend was killed without warning, as by a power failure, and started again. Afterwards the database was searched for every event that had been sent. Each case was repeated \RsRuns{} times, on the first version of the platform and again after the correction described below.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Events lost when one part of the server restarts, added up over \RsRuns{} restarts each. The corrected version is the one described in this report.}
+  \label{tab:restarts}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    & \multicolumn{2}{c}{Events lost} \\
+    \cmidrule(l){2-3}
+    Restarted part & First version & Corrected version \\
+    \midrule
+    \RestartRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{What was wrong.} The first version lost every event that arrived while the backend was away, because its session at the broker ended with the connection. The broker had nobody to deliver to and dropped the messages. A restart of the database cost one or two events each time: the backend wrote an event that it could not store to its log and did not try again.
+
+A restart of the broker usually did no harm. In an earlier trial, however, it cost \RsTrialLost{} of \RsTrialSent{} events. The backend was just sending a new text to the display board, and it waited 10\,s for an answer that could not come. It handles messages one after another, so only then did it notice that the connection was lost.
+
+A test for the correction showed one more fault. The backend remembered the number of a message before it had stored the event. If it had stopped in between, it would have ignored the repeated message as a duplicate.
+
+\paragraph{What was changed.} The backend now has a lasting session, so the broker keeps the events for it. It confirms an event only after storing it, and remembers the number only then. While the database is away it leaves the broker without confirming anything and tries again every second. It waits at most 2\,s for the display board. The messages of the ultrasonic nodes are now sent with QoS~1 like those of the cameras.
+
+\paragraph{What it means.} The corrected version lost \RsLost{} of \RsSent{} events, so NFR-5 is met, and not only for the broker. The first version had lost \RsBackendBeforeLost{} of \RsBackendBeforeSent{} events in the restarts of the backend alone. Two limits remain. The broker keeps 1{,}000 events, which is enough for about seven minutes of a busy lot and not for an outage of an hour. And a real device must keep the events that it cannot send while the broker is away, as the test device did here. That belongs to the firmware of Phase~2.
+
+A card tap is not kept. The driver taps again, as Section~\ref{sec:messages} explains.
+
+\paragraph{A device that falls silent.} In a second experiment ten test devices, one for each node of the lot, sent a heartbeat every 5\,s and then stopped while their connection stayed open. The broker cannot see anything wrong in this case. Only the missing heartbeats show it. In \SiN{} trials the bays of the device changed to ``unknown'' after \SiMin{} to \SiMax\,s, with a median of \SiMed\,s. The limit of 30\,s in FR-5.7 is met. A device whose connection breaks is noticed sooner, because the broker then sends the message that the device left with it.
+
+\section{Growth of the Database}
+\label{sec:storage}
+
+\paragraph{Method.} The installation that the project uses for development holds \DbDays{} days of simulated traffic with many pauses. Its database was read without changing it. From the 14 days before the measurement, the \DbHours{} hours with traffic were counted and scaled to a lot that is open day and night. Old rows are deleted by the rules of Section~\ref{sec:data-model}.
+
+The first version stored all bay events in full. The corrected version compresses those that are older than a week. To measure the effect, \DbZipRows{} bay events of the installation were copied into a separate database, and the platform's own compression ran over them. Table~\ref{tab:storage} and Figure~\ref{fig:storage} show the size of each table after a year.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Growth of the largest tables. The size of a row includes its indexes and is given without compression. The last two columns show the size after a year without and with compression of the bay events.}
+  \label{tab:storage}
+  \begin{tabular}{@{}llrrrr@{}}
+    \toprule
+    & & & & \multicolumn{2}{c}{After a year, GB} \\
+    \cmidrule(l){5-6}
+    Table & Kept for & Rows a day & Bytes a row & Full & Compressed \\
+    \midrule
+    \StorageRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/storage.pdf}
+  \caption{Size of each table after a year of simulated traffic. Without compression the bay events need more space than everything else together. Compressed, they are no longer the problem.}
+  \label{fig:storage}
+\end{figure}
+
+\paragraph{What it means.} Without compression the database would reach \DbBeforeYear\,GB, and NFR-7 allows 20\,GB. The bay events are the reason. Every node repeats the state of its bays once a minute, and the backend stores each repetition as a row. Of the \DbStored{} stored bay events, \DbRepeatPct\,\% say nothing new.
+
+Our first idea was to store only the changes. With the dense traffic of the generator the database would then still reach \DbOnlyChanges\,GB, and the history would no longer show when a device was silent. Compression keeps every row and saves more. In the copied sample a bay event takes \DbZipBefore{} bytes before and \DbZipAfter{} bytes after it, because the events of one bay and one sensor resemble each other. The average in Table~\ref{tab:storage} is lower, because the events from before the middle of September have smaller indexes. With the size of the newer events the total after a year would be \DbZipMore\,GB higher. The last \DbZipDays{} days stay uncompressed at most, since TimescaleDB compresses a whole week at a time.
+
+With compression the database reaches \DbYear\,GB after a year, and NFR-7 is met in this calculation. The traffic is on the safe side: the generator lets \DbSessionsHour{} vehicles an hour enter a lot of 60 bays, much more than a real lot sees. The installation has not run for a year, however, so the pilot has to confirm the growth. The photos lie outside the database and are deleted after 30 days.
+
+\section{Summary}
+
+The whole chain from the photo to the barrier works and stays within its time limit when one gate is busy. Every vehicle with a wrong, hidden, loose or copied plate was stopped in the test. A plate that is moved to a car of similar look remains the weak point: most cases are reported, few are stopped, and some leave unnoticed.
+
+In the simulated lot the ultrasonic sensors of the boxes alone give the right picture in \UpBoxRight\,\% of the time. Zone cameras with deep learning behind them add \UpBehindGain{} percentage points for \CostUpgradePct\,\% more parts cost. In front of the boxes they would do harm with the accuracy that small networks have in publications. The boxes therefore stay the main system, and the zone cameras are an upgrade for a lot that needs the last percent or whose boxes turn out worse than the simulated ones.
+
+The first round of measurements missed three targets of the platform. A change of a bay was confirmed too late, events were lost when the broker or the backend restarted, and the history of the bays grew too fast. All three had their cause in the software. After the correction no event is lost in the restarts, and the storage stays within its limit in a calculation from measured row sizes. The delay reaches its target in simulation. For the camera this holds only if a zone node analyses a picture fast enough, which nobody has measured yet.

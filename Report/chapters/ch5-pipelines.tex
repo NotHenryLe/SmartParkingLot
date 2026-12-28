@@ -1,0 +1,191 @@
+\chapter{Evaluation of the Core Pipelines}
+\label{ch:pipelines}
+
+This chapter measures the parts of the system one at a time, before Chapter~\ref{ch:integration} joins them. The first five sections examine the recogniser: plates, body types, colours, the comparison of two vehicles, and speed. The last section measures how fast a change in the lot reaches a screen. No photo used here comes from a gate of our own, and each section says what that means for its result.
+
+\section{Reading Plates}
+\label{sec:res-plates}
+
+\paragraph{Data.} The public recognition set of winter2897~\cite{winter2897} contains cropped photos of Vietnamese plates. It was split by plate number, so no plate appears in both training and test photos. The test part holds \PlImgN{} photos of \PlAllN{} different plates. A photo counts as correct only when every character is right.
+
+\paragraph{Result.} Table~\ref{tab:plates} compares our reader with the global model of \texttt{fast-plate-ocr}~\cite{fastplateocr}. Figure~\ref{fig:plates} shows the same numbers with their uncertainty.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Plates read without any error. A plate with several photos counts as read when the majority of its photos was read correctly. The interval is the 95\,\% Wilson interval in percent.}
+  \label{tab:plates}
+  \begin{tabular}{@{}llrrrr@{}}
+    \toprule
+    & & \multicolumn{2}{c}{Our reader} & \multicolumn{2}{c}{Published reader} \\
+    \cmidrule(lr){3-4}\cmidrule(l){5-6}
+    Counted by & Kind & Correct & Interval & Correct & Interval \\
+    \midrule
+    Photo & all & \PlImgGood/\PlImgN{} (\PlImgPct\,\%) & \PlImgCI & \BsImgGood/\BsImgN{} (\BsImgPct\,\%) & \BsImgCI \\
+     & one line & \PlOneImgGood/\PlOneImgN{} (\PlOneImgPct\,\%) & \PlOneImgCI & \BsOneImgGood/\BsOneImgN{} (\BsOneImgPct\,\%) & \BsOneImgCI \\
+     & two lines & \PlTwoImgGood/\PlTwoImgN{} (\PlTwoImgPct\,\%) & \PlTwoImgCI & \BsTwoImgGood/\BsTwoImgN{} (\BsTwoImgPct\,\%) & \BsTwoImgCI \\
+    \addlinespace
+    Plate & all & \PlAllGood/\PlAllN{} (\PlAllPct\,\%) & \PlAllCI & \BsAllGood/\BsAllN{} (\BsAllPct\,\%) & \BsAllCI \\
+     & one line & \PlOneGood/\PlOneN{} (\PlOnePct\,\%) & \PlOneCI & \BsOneGood/\BsOneN{} (\BsOnePct\,\%) & \BsOneCI \\
+     & two lines & \PlTwoGood/\PlTwoN{} (\PlTwoPct\,\%) & \PlTwoCI & \BsTwoGood/\BsTwoN{} (\BsTwoPct\,\%) & \BsTwoCI \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/plates.pdf}
+  \caption{Share of plates read without error, by kind of plate. Lines show the 95\,\% interval. The intervals of the two readers overlap in every group.}
+  \label{fig:plates}
+\end{figure}
+
+\paragraph{What it means.} Our reader is ahead on two-line plates, the kind every motorbike has. It is behind on one-line plates, where the published reader made no mistake. The one-line group has only \PlOneN{} plates, and all intervals overlap, so the test does not prove that either reader is better overall. Of the \PlWrongTotal{} photos our reader got wrong, \PlWrongSame{} have one or more characters replaced and \PlWrongOther{} have a character too many or too few.
+
+The target of requirement FR-3.1 is 92\,\% on photos from a gate. The share here is above that number, but these are cropped plates from a public set. A gate adds rain, headlights and dirt, and the plate must first be found in the picture. The result shows that the method works on local plates. It does not show that the target is met.
+
+\section{Body Type}
+\label{sec:res-type}
+
+\paragraph{Data.} The test uses \TyAllN{} photos that were kept out of training: \TyCarsN{} from Stanford Cars~\cite{krause2013cars} and \TyVtidN{} from VTID2~\cite{boonsirisumpun2024vtid}. The first set shows cars from catalogues and the web. The second was taken by surveillance cameras at the main gate of a university in Thailand, which is much closer to our case.
+
+\paragraph{Result.} The classifier alone names the type correctly in \TyHeadPct\,\% of the photos (\TyHeadGood{} of \TyHeadN, interval \TyHeadCI). The whole service reaches only \TyAllPct\,\% (\TyAllGood{} of \TyAllN, interval \TyAllCI). On the gate photos of VTID2 the service reaches \TyVtidPct\,\% (\TyVtidGood{} of \TyVtidN, interval \TyVtidCI). Table~\ref{tab:types} shows where the difference comes from.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Body types in the test photos. ``Classifier'' and ``service'' give the share of photos of that type that were named correctly. The last three columns count the wrong answers of the service.}
+  \label{tab:types}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    & & \multicolumn{2}{c}{Correct, \%} & \multicolumn{3}{c}{Wrong answers of the service} \\
+    \cmidrule(lr){3-4}\cmidrule(l){5-7}
+    True type & Photos & Classifier & Service & ``truck'' & ``other'' & another type or none \\
+    \midrule
+    \TypeRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{What it means.} The classifier is good, and the rules around it lose most of the accuracy. Of the \TyWrong{} wrong answers, \TyTruck{} are ``truck''. In these cases the vehicle detector, which was trained on everyday photos of many kinds of objects, called the car a truck, and the service believed it. SUVs suffer most: \TySuvTruck{} of \TySuvN{} were reported as trucks. Another \TyOther{} answers are ``other'', where the classifier was right or wrong but not sure enough.
+
+The two kinds of error have different costs. The answer ``other'' is harmless, because the exit check ignores it. A false ``truck'' can make two photos of the same car look like different types. The exit check holds a vehicle for its type only if the colour differs as well, which limits the damage. The rule should still be changed: with no truck in the training data, the classifier cannot contradict the detector. The simplest correction is to let a confident answer of any car type overrule the detector, not only pickup and van. This change was found by the measurement and is planned for Phase~2, together with truck photos.
+
+The requirement asks for 85\,\%. The service misses it on this test. The photos are also cropped tightly around the car, which is unusual for a detector, so the rate of false trucks at a gate may be lower. Only photos from our own gate can tell.
+
+\section{Colour}
+\label{sec:res-colour}
+
+\paragraph{Data.} No public photos of vehicles come with Vietnamese colour names. We therefore took \CoAllN{} car photos from the two sets above and \CoMotoN{} motorbike photos. Their colours were labelled by an AI model that looked at each picture, not by a person. The labels were written before the results were known, but they are not an independent human judgement, and that is a weakness of this test. During development the rules were adjusted on some of the car photos. The other \CoHeldN{} were kept apart and give the result that counts.
+
+\paragraph{Result.} On the photos kept apart, the system names exactly the labelled colour in \CoHeldPct\,\% (\CoHeldGood{} of \CoHeldN, interval \CoHeldCI). Many errors are between neighbours. Silver under a cloud looks grey, and white in the shade looks silver. The exit check therefore treats white and silver, silver and grey, and grey and black as compatible. Counted this way, \CoHeldFitPct\,\% agree (\CoHeldFitGood{} of \CoHeldFitN, interval \CoHeldFitCI). Table~\ref{tab:colours} gives the result for each colour.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Colours of all \CoAllN{} car photos, including those used to adjust the rules. ``Exact'' is the same name, ``compatible'' also accepts the neighbouring shades of grey.}
+  \label{tab:colours}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Labelled colour & Photos & Exact & \% & Compatible & \% \\
+    \midrule
+    \ColourRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{What it means.} The target of 85\,\% agreement (FR-3.6) is not met. For motorbikes the numbers are \CoMotoGood{} of \CoMotoN{} exact and \CoMotoFitGood{} compatible, too few photos for a conclusion. The colour is good enough as a hint for an operator and as one of several signs in the exit check. It is not good enough to hold a vehicle by itself, and the system never does that.
+
+One error was worth the effort of this test. An earlier version cut its band at the height of the windows and called cars blue because the glass reflected the sky. After the correction, \CoBlueHeld{} of the \CoHeldN{} separate photos and \CoBlueAll{} of all \CoAllN{} are still wrongly called blue.
+
+\section{Same Vehicle or Another One}
+\label{sec:res-pairs}
+
+\paragraph{Data.} This test asks how well the exit check notices a different car behind a matching plate. It uses \PrPhotos{} photos of 130 cars from VTID2. Every photo was paired with every photo of another car, which gives \PrN{} pairs of different cars. The two photos of one car also form a pair, \PsN{} in total. The shipped limits were used without change.
+
+\paragraph{Result.} Figure~\ref{fig:pairs} shows what the exit would do.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/pairs.pdf}
+  \caption{Verdict of the exit check for pairs of photos with the same plate assumed. Of \PrN{} pairs of different cars, \PrHeldPct\,\% would be stopped, \PrWarnedPct\,\% would open the barrier with a warning, \PrPassedPct\,\% would pass unnoticed and \PrNonePct\,\% could not be compared.}
+  \label{fig:pairs}
+\end{figure}
+
+\paragraph{What it means.} A thief who moves a plate to a randomly chosen car is stopped or reported in \PrCaughtPct\,\% of the cases. Without this check the share would be zero, because the plates match. The check is not a proof, however. In \PrPassedPct\,\% of the cases the swap passes unnoticed. The check raises the risk for the thief and does not remove the possibility.
+
+Of the \PsN{} pairs of the same car, \PsHeldGood{} were stopped and \PsWarnedGood{} gave a warning. This must not be read as a rate of false alarms. Most of these pairs come from the same camera frame saved twice, so they are far more alike than two photos taken hours apart. The rate for honest drivers can only be measured at a gate. The plan is to photograph 130 cars and 130 motorbikes twice. For motorbikes there is no result at all, because the set contains none.
+
+\section{Time for One Photo}
+\label{sec:res-time}
+
+\paragraph{Method.} The recogniser ran in its container as it ships, on the processor of the desktop computer. \RcFhdN{} photos were sent one after another, first at Full HD and then enlarged to 9 megapixels, the size of a modern phone photo. A second run sent four photos at the same moment, as if all four gates took a picture together.
+
+\paragraph{Result.} A Full HD photo takes \RcFhdMed\,s in the median and \RcFhdPfn\,s at the 95th percentile. Table~\ref{tab:steps} divides this time among the steps.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Time of each step of the recogniser in milliseconds, over \RcFhdN{} photos of each size. The columns do not add up exactly, because each percentile is taken separately.}
+  \label{tab:steps}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    & \multicolumn{2}{c}{Full HD} & \multicolumn{2}{c}{9 megapixels} \\
+    \cmidrule(lr){2-3}\cmidrule(l){4-5}
+    Step & Median & p95 & Median & p95 \\
+    \midrule
+    \StepRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+With four photos at once, each one waits for the others. The median rises to \RcFhdFourMed\,s and the 95th percentile to \RcFhdFourPfn\,s. This is longer than the 1.5\,s that NFR-2 allows for the whole chain at the gate.
+
+\paragraph{What it means.} One photo at a time stays inside the limit, with a maximum of \RcFhdMax\,s in this test. The network that describes the vehicle and the vehicle detector need most of the time. The size of the photo matters less than expected, because the detectors work on a reduced copy. The weak point is several vehicles at the same moment. A lot with four busy gates needs either a faster computer, a graphics card, or one recogniser per plaza. For the pilot with two lanes the shipped setup is sufficient on this computer. It has not been timed on the small computer that is planned for the lot.
+
+\section{From an Event to the Screen}
+\label{sec:res-live}
+
+\paragraph{Method.} One bay changed its state five times a second, 100 times in total. The clock started when the message was given to the broker and stopped when a viewer received the new availability over WebSocket. The test ran with 1, 10 and 50 viewers connected.
+
+\paragraph{Result.} Table~\ref{tab:websocket} shows the delays.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Delay from the message of a device to a connected viewer, in milliseconds. ``Updates'' counts the changes that reached the viewers.}
+  \label{tab:websocket}
+  \begin{tabular}{@{}rrrrr@{}}
+    \toprule
+    Viewers & Updates & Median & p95 & Maximum \\
+    \midrule
+    \WsRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{What it means.} All changes reached all viewers. With 10 viewers the slowest update took \WsTenMax\,ms, far below the limit of one second in NFR-3 and NFR-6. With fifty viewers the median does not grow, and the slowest update takes only a little longer. Server and viewers ran on the same computer, so a real network adds its own delay. The delay of the sensor itself, several seconds for a confirmed change, is much larger than this part and is measured in Section~\ref{sec:unity-results}.
+
+\section{Summary}
+
+Table~\ref{tab:ch5-summary} collects the results of this chapter.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Results of the parts, each against its target. All photos are public, none is from our own gate.}
+  \label{tab:ch5-summary}
+  \begin{tabularx}{\linewidth}{@{}l Y l l@{}}
+    \toprule
+    Part & Result & Target & Reached \\
+    \midrule
+    Plates & \PlImgPct\,\% of photos without error & 92\,\% & yes, on these photos \\
+    Body type & \TyAllPct\,\% by the whole service & 85\,\% & no \\
+    Colour & \CoHeldPct\,\% exact, \CoHeldFitPct\,\% compatible & 85\,\% & no \\
+    Different car, same plate & \PrCaughtPct\,\% stopped or reported & all & no \\
+    One photo & \RcFhdPfn\,s at the 95th percentile & 1.5\,s for the whole gate & yes, one at a time \\
+    Change on the screen & \WsTenMax\,ms at most with 10 viewers & 1\,s & yes \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The plate reader is the strongest part and the only one that identifies a vehicle. Type and colour are too weak to stop a driver by themselves, and the design does not ask that of them. The speed is sufficient for one gate at a time. The next chapter puts these parts together and tries to cheat them.

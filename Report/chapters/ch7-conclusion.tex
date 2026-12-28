@@ -1,0 +1,103 @@
+\chapter{Conclusion and Plan for Phase 2}
+\label{ch:conclusion}
+
+\section{Results Against the Criteria}
+\label{sec:verdicts}
+
+Table~\ref{tab:verdicts} answers the ten acceptance criteria of Section~\ref{sec:criteria}. ``Met'' is used only if the whole target was reached. A result from public photos or from simulation is marked as such, because it does not replace the pilot.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Verdict for each acceptance criterion of Phase~1.}
+  \label{tab:verdicts}
+  \begin{tabularx}{\linewidth}{@{}l L{2.5cm} Y L{3.5cm}@{}}
+    \toprule
+    & Criterion & Result & Verdict \\
+    \midrule
+    A1 & Plate reading & \PlImgPct\,\% of \PlImgN{} photos without error, on public photos & Reached on public photos; open at a gate \\ \addlinespace
+    A2 & Body type & \TyAllPct\,\% of \TyAllN{} photos correct & Not met, target 85\,\% \\ \addlinespace
+    A3 & Colour & \CoHeldPct\,\% the same name, \CoHeldFitPct\,\% the same or a neighbouring name, labels by an AI model & Not met, target 85\,\% \\ \addlinespace
+    A4 & Gate delay & 95th percentile \GtInPfn\,s at the entry and \GtOutPfn\,s at the exit; \RcFhdFourPfn\,s for the photo alone when four arrive together & Met for one gate at a time, not for four \\ \addlinespace
+    A5 & Exit decision & S4, S6 and S7: \GtPlateGood{} of \GtPlateN{} held. S5: \GtSwapHeld{} held, \GtSwapWarned{} reported and \GtSwapPassed{} of \GtSwapN{} unnoticed & Not met for the moved plate (S5) \\ \addlinespace
+    A6 & Bay state accuracy & Ultrasound \UnSonPct\,\%, zone camera \UnCamPct\,\%, in simulation & Reached in simulation; open in the lot \\ \addlinespace
+    A7 & Bay state delay & 95th percentile \UnSonPfn\,s for ultrasound and \UnCamPfn\,s for the zone camera, in simulation & Reached in simulation by ultrasound; open for real boxes, and for the zone camera until its node is measured \\ \addlinespace
+    A8 & Dashboard delay & All updates within \WsTenMax\,ms with 10 viewers and \WsFiftyMax\,ms with 50 & Met \\ \addlinespace
+    A9 & Failures & Silent devices shown as unknown after at most \SiMax\,s; \RsBrokerLost{} of \RsBrokerSent{} events lost in \RsRuns{} restarts of the broker & Met \\ \addlinespace
+    A10 & Storage & About \DbYear\,GB after a year, calculated from simulated traffic & Reached in the calculation; the pilot must confirm it \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+A8 and A9 are met without reservation. A1, A6 and A10 reach their targets, but on public photos, in simulation or in a calculation, and A4 holds as long as only one gate is busy. A7 is reached in simulation. For a box the time to send over Wi-Fi is missing there. For the zone camera it is the time to analyse a picture, which may be longer than the margin that is left. A7, A9 and A10 had been missed in the first round of measurements, and the software was corrected before the second.
+
+Three criteria are missed: the body type (A2), the colour (A3) and the moved plate (A5). They depend on photos. The rule about trucks can be changed now, but the rest needs labelled photos from a gate of our own.
+
+\section{What Was Built}
+
+The five tasks of the project stand as follows at the end of Phase~1.
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Architecture and gate station.} The architecture is running software. The gate station is designed down to the list of parts, and its logic runs in the simulator. No station has been assembled.
+  \item \textbf{Recognition and linking.} The recogniser reads plate, type and colour, and the backend links entry, exit and card. Both work together and were measured.
+  \item \textbf{Monitoring of bays.} A box over every bay is the main system. The rules, the filters and the storage work. The firmware of the box and the bridge for all sixty boxes pass their tests, but no box has run on hardware. The upgrade with zone cameras is designed, but its network has not been trained.
+  \item \textbf{Platform and dashboard.} Complete for a lot of 60 bays.
+  \item \textbf{Comparison of the two methods.} The procedure is complete and was tried in simulation. There the upgrade adds \UpBehindGain{} percentage points to the time in which the board is right. Cost was compared with prices of today. Accuracy and reliability of real devices are open.
+\end{itemize}
+
+\section{What We Learned}
+
+\textbf{Test the whole service, not only the model.} The classifier for the body type is right in \TyHeadPct\,\% of the test photos when it is tested alone. The complete service, which adds a rule about trucks, is right in \TyAllPct\,\%. Without the test of the whole service, this report would contain the first number, and it would be misleading.
+
+\textbf{No sign is enough alone.} The plate can be moved, the card can be passed on, and the picture of a vehicle is uncertain. Only their combination makes the exit difficult to cheat. The experiments also show where this ends: of the pairs of different cars with the same plate, \PrPassedPct\,\% still pass unnoticed.
+
+\textbf{Failures need as much design as normal operation.} Most of the rules at the gate concern photos that arrive late, twice or not at all. Several of them were added only after the first version was running and a simulated driver had been slower, or faster, than expected.
+
+\textbf{An estimate in a design is not a result.} Our design documents expected a database of 3.4\,GB a year and a bay delay within 5\,s. The first measurement gave \DbBeforeYear\,GB and \UnCamBeforePfn\,s. The first estimate came from a day on which the installation had run for a few hours only, and the second had forgotten that a change needs two readings. Only the measurements showed these two mistakes.
+
+\textbf{The more advanced method is not automatically the better one.} We expected the camera with deep learning to be the main sensor. The replay showed that a network with 95\,\% accuracy in front of a working ultrasonic sensor makes the board worse. It helps as a second opinion.
+
+\textbf{A comparison needs a common truth.} Both sensing methods can agree and be wrong. The simulator knows the truth, and so the comparison could be prepared and checked before the first sensor was bought.
+
+\section{Limits}
+\label{sec:limits}
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{No real devices.} All results on bays come from a simulator that was written by the same team as the platform. It can hide mistakes that both share. The gain of the upgrade was calculated from these runs and from accuracies in publications.
+  \item \textbf{No photos from our own gate.} The public photos of vehicles come from other countries and show mostly cars in daylight. The colour labels were assigned by an AI model and not by a person.
+  \item \textbf{Motorbikes.} They are the majority in the lot, and yet they are the weakest part. A moved plate on a motorbike leads to a warning at most.
+  \item \textbf{One computer.} All times were measured on one desktop computer. The mini computer planned for the lot is slower.
+  \item \textbf{Security.} The connection to the broker is not encrypted, and cards can be copied. The boxes add sixty devices to the Wi-Fi, which must stay separate from other networks.
+\end{itemize}
+
+\section{Phase 2}
+\label{sec:phase2}
+
+Phase~2 builds the pilot: finger M1 with ten boxes over its motorbike bays, an entry and an exit. One zone camera with one Raspberry~Pi~5 is added over the same bays, only to measure what the upgrade is worth. Table~\ref{tab:phase2} gives the plan. The order follows two rules: photos first, because three open questions wait for them and not for code, and one box before ten.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Plan for Phase~2, January to May 2027, with the result that closes each step.}
+  \label{tab:phase2}
+  \begin{tabularx}{\linewidth}{@{}l Y L{5.8cm}@{}}
+    \toprule
+    Month & Work & Finished when \\
+    \midrule
+    January & Take photos at a gate, with permission: motorbikes and cars, entry and exit, day and evening. Correct the rule for trucks. Build one box and hang it over a real bay. Time a network of the planned size on one Raspberry~Pi~5. & At least 300 gate photos and 130 pairs of motorbikes with labels made by people. The box has reported a real bay for 48 hours. The time for one picture is known. \\ \addlinespace
+    February & Firmware for the gate station. Build the other nine boxes and connect all ten to the bridge. Test both on a table. & A card tap opens a real barrier. Ten boxes are read in 2\,s without hearing each other. \\ \addlinespace
+    March & Hang the ten boxes over the ten bays. Train the network for the zone camera and put the camera over the same bays. & The boxes report all bays within the 5\,s of NFR-1, and the camera node reports them every 2\,s \\ \addlinespace
+    April & Measure: plates, colours and types on gate photos, both sensing methods against a person's record, 72 hours without interruption, night. & At least 1{,}000 observations per method, an answer to every criterion that is open today, and a decision about the upgrade by the rule of Section~\ref{sec:upgrade-gain} \\ \addlinespace
+    May & Repeat what failed, compare the methods with real data and installation costs, write the thesis. & Final report and demonstration \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Four improvements are already known from this phase:
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Body type.} Combine detector and classifier better, or teach the classifier what a truck looks like. This does not need new hardware.
+  \item \textbf{Motorbikes at the exit.} Choose the similarity limit from real pairs and switch on the hold when few honest riders would be stopped.
+  \item \textbf{Single boxes in the simulator.} Let the simulator model sixty boxes instead of nodes with ten sensors. A silent device then hides one bay as in the real lot, and the gain of the upgrade can be calculated again.
+  \item \textbf{A cheaper upgrade.} Test whether one computer can serve all seven zone cameras. The computers are most of its cost.
+\end{enumerate}

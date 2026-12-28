@@ -9,7 +9,7 @@ the row from new_slot_fields, so the rule is tested there, without a database.
 from types import SimpleNamespace as Row
 
 from sp_schemas.api import SlotCreate
-from sp_schemas.enums import VehicleClass
+from sp_schemas.enums import PrimarySource, VehicleClass
 
 from app.api.v1.slots import new_slot_fields
 from app.models import Slot
@@ -35,3 +35,10 @@ def test_a_plan_position_is_kept_as_sent():
     quad = [(0.0, -5.0), (2.2, -5.0), (2.2, -4.0), (0.0, -4.0)]
     body = SlotCreate(zone_id=1, code="M1-11", map_polygon=quad)
     assert Slot(**new_slot_fields(body, Row(accepts="motorbike"))).map_polygon == quad
+
+
+def test_a_new_slot_shows_its_box_first():
+    """The box over the bay is the base system; the zone camera is an optional
+    upgrade (spec 2026-12-27-box-first-design.md section 4)."""
+    fields = new_slot_fields(SlotCreate(zone_id=1, code="M1-11"), Row(accepts="motorbike"))
+    assert fields["primary_source"] is PrimarySource.ULTRASONIC

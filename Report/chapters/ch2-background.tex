@@ -1,0 +1,196 @@
+\chapter{Background and Related Work}
+\label{ch:background}
+
+This chapter explains the technology behind the system, and only as much as the later chapters need. Table~\ref{tab:tech-map} shows where each topic is used. The last section compares related systems and names the gap this project tries to fill.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Topics of this chapter and the part of the system that uses them.}
+  \label{tab:tech-map}
+  \begin{tabularx}{\linewidth}{@{}l Y l@{}}
+    \toprule
+    Section & Used for & Design in \\
+    \midrule
+    \ref{sec:bg-plates} Reading plates & Identifying a vehicle at the gate & Section~\ref{sec:recogniser-design} \\
+    \ref{sec:bg-vehicles} Describing vehicles & Finding a plate that was moved to another vehicle & Section~\ref{sec:exit-decision} \\
+    \ref{sec:bg-bays} Sensing bays & Counting and showing free bays & Sections~\ref{sec:slot-camera}, \ref{sec:slot-sonar} \\
+    \ref{sec:bg-rfid} RFID cards & Linking entry and exit & Section~\ref{sec:gate-flow} \\
+    \ref{sec:bg-messages} Messages and storage & Connecting devices, server and screens & Sections~\ref{sec:data-model}, \ref{sec:messages} \\
+    \ref{sec:bg-simulation} Simulation & Testing before hardware exists & Section~\ref{sec:unity-design} \\
+    \ref{sec:bg-statistics} Statistics & Reporting results with their uncertainty & Chapters~\ref{ch:pipelines}, \ref{ch:integration} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Reading Vietnamese Plates}
+\label{sec:bg-plates}
+
+\subsection{The Plates}
+
+Since 1 January 2025, Circular 79/2024/TT-BCA defines the plates of Vietnamese vehicles~\cite{tt79}. A car carries one long and one short plate, and a motorbike one small plate at the rear~\cite{lsvn2024plates}. Figure~\ref{fig:plates-kinds} shows the three shapes. A number consists of a two-digit province code, a series that begins with a letter, and a serial number of five digits. Older plates with four digits are still on the road. Private vehicles have black characters on white, and vehicles for paid transport have black on yellow.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.95\linewidth}{!}{\input{figures/plates-kinds}}
+  \caption{The three plate shapes of civil vehicles, drawn to scale with invented numbers. Two of the three have two lines, including every motorbike plate.}
+  \label{fig:plates-kinds}
+\end{figure}
+
+The two-line plate is the main difficulty for ready-made software. Many readers were built for plates with one line and read from left to right. On a two-line plate they mix the lines or lose one.
+
+\subsection{Three Steps}
+
+Automatic plate recognition is usually divided into three steps: find the plate, separate the characters, and name them~\cite{du2013alpr}. Early systems used edges and templates, which failed when light or angle changed. Today neural networks do each step. Laroca et al.\ trained one YOLO network per step and reached a recognition rate of 93.53\,\% at 47 frames per second on the 2{,}000 frames of the SSIG set~\cite{laroca2018robust}.
+
+\subsection{Object Detection with YOLO}
+
+A detector receives a picture and returns boxes, each with a class and a confidence between 0 and 1. The YOLO family predicts all boxes in a single pass through the network, which makes it fast enough for a processor without a graphics card. This project uses two members of the family, YOLOv9~\cite{wang2024yolov9} for plates and YOLO11~\cite{ultralytics2024yolo11} for vehicles and characters.
+
+Two terms return later. The \emph{intersection over union} (IoU) of two boxes $A$ and $B$ is
+\begin{equation}
+  \mathrm{IoU}(A,B) = \frac{|A \cap B|}{|A \cup B|}.
+\end{equation}
+It is 1 for identical boxes and 0 for boxes that do not touch. Detectors often return several boxes for one object. \emph{Non-maximum suppression} keeps the one with the highest confidence and removes others that overlap it strongly.
+
+\subsection{Characters as Objects}
+
+There are two ways to read the characters. A sequence reader looks at the whole plate and writes the text from left to right. The published model that we use for comparison works on this principle~\cite{fastplateocr}. The other way is to treat each character as an object and detect it. The position of every character is then known, and characters can be sorted into two lines with simple geometry. An open-source project showed that this works for Vietnamese plates~\cite{trungdinh22}. We follow the second way with our own training and add rules that check the result against the plate grammar.
+
+\section{Describing a Vehicle}
+\label{sec:bg-vehicles}
+
+\subsection{Embeddings}
+
+Two photos of the same car are never equal pixel by pixel. To compare them, a network turns each photo into a list of numbers, the \emph{embedding}. Networks trained for this purpose place similar pictures close to each other. The similarity of two embeddings $a$ and $b$ is measured by the cosine of the angle between them:
+\begin{equation}
+  s(a,b) = \frac{a \cdot b}{\lVert a \rVert\,\lVert b \rVert}.
+\end{equation}
+It is 1 when both point in the same direction.
+
+CLIP showed that a network can learn such a description from pictures and their captions, without labels for a special task~\cite{radford2021clip}. SigLIP~2 improves this approach and is published in several sizes~\cite{tschannen2025siglip2}. This project uses the smallest one, with 86 million parameters. Because the network has seen many kinds of vehicles, a small classifier on top of the embedding is enough to name the body type, and the same embedding serves to compare the vehicles at the exit.
+
+\subsection{Vehicle Re-Identification}
+
+Finding the same vehicle in different cameras is a research field of its own. The VeRi data set contains over 40{,}000 boxes of 619 vehicles, seen by 20 cameras~\cite{liu2016veri}. Its authors combine colour, texture and a learned description, because two cars of one model and colour are hard to tell apart. Our exit check uses the same idea with a smaller goal. It does not have to find a vehicle among hundreds. It only has to notice that the vehicle at the exit is not the one that entered with this plate.
+
+\subsection{Colour}
+
+A camera records red, green and blue, and all three change with the light. Two transformations help. \emph{White balance} scales the three channels so that the average of the scene becomes grey. The HSV space separates the hue from saturation and brightness, so that ``red'' becomes a range of one number. White, grey, silver and black have almost no hue and differ only in brightness. This is why they are easily confused, for a person as well. To find the main colour, \emph{k-means} groups the pixels into $k$ clusters, and the largest cluster is taken.
+
+\section{Sensing a Parking Bay}
+\label{sec:bg-bays}
+
+Reviews of smart parking name magnetometers, ultrasonic sensors and cameras as the most common sensors~\cite{paidi2018sensors,lin2017survey,barriga2019smart}. This project uses the last two: ultrasound in a box over every bay, and cameras over whole zones as an upgrade.
+
+\subsection{Ultrasound}
+
+An ultrasonic sensor sends a short sound pulse and measures the time $t$ until the echo returns. With the speed of sound $c$, the distance is
+\begin{equation}
+  d = \frac{c\,t}{2}, \qquad c \approx 331.3 + 0.606\,T \;\;\mathrm{m/s},
+\end{equation}
+where $T$ is the air temperature in \textdegree C. At 20\,\textdegree C the speed is 343\,m/s, at 35\,\textdegree C it is 353\,m/s. A node that always assumes 343\,m/s therefore makes an error of about 2.6\,\% on a hot day. That is 6\,cm at a distance of 2.4\,m, small against the 0.5\,m that our decision rule leaves as a margin.
+
+The HC-SR04 used here measures from 2 to 400\,cm with a beam of 15\textdegree{} and needs at least 60\,ms between two measurements~\cite{hcsr04}. It is cheap, works in darkness and needs no picture. On the other hand every bay needs its own sensor and something to hang it from. Soft or slanted surfaces can swallow the echo, and two sensors that fire together can hear each other.
+
+\subsection{Cameras}
+
+One camera can watch many bays. Three methods are in use:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Classify each bay.} The picture is cut into one piece per bay, and a small network says ``free'' or ``occupied''. The PKLot data set~\cite{almeida2015pklot} made this approach popular, and Amato et al.\ ran it in cameras on site instead of a central server~\cite{amato2017deep}.
+  \item \textbf{Detect vehicles, then compare boxes with bays.} One pass covers all bays, but the box of a vehicle seen at an angle also covers a part of the bays beside it.
+  \item \textbf{Compare pixels with bays.} The exact outline of the bay is used and the share of covered pixels is counted. Da Luz et al.\ tested it on 3{,}484 pictures of one lot. Their best network, YOLOv9e, reached a balanced accuracy of 99.68\,\%, and the small YOLO11n 95.10\,\%. On a Raspberry~Pi~4 the heavy one needed 16 seconds for a picture and the small one about one second~\cite{daluz2024pixelwise}.
+\end{itemize}
+
+Our upgrade uses the third method. It is the only one that gives a number that means something to an operator, namely how much of a bay is covered. The computing times decide which network is possible: a small one can be fast enough for a reading every two seconds, the most accurate one cannot. The 99.68\,\% are therefore not a figure that our zone computers could reach.
+
+The accuracy also depends on the place. An improved MobileNetV3 that classifies single bays is right in 97.69\,\% of the test pictures of CNRPark-EXT, after training on other pictures of the same lot~\cite{yuldashev2023mobilenet}. Hochuli et al.\ trained such a network on one data set and tested it on eleven cameras it had never seen. The mean was 95.5\,\%, but single cameras lay between 84.8 and 99.7\,\%~\cite{hochuli2023ensembles}. Section~\ref{sec:upgrade-gain} uses these figures to ask what a real network would add to our lot.
+
+A review of open parking lots concludes that cameras are better suited to them than a sensor per bay, because of cost and weather~\cite{paidi2018sensors}. Chapter~\ref{ch:integration} looks at this claim with current prices for our lot.
+
+\section{RFID Cards}
+\label{sec:bg-rfid}
+
+A contactless card at 13.56\,MHz has no battery. The field of the reader powers it, and it answers with its number. MIFARE Classic is the most widely used card of this kind~\cite{gans2008practical}, and Vietnamese lots use it as a parking ticket. Its cipher was kept secret by the manufacturer. In 2008 two groups of researchers analysed it and showed that the content of a card can be read and changed with cheap equipment~\cite{garcia2008mifare,gans2008practical}. A card number is therefore a label and not a proof. This is one reason why the exit decision of this system never relies on the card alone.
+
+\section{Messages and Storage}
+\label{sec:bg-messages}
+
+\subsection{MQTT}
+
+MQTT is a protocol for small devices~\cite{mqtt311}. A device sends a message to a \emph{topic} at a central \emph{broker}, and every program that has subscribed to the topic receives it. Sender and receiver do not need to know each other. Three features matter for a parking lot, and Figure~\ref{fig:mqtt} shows them.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.95\linewidth}{!}{\input{figures/mqtt}}
+  \caption{How a broker distributes messages and reports a dead device. The device registers its last will when it connects. If the connection breaks without a goodbye, the broker publishes the will for it.}
+  \label{fig:mqtt}
+\end{figure}
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Quality of service.} With QoS~0 a message is sent once. With QoS~1 it is repeated until the other side confirms it, so it may arrive twice. With QoS~2 it arrives exactly once, at the price of more messages. We use QoS~1 for everything that changes a state and remove duplicates ourselves.
+  \item \textbf{Retained messages.} The broker keeps the last message of a topic. A dashboard that connects later gets the current state immediately.
+  \item \textbf{Last will.} The broker tells everybody when a device disappears.
+\end{itemize}
+
+\subsection{HTTP and WebSocket}
+
+Photos are too large for this kind of message, so cameras send them over HTTP. The dashboard also uses HTTP to load pages and history. For live changes it opens a WebSocket~\cite{rfc6455}, a connection that stays open and lets the server send data without being asked. Asking the server every second would cost more and still be slower.
+
+\subsection{Time-Series Data}
+
+Most rows in a parking database are events with a time: a bay became occupied, a distance was measured. Such tables only grow at one end, and most questions concern the last hours. TimescaleDB extends PostgreSQL with tables that are split into parts by time~\cite{timescale}. Queries for a time range open only the parts they need, and old data is removed by dropping a whole part. It stays an ordinary PostgreSQL database, so sessions and events can be joined in one query.
+
+\section{Simulation Before Hardware}
+\label{sec:bg-simulation}
+
+Game engines such as Unity can move vehicles, render cameras and calculate which surface a ray hits. Researchers use them to create training pictures with exact labels~\cite{borkman2021perception}. We use Unity for a different purpose. The simulated devices send real MQTT messages to the real platform, a form of test in which only the hardware is replaced. The simulator knows the true state of every bay at every moment, which no real lot can offer without a person who watches.
+
+\section{Reporting Uncertain Results}
+\label{sec:bg-statistics}
+
+If 15 of 18 plates are read correctly, the share is 83\,\%, but another 18 plates could give a very different share. The interval by Wilson~\cite{wilson1927} says which true shares fit the observation. For $k$ correct results out of $n$ and $\hat{p} = k/n$, it is
+\begin{equation}
+  \frac{1}{1 + z^2/n}\left(\hat{p} + \frac{z^2}{2n} \pm z\sqrt{\frac{\hat{p}(1-\hat{p})}{n} + \frac{z^2}{4n^2}}\right), \qquad z = 1.96 \text{ for 95\,\%}.
+\end{equation}
+For 15 of 18 the interval reaches from 61 to 94\,\%. The main results of Chapters~\ref{ch:pipelines} and~\ref{ch:integration} are given with this interval.
+
+For a decision with two outcomes, such as occupied or free, four cases are counted: correctly occupied (TP), wrongly occupied (FP), correctly free (TN) and wrongly free (FN). Accuracy is $(TP + TN)$ divided by all cases. Precision $TP/(TP+FP)$ says how far ``occupied'' can be trusted, and recall $TP/(TP+FN)$ says how many occupied bays were found.
+
+\section{Related Work}
+\label{sec:related}
+
+Figure~\ref{fig:related-flows} compares the processing steps of three systems with ours, and Table~\ref{tab:related} compares the functions of six works.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/related-flows}}
+  \caption{Processing steps of three related systems and of this project. Orange steps are neural networks, blue steps are rules. The first system covers only the gate, the next two cover only the bays.}
+  \label{fig:related-flows}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Functions of related work. A dot marks a function described in the publication. The results come from the publications, were measured on different data and must not be compared with each other.}
+  \label{tab:related}
+  \begin{tabularx}{\linewidth}{@{}L{3.1cm} C{1.0cm} C{1.4cm} C{1.0cm} C{1.4cm} Y@{}}
+    \toprule
+    Work & Plate & Compares vehicles & Bays & Whole platform & Reported result \\
+    \midrule
+    Laroca et al.\ 2018~\cite{laroca2018robust} & $\bullet$ & & & & 93.53\,\% of plates on the SSIG set \\
+    Liu et al.\ 2016~\cite{liu2016veri} & & $\bullet$ & & & Data set of 619 vehicles and a baseline \\
+    Almeida et al.\ 2015~\cite{almeida2015pklot} & & & $\bullet$ & & Data set for classifying bays \\
+    Amato et al.\ 2017~\cite{amato2017deep} & & & $\bullet$ & & Classification inside the camera \\
+    Da Luz et al.\ 2024~\cite{daluz2024pixelwise} & & & $\bullet$ & & 95.10 to 99.68\,\% balanced accuracy, small and heavy network \\
+    Khoa et al.\ 2022~\cite{khoa2022motorbike} & $\bullet$ & driver's face & & $\bullet$ & 93\,\% of plates, 84\,\% of faces \\
+    \addlinespace
+    This project & $\bullet$ & $\bullet$ & $\bullet$ & $\bullet$ & Chapters~\ref{ch:pipelines} and~\ref{ch:integration} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The work of Khoa et al.\ is closest to ours. It was made for motorbikes in Vietnam and also replaces the comparison by eye. It compares the face of the driver. We chose the vehicle instead, for two reasons. Friends and family members often share a motorbike, so the person who collects it may be another one. And a database of faces needs far stronger protection than a database of vehicles.
+
+Three gaps remain in the works above. Most treat the gate and the bays as separate problems. Those that read plates do not ask what happens when the plate is right and the vehicle is wrong. And the comparison between ultrasonic sensors and cameras is usually drawn from different publications with different lots. This project connects the gate and the bays in one platform, checks the vehicle behind the plate, and can place both sensors over the same bays. Its results for the last point come from simulation in this phase, and the pilot in Phase~2 has to confirm them.

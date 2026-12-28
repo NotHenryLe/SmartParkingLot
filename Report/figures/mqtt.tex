@@ -1,0 +1,11 @@
+\begin{tikzpicture}[execute at begin node=\hyphenpenalty10000\exhyphenpenalty10000\relax, font=\scriptsize\sffamily, >=Stealth,
+  dev/.style={draw=black!65, rounded corners=1.5pt, align=center, minimum height=10mm, text width=25mm, fill=white}]
+  \node[dev] (s) at (0,1) {Ultrasonic node}; \node[dev] (g) at (0,-1) {Gate node};
+  \node[dev, fill=gray!14, minimum height=30mm, text width=25mm] (b) at (6.4,0) {Broker\\[2pt]\tiny keeps the last retained message of each topic and the last will of each device};
+  \node[dev, text width=29mm] (k) at (12.6,1) {Backend\\\tiny subscribed to \texttt{node/+/health}}; \node[dev, text width=29mm] (d) at (12.6,-1) {Another subscriber};
+  \draw[->] ($(s.east)+(0,0.15)$) -- node[above] {1. heartbeat, retained} ($(s.east -| b.west)+(0,0.15)$);
+  \draw[->, dashed, red!70!black] ($(s.east)+(0,-0.15)$) -- node[below] {2. connection breaks} ($(s.east -| b.west)+(0,-0.15)$);
+  \draw[->] (g.east) -- node[above] {card number, QoS 1} (g.east -| b.west);
+  \draw[->] (b.east |- k.west) -- node[above] {3. last will: ``offline''} (k.west);
+  \draw[->] (b.east |- d.west) -- node[above] {the same message} (d.west);
+\end{tikzpicture}

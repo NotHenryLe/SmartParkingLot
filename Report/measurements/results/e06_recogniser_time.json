@@ -1,0 +1,163 @@
+{
+ "measured_at": "2026-12-26T05:35:52+00:00",
+ "command": "Report/measurements/e06_recogniser_time.py",
+ "code_commit": "1a7fdb6",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "timing on the development PC, in the container",
+ "sizes": {
+  "1920x1080": {
+   "seconds": {
+    "n": 40,
+    "min": 0.5246743999887258,
+    "median": 0.7769361000973731,
+    "p95": 1.2543385498574935,
+    "max": 1.3465585999656469
+   },
+   "file_kb": {
+    "n": 40,
+    "min": 138.017,
+    "median": 184.7815,
+    "p95": 307.50550000000004,
+    "max": 309.011
+   },
+   "steps_ms": {
+    "colour": {
+     "n": 40,
+     "min": 35.2,
+     "median": 51.2,
+     "p95": 94.85499999999998,
+     "max": 114.9
+    },
+    "decode": {
+     "n": 40,
+     "min": 20.9,
+     "median": 29.05,
+     "p95": 42.584999999999994,
+     "max": 45.5
+    },
+    "encoder": {
+     "n": 40,
+     "min": 233.3,
+     "median": 328.4,
+     "p95": 838.8,
+     "max": 954.7
+    },
+    "ocr": {
+     "n": 40,
+     "min": 15.0,
+     "median": 20.9,
+     "p95": 29.954999999999995,
+     "max": 39.7
+    },
+    "plates": {
+     "n": 40,
+     "min": 61.0,
+     "median": 81.05000000000001,
+     "p95": 115.005,
+     "max": 165.8
+    },
+    "total": {
+     "n": 40,
+     "min": 518.5,
+     "median": 768.6,
+     "p95": 1245.0149999999999,
+     "max": 1336.4
+    },
+    "vehicles": {
+     "n": 40,
+     "min": 85.6,
+     "median": 176.2,
+     "p95": 230.37999999999994,
+     "max": 297.5
+    }
+   },
+   "four_at_once_seconds": {
+    "n": 40,
+    "min": 0.5905416999012232,
+    "median": 2.1496929000131786,
+    "p95": 3.700058449816424,
+    "max": 4.080480800010264
+   }
+  },
+  "4000x2250": {
+   "seconds": {
+    "n": 40,
+    "min": 0.7116818998474628,
+    "median": 0.9079952000174671,
+    "p95": 1.3719397850567474,
+    "max": 1.5203317000996321
+   },
+   "file_kb": {
+    "n": 40,
+    "min": 442.552,
+    "median": 572.09,
+    "p95": 881.30505,
+    "max": 882.828
+   },
+   "steps_ms": {
+    "colour": {
+     "n": 40,
+     "min": 34.1,
+     "median": 46.849999999999994,
+     "p95": 82.68499999999999,
+     "max": 92.5
+    },
+    "decode": {
+     "n": 40,
+     "min": 116.9,
+     "median": 152.4,
+     "p95": 185.25999999999996,
+     "max": 211.8
+    },
+    "encoder": {
+     "n": 40,
+     "min": 299.6,
+     "median": 394.0,
+     "p95": 855.9499999999998,
+     "max": 929.5
+    },
+    "ocr": {
+     "n": 40,
+     "min": 14.6,
+     "median": 23.15,
+     "p95": 37.24499999999997,
+     "max": 48.4
+    },
+    "plates": {
+     "n": 40,
+     "min": 60.9,
+     "median": 76.25,
+     "p95": 117.34499999999991,
+     "max": 155.8
+    },
+    "total": {
+     "n": 40,
+     "min": 702.3,
+     "median": 891.7,
+     "p95": 1351.77,
+     "max": 1401.9
+    },
+    "vehicles": {
+     "n": 40,
+     "min": 88.0,
+     "median": 163.60000000000002,
+     "p95": 256.9249999999999,
+     "max": 311.2
+    }
+   },
+   "four_at_once_seconds": {
+    "n": 40,
+    "min": 0.7803384000435472,
+    "median": 2.5032566000008956,
+    "p95": 4.218871150002814,
+    "max": 4.62072250014171
+   }
+  }
+ }
+}

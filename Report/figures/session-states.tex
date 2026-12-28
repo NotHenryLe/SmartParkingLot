@@ -1,0 +1,16 @@
+\begin{tikzpicture}[font=\scriptsize\sffamily, >=Stealth,
+  st/.style={draw=black!65, rounded corners=6pt, minimum height=8mm, minimum width=21mm, align=center, fill=white},
+  lb/.style={align=center, fill=white, inner sep=1.5pt}]
+  \node[st] (p) at (0,0) {pending}; \node[st, fill=hcmutcyan!12] (o) at (5.2,0) {open};
+  \node[st, fill=green!12] (c) at (11.4,0) {closed};
+  \node[st, fill=gray!12] (a) at (0,-2.6) {abandoned};
+  \node[st, fill=red!10] (h) at (5.2,-2.6) {open and held};
+  \node[st, fill=orange!14] (f) at (11.4,-2.6) {force closed};
+  \draw[->] (-2.4,0) -- node[above] {photo} (p);
+  \draw[->] (p) -- node[above] {card accepted} node[below] {entry barrier opens} (o);
+  \draw[->] (o) -- node[above] {exit checks passed} node[below] {fee, exit barrier opens} (c);
+  \draw[->] (p) -- node[lb] {no card within 60\,s,\\or lot full} (a);
+  \draw[->] (o) -- node[lb] {plate or vehicle\\in doubt} (h);
+  \draw[->] (h.north east) -- node[lb, pos=0.42] {operator: right vehicle} (c.south west);
+  \draw[->] (h) -- node[lb, below=2pt] {operator closes it, for example\\after a lost card} (f);
+\end{tikzpicture}

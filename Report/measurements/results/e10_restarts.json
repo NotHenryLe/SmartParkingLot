@@ -1,0 +1,392 @@
+{
+ "measured_at": "2026-12-26T13:24:59+00:00",
+ "command": "Report/measurements/e10_restarts.py",
+ "code_commit": "c1c8819",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "failure injection on a throwaway stack",
+ "every_s": 0.25,
+ "runs": 5,
+ "restarts": [
+  {
+   "part": "backend",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.0250830999575555,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "backend",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.026498300023377,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "backend",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.03518750006333,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "backend",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.0221092000138015,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "backend",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.022014799993485,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "backend killed",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.024027599953115,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "backend killed",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.024010699940845,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "backend killed",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.018326099961996,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "backend killed",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.024004800012335,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "backend killed",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.0182923001702875,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "mosquitto",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.02505990001373,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "mosquitto",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.023154299939051,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "mosquitto",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.017998699797317,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "mosquitto",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.02193669998087,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "mosquitto",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.019605600042269,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "redis",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.01726710004732,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "redis",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.0146806999109685,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "redis",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.022213899996132,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "redis",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.016093400074169,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "redis",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.017559100175276,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "db",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.017417999915779,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "db",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.022268200060353,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "db",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.020703499903902,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "db",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.016590800136328,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  },
+  {
+   "part": "db",
+   "sent": 120,
+   "stored": 120,
+   "lost": 0,
+   "lost_by_source": {
+    "camera": 0,
+    "ultrasonic": 0
+   },
+   "restart_at_s": 5.023776300018653,
+   "first_lost_at_s": null,
+   "last_lost_at_s": null,
+   "gap_s": 0.0,
+   "health_after": 200
+  }
+ ]
+}

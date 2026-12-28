@@ -249,9 +249,9 @@ def seed_lot(session: Session) -> None:
             slot.map_polygon = slot_spec.map_polygon
             slot.sonar_node_id = slot_spec.sonar_node_id
             slot.sonar_index = slot_spec.sonar_index
-            # Doc 04: the camera is the primary source; ultrasonic is the
-            # comparison arm that FR-10 measures against it.
-            slot.primary_source = PrimarySource.CAMERA
+            # Doc 04 section 1: the box over the bay is the base system. A zone
+            # camera is an optional upgrade that stands in when the box is silent.
+            slot.primary_source = PrimarySource.ULTRASONIC
     session.flush()
 
     # Retire (never delete) the pre-plan-1 seed's slots - see the docstring.

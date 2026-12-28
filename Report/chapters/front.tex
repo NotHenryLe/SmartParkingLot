@@ -1,0 +1,45 @@
+\chapter*{Declaration}
+\addcontentsline{toc}{chapter}{Declaration}
+
+We declare that this Phase~1 report is our own work, carried out under the supervision of \SupervisorName. The results are presented as they were measured. All software results can be repeated with the scripts described in Appendix~\ref{app:setup} on the source code of the project at the commits named in Section~\ref{sec:method}. The repository is private and available to the committee on request.
+
+Pre-trained models, public photos and libraries made by others are cited where they are used. The use of AI tools is stated in Section~\ref{app:ai}. We take responsibility for the content of this report and for following the rules on citation and copyright.
+
+\vspace{1.8cm}
+\begin{flushright}
+  \begin{tabular}{@{}c@{}}
+    Students \\[0.6em]
+    \StudentNamesOnly
+  \end{tabular}
+\end{flushright}
+\clearpage
+
+\chapter*{Acknowledgements}
+\addcontentsline{toc}{chapter}{Acknowledgements}
+
+We thank our supervisor, \SupervisorName, for the guidance and the critical comments on this project.
+
+We also thank the lecturers and staff of the Faculty of Computer Science and Engineering, Ho Chi Minh City University of Technology, whose courses in embedded systems, computer networks and computer vision are the basis of this work.
+
+Finally, we thank our families and friends for their patience and support.
+
+\vspace{1.8cm}
+\begin{flushright}
+  \begin{tabular}{@{}c@{}}
+    Students \\[0.6em]
+    \StudentNamesOnly
+  \end{tabular}
+\end{flushright}
+\clearpage
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Most parking lots in Vietnam give the driver a card and rely on a guard who compares two photos at the exit. A plate that is moved to another vehicle defeats this check, and nobody knows how many bays are free. This report describes the first phase of a parking system for a lot with 50 motorbike bays and 10 car bays.
+
+At the gate, a camera and a card reader register every vehicle. A recogniser reads the plate, the body type and the colour, and describes the appearance as a list of numbers. At the exit the platform compares all of this with the entry. If the signs contradict each other, the barrier stays closed until an operator decides. Inside the lot, a small box hangs over every bay. Its ultrasonic sensor tells whether the bay is taken, and its camera shows the bay to the operator. Cameras over whole zones with deep learning on Raspberry~Pi~5 computers are an optional upgrade. Both results are stored side by side, so the two methods can be compared at any time. A web application shows the plan of the lot, the history and the vehicles that are held.
+
+The server software is complete. It was tested with public photos, with a simulated lot, and with failures caused on purpose. The plate reader read \PlImgPct\,\% of \PlImgN{} public photos without error. The body type is right in \TyAllPct\,\% of the photos, below the target of 85\,\%. In an experiment with the whole gate, all \GtPlateN{} vehicles with a wrong, hidden or copied plate were stopped. Of \GtSwapN{} cars that carried the plate of another car, \GtSwapHeld{} were stopped, \GtSwapWarned{} were reported and \GtSwapPassed{} left unnoticed. The barrier opened \GtInPfn\,s after the photo at the 95th percentile. In simulation ultrasound reported the right state of a bay in \UnSonPct\,\% of the cases and the zone cameras in \UnCamPct\,\%. Used behind the boxes, the zone cameras raise the share of time in which the board is right from \UpBoxRight{} to \UpBehindRight\,\%, for \CostUpgradePct\,\% more parts cost. Put in front of the boxes with the accuracy published for a small network, they would lower it to \UpSmallFirstRight\,\%. The box therefore remains the main sensor. The first measurements missed three targets of the platform: a changed bay was confirmed too late, events were lost when a server part restarted, and the database grew too fast. The software was corrected and measured again. In simulation a change is now confirmed within \UnSonPfn\,s by ultrasound and \UnCamPfn\,s by the zone cameras at the 95th percentile. For the cameras, the time that a small computer needs to analyse a picture still has to be added. No event was lost in \RsRuns{} restarts of the message broker, and the database would reach \DbYear\,GB after a year, below the limit of 20\,GB.
+
+No device has been installed yet. Phase~2 builds a pilot with ten boxes over ten motorbike bays and repeats the measurements with real cameras, real sensors and real drivers.
+\clearpage

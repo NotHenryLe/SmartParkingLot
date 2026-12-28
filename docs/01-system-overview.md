@@ -6,7 +6,9 @@ The system manages a parking lot end to end: it identifies every vehicle at the 
 
 The lot is motorbike-first, as a Vietnamese university lot is: **60 bays, 50 for motorbikes and 10 for cars**, with an entry and an exit lane for each class. The platform, the simulation and the scaling argument all assume this lot.
 
-The project is deliberately built as a **comparison experiment**, not just a working system: two slot-monitoring solutions (camera + deep learning, and ultrasonic ranging) run **at the same time on the same ten bays — the pilot finger M1 (§2)**, writing to the same database with a `source` discriminator, so accuracy / cost / scalability / reliability can be measured against a common ground truth rather than argued about.
+Every bay is watched by a **box**: an ESP32-CAM with an ultrasonic sensor, hung over the bay, that reports to the server. This is the base system, and it is complete by itself. Zone cameras with deep learning on Raspberry Pi 5 computers are an **optional upgrade** behind the boxes (AD-9).
+
+The project is also built as a **comparison experiment**, not just a working system: on the pilot finger M1 (§2) the upgrade's zone camera is installed over the same ten bays as the boxes, and both run **at the same time**, writing to the same database with a `source` discriminator, so accuracy / cost / scalability / reliability can be measured against a common ground truth rather than argued about.
 
 ### 1.1 Scope
 
@@ -16,7 +18,7 @@ The project is deliberately built as a **comparison experiment**, not just a wor
 - Vehicle body-type classification (twelve types in two classes) and dominant-colour extraction. The lane, not the classifier, decides a vehicle's class.
 - RFID: guest cards issued and returned per visit, registered tags bound to one vehicle, and the binding of a card UID to a parking session.
 - A fee policy per vehicle class: a per-visit motorbike tariff with night, curfew and overnight tiers; cars free by an explicit zero-fee policy.
-- 60 monitored bays in the platform and the simulation. The pilot's ten are covered physically by **both** a camera-based detector and an ultrasonic sensor.
+- 60 monitored bays in the platform and the simulation. The pilot's ten each get a box; one zone camera over the same ten measures what the upgrade adds.
 - Self-hosted IoT platform: MQTT broker, time-series storage, REST + WebSocket API.
 - Admin dashboard with a live lot plan, and a public LED-board/user view with a free count per class.
 - A simulation environment used to develop and test before hardware exists.
@@ -68,13 +70,13 @@ The project is deliberately built as a **comparison experiment**, not just a wor
 - Motorbike bays are 1.0 × 2.2 m on a 2.5 m aisle; car bays are 2.5 × 5.0 m. Every bay opens onto an aisle, and every aisle onto the central road. Slot codes run `M1-01` … `M5-10` (west row 01–05, east row 06–10) and `C1-1` … `C2-5`.
 - The LED board stands at the entry plaza, facing the approach road.
 
-**One finger = one aisle = 10 bays = one zone = one camera = one sonar node.** This rule is what makes the rest line up: a zone camera covers exactly one finger, and a sonar node of ten sensors sweeps it within the timing budget (doc `04` §4.5). The car area is two zones of five bays, a camera each, sharing one sonar node. The lot has seven zones and seven zone cameras, driven by four zone nodes, and six sonar nodes.
+**One finger = one aisle = 10 bays = one zone = ten boxes = one `sonar` login.** To the platform the ten boxes of a finger are one sonar node of ten sensors: the bridge on the server speaks for them (doc `04` §4.8). The car area is two zones of five bays, whose ten boxes share one login, so the lot has 60 boxes and six sonar nodes. The optional upgrade follows the same rule: a zone camera covers exactly one zone, seven for the lot, driven by four zone nodes.
 
-**Why the motorbike fingers are watched from straight overhead.** A 2.5 m aisle leaves no room for an oblique camera: to see 5 m of row each way from the aisle, it would need 130° horizontal. A camera 4.5 m over the aisle centre, looking straight down, sees the whole finger, and no vehicle hides another. The car rows keep an oblique camera, 5.5 m up. Doc `04` §3.5 has the figures.
+**Why the upgrade watches the motorbike fingers from straight overhead.** A 2.5 m aisle leaves no room for an oblique camera: to see 5 m of row each way from the aisle, it would need 130° horizontal. A camera 4.5 m over the aisle centre, looking straight down, sees the whole finger, and no vehicle hides another. The car rows keep an oblique camera, 5.5 m up. Doc `04` §3.5 has the figures.
 
 **Why the gate-to-bay distance matters.** The motorbike entry barrier is ≈ 20 m in a straight line from the nearest finger (M4) and ≈ 30 m from the pilot finger M1. Driven along the one-way lane, a motorbike covers about 39–56 m to its finger's aisle and a car about 66 m to the car aisle. That gives several seconds of travel between the entry event and the first slot-state change, the window that lets you *soft-link* a session to a slot without a plate-reading camera at each bay (see §5.3).
 
-**The pilot** builds finger M1 for real, marked `**` above: its ten motorbike bays under one nadir camera and one sonar node of ten sensors, with the motorbike entry and exit lanes. Everything else, cars included, runs in the simulation (doc `05`) and the platform's mock publisher.
+**The pilot** builds finger M1 for real, marked `**` above: its ten motorbike bays under ten boxes, with the motorbike entry and exit lanes, and one nadir zone camera to measure the upgrade. Everything else, cars included, runs in the simulation (doc `05`) and the platform's mock publisher.
 
 ---
 
@@ -101,12 +103,12 @@ The project is deliberately built as a **comparison experiment**, not just a wor
 ├──────────────────────────────────────────────────────────────────────┤
 │ L1  EDGE / INFERENCE                                                 │
 │     gate_node (ANPR + type + colour + RFID + barrier control)        │
-│     zone_node (slot segmentation → fill-ratio → state)               │
-│     esp32_sonar_node (10× ultrasonic, round-robin, filtered)         │
+│     box (ESP32-CAM + ultrasonic, one per bay) → bridge on the server │
+│     zone_node (upgrade: segmentation → fill-ratio → state)           │
 ├──────────────────────────────────────────────────────────────────────┤
 │ L0  PHYSICAL                                                         │
 │     gate cameras · RFID readers · barrier servo · presence sensor ·  │
-│     zone camera · ultrasonic sensors · LED board                     │
+│     boxes · LED board · zone cameras (upgrade)                       │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -122,6 +124,7 @@ The project is deliberately built as a **comparison experiment**, not just a wor
 | AD-6 | **The public board view is a separate unauthenticated route with its own reduced endpoint.** | The board runs on a screen nobody logs into. It must never be able to leak plate data, and must keep working if the auth service is down. |
 | AD-7 | **Slot state is a filtered state machine, not a raw prediction.** Hysteresis + N-of-M confirmation. | Without it the board flickers when a pedestrian crosses a slot, and the accuracy figures in the report become meaningless. |
 | AD-8 | **Session is created *before* the card is read, then bound.** | The card UID does not exist until the driver takes the card. See §5.1. |
+| AD-9 | **The box over the bay is the base system; zone cameras with deep learning are an optional upgrade behind it.** `primary_source` is `ultrasonic` for every bay. The camera stands in when a box is silent, and comes first only where it has been measured to be right more often than the box. | One broken box hides one bay, one broken zone camera hides ten. In the replay of the simulated lot the upgrade adds 0.9 percentage points to the time the board is right, for 58 % more parts cost; a camera with a published small network put *first* would lose 3.6 points (doc `04` §6.5). |
 
 ---
 
@@ -147,6 +150,7 @@ The camera fires when the vehicle is detected at the gate; the card UID only app
 
 **(4) "Cam tại ô đó" — one camera per slot — is the wrong unit and roughly 8× the cost.** A camera at 5 m covers 8–12 slots comfortably. Ten cameras means ten power drops, ten network endpoints, ten calibrations and ten failure points, for worse results (a camera directly above a slot sees only the roof, which is the least discriminative view).
 → **Fix:** **one zone camera per 5–10 slots**, with slot polygons defined in image space. The "per-slot analysis" you want still happens — it happens per polygon inside one frame. Section `04` §3 covers this.
+→ **Since 2026-12-27** the base system does have a device per bay, but not the one refused here: a box of about 290 000 VND, whose ultrasonic sensor decides and whose camera only shows the bay (AD-9). The camera that recognises vehicles is still one per zone, and it is the upgrade.
 
 ### 4.2 Important — will hurt the demo
 
@@ -278,7 +282,7 @@ flowchart TD
     L --> A
 ```
 
-The ultrasonic node runs the identical state machine with `source = ultrasonic` and its own thresholds. Same table, same event shape, different `source`.
+This is the loop of the upgrade's zone node. The boxes run the identical state machine with `source = ultrasonic` and its own thresholds, in the bridge on the server, and a lot without the upgrade runs only that one. Same table, same event shape, different `source`.
 
 ---
 
@@ -349,8 +353,9 @@ Gate-side ANPR is stricter (a driver is waiting): **budget 1.5 s** from presence
 
 | Failure | Detection | Behaviour |
 |---|---|---|
-| Zone camera offline | MQTT LWT + missed heartbeat | Its slots → `UNKNOWN`; board shows a degraded banner and the *ultrasonic* count instead if that source is healthy |
-| Ultrasonic node offline | LWT | Camera remains primary; comparison study marks the window as excluded |
+| Box offline | No report for 10 s at the bridge | Its bay → `UNKNOWN`. With the upgrade, the board shows the zone camera's state for that bay instead |
+| Bridge offline | MQTT LWT + missed heartbeat | All bays of its nodes → `UNKNOWN`, or the zone cameras' states where the upgrade is installed |
+| Zone camera offline (upgrade) | MQTT LWT + missed heartbeat | Nothing changes on the board while the boxes run; the comparison study marks the window as excluded |
 | Broker down | Node reconnect loop with backoff | Nodes buffer up to 500 events locally and replay on reconnect; the broker keeps its queues across the restart |
 | Backend or database down | Frontend WS reconnect; the backend tries the database every second | The broker keeps up to 1 000 events for the backend, which works through them on its return. Board shows last known values **with a visible "as of hh:mm:ss" timestamp**, greys out after 30 s |
 | ANPR fails | Confidence + format validation, and the image-quality checks | At the entry the session opens with an `UNKNOWN` plate and `needs_review`, and the barrier opens. That vehicle is held at its exit (`plate_unreadable`), unless staff type its plate before or a registered tag supplies it. At the exit an unreadable plate holds the barrier until an operator has looked at the vehicle |
@@ -375,9 +380,9 @@ Gate-side ANPR is stricter (a driver is waiting): **budget 1.5 s** from presence
 |---|---|---|
 | P0 | Repo scaffold, `docker-compose up` brings up broker + DB + API + empty dashboard; mock publisher (`sim/mock_publisher.py`) emits fake events | — |
 | P1 | Slot data model, MQTT ingestor, availability aggregator, `/board` public view driven by mock data | P0 |
-| P2 | Zone camera node: calibration UI, YOLO11n-seg, fill-ratio, state machine, real slot events | P1 |
+| P2 | Zone camera node (now the optional upgrade): calibration UI, YOLO11n-seg, fill-ratio, state machine, real slot events | P1 |
 | P3 | Gate node: ANPR + type + colour, RFID binding, session engine, barrier control, entry+exit flows | P1 |
-| P4 | Ultrasonic node: ESP32 firmware, round-robin ranging, filtering, second `source` stream | P1 |
+| P4 | Boxes: ESP32-CAM firmware, ranging and photos, the bridge that filters and votes for all of them | P1 |
 | P5 | Admin dashboard complete: sessions, vehicles, analytics, devices, calibration editor | P2, P3 |
 | P6 | Unity simulation driving the real platform (virtual cameras + virtual sonar) | P1 |
 | P7 | Comparison study: ground-truth logger, metrics page, report | P2, P4 |
@@ -393,3 +398,4 @@ P6 can start any time after P1 and is what lets P5 be developed without waiting 
 | 2026-10-04 | 2c-5 (`docs/superpowers/specs/2026-10-04-docs-amendments-2c5-design.md` §4) | §1, §1.1, §1.2, §2, §4.4, §4.5, §7 | Motorbikes moved into scope on 2026-09-09 (`docs/superpowers/specs/2026-09-09-motorbike-lot-design.md` §1), because a Vietnamese university lot is mostly two-wheelers: the lot became 50 motorbike and 10 car bays with four lanes, and the comparison moved to a ten-bay motorbike pilot. The entry and exit diagrams follow the session engine that plans 2b to 2c-4 built: capacity per class, lost cards, registered tags and the exit comparison of FR-4.5. |
 | 2026-12-24 | 5c (`docs/superpowers/specs/2026-12-23-gate-anti-spoofing-5-design.md`) | §3.1, AD-1, §4.2, §4.4, §4.5, §5.1, §7 | The gates as plans 4 and 5 built them. The exit diagram has the whole decision of FR-4.5: the plate, a plate that is already inside, the outage, the look of the vehicle, and the operator's answer. §4.5 and §7 still said that a missing plate never holds the barrier, which has been wrong since plan 4. The entry diagram has the tap that waits for its photo. §7 has five new rows. A gate's camera may send its photo to the platform, an exception to AD-1. |
 | 2026-12-26 | — (the restart, storage and delay fixes after the Phase 1 measurements) | §4.1, §4.6, §6, §7 | The zone camera reads its bays every 2 s instead of 3 s. The latency budget now counts the second reading that confirms a change, which it had left out, and gives the inference 600 ms. The simulation, measured again, leaves the camera less than that. |
+| 2026-12-27 | Box first (`docs/superpowers/specs/2026-12-27-box-first-design.md`) | §1, §1.1, §2, §3.1, AD-9, §4.1, §4.6, §7, §8 | The user's decision: a box over every bay is the base system, and zone cameras with deep learning on Pi 5 computers become an optional upgrade behind it. Before, the zone camera was primary and the ultrasonic sensors, ten to an ESP32, were the baseline of the comparison. |

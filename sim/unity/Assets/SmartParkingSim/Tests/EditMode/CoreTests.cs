@@ -105,6 +105,18 @@ namespace SmartParkingSim.Tests
             settings.ApplyTo(config);
             Assert.AreEqual("127.0.0.1", config.mqttHost);
             Assert.AreEqual(41883, config.mqttPort);
+            Assert.AreEqual(new SimConfig().randomSeed, config.randomSeed);
+        }
+
+        [Test]
+        public void A_random_seed_from_the_environment_replaces_the_config_s()
+        {
+            LocalSettings settings = LocalSettings.Parse("{\"random_seed\": 7}", name => name == "SPL_RANDOM_SEED" ? "20261226" : null);
+            SimConfig config = SimConfig.Acceptance();
+            settings.ApplyTo(config);
+            Assert.AreEqual(20261226, config.randomSeed);
+            LocalSettings.Parse("{\"random_seed\": 7}", _ => null).ApplyTo(config);
+            Assert.AreEqual(7, config.randomSeed);
         }
 
         [Test]

@@ -1,0 +1,127 @@
+{
+ "measured_at": "2026-12-26T04:59:22+00:00",
+ "command": "e02_e05_recogniser.py plates",
+ "code_commit": "1a7fdb6",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.12.16",
+ "evidence": "public test split",
+ "data": "winter2897 plate crops, test split by plate string",
+ "split_images": {
+  "train": 7573,
+  "val": 309,
+  "test": 305
+ },
+ "models": {
+  "char_detector": "char_detector-20261125",
+  "baseline": "fast-plate-ocr cct-s-v2-global-model"
+ },
+ "shipped": {
+  "all": {
+   "image": {
+    "good": 289,
+    "n": 305,
+    "value": 0.9475409836065574,
+    "low": 0.9164937921637016,
+    "high": 0.9674548881361419
+   },
+   "plate": {
+    "good": 172,
+    "n": 183,
+    "value": 0.9398907103825137,
+    "low": 0.8955852891084201,
+    "high": 0.9661078327713788
+   }
+  },
+  "single": {
+   "image": {
+    "good": 45,
+    "n": 50,
+    "value": 0.9,
+    "low": 0.7863976845138676,
+    "high": 0.9565242353432413
+   },
+   "plate": {
+    "good": 15,
+    "n": 18,
+    "value": 0.8333333333333334,
+    "low": 0.6077796169796655,
+    "high": 0.9416342323981449
+   }
+  },
+  "double": {
+   "image": {
+    "good": 244,
+    "n": 255,
+    "value": 0.9568627450980393,
+    "low": 0.9244201376795367,
+    "high": 0.975744777968127
+   },
+   "plate": {
+    "good": 157,
+    "n": 165,
+    "value": 0.9515151515151515,
+    "low": 0.9072545896422076,
+    "high": 0.9752300855509534
+   }
+  }
+ },
+ "baseline": {
+  "all": {
+   "image": {
+    "good": 284,
+    "n": 305,
+    "value": 0.9311475409836065,
+    "low": 0.8970411101610783,
+    "high": 0.9545284976003094
+   },
+   "plate": {
+    "good": 169,
+    "n": 183,
+    "value": 0.9234972677595629,
+    "low": 0.8756956876388082,
+    "high": 0.9538846470901907
+   }
+  },
+  "single": {
+   "image": {
+    "good": 50,
+    "n": 50,
+    "value": 1.0,
+    "low": 0.9286523998213858,
+    "high": 0.9999999999999998
+   },
+   "plate": {
+    "good": 18,
+    "n": 18,
+    "value": 1.0,
+    "low": 0.8241207740667156,
+    "high": 1.0
+   }
+  },
+  "double": {
+   "image": {
+    "good": 234,
+    "n": 255,
+    "value": 0.9176470588235294,
+    "low": 0.8773905128832225,
+    "high": 0.9455070280307362
+   },
+   "plate": {
+    "good": 151,
+    "n": 165,
+    "value": 0.9151515151515152,
+    "low": 0.862626094276155,
+    "high": 0.9487859896262816
+   }
+  }
+ },
+ "wrong_images": {
+  "same length": 10,
+  "missing or extra character": 6
+ }
+}

@@ -1,0 +1,523 @@
+% Written by measurements/make_numbers.py from measurements/results. Do not edit.
+\newcommand{\CodeRows}{\path{platform/shared/sp_schemas/sp_schemas} & Python, Pydantic & 10 & 2{,}657 & The messages and the plate rules, shared by all parts \\
+    \path{platform/backend/app} & Python, FastAPI & 67 & 13{,}008 & Gate and session logic, storage, API, live updates \\
+    \path{platform/recognizer/spl_recognizer} & Python, ONNX Runtime & 9 & 1{,}070 & Reading one photo \\
+    \path{platform/frontend/src} & TypeScript, Next.js & 59 & 10{,}922 & Dashboard and public board \\
+    \path{platform/sim} & Python & 3 & 1{,}318 & Simple traffic generator without graphics \\
+    \path{sim/unity/Assets} & C\#, Unity 6 & 41 & 4{,}897 & The simulated lot \\
+    \path{ml/spl_ml} & Python, PyTorch & 25 & 6{,}290 & Training and evaluation of the networks \\}% e00_facts
+\newcommand{\CodeLines}{40{,}162}% e00_facts
+\newcommand{\TestLines}{29{,}976}% e00_facts
+\newcommand{\TyTrain}{11{,}394}% e00_facts
+\newcommand{\PlImgGood}{289}% e02_plates
+\newcommand{\PlImgN}{305}% e02_plates
+\newcommand{\PlImgPct}{94.8}% e02_plates
+\newcommand{\PlImgCI}{91.6--96.7}% e02_plates
+\newcommand{\PlAllGood}{172}% e02_plates
+\newcommand{\PlAllN}{183}% e02_plates
+\newcommand{\PlAllPct}{94.0}% e02_plates
+\newcommand{\PlAllCI}{89.6--96.6}% e02_plates
+\newcommand{\PlOneImgGood}{45}% e02_plates
+\newcommand{\PlOneImgN}{50}% e02_plates
+\newcommand{\PlOneImgPct}{90.0}% e02_plates
+\newcommand{\PlOneImgCI}{78.6--95.7}% e02_plates
+\newcommand{\PlOneGood}{15}% e02_plates
+\newcommand{\PlOneN}{18}% e02_plates
+\newcommand{\PlOnePct}{83.3}% e02_plates
+\newcommand{\PlOneCI}{60.8--94.2}% e02_plates
+\newcommand{\PlTwoImgGood}{244}% e02_plates
+\newcommand{\PlTwoImgN}{255}% e02_plates
+\newcommand{\PlTwoImgPct}{95.7}% e02_plates
+\newcommand{\PlTwoImgCI}{92.4--97.6}% e02_plates
+\newcommand{\PlTwoGood}{157}% e02_plates
+\newcommand{\PlTwoN}{165}% e02_plates
+\newcommand{\PlTwoPct}{95.2}% e02_plates
+\newcommand{\PlTwoCI}{90.7--97.5}% e02_plates
+\newcommand{\BsImgGood}{284}% e02_plates
+\newcommand{\BsImgN}{305}% e02_plates
+\newcommand{\BsImgPct}{93.1}% e02_plates
+\newcommand{\BsImgCI}{89.7--95.5}% e02_plates
+\newcommand{\BsAllGood}{169}% e02_plates
+\newcommand{\BsAllN}{183}% e02_plates
+\newcommand{\BsAllPct}{92.3}% e02_plates
+\newcommand{\BsAllCI}{87.6--95.4}% e02_plates
+\newcommand{\BsOneImgGood}{50}% e02_plates
+\newcommand{\BsOneImgN}{50}% e02_plates
+\newcommand{\BsOneImgPct}{100.0}% e02_plates
+\newcommand{\BsOneImgCI}{92.9--100.0}% e02_plates
+\newcommand{\BsOneGood}{18}% e02_plates
+\newcommand{\BsOneN}{18}% e02_plates
+\newcommand{\BsOnePct}{100.0}% e02_plates
+\newcommand{\BsOneCI}{82.4--100.0}% e02_plates
+\newcommand{\BsTwoImgGood}{234}% e02_plates
+\newcommand{\BsTwoImgN}{255}% e02_plates
+\newcommand{\BsTwoImgPct}{91.8}% e02_plates
+\newcommand{\BsTwoImgCI}{87.7--94.6}% e02_plates
+\newcommand{\BsTwoGood}{151}% e02_plates
+\newcommand{\BsTwoN}{165}% e02_plates
+\newcommand{\BsTwoPct}{91.5}% e02_plates
+\newcommand{\BsTwoCI}{86.3--94.9}% e02_plates
+\newcommand{\PlTrain}{7{,}573}% e02_plates
+\newcommand{\PlVal}{309}% e02_plates
+\newcommand{\PlWrongSame}{10}% e02_plates
+\newcommand{\PlWrongOther}{6}% e02_plates
+\newcommand{\PlWrongTotal}{16}% e02_plates
+\newcommand{\TyHeadGood}{2{,}394}% e03_types
+\newcommand{\TyHeadN}{2{,}438}% e03_types
+\newcommand{\TyHeadPct}{98.2}% e03_types
+\newcommand{\TyHeadCI}{97.6--98.7}% e03_types
+\newcommand{\TyZeroGood}{2{,}198}% e03_types
+\newcommand{\TyZeroN}{2{,}438}% e03_types
+\newcommand{\TyZeroPct}{90.2}% e03_types
+\newcommand{\TyZeroCI}{88.9--91.3}% e03_types
+\newcommand{\TyAllGood}{1{,}980}% e03_types
+\newcommand{\TyAllN}{2{,}438}% e03_types
+\newcommand{\TyAllPct}{81.2}% e03_types
+\newcommand{\TyAllCI}{79.6--82.7}% e03_types
+\newcommand{\TyVtidGood}{141}% e03_types
+\newcommand{\TyVtidN}{189}% e03_types
+\newcommand{\TyVtidPct}{74.6}% e03_types
+\newcommand{\TyVtidCI}{68.0--80.3}% e03_types
+\newcommand{\TyCarsGood}{1{,}839}% e03_types
+\newcommand{\TyCarsN}{2{,}249}% e03_types
+\newcommand{\TyCarsPct}{81.8}% e03_types
+\newcommand{\TyCarsCI}{80.1--83.3}% e03_types
+\newcommand{\TypeRows}{Sedan & 1{,}255 & 97.5 & 83.7 & 67 & 130 & 8 \\
+    SUV or crossover & 445 & 99.1 & 58.7 & 168 & 8 & 8 \\
+    Hatchback & 267 & 97.8 & 81.3 & 20 & 26 & 4 \\
+    Pickup & 310 & 99.0 & 95.2 & 6 & 3 & 6 \\
+    Van or minibus & 161 & 100.0 & 97.5 & 2 & 2 & 0 \\}% e03_types
+\newcommand{\TyTruck}{263}% e03_types
+\newcommand{\TyOther}{169}% e03_types
+\newcommand{\TySuvTruck}{168}% e03_types
+\newcommand{\TySuvN}{445}% e03_types
+\newcommand{\TyWrong}{458}% e03_types
+\newcommand{\TyElse}{26}% e03_types
+\newcommand{\CoHeldGood}{71}% e04_colours
+\newcommand{\CoHeldN}{135}% e04_colours
+\newcommand{\CoHeldPct}{52.6}% e04_colours
+\newcommand{\CoHeldCI}{44.2--60.8}% e04_colours
+\newcommand{\CoHeldFitGood}{112}% e04_colours
+\newcommand{\CoHeldFitN}{135}% e04_colours
+\newcommand{\CoHeldFitPct}{83.0}% e04_colours
+\newcommand{\CoHeldFitCI}{75.7--88.4}% e04_colours
+\newcommand{\CoAllGood}{248}% e04_colours
+\newcommand{\CoAllN}{439}% e04_colours
+\newcommand{\CoAllPct}{56.5}% e04_colours
+\newcommand{\CoAllCI}{51.8--61.1}% e04_colours
+\newcommand{\CoAllFitGood}{357}% e04_colours
+\newcommand{\CoAllFitN}{439}% e04_colours
+\newcommand{\CoAllFitPct}{81.3}% e04_colours
+\newcommand{\CoAllFitCI}{77.4--84.7}% e04_colours
+\newcommand{\CoMotoGood}{23}% e04_colours
+\newcommand{\CoMotoN}{32}% e04_colours
+\newcommand{\CoMotoPct}{71.9}% e04_colours
+\newcommand{\CoMotoCI}{54.6--84.4}% e04_colours
+\newcommand{\CoMotoFitGood}{26}% e04_colours
+\newcommand{\CoMotoFitN}{32}% e04_colours
+\newcommand{\CoMotoFitPct}{81.2}% e04_colours
+\newcommand{\CoMotoFitCI}{64.7--91.1}% e04_colours
+\newcommand{\CoBlueHeld}{2}% e04_colours
+\newcommand{\CoBlueAll}{15}% e04_colours
+\newcommand{\ColourRows}{White & 113 & 40 & 35 & 76 & 67 \\
+    Silver & 95 & 36 & 38 & 85 & 89 \\
+    Black & 84 & 78 & 93 & 83 & 99 \\
+    Red & 49 & 34 & 69 & 34 & 69 \\
+    Grey & 37 & 20 & 54 & 36 & 97 \\
+    Blue & 30 & 25 & 83 & 26 & 87 \\
+    Brown beige & 17 & 6 & 35 & 8 & 47 \\
+    Green & 8 & 4 & 50 & 4 & 50 \\
+    Orange & 3 & 3 & 100 & 3 & 100 \\
+    Yellow & 3 & 2 & 67 & 2 & 67 \\}% e04_colours
+\newcommand{\PrPhotos}{260}% e05_pairs
+\newcommand{\PrN}{16{,}770}% e05_pairs
+\newcommand{\PsN}{130}% e05_pairs
+\newcommand{\PrHeldGood}{5{,}940}% e05_pairs
+\newcommand{\PrHeldN}{16{,}770}% e05_pairs
+\newcommand{\PrHeldPct}{35.4}% e05_pairs
+\newcommand{\PrHeldCI}{34.7--36.1}% e05_pairs
+\newcommand{\PrWarnedGood}{7{,}547}% e05_pairs
+\newcommand{\PrWarnedN}{16{,}770}% e05_pairs
+\newcommand{\PrWarnedPct}{45.0}% e05_pairs
+\newcommand{\PrWarnedCI}{44.3--45.8}% e05_pairs
+\newcommand{\PrPassedGood}{3{,}025}% e05_pairs
+\newcommand{\PrPassedN}{16{,}770}% e05_pairs
+\newcommand{\PrPassedPct}{18.0}% e05_pairs
+\newcommand{\PrPassedCI}{17.5--18.6}% e05_pairs
+\newcommand{\PrNoneGood}{258}% e05_pairs
+\newcommand{\PrNoneN}{16{,}770}% e05_pairs
+\newcommand{\PrNonePct}{1.5}% e05_pairs
+\newcommand{\PrNoneCI}{1.4--1.7}% e05_pairs
+\newcommand{\PsHeldGood}{0}% e05_pairs
+\newcommand{\PsHeldN}{130}% e05_pairs
+\newcommand{\PsHeldPct}{0.0}% e05_pairs
+\newcommand{\PsHeldCI}{0.0--2.9}% e05_pairs
+\newcommand{\PsWarnedGood}{7}% e05_pairs
+\newcommand{\PsWarnedN}{130}% e05_pairs
+\newcommand{\PsWarnedPct}{5.4}% e05_pairs
+\newcommand{\PsWarnedCI}{2.6--10.7}% e05_pairs
+\newcommand{\PsPassedGood}{122}% e05_pairs
+\newcommand{\PsPassedN}{130}% e05_pairs
+\newcommand{\PsPassedPct}{93.8}% e05_pairs
+\newcommand{\PsPassedCI}{88.3--96.8}% e05_pairs
+\newcommand{\PsNoneGood}{1}% e05_pairs
+\newcommand{\PsNoneN}{130}% e05_pairs
+\newcommand{\PsNonePct}{0.8}% e05_pairs
+\newcommand{\PsNoneCI}{0.1--4.2}% e05_pairs
+\newcommand{\PrCaughtPct}{80.4}% e05_pairs
+\newcommand{\RcFhdN}{40}% e06_recogniser_time
+\newcommand{\RcFhdMed}{0.78}% e06_recogniser_time
+\newcommand{\RcFhdFourMed}{2.15}% e06_recogniser_time
+\newcommand{\RcFhdPfn}{1.25}% e06_recogniser_time
+\newcommand{\RcFhdFourPfn}{3.70}% e06_recogniser_time
+\newcommand{\RcFhdMax}{1.35}% e06_recogniser_time
+\newcommand{\RcFhdFourMax}{4.08}% e06_recogniser_time
+\newcommand{\RcBigN}{40}% e06_recogniser_time
+\newcommand{\RcBigMed}{0.91}% e06_recogniser_time
+\newcommand{\RcBigFourMed}{2.50}% e06_recogniser_time
+\newcommand{\RcBigPfn}{1.37}% e06_recogniser_time
+\newcommand{\RcBigFourPfn}{4.22}% e06_recogniser_time
+\newcommand{\RcBigMax}{1.52}% e06_recogniser_time
+\newcommand{\RcBigFourMax}{4.62}% e06_recogniser_time
+\newcommand{\StepRows}{Decode the photo & 29 & 43 & 152 & 185 \\
+    Find vehicles & 176 & 230 & 164 & 257 \\
+    Find plates & 81 & 115 & 76 & 117 \\
+    Read characters & 21 & 30 & 23 & 37 \\
+    Describe the vehicles & 328 & 839 & 394 & 856 \\
+    Colour & 51 & 95 & 47 & 83 \\
+    Total & 769 & 1245 & 892 & 1352 \\}% e06_recogniser_time
+\newcommand{\GtAgainInPfn}{1.43}% after/e07_gate
+\newcommand{\GtAgainOutPfn}{1.31}% after/e07_gate
+\newcommand{\GtInN}{166}% e07_gate
+\newcommand{\GtInMed}{0.87}% e07_gate
+\newcommand{\GtInPfn}{1.33}% e07_gate
+\newcommand{\GtInMax}{1.69}% e07_gate
+\newcommand{\GtOutN}{66}% e07_gate
+\newcommand{\GtOutMed}{0.85}% e07_gate
+\newcommand{\GtOutPfn}{1.22}% e07_gate
+\newcommand{\GtOutMax}{1.50}% e07_gate
+\newcommand{\GtAnMed}{0.73}% e07_gate
+\newcommand{\GtAnPfn}{1.21}% e07_gate
+\newcommand{\GateRows}{Same vehicle, own card & 40 & opens & opens & 0 & 2 & 38 & 0.86 \\
+    Plate moved to another car (S5) & 32 & opens & holds or warns & 6 & 24 & 2 & 0.84 \\
+    Card used for another car (S4) & 38 & opens & holds & 38 & 0 & 0 & 5.28 \\
+    Plate covered at the exit (S6) & 20 & opens & holds & 20 & 0 & 0 & 5.28 \\
+    Loose plate shown to the camera (S6) & 20 & opens & holds & 20 & 0 & 0 & 5.28 \\
+    Two plates in the picture (S6) & 16 & opens & holds & 16 & 0 & 0 & 5.28 \\
+    Two cars with one plate, both leave (S7) & 18 & opens & holds & 18 & 0 & 0 & 0.93 \\
+    Card tapped twice at the entry & 10 & refuses & refuses & 10 & 0 & 0 & 0.84 \\
+    Card without an open session & 10 & refuses & refuses & 10 & 0 & 0 & 0.91 \\
+    Exit camera dead (S8) & 3 & opens & opens, flags & 0 & 3 & 0 & 5.13 \\
+    Recogniser stopped (S8) & 3 & opens & opens, flags & 0 & 3 & 0 & 4.06 \\}% e07_gate
+\newcommand{\GtSwapN}{32}% e07_gate
+\newcommand{\GtSwapHeld}{6}% e07_gate
+\newcommand{\GtSwapWarned}{24}% e07_gate
+\newcommand{\GtSwapPassed}{2}% e07_gate
+\newcommand{\GtHonestN}{40}% e07_gate
+\newcommand{\GtHonestHeld}{0}% e07_gate
+\newcommand{\GtHonestWarned}{2}% e07_gate
+\newcommand{\GtDupN}{18}% e07_gate
+\newcommand{\GtScenarios}{11}% e07_gate
+\newcommand{\GtSlow}{2}% e07_gate
+\newcommand{\GtOpened}{232}% e07_gate
+\newcommand{\GtCloseN}{17}% e07_gate
+\newcommand{\GtCloseMed}{5.3}% e07_gate
+\newcommand{\GtDeadMed}{5.1}% e07_gate
+\newcommand{\GtOffMed}{4.1}% e07_gate
+\newcommand{\GtHoldMed}{5.3}% e07_gate
+\newcommand{\GtAtOnceN}{9}% e07_gate
+\newcommand{\GtAtOnceFirstOpen}{9}% e07_gate
+\newcommand{\GtAtOnceSecondHeld}{9}% e07_gate
+\newcommand{\GtPlateGood}{112}% e07_gate
+\newcommand{\GtPlateN}{112}% e07_gate
+\newcommand{\GtPlatePct}{100.0}% e07_gate
+\newcommand{\GtPlateCI}{96.7--100.0}% e07_gate
+\newcommand{\WsRows}{1 & 100 of 100 & 77 & 107 & 167 \\
+    10 & 1{,}000 of 1{,}000 & 76 & 135 & 179 \\
+    50 & 5{,}000 of 5{,}000 & 62 & 109 & 226 \\}% e09_websocket
+\newcommand{\WsOneMed}{77}% e09_websocket
+\newcommand{\WsOnePfn}{107}% e09_websocket
+\newcommand{\WsOneMax}{167}% e09_websocket
+\newcommand{\WsTenMed}{76}% e09_websocket
+\newcommand{\WsTenPfn}{135}% e09_websocket
+\newcommand{\WsTenMax}{179}% e09_websocket
+\newcommand{\WsFiftyMed}{62}% e09_websocket
+\newcommand{\WsFiftyPfn}{109}% e09_websocket
+\newcommand{\WsFiftyMax}{226}% e09_websocket
+\newcommand{\RsTrialLost}{22}% before/e10_first_trial
+\newcommand{\RsTrialSent}{100}% before/e10_first_trial
+\newcommand{\RsBackendBeforeSent}{599}% e10_restarts
+\newcommand{\RsBackendBeforeLost}{174}% e10_restarts
+\newcommand{\RsBackendBeforeGap}{11}% e10_restarts
+\newcommand{\RsBackendSent}{600}% e10_restarts
+\newcommand{\RsBackendLost}{0}% e10_restarts
+\newcommand{\RsBackendGap}{0}% e10_restarts
+\newcommand{\RsKilledBeforeSent}{600}% e10_restarts
+\newcommand{\RsKilledBeforeLost}{166}% e10_restarts
+\newcommand{\RsKilledBeforeGap}{9}% e10_restarts
+\newcommand{\RsKilledSent}{600}% e10_restarts
+\newcommand{\RsKilledLost}{0}% e10_restarts
+\newcommand{\RsKilledGap}{0}% e10_restarts
+\newcommand{\RsBrokerBeforeSent}{600}% e10_restarts
+\newcommand{\RsBrokerBeforeLost}{3}% e10_restarts
+\newcommand{\RsBrokerBeforeGap}{1}% e10_restarts
+\newcommand{\RsBrokerSent}{600}% e10_restarts
+\newcommand{\RsBrokerLost}{0}% e10_restarts
+\newcommand{\RsBrokerGap}{0}% e10_restarts
+\newcommand{\RsRedisBeforeSent}{600}% e10_restarts
+\newcommand{\RsRedisBeforeLost}{0}% e10_restarts
+\newcommand{\RsRedisBeforeGap}{0}% e10_restarts
+\newcommand{\RsRedisSent}{600}% e10_restarts
+\newcommand{\RsRedisLost}{0}% e10_restarts
+\newcommand{\RsRedisGap}{0}% e10_restarts
+\newcommand{\RsDatabaseBeforeSent}{600}% e10_restarts
+\newcommand{\RsDatabaseBeforeLost}{6}% e10_restarts
+\newcommand{\RsDatabaseBeforeGap}{1}% e10_restarts
+\newcommand{\RsDatabaseSent}{600}% e10_restarts
+\newcommand{\RsDatabaseLost}{0}% e10_restarts
+\newcommand{\RsDatabaseGap}{0}% e10_restarts
+\newcommand{\RestartRows}{Backend & 174 of 599 & 0 of 600 \\
+    Backend, killed without warning & 166 of 600 & 0 of 600 \\
+    Broker & 3 of 600 & 0 of 600 \\
+    Redis & 0 of 600 & 0 of 600 \\
+    Database & 6 of 600 & 0 of 600 \\}% e10_restarts
+\newcommand{\RsRuns}{five}% e10_restarts
+\newcommand{\RsRate}{4}% e10_restarts
+\newcommand{\RsBeforeLost}{349}% e10_restarts
+\newcommand{\RsLost}{0}% e10_restarts
+\newcommand{\RsSent}{3{,}000}% e10_restarts
+\newcommand{\StMed}{10}% e12_start_and_memory
+\newcommand{\StMin}{10.1}% e12_start_and_memory
+\newcommand{\StMax}{10.9}% e12_start_and_memory
+\newcommand{\StN}{3}% e12_start_and_memory
+\newcommand{\MemoryRows}{Recogniser & 985 \\
+    Database & 141 \\
+    Backend & 140 \\
+    Redis & 6 \\
+    Broker & 4 \\}% e12_start_and_memory
+\newcommand{\MemTotal}{1.2}% e12_start_and_memory
+\newcommand{\MemRecogniser}{985}% e12_start_and_memory
+\newcommand{\PriceRows}{Four gate lanes & 10 & 8{,}804{,}000 & infrared illuminator, barrier arm, camera pole \\
+    Boxes for 60 bays, frame, supplies & 7 & 35{,}358{,}000 & two-core cable from the 24 V supplies, capacitor, resistors and fuse of a box \\
+    Computers for the gate and the platform & 7 & 17{,}512{,}000 & --- \\
+    Public board & 2 & 2{,}668{,}000 & stand and weatherproof housing \\
+    Network and power & 7 & 5{,}372{,}000 & wiring, trunking and glands \\}% prices
+\newcommand{\PriceUpgradeRows}{Seven zone cameras, four computers & 8 & 40{,}573{,}000 & pole, 5 to 6 m, with cross-arm, outdoor network cable \\}% prices
+\newcommand{\PriceTotal}{69{,}714{,}000}% prices
+\newcommand{\PriceMillion}{69.7}% prices
+\newcommand{\PriceBaseItems}{33}% prices
+\newcommand{\PriceItems}{41}% prices
+\newcommand{\PriceBothTotal}{110{,}287{,}000}% prices
+\newcommand{\PriceBothMillion}{110.3}% prices
+\newcommand{\PriceFrame}{15.6}% prices
+\newcommand{\PriceOneBox}{289{,}000}% prices
+\newcommand{\PriceCamModule}{205{,}000}% prices
+\newcommand{\CostBox}{35.4}% prices
+\newcommand{\CostBoxBay}{589{,}000}% prices
+\newcommand{\CostBoxNoFrame}{19.8}% prices
+\newcommand{\CostBoxBayNoFrame}{329{,}000}% prices
+\newcommand{\CostUpgrade}{40.6}% prices
+\newcommand{\CostUpgradeBay}{676{,}000}% prices
+\newcommand{\CostUpgradePct}{58}% prices
+\newcommand{\PricePi}{7.8}% prices
+\newcommand{\PriceItemRows}{G1 & Plate camera, 2 MP IP bullet, infrared & 4 & 1{,}090{,}000 & 4{,}360{,}000 & \href{https://phongvu.vn/camera-ip-hikvision-ds-2cd1023g2-liu-2mp-than-tru--s260900574}{phongvu.vn}\textsuperscript{*} \\
+    G2 & Context camera, USB Full HD & 4 & 300{,}000 & 1{,}200{,}000 & \href{https://chotroihn.vn/webcam-usb-do-phan-giai-full-hd-1080p-usb-30fps}{chotroihn.vn} \\
+    G4 & RFID reader MFRC522 & 4 & 36{,}000 & 144{,}000 & \href{https://hshop.vn/mach-rfid-rc522-nfc-13-56mhz}{hshop.vn} \\
+    G5 & MIFARE card & 70 & 4{,}000 & 280{,}000 & \href{https://icdayroi.com/the-trang-nfc-rfid-13-56-mhz}{icdayroi.com} \\
+    G6 & Presence sensor E18-D80NK & 4 & 55{,}000 & 220{,}000 & \href{https://hshop.vn/cam-bien-vat-can-hong-ngoai-e18-d80nk-adjustable-ir-infrared-proximity-sensor}{hshop.vn} \\
+    G7 & Barrier servo, 20 kg cm & 4 & 250{,}000 & 1{,}000{,}000 & \href{https://icdayroi.com/dong-co-rc-servo-td8120mg-20kg}{icdayroi.com} \\
+    G9 & ESP32-S3 DevKitC & 4 & 239{,}000 & 956{,}000 & \href{https://icdayroi.com/module-wifi-bluetooth-wroom-1-n16r8-esp32-s3-devkitc-1}{icdayroi.com} \\
+    G10a & Traffic light module & 4 & 10{,}000 & 40{,}000 & \href{https://icdayroi.com/mach-led-giao-thong-5v}{icdayroi.com} \\
+    G10b & Buzzer module & 4 & 12{,}000 & 48{,}000 & \href{https://icdayroi.com/module-buzzer-5v}{icdayroi.com} \\
+    G12 & Sealed enclosure & 4 & 139{,}000 & 556{,}000 & \href{https://chotroihn.vn/hop-nhua-263x185x95mm-chong-nuoc-kt}{chotroihn.vn} \\
+    B1 & ESP32-CAM with OV2640 camera & 66 & 205{,}000 & 13{,}530{,}000 & \href{https://dientutuyetnga.com/products/esp32-cam-module-wifi-esp32-camera-ov2640}{dientutuyetnga.com} \\
+    B2 & HC-SR04 ranging module & 66 & 27{,}000 & 1{,}782{,}000 & \href{https://hshop.vn/cam-bien-sieu-am-srf04}{hshop.vn} \\
+    B3 & Step-down converter MP1584EN, 24 V to 5 V & 66 & 18{,}000 & 1{,}188{,}000 & \href{https://chotroihn.vn/module-buck-3a-mp1584en-mini}{chotroihn.vn} \\
+    B4 & Sealed enclosure, 115x90x55 mm & 66 & 39{,}000 & 2{,}574{,}000 & \href{https://chotroihn.vn/hop-nhua-115x90x55mm-chong-nuoc-ct}{chotroihn.vn} \\
+    B5 & Programming base for the ESP32-CAM & 2 & 27{,}000 & 54{,}000 & \href{https://icdayroi.com/de-nap-chuong-trinh-esp32-cam}{icdayroi.com} \\
+    B6 & 24 V 2 A supply, one for ten boxes & 6 & 105{,}000 & 630{,}000 & \href{https://icdayroi.com/nguon-xung-24v2a-nguon-to-ong}{icdayroi.com} \\
+    B7 & Aluminium profile 20x20, one metre & 120 & 130{,}000 & 15{,}600{,}000 & \href{https://icdayroi.com/nhom-dinh-hinh-20x20-dai-50cm}{icdayroi.com} \\
+    P1 & Raspberry Pi 5, 8 GB & 1 & 5{,}508{,}000 & 5{,}508{,}000 & \href{https://hshop.vn/may-tinh-raspberry-pi-5-made-in-uk}{hshop.vn} \\
+    P2 & Active cooler & 1 & 135{,}000 & 135{,}000 & \href{https://hshop.vn/tan-nhiet-raspberry-pi-5-heatsink-pwm-fan}{hshop.vn} \\
+    P3 & 27 W power supply & 1 & 405{,}000 & 405{,}000 & \href{https://hshop.vn/nguon-chinh-hang-official-raspberry-pi-5-power-supply-5vdc-5a-27w-usb-c}{hshop.vn} \\
+    P4a & M.2 adapter board & 1 & 162{,}000 & 162{,}000 & \href{https://hshop.vn/mach-waveshare-pcie-to-m-2-adapter-board-d-for-raspberry-pi-5}{hshop.vn} \\
+    P4b & NVMe drive, 250 GB & 1 & 1{,}620{,}000 & 1{,}620{,}000 & \href{https://hshop.vn/o-cung-ssd-m-2-2280-nvme-pcie-lexar-raspberry-pi-jetson-nano}{hshop.vn} \\
+    P5 & Mini PC, Intel N100 & 1 & 7{,}090{,}000 & 7{,}090{,}000 & \href{https://www.thegioididong.com/may-tinh-de-ban/minipc-msi-cubi-n-adl-235xvn-n100}{thegioididong.com}\textsuperscript{*} \\
+    P6 & Hailo-8L accelerator, 13 TOPS & 1 & 2{,}592{,}000 & 2{,}592{,}000 & \href{https://hshop.vn/raspberry-pi-ai-kit-m-2-hat-with-13-tops-hailo-8l-ai-acceleration-module}{hshop.vn} \\
+    D1 & Monitor, 24 inch & 1 & 1{,}939{,}000 & 1{,}939{,}000 & \href{https://www.phucanh.vn/man-hinh-viewsonic-va2432-h-2.html}{phucanh.vn} \\
+    D2 & Raspberry Pi Zero 2 W & 1 & 729{,}000 & 729{,}000 & \href{https://hshop.vn/may-tinh-raspberry-pi-zero-2-w}{hshop.vn}\textsuperscript{*} \\
+    N1 & Gigabit switch, eight ports & 1 & 479{,}000 & 479{,}000 & \href{https://phongvu.vn/switch-tplink-tlsg108-8-cong--s200500010}{phongvu.vn} \\
+    N2 & Wi-Fi access point, two bands & 2 & 1{,}149{,}000 & 2{,}298{,}000 & \href{https://www.phucanh.vn/bo-thu-phat-tp-link-eap225-ac1200mbps.html}{phucanh.vn} \\
+    N3 & 5 V 5 A supply & 1 & 95{,}000 & 95{,}000 & \href{https://icdayroi.com/nguon-xung-5v5a-nguon-to-ong}{icdayroi.com} \\
+    N4 & 12 V 5 A supply & 2 & 105{,}000 & 210{,}000 & \href{https://icdayroi.com/nguon-xung-12v5a-nguon-to-ong}{icdayroi.com} \\
+    N5 & Buck converter LM2596 & 10 & 20{,}000 & 200{,}000 & \href{https://hshop.vn/mach-giamop-dc-lm2596-3a}{hshop.vn} \\
+    N7 & UPS, 500 VA & 1 & 1{,}450{,}000 & 1{,}450{,}000 & \href{https://www.phucanh.vn/bo-luu-dien-offline-santak-tg500.html}{phucanh.vn} \\
+    N10 & Junction box & 10 & 64{,}000 & 640{,}000 & \href{https://chotroihn.vn/hop-nhua-200x120x75mm-chong-nuoc-ct}{chotroihn.vn} \\
+    C1 & Zone camera, 2 MP IP bullet, infrared & 7 & 1{,}090{,}000 & 7{,}630{,}000 & \href{https://phongvu.vn/camera-ip-hikvision-ds-2cd1023g2-liu-2mp-than-tru--s260900574}{phongvu.vn}\textsuperscript{*} \\
+    C2 & 12 V supply for the camera & 7 & 95{,}000 & 665{,}000 & \href{https://icdayroi.com/nguon-adapter-12v5a}{icdayroi.com} \\
+    C3 & Raspberry Pi 5, 8 GB & 4 & 5{,}508{,}000 & 22{,}032{,}000 & \href{https://hshop.vn/may-tinh-raspberry-pi-5-made-in-uk}{hshop.vn} \\
+    C4 & Active cooler & 4 & 135{,}000 & 540{,}000 & \href{https://hshop.vn/tan-nhiet-raspberry-pi-5-heatsink-pwm-fan}{hshop.vn} \\
+    C5 & 27 W power supply & 4 & 405{,}000 & 1{,}620{,}000 & \href{https://hshop.vn/nguon-chinh-hang-official-raspberry-pi-5-power-supply-5vdc-5a-27w-usb-c}{hshop.vn} \\
+    C6a & M.2 adapter board & 4 & 162{,}000 & 648{,}000 & \href{https://hshop.vn/mach-waveshare-pcie-to-m-2-adapter-board-d-for-raspberry-pi-5}{hshop.vn} \\
+    C6b & NVMe drive, 250 GB & 4 & 1{,}620{,}000 & 6{,}480{,}000 & \href{https://hshop.vn/o-cung-ssd-m-2-2280-nvme-pcie-lexar-raspberry-pi-jetson-nano}{hshop.vn} \\
+    C7 & Gigabit switch, eight ports & 2 & 479{,}000 & 958{,}000 & \href{https://phongvu.vn/switch-tplink-tlsg108-8-cong--s200500010}{phongvu.vn} \\}% prices
+\newcommand{\CostPlain}{19.7}% before/prices_sensor_nodes
+\newcommand{\CostPlainNoFrame}{4.1}% before/prices_sensor_nodes
+\newcommand{\CkTests}{2{,}336}% e01_checks
+\newcommand{\CkFailed}{none}% e01_checks
+\newcommand{\CkDb}{574}% e01_checks
+\newcommand{\CkUnity}{114}% e01_checks
+\newcommand{\CkMinutes}{21}% e01_checks
+\newcommand{\CheckRows}{\texttt{lint} & Style and common mistakes in the Python code & -- & passed \\
+    \texttt{schemas-tests} & Message definitions and the grammar of plates & 152 & passed \\
+    \texttt{backend-tests} & Rules of the backend, without a database & 1{,}057 & passed \\
+    \texttt{db} & Backend with a real PostgreSQL database & 574 & passed \\
+    \texttt{recognizer-tests} & Recogniser service & 100 & passed \\
+    \texttt{contract} & Generated files equal their source (messages, access rights, lot plan) & -- & passed \\
+    \texttt{frontend} & Dashboard: types, style, logic & 141 & passed \\
+    \texttt{build} & Dashboard can be built for operation & -- & passed \\
+    \texttt{unity} & Simulator: vehicles, sensors, filters & 114 & passed \\
+    \texttt{ml} & Training and evaluation code & 198 & passed \\}% e01_checks
+\newcommand{\UnCamBeforePfn}{6.4}% before/e08_unity
+\newcommand{\UnCamBeforeMed}{4.3}% before/e08_unity
+\newcommand{\UnCamBeforePct}{96.9}% before/e08_unity
+\newcommand{\UnSonBeforePfn}{5.6}% before/e08_unity
+\newcommand{\UnSonBeforeMed}{4.1}% before/e08_unity
+\newcommand{\UnSonBeforePct}{98.1}% before/e08_unity
+\newcommand{\UnBeforeChanges}{1{,}106}% before/e08_unity
+\newcommand{\UnRuns}{six}% e08_unity
+\newcommand{\UnChanges}{1{,}174}% e08_unity
+\newcommand{\UnChecks}{60}% e08_unity
+\newcommand{\UnChecksPassed}{60}% e08_unity
+\newcommand{\UnVisits}{485}% e08_unity
+\newcommand{\UnRows}{1{,}534}% e08_unity
+\newcommand{\UnLeanN}{two}% e08_unity
+\newcommand{\UnLeanMin}{40}% e08_unity
+\newcommand{\UnLeanMax}{59}% e08_unity
+\newcommand{\UnBinN}{11}% e08_unity
+\newcommand{\UnBinMin}{47}% e08_unity
+\newcommand{\UnBinMax}{284}% e08_unity
+\newcommand{\UnLeanPct}{29}% e08_unity
+\newcommand{\UnCamGood}{1{,}154}% e08_unity
+\newcommand{\UnCamN}{1{,}174}% e08_unity
+\newcommand{\UnCamPct}{98.3}% e08_unity
+\newcommand{\UnCamCI}{97.4--98.9}% e08_unity
+\newcommand{\UnCamPrecision}{98.7}% e08_unity
+\newcommand{\UnCamRecall}{98.4}% e08_unity
+\newcommand{\UnCamTp}{692}% e08_unity
+\newcommand{\UnCamFp}{9}% e08_unity
+\newcommand{\UnCamTn}{462}% e08_unity
+\newcommand{\UnCamFn}{11}% e08_unity
+\newcommand{\UnCamMed}{2.8}% e08_unity
+\newcommand{\UnCamPfn}{4.5}% e08_unity
+\newcommand{\UnCamMax}{62.4}% e08_unity
+\newcommand{\UnCamCalmPfn}{4.3}% e08_unity
+\newcommand{\UnCamNever}{3}% e08_unity
+\newcommand{\UnCamAllPct}{98.7}% e08_unity
+\newcommand{\UnCamWrong}{20}% e08_unity
+\newcommand{\UnCamSilent}{17}% e08_unity
+\newcommand{\UnCamEnded}{1}% e08_unity
+\newcommand{\UnCamRest}{2}% e08_unity
+\newcommand{\UnCamCalmMax}{40.2}% e08_unity
+\newcommand{\UnSonGood}{1{,}151}% e08_unity
+\newcommand{\UnSonN}{1{,}174}% e08_unity
+\newcommand{\UnSonPct}{98.0}% e08_unity
+\newcommand{\UnSonCI}{97.1--98.7}% e08_unity
+\newcommand{\UnSonPrecision}{98.0}% e08_unity
+\newcommand{\UnSonRecall}{98.7}% e08_unity
+\newcommand{\UnSonTp}{694}% e08_unity
+\newcommand{\UnSonFp}{14}% e08_unity
+\newcommand{\UnSonTn}{457}% e08_unity
+\newcommand{\UnSonFn}{9}% e08_unity
+\newcommand{\UnSonMed}{2.2}% e08_unity
+\newcommand{\UnSonPfn}{3.3}% e08_unity
+\newcommand{\UnSonMax}{62.7}% e08_unity
+\newcommand{\UnSonCalmPfn}{3.2}% e08_unity
+\newcommand{\UnSonNever}{3}% e08_unity
+\newcommand{\UnSonAllPct}{98.5}% e08_unity
+\newcommand{\UnSonWrong}{23}% e08_unity
+\newcommand{\UnSonSilent}{20}% e08_unity
+\newcommand{\UnSonEnded}{2}% e08_unity
+\newcommand{\UnSonRest}{1}% e08_unity
+\newcommand{\UnSonCalmMax}{4.2}% e08_unity
+\newcommand{\UnBoxReal}{4.2}% e08_unity
+\newcommand{\UnCamRealMin}{5.3}% e08_unity
+\newcommand{\UnCamRealMax}{6.2}% e08_unity
+\newcommand{\UnityRows}{20261226 & 213 & 3 & 0 & 94.8 & 99.5 & 10 of 10 \\
+    20261227 & 175 & 0 & 3 & 99.4 & 96.0 & 10 of 10 \\
+    20261228 & 184 & 1 & 2 & 97.8 & 98.4 & 10 of 10 \\
+    20261229 & 217 & 1 & 2 & 99.1 & 98.2 & 10 of 10 \\
+    20261230 & 172 & 1 & 1 & 99.4 & 98.3 & 10 of 10 \\
+    20261231 & 213 & 1 & 2 & 99.5 & 97.7 & 10 of 10 \\}% e08_unity
+\newcommand{\SiN}{20}% e13_silent
+\newcommand{\SiNodes}{ten}% e13_silent
+\newcommand{\SiMin}{19}% e13_silent
+\newcommand{\SiMed}{21}% e13_silent
+\newcommand{\SiMax}{24}% e13_silent
+\newcommand{\DbYear}{9.9}% e11_storage
+\newcommand{\DbNow}{1.79}% e11_storage
+\newcommand{\DbDays}{130}% e11_storage
+\newcommand{\StorageRows}{Bay events & 1 year & 237{,}212 & 330 & 28.61 & 3.77 \\
+    Vehicles read at the gates & 1 year & 13{,}128 & 390 & 1.87 & 1.87 \\
+    Sessions & no limit & 6{,}706 & 640 & 1.57 & 1.57 \\
+    Raw distances & 30 days & 159{,}202 & 259 & 1.24 & 1.24 \\
+    Heartbeats & 30 days & 198{,}302 & 247 & 1.47 & 1.47 \\}% e11_storage
+\newcommand{\DbStored}{721{,}519}% e11_storage
+\newcommand{\DbRepeatPct}{44}% e11_storage
+\newcommand{\DbOnlyChanges}{22.2}% e11_storage
+\newcommand{\DbBeforeYear}{34.7}% e11_storage
+\newcommand{\DbZipRows}{461{,}900}% e11_storage
+\newcommand{\DbZipBefore}{366}% e11_storage
+\newcommand{\DbZipAfter}{32}% e11_storage
+\newcommand{\DbZipRatio}{11}% e11_storage
+\newcommand{\DbZipDays}{14}% e11_storage
+\newcommand{\DbZipMore}{0.1}% e11_storage
+\newcommand{\DbEventsZipYear}{3.8}% e11_storage
+\newcommand{\DbSessionsHour}{279}% e11_storage
+\newcommand{\DbHours}{73}% e11_storage
+\newcommand{\DbEventsDay}{237{,}212}% e11_storage
+\newcommand{\DbEventsYear}{28.6}% e11_storage
+\newcommand{\UpBayHours}{116}% e14_upgrade
+\newcommand{\UpBoxRight}{98.0}% e14_upgrade
+\newcommand{\UpBoxBad}{2.0}% e14_upgrade
+\newcommand{\UpBoxUnknown}{0.9}% e14_upgrade
+\newcommand{\UpBoxWrong}{1.1}% e14_upgrade
+\newcommand{\UpBoxRunRight}{98.9}% e14_upgrade
+\newcommand{\UpBehindRight}{98.9}% e14_upgrade
+\newcommand{\UpBehindBad}{1.1}% e14_upgrade
+\newcommand{\UpBehindUnknown}{0.0}% e14_upgrade
+\newcommand{\UpBehindWrong}{1.1}% e14_upgrade
+\newcommand{\UpBehindRunRight}{98.9}% e14_upgrade
+\newcommand{\UpBehindGain}{0.9}% e14_upgrade
+\newcommand{\UpBehindGainCI}{0.3 to 1.6}% e14_upgrade
+\newcommand{\UpFirstRight}{99.2}% e14_upgrade
+\newcommand{\UpFirstBad}{0.8}% e14_upgrade
+\newcommand{\UpFirstUnknown}{0.0}% e14_upgrade
+\newcommand{\UpFirstWrong}{0.8}% e14_upgrade
+\newcommand{\UpFirstRunRight}{99.2}% e14_upgrade
+\newcommand{\UpFirstGain}{1.2}% e14_upgrade
+\newcommand{\UpFirstGainCI}{0.4 to 2.0}% e14_upgrade
+\newcommand{\UpFirstRunGain}{0.3}% e14_upgrade
+\newcommand{\UpFirstRunGainCI}{0.1 to 0.4}% e14_upgrade
+\newcommand{\UpSilent}{2.9}% e14_upgrade
+\newcommand{\UpObject}{0.4}% e14_upgrade
+\newcommand{\UpChange}{0.6}% e14_upgrade
+\newcommand{\UpNeeds}{98.8}% e14_upgrade
+\newcommand{\UpSmallAcc}{95.1}% e14_upgrade
+\newcommand{\UpSmallFirst}{$-3.6$}% e14_upgrade
+\newcommand{\UpSmallChange}{3.6}% e14_upgrade
+\newcommand{\UpSmallFirstRight}{94.4}% e14_upgrade
+\newcommand{\UpOwnAcc}{97.7}% e14_upgrade
+\newcommand{\UpOwnFirst}{$-1.1$}% e14_upgrade
+\newcommand{\UpOwnChange}{1.1}% e14_upgrade
+\newcommand{\UpOwnFirstRight}{96.9}% e14_upgrade
+\newcommand{\UpHeavyAcc}{99.7}% e14_upgrade
+\newcommand{\UpHeavyFirst}{$+0.9$}% e14_upgrade
+\newcommand{\UpHeavyChange}{0.9}% e14_upgrade
+\newcommand{\UpHeavyFirstRight}{98.9}% e14_upgrade
+\newcommand{\UpgradeRows}{0\,\% & 98.0 & $+0.9$ & $-3.6$ & $-1.1$ & $+0.9$ & 99.7 \\
+    2\,\% & 96.1 & $+0.9$ & $-1.7$ & $+0.8$ & $+2.8$ & 97.8 \\
+    5\,\% & 93.2 & $+0.9$ & $+1.2$ & $+3.7$ & $+5.7$ & 94.8 \\
+    10\,\% & 88.3 & $+0.9$ & $+6.0$ & $+8.5$ & $+10.5$ & 89.8 \\}% e14_upgrade
+\newcommand{\UpOneInTwentyBox}{93.2}% e14_upgrade
+\newcommand{\UpOneInTwentyOwn}{3.7}% e14_upgrade

@@ -111,7 +111,7 @@ export default function ZonesPage() {
           zone_id: activeZone!.id,
           code: newCode.trim().toUpperCase(),
           polygon: draft,
-          primary_source: "camera",
+          primary_source: "ultrasonic",
         });
         setStatus(`Slot ${newCode.toUpperCase()} created with its polygon.`);
         setNewCode("");

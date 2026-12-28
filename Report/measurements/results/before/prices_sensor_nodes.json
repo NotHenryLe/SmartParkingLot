@@ -1,0 +1,410 @@
+{
+ "measured_at": "2026-12-26T05:02:44+00:00",
+ "command": "prices.py",
+ "code_commit": "1a7fdb6",
+ "product_changes": [
+  "sim/unity/Assets/SmartParkingSim/Runtime/Core/LocalSettings.cs",
+  "sim/unity/Assets/SmartParkingSim/Tests/EditMode/CoreTests.cs",
+  "sim/unity/tools/accept_run.py"
+ ],
+ "machine": "Intel Core i5-13400F (16 threads), NVIDIA GeForce RTX 5060, 16 GB RAM, Windows 11 Pro",
+ "python": "3.14.0",
+ "evidence": "shop pages",
+ "items": [
+  {
+   "section": "gate",
+   "key": "G1",
+   "what": "Plate camera, 2 MP IP bullet, infrared",
+   "quantity": 4,
+   "url": "https://phongvu.vn/camera-ip-hikvision-ds-2cd1023g2-liu-2mp-than-tru--s260900574",
+   "article": "Camera IP Hikvision DS-2CD1023G2-LIU 2MP thân trụ",
+   "unit_vnd": 1090000,
+   "in_stock": false,
+   "total_vnd": 4360000
+  },
+  {
+   "section": "gate",
+   "key": "G2",
+   "what": "Context camera, USB Full HD",
+   "quantity": 4,
+   "url": "https://chotroihn.vn/webcam-usb-do-phan-giai-full-hd-1080p-usb-30fps",
+   "article": "Webcam USB độ phân giải Full HD 1080p USB ≥30fps",
+   "unit_vnd": 300000,
+   "in_stock": true,
+   "total_vnd": 1200000
+  },
+  {
+   "section": "gate",
+   "key": "G4",
+   "what": "RFID reader MFRC522",
+   "quantity": 4,
+   "url": "https://hshop.vn/mach-rfid-rc522-nfc-13-56mhz",
+   "article": "Mạch RFID NFC 13.56MHz RC522",
+   "unit_vnd": 36000,
+   "in_stock": true,
+   "total_vnd": 144000
+  },
+  {
+   "section": "gate",
+   "key": "G5",
+   "what": "MIFARE card",
+   "quantity": 70,
+   "url": "https://icdayroi.com/the-trang-nfc-rfid-13-56-mhz",
+   "article": "Thẻ trắng NFC RFID 13.56 MHz",
+   "unit_vnd": 4000,
+   "in_stock": true,
+   "total_vnd": 280000
+  },
+  {
+   "section": "gate",
+   "key": "G6",
+   "what": "Presence sensor E18-D80NK",
+   "quantity": 4,
+   "url": "https://hshop.vn/cam-bien-vat-can-hong-ngoai-e18-d80nk-adjustable-ir-infrared-proximity-sensor",
+   "article": "Cảm biến vật cản hồng ngoại E18-D80NK Adjustable IR Infrared Proximity Sensor",
+   "unit_vnd": 55000,
+   "in_stock": true,
+   "total_vnd": 220000
+  },
+  {
+   "section": "gate",
+   "key": "G7",
+   "what": "Barrier servo, 20 kg cm",
+   "quantity": 4,
+   "url": "https://icdayroi.com/dong-co-rc-servo-td8120mg-20kg",
+   "article": "Động cơ RC Servo TD8120MG 20Kg",
+   "unit_vnd": 250000,
+   "in_stock": true,
+   "total_vnd": 1000000
+  },
+  {
+   "section": "gate",
+   "key": "G9",
+   "what": "ESP32-S3 DevKitC",
+   "quantity": 4,
+   "url": "https://icdayroi.com/module-wifi-bluetooth-wroom-1-n16r8-esp32-s3-devkitc-1",
+   "article": "Module Wifi Bluetooth WROOM-1-N16R8 ESP32-S3-DevKitC-1",
+   "unit_vnd": 239000,
+   "in_stock": true,
+   "total_vnd": 956000
+  },
+  {
+   "section": "gate",
+   "key": "G10a",
+   "what": "Traffic light module",
+   "quantity": 4,
+   "url": "https://icdayroi.com/mach-led-giao-thong-5v",
+   "article": "Mạch led giao thông 5V",
+   "unit_vnd": 10000,
+   "in_stock": true,
+   "total_vnd": 40000
+  },
+  {
+   "section": "gate",
+   "key": "G10b",
+   "what": "Buzzer module",
+   "quantity": 4,
+   "url": "https://icdayroi.com/module-buzzer-5v",
+   "article": "Module buzzer 5V",
+   "unit_vnd": 12000,
+   "in_stock": true,
+   "total_vnd": 48000
+  },
+  {
+   "section": "gate",
+   "key": "G12",
+   "what": "Sealed enclosure",
+   "quantity": 4,
+   "url": "https://chotroihn.vn/hop-nhua-263x185x95mm-chong-nuoc-kt",
+   "article": "Hộp Nhựa 263x185x95mm - Chống nước KT",
+   "unit_vnd": 139000,
+   "in_stock": true,
+   "total_vnd": 556000
+  },
+  {
+   "section": "camera",
+   "key": "C1",
+   "what": "Zone camera, 2 MP IP bullet, infrared",
+   "quantity": 7,
+   "url": "https://phongvu.vn/camera-ip-hikvision-ds-2cd1023g2-liu-2mp-than-tru--s260900574",
+   "article": "Camera IP Hikvision DS-2CD1023G2-LIU 2MP thân trụ",
+   "unit_vnd": 1090000,
+   "in_stock": false,
+   "total_vnd": 7630000
+  },
+  {
+   "section": "camera",
+   "key": "C3",
+   "what": "12 V supply for the camera",
+   "quantity": 7,
+   "url": "https://icdayroi.com/nguon-adapter-12v5a",
+   "article": "Nguồn adapter 12V5A",
+   "unit_vnd": 95000,
+   "in_stock": true,
+   "total_vnd": 665000
+  },
+  {
+   "section": "ultrasonic",
+   "key": "U1",
+   "what": "HC-SR04 ranging module",
+   "quantity": 66,
+   "url": "https://hshop.vn/cam-bien-sieu-am-srf04",
+   "article": "Cảm biến siêu âm Ultrasonic HC-SR04",
+   "unit_vnd": 27000,
+   "in_stock": true,
+   "total_vnd": 1782000
+  },
+  {
+   "section": "ultrasonic",
+   "key": "U4",
+   "what": "ESP32 development board",
+   "quantity": 7,
+   "url": "https://chotroihn.vn/bo-mach-esp32-devkit-v1-38p-cp2102",
+   "article": "Bo mạch ESP32 DevKit V1 38P ( CP2102)",
+   "unit_vnd": 135000,
+   "in_stock": true,
+   "total_vnd": 945000
+  },
+  {
+   "section": "ultrasonic",
+   "key": "U5",
+   "what": "Eight-channel level shifter, two a node",
+   "quantity": 12,
+   "url": "https://icdayroi.com/txs0108e-8-kenh-chuyen-muc-logic-1-8v-3-3v-5v",
+   "article": "TXS0108E 8 kênh chuyển mức logic 1.8v 3.3v 5v",
+   "unit_vnd": 15000,
+   "in_stock": true,
+   "total_vnd": 180000
+  },
+  {
+   "section": "ultrasonic",
+   "key": "U6",
+   "what": "Sensor bracket",
+   "quantity": 66,
+   "url": "https://icdayroi.com/ga-cam-bien-sieu-am-hc-sr04-hc-sr05",
+   "article": "Gá cảm biến siêu âm HC-SR04, HC-SR05",
+   "unit_vnd": 6000,
+   "in_stock": true,
+   "total_vnd": 396000
+  },
+  {
+   "section": "ultrasonic",
+   "key": "U7",
+   "what": "Aluminium profile 20x20, one metre",
+   "quantity": 120,
+   "url": "https://icdayroi.com/nhom-dinh-hinh-20x20-dai-50cm",
+   "article": "Nhôm định hình 20x20 dài 50cm",
+   "unit_vnd": 130000,
+   "in_stock": true,
+   "total_vnd": 15600000
+  },
+  {
+   "section": "ultrasonic",
+   "key": "U9",
+   "what": "Screw terminal board",
+   "quantity": 7,
+   "url": "https://chotroihn.vn/bo-mo-rong-esp32",
+   "article": "Bộ Mở Rộng ESP32 – Expansion Board & Terminal Adapter| Linh kiện 3M",
+   "unit_vnd": 35000,
+   "in_stock": true,
+   "total_vnd": 245000
+  },
+  {
+   "section": "compute",
+   "key": "P1",
+   "what": "Raspberry Pi 5, 8 GB",
+   "quantity": 5,
+   "url": "https://hshop.vn/may-tinh-raspberry-pi-5-made-in-uk",
+   "article": "Máy tính Raspberry Pi 5 RAM 2/4/8/16GB (Made in UK)",
+   "unit_vnd": 5508000,
+   "in_stock": true,
+   "total_vnd": 27540000
+  },
+  {
+   "section": "compute",
+   "key": "P2",
+   "what": "Active cooler",
+   "quantity": 5,
+   "url": "https://hshop.vn/tan-nhiet-raspberry-pi-5-heatsink-pwm-fan",
+   "article": "Tản nhiệt nhôm kèm quạt Aluminum Active Cooler for Raspberry Pi 5",
+   "unit_vnd": 135000,
+   "in_stock": true,
+   "total_vnd": 675000
+  },
+  {
+   "section": "compute",
+   "key": "P3",
+   "what": "27 W power supply",
+   "quantity": 5,
+   "url": "https://hshop.vn/nguon-chinh-hang-official-raspberry-pi-5-power-supply-5vdc-5a-27w-usb-c",
+   "article": "Nguồn chính hãng Official Raspberry Pi 5 Power Supply PD 5.1VDC 5A 27W USB-C",
+   "unit_vnd": 405000,
+   "in_stock": true,
+   "total_vnd": 2025000
+  },
+  {
+   "section": "compute",
+   "key": "P4a",
+   "what": "M.2 adapter board",
+   "quantity": 5,
+   "url": "https://hshop.vn/mach-waveshare-pcie-to-m-2-adapter-board-d-for-raspberry-pi-5",
+   "article": "Mạch Waveshare PCIe To M.2 NVMe PCIe SSD Adapter Board (D) for Raspberry Pi 5, 27709",
+   "unit_vnd": 162000,
+   "in_stock": true,
+   "total_vnd": 810000
+  },
+  {
+   "section": "compute",
+   "key": "P4b",
+   "what": "NVMe drive, 250 GB",
+   "quantity": 5,
+   "url": "https://hshop.vn/o-cung-ssd-m-2-2280-nvme-pcie-lexar-raspberry-pi-jetson-nano",
+   "article": "Ổ cứng SSD M.2 2280 NVME PCie Lexar 250GB cho Raspberry Pi / NVIDIA Jetson",
+   "unit_vnd": 1620000,
+   "in_stock": true,
+   "total_vnd": 8100000
+  },
+  {
+   "section": "compute",
+   "key": "P5",
+   "what": "Mini PC, Intel N100",
+   "quantity": 1,
+   "url": "https://www.thegioididong.com/may-tinh-de-ban/minipc-msi-cubi-n-adl-235xvn-n100",
+   "article": "MiniPC MSI CUBI N ADL-235XVN N100 Giá rẻ, trả góp",
+   "unit_vnd": 7090000,
+   "in_stock": false,
+   "total_vnd": 7090000
+  },
+  {
+   "section": "compute",
+   "key": "P6",
+   "what": "Hailo-8L accelerator, 13 TOPS",
+   "quantity": 1,
+   "url": "https://hshop.vn/raspberry-pi-ai-kit-m-2-hat-with-13-tops-hailo-8l-ai-acceleration-module",
+   "article": "Raspberry Pi AI HAT+ with 13TOPS Hailo-8L AI Acceleration Module",
+   "unit_vnd": 2592000,
+   "in_stock": true,
+   "total_vnd": 2592000
+  },
+  {
+   "section": "display",
+   "key": "D1",
+   "what": "Monitor, 24 inch",
+   "quantity": 1,
+   "url": "https://www.anphatpc.com.vn/man-hinh-viewsonic-va2432-h-w-2.html",
+   "article": "Màn Hình ViewSonic VA2432-H-W-2 (23.8 inch - FHD - IPS - 100Hz - 1ms)",
+   "unit_vnd": 2289000,
+   "in_stock": true,
+   "total_vnd": 2289000
+  },
+  {
+   "section": "display",
+   "key": "D2",
+   "what": "Raspberry Pi Zero 2 W",
+   "quantity": 1,
+   "url": "https://hshop.vn/may-tinh-raspberry-pi-zero-2-w",
+   "article": "Máy tính Raspberry Pi Zero 2 W",
+   "unit_vnd": 729000,
+   "in_stock": false,
+   "total_vnd": 729000
+  },
+  {
+   "section": "network",
+   "key": "N1",
+   "what": "Gigabit switch, eight ports",
+   "quantity": 2,
+   "url": "https://phongvu.vn/switch-tplink-tlsg108-8-cong--s200500010",
+   "article": "Switch TP-Link TL-SG108 8 cổng | Chính hãng | Phong Vũ",
+   "unit_vnd": 479000,
+   "in_stock": true,
+   "total_vnd": 958000
+  },
+  {
+   "section": "network",
+   "key": "N3",
+   "what": "5 V 5 A supply",
+   "quantity": 7,
+   "url": "https://icdayroi.com/nguon-xung-5v5a-nguon-to-ong",
+   "article": "Nguồn xung 5V5A (nguồn tổ ong)",
+   "unit_vnd": 95000,
+   "in_stock": true,
+   "total_vnd": 665000
+  },
+  {
+   "section": "network",
+   "key": "N4",
+   "what": "12 V 5 A supply",
+   "quantity": 2,
+   "url": "https://icdayroi.com/nguon-xung-12v5a-nguon-to-ong",
+   "article": "Nguồn xung 12V5A (nguồn tổ ong)",
+   "unit_vnd": 105000,
+   "in_stock": true,
+   "total_vnd": 210000
+  },
+  {
+   "section": "network",
+   "key": "N5",
+   "what": "Buck converter LM2596",
+   "quantity": 10,
+   "url": "https://hshop.vn/mach-giamop-dc-lm2596-3a",
+   "article": "Mạch giảm áp DC-DC Buck LM2596S 3A",
+   "unit_vnd": 20000,
+   "in_stock": true,
+   "total_vnd": 200000
+  },
+  {
+   "section": "network",
+   "key": "N7",
+   "what": "UPS, 500 VA",
+   "quantity": 1,
+   "url": "https://www.phucanh.vn/bo-luu-dien-offline-santak-tg500.html",
+   "article": "Bộ lưu điện Santak TG500 | Chính Hãng | GIÁ RẺ QUÁ",
+   "unit_vnd": 1450000,
+   "in_stock": true,
+   "total_vnd": 1450000
+  },
+  {
+   "section": "network",
+   "key": "N10",
+   "what": "Junction box",
+   "quantity": 10,
+   "url": "https://chotroihn.vn/hop-nhua-200x120x75mm-chong-nuoc-ct",
+   "article": "Hộp Nhựa 200x120x75mm - Chống nước CT",
+   "unit_vnd": 64000,
+   "in_stock": true,
+   "total_vnd": 640000
+  }
+ ],
+ "section_totals_vnd": {
+  "gate": 8804000,
+  "camera": 8295000,
+  "ultrasonic": 19148000,
+  "compute": 48832000,
+  "display": 3018000,
+  "network": 4123000
+ },
+ "total_vnd": 92220000,
+ "unpriced": {
+  "gate": [
+   "infrared illuminator",
+   "barrier arm",
+   "camera pole"
+  ],
+  "camera": [
+   "pole, 5 to 6 m, with cross-arm",
+   "outdoor network cable"
+  ],
+  "ultrasonic": [
+   "four-core shielded cable"
+  ],
+  "compute": [],
+  "display": [
+   "stand and weatherproof housing"
+  ],
+  "network": [
+   "Wi-Fi access point",
+   "capacitors",
+   "wiring, trunking and glands"
+  ]
+ }
+}

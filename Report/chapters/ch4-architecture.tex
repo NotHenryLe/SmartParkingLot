@@ -1,0 +1,436 @@
+\chapter{System Architecture and Implementation}
+\label{ch:architecture}
+
+This chapter shows how the system is built. It starts with the whole and then follows a vehicle: through the gate, past the recogniser, to the exit decision, and into a bay with its box. The last sections cover the data, the messages, the hardware, the simulator that stands in for the hardware today, and the organisation of the code. Every threshold and time limit quoted here was copied from the source code at the measured commit, and those of the box from the separate branch on which its software lives. The file \texttt{Report/SOURCES.md} in the repository lists the line each one came from.
+
+\section{Overall Architecture}
+\label{sec:architecture}
+
+Figure~\ref{fig:architecture} shows the parts of the system and the protocols between them. The devices at the bottom observe the lot. The broker in the middle carries their short messages. The backend decides, the databases remember, and the two web pages at the top show the result.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/architecture}}
+  \caption{Architecture of the system. Blue parts are the services inside the backend, orange is the recogniser, green is storage. Small messages travel over MQTT, photos over HTTP. The text in italics names the section of this chapter that explains each part, or the section of Chapter~\ref{ch:integration} that shows it running.}
+  \label{fig:architecture}
+\end{figure}
+
+A device never writes to the database and never decides whether a barrier opens. It reports what it saw, and the backend judges. This has a practical reason. The thresholds of the exit decision were changed several times during development, and each time one server was updated, with no device touched. Table~\ref{tab:decisions} lists the main design decisions and what each one costs.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The decisions that shape the architecture, the reason for each and its price.}
+  \label{tab:decisions}
+  \begin{tabularx}{\linewidth}{@{}L{3.9cm} Y Y@{}}
+    \toprule
+    Decision & Reason & Price \\
+    \midrule
+    One box over every bay is the main system; zone cameras with deep learning are an optional upgrade & A broken box hides one bay, a broken zone camera a whole zone; no trained network is needed to start & Sixty devices need power, Wi-Fi and something to hang from \\
+    \addlinespace
+    MQTT for device messages, HTTP for photos & MQTT reports a dead device by itself and works with microcontrollers; a photo is too large for it & Two protocols to secure \\
+    \addlinespace
+    Camera and ultrasound are stored side by side and never overwrite each other & The comparison of the two methods becomes a database query & Twice the rows \\
+    \addlinespace
+    The card identifies the session, not the driver & A guest needs no registration & A stolen card must be caught by the plate and vehicle checks \\
+    \addlinespace
+    The entry opens on doubt, the exit holds on doubt & Nobody is locked out by a dirty plate, and nobody leaves unchecked & A guard must be reachable at the exit \\
+    \addlinespace
+    One schema package shared by all parts & A message cannot mean one thing to the sender and another to the receiver & Every change must regenerate code \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{From the Photo to the Barrier}
+\label{sec:gate-flow}
+
+\subsection{Entry}
+
+Figure~\ref{fig:entry-flow} follows a vehicle at an entry lane. The camera sends one photo over HTTP with a token that belongs to that gate. The backend stores the photo, sends it to the recogniser and opens a session in the state \emph{pending}. The driver then taps a card, and the tap turns the pending session into an \emph{open} one and raises the barrier.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/entry-flow}}
+  \caption{Entry flow. Red boxes refuse the card and keep the barrier closed, and each refusal names its reason. The orange box marks doubts about the vehicle. They are recorded for the operator but do not stop the driver.}
+  \label{fig:entry-flow}
+\end{figure}
+
+The three refusals are about the card and the space, never about the picture. This is requirement FR-1.5: if the camera or the recogniser is dead, the session opens without a plate and is marked for review.
+
+Photo and card arrive on different paths, so they can arrive in either order. A tap therefore waits for the photo when the photo is still being read, and at most 5\,s when no photo has begun to arrive. All waits together are limited to 20\,s. The harder problem is to know \emph{whose} photo it is. If a camera takes three photos of one motorbike, the next driver must not inherit the third one. Three rules prevent this:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item When a card opens a session, older photos still waiting at that gate are retired.
+  \item A photo that arrives within 30\,s after a vehicle went in and shows the same plate creates no new session.
+  \item When the waiting photo may still show the previous vehicle, the tap waits up to 5\,s for a newer one.
+\end{itemize}
+
+\subsection{Life of a Session}
+
+Figure~\ref{fig:session-states} shows the states of a session. Only one open session can exist for a card. This is enforced by a unique index in the database, not only by the program, so two taps in the same millisecond cannot both succeed.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{0.95\linewidth}{!}{\input{figures/session-states}}
+  \caption{States of a parking session. A photo without a card expires after 60\,s, so a vehicle that backs out leaves no trace in the occupancy. A held session stays open until an operator decides.}
+  \label{fig:session-states}
+\end{figure}
+
+The lane, and not the recogniser, decides whether a vehicle is a motorbike or a car, because each lane admits one class. A camera that calls a motorbike a car at the motorbike lane only causes a review mark. The class then selects the free bays that are counted and the price list that is applied.
+
+Two kinds of card exist. A \emph{guest card} is handed out at the entry and collected at the exit. A \emph{registered tag} belongs to one plate, like a student card. For a tag the system knows in advance which plate to expect, so recognition becomes a check instead of an identification.
+
+\section{The Recogniser}
+\label{sec:recogniser-design}
+
+The recogniser is a separate service that receives one photo and returns everything it can measure in it. It decides nothing. Figure~\ref{fig:recogniser} shows its steps, and Table~\ref{tab:models} lists the networks inside it.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/recogniser}}
+  \caption{Steps of the recogniser for one photo. Orange steps are neural networks, blue steps are fixed rules, green boxes are the answers sent to the backend. Detection runs on a reduced copy, but characters are read from the full-resolution photo, because a plate that is 100 pixels wide cannot afford to lose half of them.}
+  \label{fig:recogniser}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{The networks in the recogniser. All run in ONNX Runtime~\cite{onnxruntime} on the processor. Two of them were trained in this project; the others are used as published.}
+  \label{tab:models}
+  \begin{tabularx}{\linewidth}{@{}L{2.5cm} L{3.6cm} l Y@{}}
+    \toprule
+    Task & Model & Licence & Training \\
+    \midrule
+    Find vehicles & YOLO11s~\cite{ultralytics2024yolo11} & AGPL-3.0 & As published (COCO classes) \\
+    Find plates & YOLOv9-t~\cite{wang2024yolov9} from open-image-models~\cite{openimagemodels} & MIT & As published \\
+    Read characters & YOLO11n~\cite{ultralytics2024yolo11} & AGPL-3.0 & By us, on \PlTrain{} public plate crops~\cite{winter2897} and synthetic plates \\
+    Describe the vehicle & SigLIP~2 base, 224 px~\cite{tschannen2025siglip2} & Apache-2.0 & As published \\
+    Name the body type & Logistic regression on that description & --- & By us, on \TyTrain{} photos of VTID2~\cite{boonsirisumpun2024vtid} and Stanford Cars~\cite{krause2013cars} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Plates}
+
+Vietnamese plates come in one-line and two-line form, and every motorbike has the two-line form. General text readers expect one line. Our reader treats every character as an object to be detected, an approach used before for Vietnamese plates~\cite{trungdinh22}. The characters are then grouped. If the largest vertical gap between character centres is more than half a character height, the plate has two rows. Otherwise a tilted plate still counts as one row.
+
+After grouping, the text is checked against the plate grammar: two digits for the province, one letter with an optional second letter or digit for the series, then four or five digits. Some characters look alike, such as \texttt{8} and \texttt{B}. The grammar tells which one must stand at a position, and the reader corrects it there. One position is never corrected. In an eight-character plate the fourth character can be a letter or a digit in legal plates, so a correction could turn a right reading into a wrong one that still looks valid.
+
+\subsection{Body Type and Embedding}
+
+SigLIP~2 turns the picture of a vehicle into a list of 768 numbers, called an embedding. Similar vehicles get similar lists. The list is used twice. A small classifier trained on it names one of five car types (sedan, SUV or crossover, hatchback, pickup, van or minibus). When its best probability is below 0.85 it answers ``other''. The same list is stored with the session and compared at the exit, which is described in Section~\ref{sec:exit-decision}.
+
+The five types contain no truck, because the public photos have no truck label. A truck is reported when the vehicle detector says so, unless the classifier is at least 85\,\% sure of a pickup or a van. Section~\ref{sec:res-type} shows that this rule costs accuracy. Motorbikes get no body type.
+
+\subsection{Colour}
+
+The colour comes from fixed rules, not from a network, because no labelled photos of local vehicles were available to train one. The steps are:
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item balance the white of the whole photo, so that a yellowish evening does not make every car yellow;
+  \item cut a band out of the middle 60\,\% of the vehicle's width. Seen from the front or the rear, the band starts below the glass. Glass reflects the sky, and an earlier version that included it called many cars blue;
+  \item remove the plate, glare and deep shadow;
+  \item group the remaining pixels into three clusters with k-means, and take the largest;
+  \item translate its hue, saturation and brightness into one of ten names, or ``other''.
+\end{enumerate}
+
+A motorbike uses the lower part of its box, below the rider, because otherwise the system would report the colour of a shirt.
+
+\subsection{Judging the Quality of a Photo}
+
+A wrong plate with high confidence is worse than no plate. The recogniser therefore measures the picture as well, and the backend compares the measurements with limits that an administrator can change (Table~\ref{tab:quality}). A plate that fails one limit is \emph{unreadable}, even if characters were found.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Default limits for a photo. Below the ``warn'' value the result is shown with a caution; below the ``fail'' value the plate counts as unreadable.}
+  \label{tab:quality}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Measurement & Warn & Fail \\
+    \midrule
+    Width of the plate & below 100 px & below 60 px \\
+    Sharpness (variance of the Laplacian) & below 750 & below 300 \\
+    Mean brightness of the plate & below 0.40 & below 0.25 \\
+    Share of blown-out pixels & above 0.35 & above 0.60 \\
+    Tilt, one-line plate & above 10\textdegree & above 20\textdegree \\
+    Tilt, two-line plate & above 10\textdegree & above 15\textdegree \\
+    Confidence of the plate text & below 0.85 & below 0.70 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{The Exit Decision}
+\label{sec:exit-decision}
+
+The exit is where a vehicle can be stolen, so it is the most carefully specified part of the system. The decision is a pure function in the code. It reads no clock and no database, so each case can be tested alone. Figure~\ref{fig:exit-flow} shows its rules in the order in which they are checked.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/exit-flow}}
+  \caption{The exit decision. The questions are asked from top to bottom, and the first ``yes'' decides. Red outcomes keep the barrier closed until an operator has compared the two photos. Orange outcomes open it and leave a mark for a later check.}
+  \label{fig:exit-flow}
+\end{figure}
+
+The order matters. A plate that was read and differs is the strongest evidence, so it is checked first. The duplicate-plate check comes before the check for a missing photo. Otherwise a thief could cover the exit camera to escape it. A missing photo opens the barrier, because the alternative is that one broken camera locks the whole lot. An \emph{unreadable} plate is different: the camera works, but the plate is covered, bent or absent, and that holds the vehicle.
+
+\subsection{Comparing the Vehicles}
+
+Matching plates do not prove that the same vehicle is leaving. A thief can enter with an old motorbike, tape its plate over the plate of an expensive one, and leave with the original ticket. Vietnamese newspapers have reported this method at apartment blocks, malls and schools~\cite{plo2024plateswap}. The system therefore also compares the vehicles, using type, colour and embedding (Table~\ref{tab:appearance}).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{How two photos with the same plate are compared. The first row that applies gives the verdict. The similarity is the cosine of the angle between the two embeddings; 1 means identical.}
+  \label{tab:appearance}
+  \begin{tabularx}{\linewidth}{@{}Y l L{3.6cm}@{}}
+    \toprule
+    What the two photos show & Verdict & Barrier \\
+    \midrule
+    No vehicle found in one of them & unknown & opens \\
+    A car and a motorbike & different & stays closed \\
+    Colour and body type both clearly differ & different & stays closed \\
+    Seen from different sides & by colour and type only & opens, with a warning if they disagree or are unclear \\
+    Similarity below 0.70 & different & stays closed (cars) \\
+    Similarity of at least 0.90 and no clear colour difference & same & opens \\
+    Anything else & uncertain & opens with a warning \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+For two motorbikes a similarity below 0.70 only gives a warning. No pairs of motorbike photos were available to check how often an honest rider would be stopped, so the strict rule is switched off for them until such photos exist. This is a real gap in a motorbike-first lot, and Chapter~\ref{ch:conclusion} returns to it.
+
+\subsection{The Same Plate Twice}
+
+If a plate enters while a session with the same plate is still open, one of the two plates may be a copy. The second vehicle is let in, but both are held at the exit until an operator has looked at both photos and marked which vehicle is genuine. Checking one of the two frees only that one.
+
+\subsection{The Operator}
+
+A held vehicle appears on the dashboard at once, with the entry photo beside the exit photo and the reason for the hold. The operator answers one question: is this the right vehicle? ``Right'' releases it, closes the session and opens the barrier. ``Wrong'' keeps the barrier closed, and the vehicle can then leave only when somebody writes down why. While a vehicle is held and nobody has answered, a second card without a photo is refused at that gate, because it may belong to the same vehicle. Every answer is stored with the name of the operator and the time.
+
+\section{A Box Over Every Bay}
+\label{sec:slot-sonar}
+
+The main system hangs one small box over every bay (Figure~\ref{fig:box}). It contains an ESP32-CAM, which is a microcontroller with Wi-Fi and a camera, an HC-SR04 ultrasonic sensor~\cite{hcsr04} and a converter for the supply. The box decides nothing. Every two seconds it measures the distance to whatever is below it, takes a small grey photo, and sends both to a program on the server, the \emph{bridge}. The bridge judges the readings of all boxes and reports the states of the bays to the platform.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/box}}
+  \caption{One box, and the way of its data. The ultrasonic sensor decides whether a bay is occupied. The photo gives a second opinion and shows the operator what stands there. The dashed part is the optional upgrade of Section~\ref{sec:slot-camera}, which replaces the second opinion.}
+  \label{fig:box}
+\end{figure}
+
+To the platform, the ten boxes of a finger look like one device with ten sensors, because the bridge uses one account for them. The platform needed no change for the boxes.
+
+\subsection{The Ultrasonic Sensor Decides}
+
+The sensor sends a sound pulse and measures the time until the echo returns. It hangs 2.4\,m above the bay. If the echo comes from less than 1.90\,m, something stands there. Figure~\ref{fig:sonar-geometry} explains why one sensor per bay works although a motorbike bay is narrower than the sound cone at floor level.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/sonar-geometry}}
+  \caption{Geometry of the box over three motorbike bays. What matters is the width of the cone at the height of the vehicle and not at the floor.}
+  \label{fig:sonar-geometry}
+\end{figure}
+
+The width of a cone with full angle $\theta$ at distance $d$ is $D = 2d\tan(\theta/2)$. Assume that a neighbour parks normally, with its nearest part 0.15\,m inside its own bay. The margin between the cone and that vehicle is then $0.65\,\mathrm{m} - D/2$. Table~\ref{tab:sonar-margin} gives the margins.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Margin in metres between the sound cone and a motorbike in the next bay. Negative values mean that the sensor would hear the neighbour. The datasheet gives a measuring angle of 15\textdegree; the design assumes 30\textdegree{} to stay on the safe side.}
+  \label{tab:sonar-margin}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Cone & Handlebar, 1.10 m high & Saddle, 0.78 m & Low scooter, 0.55 m \\
+    \midrule
+    20\textdegree & $+0.42$ & $+0.36$ & $+0.32$ \\
+    30\textdegree & $+0.30$ & $+0.22$ & $+0.15$ \\
+    40\textdegree & $+0.18$ & $+0.06$ & $-0.02$ \\
+    60\textdegree & $-0.10$ & $-0.29$ & $-0.42$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+A box sends five pulses, 60\,ms apart, and the bridge keeps the median, so two false echoes are outvoted. A bay changes its state only when two of the last three measurements agree. With a measurement every 2\,s, a change is confirmed within 4\,s, or 6\,s when one measurement is disturbed.
+
+\subsection{Boxes Must Take Turns}
+
+Two sensors that fire together can hear each other. Sixty boxes with their own clocks would do this sooner or later, and two boxes in step could disturb each other for minutes. The bridge therefore gives every box a turn in its reply. Five pulses take 0.3\,s, so six turns fit into the two seconds. The five boxes of a row get five different turns, and the second row of a finger is three turns ahead of the first. Boxes with the same turn are therefore three bays apart. The reply says how many milliseconds the box has to wait, so the boxes need no common clock. A box that gets no reply keeps the turn it has.
+
+\subsection{The Photo}
+
+The bridge compares each photo with photos of the empty bay, square by square, and counts the share that has changed. This is ordinary image processing and not deep learning. It notices that something stands in the bay, but it cannot tell a motorbike from a carton. Its result is stored as the second source of the bay. The more useful part is the photo itself, because the operator can look at the bay before sending somebody there.
+
+\subsection{State of This Part}
+
+The rules, the filters and the storage work, and Chapter~\ref{ch:integration} measures them in the simulated lot. The simulator still models an earlier design, in which ten plain sensors share one microcontroller. They fire in turn, with three pulses each, and a round takes $10 \times 3 \times 60\,\mathrm{ms} = 1.8$\,s. The distance rule and the vote are the same as in the box. What differs is the interval, 1.8 instead of 2\,s, and the effect of a failure, ten bays instead of one.
+
+The firmware and the bridge exist and pass their automated tests. One bridge serves all sixty boxes and hands out the turns. This was tried with sixty boxes played by a program. When one of them fell silent, only its own bay became unknown. What is missing is the hardware. No box has been built, and nobody knows yet how evenly sixty boxes share one Wi-Fi network or whether two real sensors still hear each other.
+
+\section{The Upgrade: Zone Cameras With Deep Learning}
+\label{sec:slot-camera}
+
+The boxes are complete without this section. A lot that wants a second, independent opinion can add seven cameras, one over each zone, and four Raspberry~Pi~5 computers that run a segmentation network. Such a network marks the pixels that belong to vehicles. Two things speak for it. A zone camera keeps watching when a box is silent, and a trained network knows that a carton is not a motorbike. Section~\ref{sec:upgrade-gain} measures what this is worth.
+
+One camera watches one zone and must say for each bay whether a vehicle stands in it. A test of ``does a vehicle's box touch the bay'' fails, because boxes of neighbouring vehicles overlap. The system uses the share of the bay's area that vehicle pixels cover, called the fill ratio. Figure~\ref{fig:fill-ratio} shows the measure and the rule that turns it into a state.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/fill-ratio}}
+  \caption{From pixels to a bay state. Bay A is occupied. Bays B and C are touched by a badly parked vehicle, but each is covered by less than a quarter and both stay free. The values in (b) are an illustration, not a measurement.}
+  \label{fig:fill-ratio}
+\end{figure}
+
+A bay becomes occupied at a ratio of 0.45 and free at 0.25. In the band between them it keeps its state. The camera looks every 2\,s, and as with the boxes a change needs two agreeing readings out of three. A person walking through a bay therefore changes nothing, at the price of a few seconds of delay.
+
+Only vehicles of the zone's class count. A motorbike in a car bay is therefore invisible to the zone camera but not to the box, and the disagreement between the two shows a wrongly parked vehicle.
+
+The pose of the camera follows from the plan of the lot. The aisle between motorbike rows is 2.5\,m wide, too narrow for a camera to see a whole row from the side. The motorbike cameras therefore hang 4.5\,m over the middle of the aisle and look straight down, which also removes the problem of one vehicle hiding another. The car cameras stand 5.5\,m high and look across their row.
+
+\paragraph{State of this part.} The rule above, the calibration page and the storage are complete. The vehicle pixels come from the simulator today. On a real node they will come from the network. The published accuracies in Section~\ref{sec:bg-bays} lie between 95.10\,\% for a small network that is used without training for the lot~\cite{daluz2024pixelwise} and 97.69\,\% for one that knows the lot~\cite{yuldashev2023mobilenet}. The best network, with 99.68\,\%, is too slow for a Raspberry~Pi. This project has not trained or measured a network yet.
+
+\section{Data Model and the State of a Bay}
+\label{sec:data-model}
+
+The backend stores its data in PostgreSQL with the TimescaleDB extension~\cite{timescale}, which splits large tables by time. Figure~\ref{fig:data-model} shows the main tables.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/data-model}}
+  \caption{Main tables and their relations. Blue tables hold the current truth, orange tables grow with time and are split into parts of one week. Tables for users, prices, alerts, settings and the audit log are left out.}
+  \label{fig:data-model}
+\end{figure}
+
+\subsection{Two Sources, One State}
+
+Ultrasound and camera write to the same event table, each row marked with its source. Neither replaces the other. For display, each bay has a primary source, which is the ultrasonic sensor of its box. The board shows the state from the primary source while it is fresh, then the state from the other source, and ``unknown'' when both are silent. An administrator can put the camera first for single bays, and Section~\ref{sec:upgrade-gain} says when this pays. Showing the last known state would be easier, but a driver would be sent to a bay that was filled an hour ago.
+
+\subsection{Which Vehicle Is in Which Bay}
+
+No sensor reads the plate of a parked vehicle. The system guesses. When a bay fills, it looks for sessions that opened 5 to 120\,s earlier and have no bay yet. One candidate gives a link with high confidence. With several candidates the earliest one is chosen, the confidence is low and an alert is recorded. The dashboard shows this confidence, because the link is an estimate and must not be used as evidence.
+
+\subsection{Growth}
+
+Devices report a bay when its state changes and once a minute otherwise. With a reading every 2\,s, storing all of them would give $60 \times 2 \times 43{,}200 = 5{,}184{,}000$ rows a day. Raw readings and heartbeats are deleted after 30 days, events after one year, photos after 30 days. Sessions are kept.
+
+Bay events that are older than a week are compressed by TimescaleDB. It puts the events of one bay and one sensor together, so that a column holds long runs of similar values, and stores each column on its own. The rows can still be read, inserted and deleted like all others. Section~\ref{sec:storage} measures the growth that results.
+
+\section{Messages Between the Parts}
+\label{sec:messages}
+
+Table~\ref{tab:topics} lists the MQTT~\cite{mqtt311} topics. Appendix~\ref{app:contract} shows the content of the messages. All of them are defined once as Python classes. The TypeScript types of the dashboard and the C\# classes of the simulator are generated from these definitions, and an automated check fails when a generated file is out of date.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{MQTT topics under the prefix \texttt{spl/v1/}. QoS~1 repeats a message until it is confirmed; QoS~0 sends it once. A retained message is kept by the broker for clients that connect later.}
+  \label{tab:topics}
+  \begin{tabularx}{\linewidth}{@{}l l l Y@{}}
+    \toprule
+    Topic & Direction & QoS & Content \\
+    \midrule
+    \texttt{gate/\{id\}/event} & to server & 1 & Vehicle read by the gate itself \\
+    \texttt{gate/\{id\}/card} & to server & 1 & Number of the tapped card \\
+    \texttt{gate/\{id\}/cmd} & to gate & 1 & Open, close or hold, with the reason \\
+    \texttt{gate/\{id\}/status} & to server & 1, retained & Position of the barrier \\
+    \texttt{zone/\{id\}/slots} & to server & 1 & States of the bays of a zone \\
+    \texttt{zone/\{id\}/config} & to node & 1, retained & Bay outlines and thresholds \\
+    \texttt{sensor/\{node\}/readings} & to server & 1 & Bay states with the measured distances \\
+    \texttt{node/\{id\}/health} & to server & 1, retained & Heartbeat every 5\,s, last will \\
+    \texttt{node/\{id\}/cmd} & to node & 1 & Restart, reload, identify \\
+    \texttt{slot/\{code\}/state} & to all & 1, retained & State shown for one bay \\
+    \texttt{board/\{id\}/display} & to board & 1, retained & Text and counts of the public board \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Four mechanisms make these messages dependable:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{A lasting connection.} While the backend is away, the broker keeps up to 1{,}000 events of bays and gates for it, about seven minutes of a busy lot. The backend confirms a message only after storing it, so a message that it was working on when it stopped comes again. Card taps are left out on purpose. A tap that is answered minutes later would open the barrier for somebody else, so the driver taps again.
+  \item \textbf{Repeated messages.} QoS~1 may deliver a message twice. Every message carries a unique number, and the backend ignores a number it has handled in the last ten minutes. The database refuses a duplicate as well.
+  \item \textbf{Dead devices.} Each device leaves a ``last will'' with the broker, which publishes it when the connection breaks. A device that is silent for 18\,s is marked offline, and its bays become unknown.
+  \item \textbf{Separate rights.} Every device has its own password and may write only to its own topics. A stolen gate password cannot change a bay state.
+\end{itemize}
+
+The connection to the broker is not encrypted in this phase, which is acceptable only on a separate local network. Photos are uploaded over HTTP with a 256-bit token per gate, and users sign in with a password and receive signed tokens~\cite{rfc7519}. The dashboards get live updates over WebSocket~\cite{rfc6455}.
+
+\section{Hardware Design}
+\label{sec:hardware}
+
+Table~\ref{tab:hardware} gives the parts for the lot and for the pilot. The quantities follow from the plan: one box per bay, and one reader, camera and barrier per lane. The upgrade adds one camera per zone and one computer for one or two zones.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Main hardware of the lot with 60 bays and of the pilot with 10 bays. Spare parts are included for cards and boxes. The pilot takes one set of the upgrade, to compare both methods over the same bays. Prices follow in Section~\ref{sec:comparison}.}
+  \label{tab:hardware}
+  \begin{tabularx}{\linewidth}{@{}L{2.6cm} Y r r@{}}
+    \toprule
+    Place & Part & Lot & Pilot \\
+    \midrule
+    Gate lane & Full HD network camera with infrared light & 4 & 2 \\
+     & RFID reader MFRC522, 13.56 MHz & 4 & 2 \\
+     & Microcontroller ESP32-S3~\cite{esp32s3} with barrier servo, traffic light and presence sensor & 4 & 2 \\
+    Cards & MIFARE cards & 70 & 20 \\
+    \addlinespace
+    Box over a bay & ESP32-CAM, HC-SR04 sensor, 5 V converter, sealed enclosure & 66 & 12 \\
+     & 24 V supply for ten boxes & 6 & 1 \\
+     & Frame over ten bays, 2.4 m high, where there is no ceiling & 6 & 1 \\
+     & Wi-Fi access point & 2 & 1 \\
+    \addlinespace
+    Shared & Raspberry Pi 5 for the gate photos & 1 & 1 \\
+     & Mini computer for the platform and the bridge & 1 & 1 \\
+     & Monitor for the public board & 1 & 1 \\
+    \addlinespace
+    Upgrade & Full HD network camera, wide lens & 7 & 1 \\
+     & Raspberry Pi 5, one per zone node & 4 & 1 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Three details matter when a box is built. The echo output of the HC-SR04 is a 5\,V signal and an ESP32 input accepts 3.3\,V, so the echo line needs two resistors as a voltage divider. The Wi-Fi module draws its current in short peaks, so a large capacitor stands beside the converter. And the first box runs from a battery, which lasts six to ten days by our calculation. Sixty boxes get a cable with 24\,V instead, because nobody will change sixty batteries a week.
+
+The cards need a word as well. The MIFARE Classic cards are cheap and common, but their cipher was broken years ago and they can be cloned~\cite{garcia2008mifare,gans2008practical}. The system therefore never treats a card as proof of ownership. The plate and the vehicle are checked every time.
+
+None of this hardware has been bought or assembled yet. The table is the shopping list for Phase~2.
+
+\section{The Simulated Lot}
+\label{sec:unity-design}
+
+A platform without devices cannot be tested, and devices without a tested platform are hard to debug. The gap is closed by a model of the lot in Unity (Figure~\ref{fig:unity-lot}). It connects to the same broker as real devices, with the same accounts and the same messages. The only difference in a message is a mark that says it is simulated, and the evaluation leaves such rows out unless they are asked for.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/unity-lot.jpg}
+  \caption{The simulated lot in Unity, generated from the same coordinates as Figure~\ref{fig:lot-plan}. Motorbike fingers stand on both sides of the central road, the car rows on the right, and an ultrasonic sensor hangs over every bay.}
+  \label{fig:unity-lot}
+\end{figure}
+
+The model contains 60 ultrasonic sensors on six nodes, which stand for the boxes, and the seven zone cameras of the upgrade on four nodes. An ultrasonic sensor is a bundle of 13 rays in a 30\textdegree{} cone, with random noise and 2\,\% lost echoes. A camera draws a mask of the vehicles in its view, and the node computes the fill ratio from it as in Section~\ref{sec:slot-camera}. Vehicles arrive at random, are photographed and tap a card at the gate, wait for the barrier, park, and leave. Some journeys go wrong on purpose: a card is tapped twice, the lot is full, or a node falls silent. A recording of the simulator from 16 October 2026 shows it at work: \SimVideoURL. The results in this report come from the later runs of Section~\ref{sec:unity-results}.
+
+The simulator also knows the truth. It writes the real state of every bay to the database, and Section~\ref{sec:unity-results} compares both sensing methods with it. What this can show is limited. Rays do not behave like sound, and a drawn mask has no detection errors. The simulator tests the filters, the messages and the platform. It says nothing about the accuracy of real sensors.
+
+\section{Code Organisation and Environment}
+\label{sec:implementation}
+
+Table~\ref{tab:code} shows how the repository is organised. The shared schema package is the only code that all parts use.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Parts of the repository at the measured commit. Lines count program files only, including comments, without generated types and without tests.}
+  \label{tab:code}
+  \begin{tabularx}{\linewidth}{@{}L{3.9cm} L{3.4cm} r r Y@{}}
+    \toprule
+    Folder & Language and framework & Files & Lines & Task \\
+    \midrule
+    \CodeRows
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The backend uses FastAPI~\cite{fastapi} on Python 3.12 and runs its database access asynchronously. The dashboard uses Next.js~15~\cite{nextjs} with React~19 and TypeScript. The broker is Mosquitto~2~\cite{light2017mosquitto}. Redis~7 holds the live state and the numbers of recent messages. The simulator uses Unity~6 with the MQTTnet library. Training runs in a separate Python environment with a graphics card. Its models are exported to ONNX, and only the exported files ship.
+
+The platform starts with one command, \texttt{docker compose up}, as seven containers: broker, database, Redis, backend, recogniser, dashboard and, in place of Unity, a simple traffic generator. The database schema is versioned in ten migrations. A second command, \texttt{python platform/check.py}, runs all automated checks of the repository. Section~\ref{sec:tests} reports their result, and Appendix~\ref{app:setup} explains how to install the environment.
