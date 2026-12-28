@@ -74,6 +74,6 @@ Nếu cảm biến thật kém hơn cảm biến mô phỏng thì camera có gi�
 
 Chưa làm, theo thứ tự:
 1. Lắp một hộp thật và đo (các bước 1–7 của thiết kế ngày 2026-12-22).
-2. Unity mô phỏng hộp thay cho node mười cảm biến, rồi chạy lại E8 và E14.
+2. ~~Unity mô phỏng hộp thay cho node mười cảm biến, rồi chạy lại E8 và E14.~~ Làm ngày 2026-12-28, thiết kế ở `2026-12-28-single-boxes-in-unity-design.md`.
 
 Đã làm sau khi bản này được viết (vào `main` ngày 2026-12-28, thiết kế ở `2026-12-27-many-boxes-design.md`): một cầu nối cho 60 hộp, lượt đo cho từng hộp, và mỗi khu chọn ai gửi nguồn `camera`. Mới thử với hộp giả.

@@ -1,7 +1,7 @@
 # The Unity simulation of the 60-bay lot
 
 A Unity 6 simulation drives the real platform through the real broker, in place of the Python mock
-while it runs: vehicles physically occupy bays, and 60 virtual sonars and 7 virtual cameras work out
+while it runs: vehicles physically occupy bays, and 60 virtual ceiling boxes and 7 virtual cameras work out
 whether they can tell. Design: `docs/superpowers/specs/2026-10-05-unity-lot-simulation-3-design.md`;
 overview: doc `05` §4; the scene's numbers: `SCENE.md`.
 
@@ -38,6 +38,13 @@ An `operator_username` or `operator_password` left in an older `SplLocal.json` i
 Environment variables win over the file: `SPL_MQTT_HOST`, `SPL_MQTT_PORT`, `SPL_API_URL`,
 `SPL_MQTT_PASSWORD`, `SPL_SIM_CONTROL_TOKEN`, and `SPL_PROFILE` (`acceptance` picks the acceptance
 profile; `"profile"` in the file does the same). Unity logs its settings with every secret masked.
+
+What hangs over the bays is a setting too:
+
+| Variable | In the file | Meaning |
+|---|---|---|
+| `SPL_SONAR` | `sonar` | `boxes` (the default): sixty single boxes that fall silent one by one. `nodes`: six nodes of ten sensors, as in the runs before 2026-12-28 |
+| `SPL_BOX_SILENT_SHARE` | `box_silent_share` | The share of the time in which each box is silent, from 0 to below 1. The default, 1/70, is an assumption |
 
 Every other tunable is on the `SimRunner` object of `Assets/SmartParkingSim/Scenes/Lot.unity`
 (`SimConfig`), each with the rule it implements.
@@ -104,7 +111,8 @@ platform/.venv/Scripts/python.exe sim/unity/tools/accept_stack.py down
 ```
 
 `accept_run.py` runs Unity for 20 minutes in batch mode with graphics and scores spec §9.2's ten
-checks; `--manual` asks you to press Play and Stop in the editor instead. Reports land in
+checks. `--sonar nodes` runs the earlier ten-sensor model, `--box-silent-share 0.005` makes the boxes
+fall silent less often. `--manual` asks you to press Play and Stop in the editor instead. Reports land in
 `sim/unity/Logs/` (git-ignored). Check 8 scores each source against Unity's ground truth with
 `settle_s=10`, because that truth is stamped at the instant a bay changes (doc `05` §4): it needs
 every ground-truth row in the run to be simulated and each source to reach 90 % accuracy.
@@ -118,7 +126,7 @@ project's containers and volumes and the files `up` wrote, and leaves the built 
 
 | Tool | What it does |
 |---|---|
-| `verify_simbridge.py` | Subscribes as the backend account and validates every live payload a simulated node publishes against `sp_schemas`. Takes `--host`, `--port`, `--username` (default `backend`), `--seconds` and `--stop-file`; the password comes only from the `MQTT_PASSWORD` environment variable, never an argument. |
+| `verify_simbridge.py` | Subscribes as the backend account and validates every live payload a simulated node publishes against `sp_schemas`, and that neighbouring boxes keep their turns. Takes `--host`, `--port`, `--username` (default `backend`), `--seconds`, `--stop-file` and `--sonar`; the password comes only from the `MQTT_PASSWORD` environment variable, never an argument. |
 | `push_calibration.py` | Projects every bay through its zone's camera, writes the polygons, and points each zone's `camera_url` at Unity's frame server. `--save FILE`, `--compare` and `--restore FILE` are alternatives; `--save` pushes after saving, `--compare` prints and writes nothing. The password comes from `SPL_OPERATOR_PASSWORD` or a prompt. |
 | `generate_lot_data.py`, `generate_csharp_dtos.py` | Write `LotData.generated.cs` and the DTOs; `--check` fails on drift (the `contract` gate). |
 
